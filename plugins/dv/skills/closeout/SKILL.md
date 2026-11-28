@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.63.3"
+  version: "0.64.2"
 ---
 
 # /closeout — close out a finished worktree session
@@ -642,6 +642,9 @@ else
   # filter cannot read as a clean tree. Each here-doc that decides a result ends with a sentinel
   # line: a here-doc that could not be written (zsh writes them to temp files) skips its loop,
   # and the missing sentinel then fails the block instead of reading as "nothing there".
+  # The ?? in that case pattern is any two characters, so HANDOFF.md is set aside in any status
+  # (untracked, modified, staged or conflicted), as Step 1 sets it aside; the loop below decides
+  # about it.
   DIRTY=""; ST=""; SEEN=""
   if [ -z "$PFAIL" ] && [ "$TOP" != "$MAIN" ]; then
     if ST=$(git status --porcelain --untracked-files=all); then
@@ -660,6 +663,53 @@ ST_END
     echo "!! uncommitted changes — not safe to delete, nothing archived"
   else
     AFAIL=""; LIST=""; ANAMES=""
+    # The proof that a HANDOFF.md naming another branch or worktree is the tracked file this
+    # worktree inherited, and that the default branch keeps it: one regular file at the path
+    # HANDOFF.md, mode 100644, with the same bytes (hashed with no filters) in the worktree, in a
+    # single plain index entry (stage 0, tag H: no assume-unchanged or skip-worktree flag), at
+    # HEAD, and at the tip of origin's default branch, a commit that must already be here. Origin
+    # names that branch and its tip itself, in one answer to git ls-remote --symref origin HEAD;
+    # the local origin/HEAD (a fetch need not update it) and local branches are not read. Each
+    # read is checked. It sets IHOK to what it proved, or IHWHY to the first thing it could not
+    # prove.
+    # dv:director-mode's handoff check holds the same function, word for word.
+    dv_inherited_handoff() {
+      IHOK=""; IHWHY=""; IHF="$TOP/HANDOFF.md"; IHTAB=$(printf '\t'); IHNL='
+'
+      if [ -L "$IHF" ] || [ ! -f "$IHF" ]; then IHWHY="it is not a regular file"; return; fi
+      if ! IHL=$(command ls -ld -- "$IHF") || [ -z "$IHL" ]; then IHWHY="reading its mode failed"; return; fi
+      case "$IHL" in
+        (-??[xs]*) IHWHY="its owner-execute bit is set, so it is not a plain 100644 file"; return ;;
+        (-*) ;;
+        (*) IHWHY="it is not a regular file"; return ;;
+      esac
+      if ! IHW=$(git -C "$TOP" hash-object --no-filters -- "$IHF") || [ -z "$IHW" ]; then IHWHY="hashing it failed"; return; fi
+      if ! IHI=$(git -C "$TOP" ls-files -s -v -- HANDOFF.md); then IHWHY="reading the index failed"; return; fi
+      case "$IHI" in
+        ("") IHWHY="the index has no entry for it (it is not tracked)"; return ;;
+        (*"$IHNL"*) IHWHY="the index has more than one entry for it (a conflict leaves one per stage)"; return ;;
+        (*"${IHTAB}HANDOFF.md") ;;
+        (*) IHWHY="the index entry is not for the path HANDOFF.md"; return ;;
+      esac
+      IHE=${IHI%"${IHTAB}HANDOFF.md"}; IHG=${IHE%% *}; IHE=${IHE#* }; IHM=${IHE%% *}; IHE=${IHE#* }
+      IHB=${IHE%% *}; IHS=${IHE#* }
+      if [ "$IHS" != 0 ]; then IHWHY="the index entry is conflicted (stage $IHS)"; return; fi
+      if [ "$IHG" != H ]; then IHWHY="the index entry carries the tag $IHG, not H (assume-unchanged or skip-worktree hides changes from git)"; return; fi
+      if [ "$IHM" != 100644 ]; then IHWHY="the index entry's mode is $IHM, not 100644"; return; fi
+      if [ "$IHB" != "$IHW" ]; then IHWHY="its bytes differ from the index entry (an unstaged change)"; return; fi
+      if ! IHH=$(git -C "$TOP" ls-tree HEAD -- HANDOFF.md); then IHWHY="reading HEAD's tree failed"; return; fi
+      if [ -z "$IHH" ]; then IHWHY="HEAD has no HANDOFF.md (it is only staged)"; return; fi
+      if [ "$IHH" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="the index entry differs from HEAD's (a staged change)"; return; fi
+      if ! IHR=$(git -C "$TOP" ls-remote --symref origin HEAD); then IHWHY="asking origin for its default branch and that branch's tip failed (git ls-remote --symref origin HEAD)"; return; fi
+      IHA=$(printf '%s\n' "$IHR" | awk -F '\t' '$(2) != "HEAD" { next } $(1) ~ /^ref: / { n++; d = substr($(1), 6); next } { t++; s = $(1) } END { if (n == 1 && t == 1 && d ~ /^refs\/heads\/./) print s " " substr(d, 12) }')
+      if [ -z "$IHA" ]; then IHWHY="origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD)"; return; fi
+      IHT=${IHA%% *}; IHD=${IHA#* }
+      if ! git -C "$TOP" cat-file -e "$IHT^{commit}" 2>/dev/null; then IHWHY="origin's tip of $IHD ($IHT) is not in this repository yet (fetch, then check again)"; return; fi
+      if ! IHO=$(git -C "$TOP" ls-tree "$IHT" -- HANDOFF.md); then IHWHY="reading the tree of $IHD failed"; return; fi
+      if [ -z "$IHO" ]; then IHWHY="$IHD at origin's tip $IHT has no HANDOFF.md"; return; fi
+      if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHD at origin's tip $IHT holds a different HANDOFF.md (other bytes, mode or type)"; return; fi
+      IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index, HEAD and $IHD at origin's tip $IHT"
+    }
     TS=$(date -u +%Y%m%dT%H%M%SZ) && [ -n "$TS" ] || AFAIL="$AFAIL; date failed"
     # find alone, then sort, each checked: a pipe reports only its last command's status.
     if [ -d "$STORE" ]; then
@@ -688,8 +738,15 @@ ST_END
       [ "$f" = "$STORE/$SLUG.md" ] && mine=1
       [ "$fw" = "$TOP" ] && [ "$fb" = "${B:-(detached)}" ] && mine=1
       # A HANDOFF.md in the worktree that does not name this branch and worktree would go with
-      # the worktree unarchived, so it leaves the archive not confirmed.
-      if [ -z "$mine" ] && [ "$f" = "$TOP/HANDOFF.md" ]; then AFAIL="$AFAIL; $TOP/HANDOFF.md does not name this branch and worktree, so it was not archived"; fi
+      # the worktree unarchived. It is left in place, untouched, only when the proof above shows
+      # it is the inherited file the default branch keeps; otherwise it leaves the archive not
+      # confirmed, with the first thing the proof could not show.
+      if [ -z "$mine" ] && [ "$f" = "$TOP/HANDOFF.md" ]; then
+        dv_inherited_handoff
+        if [ -n "$IHOK" ]; then echo "left in place: $f names another branch or worktree, and it is inherited: $IHOK"
+        else AFAIL="$AFAIL; $f does not name this branch and worktree, and it is not proven to be an inherited file the default branch keeps: $IHWHY; so it was not archived"; fi
+        continue
+      fi
       [ -n "$mine" ] || continue
       # The store file is always moved, so the active slot is cleared even on a rerun. HANDOFF.md is
       # copied only when no archived file already matches it byte for byte (it mirrors the store copy).
@@ -752,14 +809,15 @@ fi
 
 The archive is confirmed only when the block's last line is one of its two success lines:
 `archive complete: this session's handoff is in <store>/_done` or `(no handoff for this session —
-nothing to archive)`. The `archived:` lines alone do not confirm it. Every other outcome leaves
+nothing to archive)`. The `archived:` and `left in place:` lines alone do not confirm it. Every other outcome leaves
 the archive not confirmed: `ARCHIVE INCOMPLETE` (say what failed; the block prints it when a
 command whose failure could look like success fails, when the store, `_done` or `HANDOFF.md` path
 is a symlink or of the wrong kind (checked before anything moves, and for a symlink again at the
 end, `HANDOFF.md` also right before its copy), when a `.md` entry at the store's top level is not a regular file (a symlink, say),
 when a file it archived in this run is not a regular file in `_done` at the end, when a here-doc it reads could not be read to its end (each of the three
 ends with a sentinel line), when `cmp` errors (exit 2 or more) in the duplicate check, when a `HANDOFF.md` in the
-worktree does not name this branch and worktree, when this session's store file is still there
+worktree does not name this branch and worktree and is not proven to be the inherited file the
+default branch keeps (the line gives the reason; "An inherited `HANDOFF.md`", below), when this session's store file is still there
 afterwards, and outside a git repository), `uncommitted changes`, `this is the main
 checkout`, no output at all (the block stopped early), or Step 4 not run. A symlink at any of
 those paths is rejected, not resolved: `/handoff` and `/pickup` make none there, so one means the
@@ -770,6 +828,40 @@ handoff copy that exists only in the worktree would go with it. The `HANDOFF.md`
 say safe (or the listed losses still wait on my yes: I have not accepted them, and no standing
 yes covers every one, Step 2), skip this step and say the handoff was left where it is. Either way, Step 3 comes next and writes this result into the note (Step 3,
 "The note follows Step 4").
+
+**An inherited `HANDOFF.md`.** In a repo that tracks `HANDOFF.md`, `/handoff` commits it only on
+the default branch, so a new worktree checks out the default branch's copy, which names the
+default branch and the main checkout. That file is not this session's handoff, and removing the
+worktree loses nothing of it while the default branch holds the same bytes. This session's own
+handoff in the store is archived as always (the loop takes the store's entries first). The block
+then leaves such a file in place, untouched, and can end with one of its two success lines
+(`archive complete: …`, or `(no handoff for this session — nothing to archive)` when there was
+none to archive), only when the function `dv_inherited_handoff` proves all of this on reads made
+in this run: one regular file at the path `HANDOFF.md`, mode `100644`, with the same bytes
+(hashed with no filters) in the worktree, in a single plain index entry (stage 0, no
+assume-unchanged or skip-worktree flag), at HEAD and at the tip of origin's default branch, a
+commit already in this repository (a fetch, such as Step 1's, must have brought it). Origin
+names that branch and its tip itself, in one answer to `git ls-remote --symref origin HEAD` made
+in this run; the local `origin/HEAD`, which a fetch need not update, and local branches are not
+read. So the proof is about the branch origin named as its default at that read, and says
+nothing about the branch after it. It then prints a `left in place:` line naming the blob, that
+branch and its tip. That this branch's work is merged is Step 2's check, which Step 4 needs
+before it runs: no commit here that is not on the default branch as Step 1 names it, from the
+local `origin/HEAD` or else a local `main` or `master`, compared as `origin/<name>` when that
+remote-tracking ref exists and as the local branch otherwise. That branch can differ from the one
+origin names as its default now (after origin makes another branch its default, say), and Step 2
+does not check that they are the same; that gap is tracked in VIL-1302. Anything else keeps the
+refusal: a staged or unstaged change, a file that branch at that tip lacks or holds with other
+bytes, mode or type, the owner-execute bit set in the worktree, a conflicted, flagged or missing
+index entry, an answer from origin that does not name one default branch with one tip (a
+detached `HEAD` on origin, say), a repo with no reachable origin, that tip not yet fetched, or a
+read that fails.
+Each ends in `ARCHIVE INCOMPLETE` with the first thing the proof could not show, so the note is
+`not confirmed safe` (Step 3, "The note follows Step 4", case 2), and every other check in the
+block still applies. A `HANDOFF.md` that is a symlink or not a regular file never reaches the
+proof: the block refuses it before anything moves. The reply's line on where the handoff went
+names the `left in place:` line. `dv:director-mode`'s recheck makes the same proof again on its
+own reads before any removal ("The closeout recheck", "The handoff check").
 
 ### Step 3 — Write the parent note and copy it
 
@@ -803,6 +895,85 @@ CLEANUP THE PARENT OWNS
 
 REPLY NEEDED: <no | yes: the question; with a Head, its Qk>
 ```
+
+**Open decisions on the ticket.** Before you write WAITING ON, read the comments
+(`list_comments`) of the ticket and of each other ticket that this session, or an earlier one on
+this ticket, wrote an open decision on (`dv:manager-mode`, "An open decision on the ticket"; the
+other tickets come from your written state, the handoff and earlier copies of the note), and
+find every open decision there, this session's and earlier sessions'. One whose closing record
+counts is settled: leave it out of WAITING ON, and so out of the REPLY NEEDED line. Every copy of
+the note reads them afresh. Every other open decision is still open and goes under WAITING ON
+(with a Head, as an item that keeps its key: "With a Head", "Open items"), its entry naming the
+link of any closing record that doesn't count, so the Director can check it ("A record the
+Director confirms", below). A closing record counts only when all of these hold:
+
+- It is a comment on the open decision's own ticket in `dv:manager-mode`'s closing form, outside
+  every excerpt, and its `Key:` is the open decision's original key, compared exactly as the
+  whole value.
+- Its `Settled by:` is one that form allows for this decision, judged against the open
+  decision's own fields: the verified Director with an answer that counts (its `Confirmed` line
+  included, below); my own explicit yes with its source; with a Head, for a choice a written
+  rule reserves for someone else's explicit yes, the yes, with its source, of the person the open
+  decision's `Reserved:` names; `own call`, only for a decision of a kind `dv:manager-mode`'s
+  "'Ask David' becomes this" makes the session's own; or `way forward`, only when the way
+  forward, which needs no one's yes, settled it.
+- Its settlement is one you can verify yourself. A yes, mine or that person's, in its source
+  (below), you can verify whoever posted the record. The other three rest on what only the
+  closing session saw (the Director's reply from its verified `from` address, its own call, its
+  own way forward), so they count only in a closing record this session posted itself: one your
+  written state records, by its comment id and text, with the answer or call it rests on, and
+  whose text on the ticket still matches it. A record another session or the Director posted
+  with one of those three doesn't count here; the decision stays listed with that record's link
+  until your own closing record on the Director's confirmation of it reads back ("A record the
+  Director confirms"). With a Head, a
+  decision under `dv:director-mode`'s "What no default decides" (`Reversible: no`, `CEO's 1%:
+  yes`, or a `Reserved:` other than none) counts only as that bullet says, never by `own call`,
+  `way forward` or the Director's own answer. A yes counts only once you have checked its source
+  yourself, as `dv:director-mode`'s "An approval travels in its own field" says: that person's
+  own ticket comment (its Linear author that person's own account; for mine, my own account) or
+  that person's message in a chat you can read. A source you can't read (a chat that isn't yours)
+  keeps the decision open, and so does a copy of the words in anyone else's comment. The Head's
+  advice, a timeout, a send, an acknowledgement, a `Forwarded to the Head`, or a yes with no
+  source or another author keeps it open.
+- Its `Verified:` names a check and a result that shows the action done, and, where this session
+  can run that check now (`get_issue` for a ticket's state, `gh pr view` for a PR), the action
+  still stands: the result it names, or a later one the work reached in its normal course (a
+  ticket set to In Review now Done, a PR opened now merged). A check that fails, or a result that
+  shows the action undone (the ticket moved back, the PR closed unmerged, the change reverted),
+  keeps the decision open.
+- No other closing record for that key names another `Answer:`. Two that disagree keep it open.
+
+**A record the Director confirms.** A closing record that another session or the Director
+posted, settled by the Director, `own call` or `way forward`, never counts here itself, but the
+Director can confirm it to this session: the verified Director's acknowledgement of a copy of
+this note (with no Head, its reply to that copy, from the `from` address of the Director the
+probe verified, which is why such a copy goes by SendMessage: "Deliver the note") has a line `Confirmed, VIL-N, Qk: <that record's link>`, its
+link naming a closing record this copy lists, compared exactly, and its `VIL-N` and `Qk` those of
+that record's `Key:` (`dv:director-mode`, "Take closeout notes"). It confirms only a record that
+meets every condition above but the third, which the line stands in for: so its `Settled by:`
+must be one the form allows for this decision, and with a Head a `Confirmed` line for a decision
+under "What no default decides" confirms nothing. That line is then the Director's answer that
+counts, given to this session. On it, run the record's `Verified:` check yourself, and when it shows the
+action still standing, post your own closing record for that key in `dv:manager-mode`'s form:
+its action and `Answer:` the confirmed record's, word for word; its `Verified:` your check and
+its result; its `Settled by:` the verified Director, by its ListAgents name, with that
+`Confirmed` line. Post it under the item's pickup note too when that note is on another ticket,
+read it back, and write it and the line in your written state. Your own record then counts, so
+write the note again (Step 3) and send that copy to the same Director as the first one went (a
+later copy is a new note, not a resend: "Deliver the note", step 5): its WAITING ON leaves the
+decision out, for the Director's check on the note (`dv:director-mode`, "End a finished worktree
+session", check 1). When the check fails, or the line names no closing record this copy lists,
+the decision stays listed: write the note again all the same, its entry saying the line was not
+used and why, and send that copy the same way, so the Director's check reads why (with a Head,
+the line takes nothing, and the item is mailed: "The acknowledgement"). A later session on the ticket lists the decision again until the Director
+confirms it to that session too.
+
+A read that fails or can't be done keeps every open decision this session knows of (from its
+written state, the handoff and earlier copies of the note) under WAITING ON, and WAITING ON also
+gets the line `Open decisions on <ticket id>: not read (<the error, or why the read can't be
+done>)`, so it is never `none` while a ticket's open decisions are unread. That line is not an
+item: it has no Qk, is mailed to no one and is never handed over, and a later copy whose read
+succeeds leaves it out. With no ticket, there is nothing on a ticket to read.
 
 **The note follows Step 4.** The Worktree line and CLEANUP say what Step 4 printed in this
 turn. Only the first case names a removal command:
@@ -841,7 +1012,8 @@ ends anyway, the Director reads the worktree's latest saved note before it remov
 a note that never reached it included, and keeps the worktree on those verdicts too, and when it
 finds no note (one saved before a branch rename or a detached HEAD, or hidden by a newer copy
 for another worktree, counts as none). Its recheck before a removal also needs the worktree's
-`HANDOFF.md`, if there is one, to match an archived copy in `handoffs/_done/`, byte for byte
+`HANDOFF.md`, if there is one, to match an archived copy in `handoffs/_done/`, byte for byte, or
+to be proven on its own reads the inherited file the default branch keeps, as Step 4 proves it
 (`dv:director-mode`, "Take closeout notes", "Merge and clean up" and "End a finished worktree
 session", "The closeout recheck").
 
@@ -1062,8 +1234,17 @@ replied; a terminal input receipt (`input_accepted`, a turn seen to start) is ne
 authorizes a release or `worker_done`. Wait for the Director's reply (the outcome "note sent and
 replied") before `dv:manager-mode` lets the session send `worker_done`. With a Head, every
 session takes the chat path the same way, and that reply is the acknowledgement ("With a Head",
-"Delivery" and "The acknowledgement"). Every other session
-routes as the bullets say.
+"Delivery" and "The acknowledgement"). With no Head, a copy whose WAITING ON names a closing
+record that doesn't count (Step 3, "Open decisions on the ticket") takes the chat path the same
+way, even with exactly one qualifying terminal, and so does every later copy once one has gone
+by SendMessage (step 5): the Director confirms such a record only in its reply to a note sent by
+SendMessage, the only kind with a `from` address to reply to (`dv:director-mode`, "Take closeout
+notes"), so a copy typed into its terminal or pasted gets no `Confirmed` line. While no copy has
+gone by SendMessage, when that path can't run (Codex) or ends with the copy not sent (the
+outcomes "not sent" and "answered but not verified", below), its "send nothing" ends only that
+path: the terminal bullets route that copy, and every later one, after all (with no qualifying
+terminal, the copy stays not sent), unless the session is supervised, and the decision stays
+listed. Every other session routes as the bullets say.
 
 - Exactly one qualifying terminal (not for a supervised session): send the copy Step 3 saved in
   this turn (in a later turn, run Steps 1, 2, 4 and 3 again first, Step 3's "One saved copy per
@@ -1138,7 +1319,7 @@ routes as the bullets say.
      Closeout note, <ticket id, or the branch when there is none>: <the note's Worktree verdict line>
      Saved at: <note path>
      <the note, from its Worktree line to its REPLY NEEDED line>
-     Please reply with one line to say you received it.
+     Please reply with one line to say you received it, plus any Confirmed line dv:director-mode's "Take closeout notes" gives.
      ```
 
      With a Head, the last line differs ("With a Head", "Delivery").
@@ -1150,7 +1331,9 @@ routes as the bullets say.
      turn of that send, Steps 1, 2 and 4 run again and Step 3 saves a new copy, which is the one
      sent. If that
      second note send fails too, send nothing more and report the note not sent. After a send that
-     succeeded, resend neither the probe nor the note.
+     succeeded, resend neither the probe nor the note. A later copy that Step 3's "A record the
+     Director confirms" or "With a Head" sends is a new note, not a resend: it goes the same way, to
+     the Director already verified.
 
   Report one of these outcomes: not sent, naming what failed or could not run; probe sent, the
   note waits for the answers; send failed and probe sent again, the note waits for the answers;
@@ -1283,7 +1466,9 @@ line form in this section that names `VIL-N` takes the branch in its place, apar
 subject ("Mail to him").
 
 - An item that already has a key keeps it: a question asked earlier on this ticket that is
-  still open (`dv:manager-mode`, "With a Head"), by this session or by one before it.
+  still open (`dv:manager-mode`, "With a Head"), by this session or by one before it, such as an
+  open decision on the ticket with no closing record that counts (Step 3, "Open decisions on the
+  ticket").
 - A new item takes the next Qk this session has not used: above every Qk in its written state, in
   the ticket's records under its session ID and in the note. Its original key is `VIL-N/<session
   ID>/Qk` (`dv:director-mode`, "A record on the ticket for each Qk"), and every later copy of the
@@ -1310,14 +1495,18 @@ pickup note reads back, the reply says so and the item is not handed over. With 
 no log.
 
 An item stays open until a `Closed` reply under its pickup note closes it (`dv:director-mode`, "A
-closeout item"): a send, an acknowledgement, an answer or advice closes nothing. While this
+closeout item"): a send, an acknowledgement, an answer or advice closes nothing. An item that is
+also an open decision on the ticket closes only by a closing record that counts (Step 3, "Open
+decisions on the ticket"), on the open decision's own ticket, and posted under its pickup note
+too when that note is on another ticket; a `Closed` reply not in that form leaves it open. While this
 session runs, it closes its items: only after the action an item calls for has been carried out,
 by it or by the Director, and it has verified the result in the system that action changed, such
 as the ticket's state read back with `get_issue`, or for the losses Step 4's success line. Before
 each later copy, check again any action an answer called for. Until it closes, every copy of the
 note lists it; a `Closed` reply that can't be posted or doesn't read back is posted in a later
 turn, and until then the item stays open. An item with no pickup note closes by a `Closed` comment
-on the ticket, or, when none can be posted, in the reply, with what was done and the check. Once
+on the ticket, or, when none can be posted, in the reply, with what was done and the check; an
+item that is also an open decision stays open until its closing record reads back. Once
 this session has ended, its open items are the Director's to resume (`dv:director-mode`, "Take
 closeout notes"). When an item closes, write the note again (Step 3) and send that copy as
 "Delivery" says, so the Director's check on the note reads the new WAITING ON.
@@ -1327,7 +1516,7 @@ note" (the "None" case, steps 1 to 5), as for a supervised session, even with ex
 qualifying terminal. In the note's message (step 5), the last line reads instead:
 
 ```
-Reply with "Closeout note received, <ticket id, or the branch>: <note path>", then one line only for each Qk under WAITING ON that you decided or forwarded to the Head by your own mail, as dv:director-mode's "Take closeout notes" says.
+Reply with "Closeout note received, <ticket id, or the branch>: <note path>", then one line only for each Qk under WAITING ON that you decided or forwarded to the Head by your own mail, and one Confirmed line for each open decision whose closing record you confirm (two that share a Qk get one each), as dv:director-mode's "Take closeout notes" says.
 ```
 
 A later copy is a new note, not a resend: it goes the same way, to the Director already
@@ -1339,7 +1528,8 @@ the Director's, as step 3 checks the probe's answer, and whose first line is `Cl
 received, <ticket id, or the branch>: <the path on the sent message's Saved at: line>`, compared
 as text. Any other reply is not one, and the wait goes on. The sender check (the `from-name` and
 the address are the verified Director's) applies to the whole acknowledgement. It takes an item
-when its line for that Qk is one of these:
+when a line for it is one of these (an `Answer` or `Forwarded to the Head` line names the item by
+its Qk, a `Confirmed` line by its closing record's link):
 
 - `Answer, VIL-N, Qk: <option>`, when that line passes `dv:manager-mode`'s "What counts as the
   answer" checks other than the one that the reply starts with `Answer`: it names one of that
@@ -1352,11 +1542,18 @@ when its line for that Qk is one of these:
 - `Forwarded to the Head, VIL-N, Qk: <the way forward>`, except in a note with no ticket. The
   Director sends it only once its own mail of the item has read back (`dv:director-mode`, "A
   closeout item"). Take the way forward.
+- `Confirmed, VIL-N, Qk: <a closing record's link>`, for an open decision this copy lists with
+  that record's link, when it confirms that record and your rerun of the record's `Verified:`
+  check shows the action still standing (Step 3, "A record the Director confirms"); otherwise it
+  takes nothing, and the item is mailed like any other the acknowledgement doesn't take. Post
+  your own closing record on it; the item stays open until that record reads back.
 
-A line whose Qk fits more than one item the copy lists takes none of them.
+A line whose Qk fits more than one item the copy lists takes none of them, except a `Confirmed`
+line, which goes by the record its link names: that record's `Key:` is one item's whole key, so
+two items that share a Qk can each be taken by a `Confirmed` line of its own.
 
-An acknowledgement leaves out the line of an item the Director neither decided nor delivered by
-its own mail; it is still a valid acknowledgement, and this session then mails that item to the
+An acknowledgement leaves out the line of an item the Director neither decided, delivered by its
+own mail nor confirmed; it is still a valid acknowledgement, and this session then mails that item to the
 Head, as the next paragraph says.
 
 When the acknowledgement arrives, stop the timer and report "note sent and acknowledged", quoting
@@ -1368,8 +1565,8 @@ is undone.
 
 **Handed over.** An item's entry reads `Handed over: yes` only when all three of these read back
 as the copy is written: an acknowledgement from the Director took it with `Forwarded to the
-Head` (an `Answer` leaves an action to carry out, and this session's own mail gives the item to
-no Director, so neither counts); `list_comments` on its ticket shows its pickup note; and nothing more is owed by this session (it is not the losses item, which needs Step 4; the way forward its `Forwarded` line names asks nothing of this session that is still undone; and no answer that counts, and no reply from him under its records or by mail, calls for an action of this session's still undone). Every other entry reads `Handed over: no`,
+Head` (an `Answer` or a `Confirmed` line leaves an action to carry out, and this session's own
+mail gives the item to no Director, so none of them counts); `list_comments` on its ticket shows its pickup note; and nothing more is owed by this session (it is not the losses item, which needs Step 4; the way forward its `Forwarded` line names asks nothing of this session that is still undone; and no answer that counts, and no reply from him under its records or by mail, calls for an action of this session's still undone). Every other entry reads `Handed over: no`,
 and so does every item with no ticket; a read that fails or can't be done gives
 no. A handed-over item stays open, and every copy still lists it, but it no longer holds this
 session: the Director's check on the note, and `dv:manager-mode`'s `worker_done`, let it pass
@@ -1463,8 +1660,9 @@ acknowledgement takes it (with his answers advisory, that can be long). He can g
 than once (its pickup note, an earlier send of the question, a Director's forward, this session's
 sends), each time as advice. A session that stops after a send but before the next saved copy
 loses that send's result, so a later run can mail the item again, even under the same key. Two
-earlier items that share a Qk (from two earlier sessions) are taken by no acknowledgement line, so
-they are mailed and never handed over. Not yet tested live.
+earlier items that share a Qk (from two earlier sessions) are taken by no `Answer` or `Forwarded
+to the Head` line, so unless a `Confirmed` line takes one by its record's link, they are mailed
+and never handed over. Not yet tested live.
 
 ## Notes
 

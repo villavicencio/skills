@@ -1,13 +1,12 @@
-# dv — v0.63.3
+# dv — v0.64.2
 
 Minor release. A repository's registered department Head can ask its Director for
 `open worktree VIL-N` by Orca mail, and the Director runs the same checks, start and kickoff as
 for David's own command once the Head's own chat record shows that he sent the request.
 `dv:new-project` writes the `Head:` line for a new repository that has an assigned Head.
 
-Numbering: 0.63.3 follows 0.63.0 (skills PR 144, merged), which this branch merged in. The
-Director set 0.63.3 so that this PR merges after skills PRs 143 (0.63.1) and 142 (0.63.2). If a
-version above 0.63.3 merges first, this version is picked again at the merge, since a release
+Numbering: 0.64.2 follows 0.64.1 (skills PR 142, merged), which this branch merged in. If a
+version above 0.64.2 merges first, this version is picked again at the merge, since a release
 can't go below the highest one.
 
 Why: a Director asked David to repeat `open worktree VIL-N` even when the repository's Head had
@@ -118,7 +117,7 @@ record instead (the ticket's Q1).
   answer, and that his answers stay advisory until VIL-1193 ships.
 - **README** and **plugin.json:** the `dv:director-mode` and `dv:new-project` entries, and the
   version.
-- **`scripts/head_wait.py`:** `VERSION` moves to `0.63.3` with the plugin, as its test requires;
+- **`scripts/head_wait.py`:** `VERSION` moves to `0.64.2` with the plugin, as its test requires;
   `scripts/head_request_check.py` carries the same `VERSION`, and its test checks it too.
 
 ## Unchanged

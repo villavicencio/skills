@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.64.2"
+  version: "0.65.0"
 ---
 
 # /closeout — close out a finished worktree session
@@ -604,6 +604,208 @@ the shared store into `handoffs/_done/`, the way `/pickup` does for a branch who
 which `/pickup` never archives: the handoff is found by the worktree path it records, and archived
 under the name `/pickup` looks for. Nothing is deleted and no earlier archive is overwritten.
 
+Step 4 has two blocks. Run the read-only block first. It reads git, the store, `_done` and the
+worktree's `HANDOFF.md` (and asks origin for its default branch when that file names another
+branch), and no command in it writes a file, so a session with nothing to archive finishes Step 4
+without asking to move or copy one (Claude Code 2.1.332 has refused the archive block in headless
+and unattended sessions even when there was nothing to move; VIL-1264, 2026-11-28). It finds this
+session's handoff by the archive block's own rules, proves an inherited `HANDOFF.md` with the same
+function ("An inherited `HANDOFF.md`", below) and fails closed the same way. Its last line
+decides what comes next:
+
+- One of the two success lines, `(no handoff for this session — nothing to archive)` or
+  `archive complete: this session's handoff is in <store>/_done` (`_done` already holds a handoff
+  archived under the name `/pickup` looks for, and nothing is left to archive): Step 4 is done.
+  Don't run the archive block.
+- `handoff found, not archived yet: <each file> — run Step 4's archive block next`: run the
+  archive block, in the same turn. It makes every check again itself, and its last line is Step
+  4's result. If the archive block is refused or prints nothing, Step 4 ends on the `handoff
+  found` line, and the archive is not confirmed. Don't move or copy the handoff any other way.
+- Anything else (`ARCHIVE INCOMPLETE`, `uncommitted changes`, `this is the main checkout`, or no
+  output at all): Step 4 stops with that line and archives nothing. Don't run the archive block.
+
+The read-only block:
+
+```bash
+# Step 4, read-only block. It only reads: git (origin's default branch too, for an inherited
+# HANDOFF.md), the handoff store, its _done and the worktree's HANDOFF.md. Its checks are the
+# archive block's own (all but the timestamp, which only names an archive), the inherited
+# HANDOFF.md proof included, made and failing the same way: a failed read, a here-doc whose
+# sentinel line is missing, a symlink or an entry of the wrong kind prints ARCHIVE INCOMPLETE,
+# never a success line. A handoff the archive block would act on prints "handoff found, not
+# archived yet", never a success line. git status runs without its optional index lock, so no
+# command here writes a file.
+if ! git rev-parse --git-dir >/dev/null 2>/dev/null; then
+  echo "!! ARCHIVE INCOMPLETE: not a git repository — nothing archived"
+else
+  PFAIL=""; TOP=""; MAIN=""; STORE=""; B=""; SLUG=""
+  TOP=$(git rev-parse --show-toplevel) && [ -d "$TOP" ] || PFAIL="$PFAIL; the worktree's top could not be read"
+  if WTL=$(git worktree list --porcelain) && MAIN=$(printf '%s\n' "$WTL" | sed -n '/^worktree /{s/^worktree //p;q;}') && [ -n "$MAIN" ]; then :
+  else MAIN=""; PFAIL="$PFAIL; the main checkout could not be read"; fi
+  # cd's own output (a shell hook that prints on cd) stays out of GA.
+  if GCD=$(git rev-parse --git-common-dir) && GA=$(cd "$GCD" >/dev/null 2>/dev/null && pwd -P) && [ -d "$GA" ]; then STORE="$GA/handoffs"
+  else PFAIL="$PFAIL; the handoff store could not be resolved"; fi
+  B=$(git branch --show-current) || PFAIL="$PFAIL; git branch --show-current failed"
+  if [ -n "$B" ]; then SLUG=$(printf '%s' "$B" | sed -e 's/%/%25/g' -e 's#/#%2F#g') || PFAIL="$PFAIL; encoding the branch name failed"
+  elif HS=$(git rev-parse HEAD) && [ -n "$HS" ]; then SLUG="detached-$HS"
+  else PFAIL="$PFAIL; HEAD could not be read"; fi
+  [ -n "$SLUG" ] || PFAIL="$PFAIL; the handoff name could not be worked out"
+  if [ -n "$STORE" ]; then
+    if [ -L "$STORE" ]; then PFAIL="$PFAIL; $STORE is a symlink"
+    elif [ -e "$STORE" ] && [ ! -d "$STORE" ]; then PFAIL="$PFAIL; $STORE is not a directory"
+    elif [ -L "$STORE/_done" ]; then PFAIL="$PFAIL; $STORE/_done is a symlink"
+    elif [ -e "$STORE/_done" ] && [ ! -d "$STORE/_done" ]; then PFAIL="$PFAIL; $STORE/_done is not a directory"; fi
+  fi
+  if [ -n "$TOP" ]; then
+    if [ -L "$TOP/HANDOFF.md" ]; then PFAIL="$PFAIL; $TOP/HANDOFF.md is a symlink"
+    elif [ -e "$TOP/HANDOFF.md" ] && [ ! -f "$TOP/HANDOFF.md" ]; then PFAIL="$PFAIL; $TOP/HANDOFF.md is not a regular file"; fi
+  fi
+  # The tree must be clean, HANDOFF.md aside, filtered in the shell as the archive block does.
+  DIRTY=""; ST=""; SEEN=""
+  if [ -z "$PFAIL" ] && [ "$TOP" != "$MAIN" ]; then
+    if ST=$(git --no-optional-locks status --porcelain --untracked-files=all); then
+      while IFS= read -r l; do case "$l" in __ST_END__) SEEN=1 ;; ""|??" HANDOFF.md") ;; *) DIRTY=1 ;; esac; done <<ST_END
+$ST
+__ST_END__
+ST_END
+      [ -n "$SEEN" ] || PFAIL="$PFAIL; the clean-tree check did not run"
+    else PFAIL="$PFAIL; git status failed"; fi
+  fi
+  if [ -n "$PFAIL" ]; then
+    echo "!! ARCHIVE INCOMPLETE: ${PFAIL#; } — nothing archived; offer no removal until this is fixed"
+  elif [ "$TOP" = "$MAIN" ]; then
+    echo "(this is the main checkout — nothing archived)"
+  elif [ -n "$DIRTY" ]; then
+    echo "!! uncommitted changes — not safe to delete, nothing archived"
+  else
+    RFAIL=""; LIST=""; FOUND=""
+    # The proof that a HANDOFF.md naming another branch or worktree is the tracked file this
+    # worktree inherited, and that the default branch keeps it: one regular file at the path
+    # HANDOFF.md, mode 100644, with the same bytes (hashed with no filters) in the worktree, in a
+    # single plain index entry (stage 0, tag H: no assume-unchanged or skip-worktree flag), at
+    # HEAD, and at the tip of origin's default branch, a commit that must already be here. Origin
+    # names that branch and its tip itself, in one answer to git ls-remote --symref origin HEAD;
+    # the local origin/HEAD (a fetch need not update it) and local branches are not read. Each
+    # read is checked. It sets IHOK to what it proved, or IHWHY to the first thing it could not
+    # prove.
+    # The archive block and dv:director-mode's handoff check hold the same function, word for word.
+    dv_inherited_handoff() {
+      IHOK=""; IHWHY=""; IHF="$TOP/HANDOFF.md"; IHTAB=$(printf '\t'); IHNL='
+'
+      if [ -L "$IHF" ] || [ ! -f "$IHF" ]; then IHWHY="it is not a regular file"; return; fi
+      if ! IHL=$(command ls -ld -- "$IHF") || [ -z "$IHL" ]; then IHWHY="reading its mode failed"; return; fi
+      case "$IHL" in
+        (-??[xs]*) IHWHY="its owner-execute bit is set, so it is not a plain 100644 file"; return ;;
+        (-*) ;;
+        (*) IHWHY="it is not a regular file"; return ;;
+      esac
+      if ! IHW=$(git -C "$TOP" hash-object --no-filters -- "$IHF") || [ -z "$IHW" ]; then IHWHY="hashing it failed"; return; fi
+      if ! IHI=$(git -C "$TOP" ls-files -s -v -- HANDOFF.md); then IHWHY="reading the index failed"; return; fi
+      case "$IHI" in
+        ("") IHWHY="the index has no entry for it (it is not tracked)"; return ;;
+        (*"$IHNL"*) IHWHY="the index has more than one entry for it (a conflict leaves one per stage)"; return ;;
+        (*"${IHTAB}HANDOFF.md") ;;
+        (*) IHWHY="the index entry is not for the path HANDOFF.md"; return ;;
+      esac
+      IHE=${IHI%"${IHTAB}HANDOFF.md"}; IHG=${IHE%% *}; IHE=${IHE#* }; IHM=${IHE%% *}; IHE=${IHE#* }
+      IHB=${IHE%% *}; IHS=${IHE#* }
+      if [ "$IHS" != 0 ]; then IHWHY="the index entry is conflicted (stage $IHS)"; return; fi
+      if [ "$IHG" != H ]; then IHWHY="the index entry carries the tag $IHG, not H (assume-unchanged or skip-worktree hides changes from git)"; return; fi
+      if [ "$IHM" != 100644 ]; then IHWHY="the index entry's mode is $IHM, not 100644"; return; fi
+      if [ "$IHB" != "$IHW" ]; then IHWHY="its bytes differ from the index entry (an unstaged change)"; return; fi
+      if ! IHH=$(git -C "$TOP" ls-tree HEAD -- HANDOFF.md); then IHWHY="reading HEAD's tree failed"; return; fi
+      if [ -z "$IHH" ]; then IHWHY="HEAD has no HANDOFF.md (it is only staged)"; return; fi
+      if [ "$IHH" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="the index entry differs from HEAD's (a staged change)"; return; fi
+      if ! IHR=$(git -C "$TOP" ls-remote --symref origin HEAD); then IHWHY="asking origin for its default branch and that branch's tip failed (git ls-remote --symref origin HEAD)"; return; fi
+      IHA=$(printf '%s\n' "$IHR" | awk -F '\t' '$(2) != "HEAD" { next } $(1) ~ /^ref: / { n++; d = substr($(1), 6); next } { t++; s = $(1) } END { if (n == 1 && t == 1 && d ~ /^refs\/heads\/./) print s " " substr(d, 12) }')
+      if [ -z "$IHA" ]; then IHWHY="origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD)"; return; fi
+      IHT=${IHA%% *}; IHD=${IHA#* }
+      if ! git -C "$TOP" cat-file -e "$IHT^{commit}" 2>/dev/null; then IHWHY="origin's tip of $IHD ($IHT) is not in this repository yet (fetch, then check again)"; return; fi
+      if ! IHO=$(git -C "$TOP" ls-tree "$IHT" -- HANDOFF.md); then IHWHY="reading the tree of $IHD failed"; return; fi
+      if [ -z "$IHO" ]; then IHWHY="$IHD at origin's tip $IHT has no HANDOFF.md"; return; fi
+      if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHD at origin's tip $IHT holds a different HANDOFF.md (other bytes, mode or type)"; return; fi
+      IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index, HEAD and $IHD at origin's tip $IHT"
+    }
+    if [ -d "$STORE" ]; then
+      if FL=$(find "$STORE" -maxdepth 1 -type f -name '*.md'); then
+        LIST=$(printf '%s\n' "$FL" | sort) || RFAIL="$RFAIL; sorting the handoff store's listing failed"
+        if NREG=$(find "$STORE" -maxdepth 1 -name '*.md' ! -type f); then
+          [ -z "$NREG" ] || RFAIL="$RFAIL; the handoff store holds a .md entry that is not a regular file: $(printf '%s' "$NREG" | tr '\n' ' ')"
+        else RFAIL="$RFAIL; listing the handoff store's other entries failed"; fi
+      else RFAIL="$RFAIL; listing the handoff store failed"; fi
+    fi
+    [ -f "$TOP/HANDOFF.md" ] && LIST=$(printf '%s\n%s\n' "$LIST" "$TOP/HANDOFF.md")
+    [ -n "$RFAIL" ] && LIST=""
+    LSEEN=""
+    while IFS= read -r f; do
+      [ "$f" = __LIST_END__ ] && { LSEEN=1; continue; }
+      [ -n "$f" ] || continue
+      if ! fm=$(sed -n '2,/^---$/{/^---$/!p;}' "$f"); then RFAIL="$RFAIL; reading $f failed"; continue; fi
+      if ! fb=$(printf '%s\n' "$fm" | sed -n '/^branch:/{s/^branch: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p;q;}') ||
+         ! fw=$(printf '%s\n' "$fm" | sed -n '/^worktree:/{s/^worktree: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p;q;}'); then
+        RFAIL="$RFAIL; reading the front matter of $f failed"; continue
+      fi
+      mine=""
+      [ "$f" = "$STORE/$SLUG.md" ] && mine=1
+      [ "$fw" = "$TOP" ] && [ "$fb" = "${B:-(detached)}" ] && mine=1
+      # A HANDOFF.md that does not name this branch and worktree is left in place only when the
+      # proof above shows it is the inherited file the default branch keeps, as in the archive
+      # block; otherwise it fails, with the first thing the proof could not show.
+      if [ -z "$mine" ] && [ "$f" = "$TOP/HANDOFF.md" ]; then
+        dv_inherited_handoff
+        if [ -n "$IHOK" ]; then echo "left in place: $f names another branch or worktree, and it is inherited: $IHOK"
+        else RFAIL="$RFAIL; $f does not name this branch and worktree, and it is not proven to be an inherited file the default branch keeps: $IHWHY; so it was not archived"; fi
+        continue
+      fi
+      [ -n "$mine" ] || continue
+      # A store file of this session's always needs the archive block. HANDOFF.md needs it when
+      # no regular file in _done matches it byte for byte, as the archive block decides (that
+      # block may still find it a copy of the store file it moves first).
+      if [ "$f" = "$TOP/HANDOFF.md" ] && [ -d "$STORE/_done" ]; then
+        if ! DL=$(find "$STORE/_done" -maxdepth 1 -type f -name "$SLUG.*.md"); then RFAIL="$RFAIL; listing $STORE/_done failed"; continue; fi
+        # cmp exits 0 for the same bytes, 1 for different ones, 2 or more for an error.
+        dup=""; DSEEN=""; DERR=""
+        while IFS= read -r a; do
+          [ "$a" = __DL_END__ ] && { DSEEN=1; continue; }
+          [ -n "$a" ] || continue
+          cmp -s "$a" "$f"; rc=$?
+          if [ "$rc" = 0 ]; then dup=1; elif [ "$rc" != 1 ]; then DERR=1; fi
+        done <<DL_END
+$DL
+__DL_END__
+DL_END
+        [ -n "$DSEEN" ] || { RFAIL="$RFAIL; the duplicate check against $STORE/_done did not run"; continue; }
+        [ -z "$DERR" ] || { RFAIL="$RFAIL; comparing HANDOFF.md with an archived copy failed"; continue; }
+        [ -n "$dup" ] && continue
+      fi
+      FOUND="$FOUND; $f"
+    done <<LIST_END
+$LIST
+__LIST_END__
+LIST_END
+    [ -n "$LSEEN" ] || RFAIL="$RFAIL; the handoff list could not be read"
+    # This session's store slot holds only a handoff the loop found; anything else there fails.
+    if [ -z "$FOUND" ] && { [ -e "$STORE/$SLUG.md" ] || [ -L "$STORE/$SLUG.md" ]; }; then RFAIL="$RFAIL; $STORE/$SLUG.md is in the store but was not read as this session's handoff"; fi
+    # A failed listing of _done is not "no handoff", as in the archive block; the store, _done
+    # and HANDOFF.md are checked for a symlink once more, last.
+    DONE=""
+    if [ -d "$STORE/_done" ]; then
+      DONE=$(find "$STORE/_done" -maxdepth 1 -type f -name "$SLUG.*.md") || RFAIL="$RFAIL; listing $STORE/_done failed"
+    elif [ -e "$STORE/_done" ]; then RFAIL="$RFAIL; $STORE/_done is not a directory"; fi
+    [ -L "$STORE" ] && RFAIL="$RFAIL; $STORE is a symlink"
+    [ -L "$STORE/_done" ] && RFAIL="$RFAIL; $STORE/_done is a symlink"
+    [ -L "$TOP/HANDOFF.md" ] && RFAIL="$RFAIL; $TOP/HANDOFF.md is a symlink"
+    if [ -n "$RFAIL" ]; then echo "!! ARCHIVE INCOMPLETE: ${RFAIL#; } — nothing archived; offer no removal until this is fixed"
+    elif [ -n "$FOUND" ]; then echo "handoff found, not archived yet: ${FOUND#; } — run Step 4's archive block next"
+    elif [ -z "$DONE" ]; then echo "(no handoff for this session — nothing to archive)"
+    else echo "archive complete: this session's handoff is in $STORE/_done"; fi
+  fi
+fi
+```
+
+The archive block, run only when the read-only block's last line in this turn is `handoff found,
+not archived yet: …`:
+
 ```bash
 # Fails closed: every command whose failure could look like success adds to PFAIL (before
 # anything moves) or AFAIL (after), and either one prints ARCHIVE INCOMPLETE instead of a success
@@ -807,23 +1009,31 @@ LIST_END
 fi
 ```
 
-The archive is confirmed only when the block's last line is one of its two success lines:
-`archive complete: this session's handoff is in <store>/_done` or `(no handoff for this session —
-nothing to archive)`. The `archived:` and `left in place:` lines alone do not confirm it. Every other outcome leaves
-the archive not confirmed: `ARCHIVE INCOMPLETE` (say what failed; the block prints it when a
-command whose failure could look like success fails, when the store, `_done` or `HANDOFF.md` path
-is a symlink or of the wrong kind (checked before anything moves, and for a symlink again at the
-end, `HANDOFF.md` also right before its copy), when a `.md` entry at the store's top level is not a regular file (a symlink, say),
-when a file it archived in this run is not a regular file in `_done` at the end, when a here-doc it reads could not be read to its end (each of the three
-ends with a sentinel line), when `cmp` errors (exit 2 or more) in the duplicate check, when a `HANDOFF.md` in the
-worktree does not name this branch and worktree and is not proven to be the inherited file the
-default branch keeps (the line gives the reason; "An inherited `HANDOFF.md`", below), when this session's store file is still there
-afterwards, and outside a git repository), `uncommitted changes`, `this is the main
-checkout`, no output at all (the block stopped early), or Step 4 not run. A symlink at any of
+The archive is confirmed only when Step 4's last line in this turn, the last line it printed,
+is one of its two success lines: `archive complete: this session's handoff is in
+<store>/_done` or `(no handoff for this session — nothing to archive)`. Either block can print
+them: the read-only block when nothing needs archiving, the archive block after it archived. The
+`archived:` and `left in place:` lines alone do not confirm it, and neither does `handoff found,
+not archived yet: …`: that line only sends Step 4 on to the archive block, and as Step 4's last
+line (the archive block did not run, was refused or printed nothing) it leaves the archive not
+confirmed. Every other outcome leaves the archive not confirmed: `ARCHIVE INCOMPLETE` (say what
+failed; either block prints it when a command whose failure could look like success fails, when
+the store, `_done` or `HANDOFF.md` path is a symlink or of the wrong kind (checked before anything
+moves, and for a symlink again at the end; the archive block checks `HANDOFF.md` also right before
+its copy), when a `.md` entry at the store's top level is not a regular file (a symlink, say), when
+a here-doc it reads could not be read to its end (each block's three end with a sentinel line),
+when `cmp` errors (exit 2 or more) in the duplicate check, when a `HANDOFF.md` in the worktree does
+not name this branch and worktree and is not proven to be the inherited file the default branch
+keeps (the line gives the reason; "An inherited `HANDOFF.md`", below), and outside a git
+repository; the read-only block also when this session's store file is there but was not read as
+its handoff, and the archive block also when a file it archived in this run is not a regular file
+in `_done` at the end or this session's store file is still there afterwards), `uncommitted
+changes`, `this is the main checkout`, no output at all (a block stopped early or was refused), or
+Step 4 not run. A symlink at any of
 those paths is rejected, not resolved: `/handoff` and `/pickup` make none there, so one means the
 store is not as they left it. Only the git common directory is resolved (`pwd -P`), as `/handoff`
 and `/pickup` resolve it, so the store is the same real directory they use. Step 1's recheck, not
-this block, decides the verdict; the block's own `git status` only guards the archive. Then offer and name no removal: the session would stay listed by `/pickup`, and a
+these blocks, decides the verdict; their own `git status` only guards the archive. Then offer and name no removal: the session would stay listed by `/pickup`, and a
 handoff copy that exists only in the worktree would go with it. The `HANDOFF.md` in the worktree is left in place; it goes with the worktree. When Step 2 did not
 say safe (or the listed losses still wait on my yes: I have not accepted them, and no standing
 yes covers every one, Step 2), skip this step and say the handoff was left where it is. Either way, Step 3 comes next and writes this result into the note (Step 3,
@@ -833,19 +1043,20 @@ yes covers every one, Step 2), skip this step and say the handoff was left where
 the default branch, so a new worktree checks out the default branch's copy, which names the
 default branch and the main checkout. That file is not this session's handoff, and removing the
 worktree loses nothing of it while the default branch holds the same bytes. This session's own
-handoff in the store is archived as always (the loop takes the store's entries first). The block
-then leaves such a file in place, untouched, and can end with one of its two success lines
-(`archive complete: …`, or `(no handoff for this session — nothing to archive)` when there was
-none to archive), only when the function `dv_inherited_handoff` proves all of this on reads made
-in this run: one regular file at the path `HANDOFF.md`, mode `100644`, with the same bytes
+handoff in the store is archived as always when the proof holds (the read-only block reports it
+as found, and the archive block's loop takes the store's entries first). Each block leaves such a
+file in place, untouched, and can end with one of its two success lines (`archive complete: …`,
+or `(no handoff for this session — nothing to archive)` when there was none to archive), only
+when the function `dv_inherited_handoff`, the same text in both blocks, proves all of this on
+reads made in this run: one regular file at the path `HANDOFF.md`, mode `100644`, with the same bytes
 (hashed with no filters) in the worktree, in a single plain index entry (stage 0, no
 assume-unchanged or skip-worktree flag), at HEAD and at the tip of origin's default branch, a
 commit already in this repository (a fetch, such as Step 1's, must have brought it). Origin
 names that branch and its tip itself, in one answer to `git ls-remote --symref origin HEAD` made
 in this run; the local `origin/HEAD`, which a fetch need not update, and local branches are not
 read. So the proof is about the branch origin named as its default at that read, and says
-nothing about the branch after it. It then prints a `left in place:` line naming the blob, that
-branch and its tip. That this branch's work is merged is Step 2's check, which Step 4 needs
+nothing about the branch after it. A block that leaves the file in place prints a `left in
+place:` line naming the blob, that branch and its tip. That this branch's work is merged is Step 2's check, which Step 4 needs
 before it runs: no commit here that is not on the default branch as Step 1 names it, from the
 local `origin/HEAD` or else a local `main` or `master`, compared as `origin/<name>` when that
 remote-tracking ref exists and as the local branch otherwise. That branch can differ from the one
@@ -857,10 +1068,12 @@ index entry, an answer from origin that does not name one default branch with on
 detached `HEAD` on origin, say), a repo with no reachable origin, that tip not yet fetched, or a
 read that fails.
 Each ends in `ARCHIVE INCOMPLETE` with the first thing the proof could not show, so the note is
-`not confirmed safe` (Step 3, "The note follows Step 4", case 2), and every other check in the
-block still applies. A `HANDOFF.md` that is a symlink or not a regular file never reaches the
-proof: the block refuses it before anything moves. The reply's line on where the handoff went
-names the `left in place:` line. `dv:director-mode`'s recheck makes the same proof again on its
+`not confirmed safe` (Step 3, "The note follows Step 4", case 2), and every other check in either
+block still applies. The read-only block makes the proof before anything moves, so on a failed
+proof Step 4 stops there and archives nothing, this session's store handoff included. A
+`HANDOFF.md` that is a symlink or not a regular file never reaches the proof: either block
+refuses it before anything moves. The reply's line on where the handoff went names the `left in
+place:` line. `dv:director-mode`'s recheck makes the same proof again on its
 own reads before any removal ("The closeout recheck", "The handoff check").
 
 ### Step 3 — Write the parent note and copy it
@@ -980,17 +1193,18 @@ turn. Only the first case names a removal command:
 
 1. Step 2 said safe to delete, or said safe once you accept losing and my answer for those
    losses is given (my yes, the recheck matching, Step 5; or a standing yes that covers every
-   one, Step 2, "A standing yes for the losses"), and Step 4's last line in this turn is one of
-   its two success lines: the Worktree line is Step 2's verdict word for word, with nothing added
-   to it (the Director's recheck compares it word for word; say who accepted which losses
-   elsewhere in the note: for a standing yes, one `Standing yes for` line per loss, under the Not
-   checked line), and CLEANUP names the removal command Step 5 gives (with an initialized
-   submodule, the guarded procedure Step 5 names instead of a command), after the condition
-   still to be met, when a standing yes has one (Step 2).
+   one, Step 2, "A standing yes for the losses"), and Step 4's last line in this turn (the last
+   line it printed) is one of its two success lines: the Worktree line is Step 2's
+   verdict word for word, with nothing added to it (the Director's recheck compares it word for
+   word; say who accepted which losses elsewhere in the note: for a standing yes, one `Standing
+   yes for` line per loss, under the Not checked line), and CLEANUP names the removal command
+   Step 5 gives (with an initialized submodule, the guarded procedure Step 5 names instead of a
+   command), after the condition still to be met, when a standing yes has one (Step 2).
 2. Step 2 said either of those, but in this turn Step 4 printed anything else (`ARCHIVE
-   INCOMPLETE`, `uncommitted changes`, the main-checkout line, or nothing) or did not run: the
-   Worktree line is `not confirmed safe: handoff archive not confirmed (Step 4 printed "<its last
-   line>", or "Step 4 has not run in this turn"), by these checks`.
+   INCOMPLETE`, `uncommitted changes`, the main-checkout line, `handoff found, not archived yet:
+   …` with no archive block result after it, or nothing) or did not run: the Worktree line is
+   `not confirmed safe: handoff archive not confirmed (Step 4 printed "<its last line>", or "Step
+   4 has not run in this turn"), by these checks`.
 3. Step 2 said safe once you accept losing and my answer for those losses is not given (I have
    not said yes to them, and no standing yes covers every one, Step 2): Step 4 has not run,
    since it waits on that yes. The Worktree line is `not confirmed safe: losing <each
@@ -1627,7 +1841,7 @@ and an item under "What no default decides" settles only as that bullet says.
 
 **The losses.** When a standing yes of mine covers every listed loss (Step 2, "A standing yes
 for the losses"), there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
-case 1 note quotes it (Step 3). A losses item already open for those losses closes once Step 4 printed one of its two
+case 1 note quotes it (Step 3). A losses item already open for those losses closes once Step 4's last line is one of its two
 success lines. Otherwise the item reads `Accept losing <each build-output line whole, as Step 1 printed
 it, per-kind counts and fingerprint included, and the reflog-only commits with their count and
 list id>?`, with the options `1. Accept losing them` and `2. Keep them`, this session's
@@ -1639,7 +1853,7 @@ this session can read, this one included. Neither his answer nor a quoted yes is
 only points to the evidence. A verified yes stands in for my answer to Step 5's question
 wherever a step waits on it (Step 4's gate, Step 3's case 3). Then recheck (Step 5, "Recheck in
 every later turn"): only if every line matches the item word for word, run Step 4, write the
-note again (Step 3), and close the item once Step 4 printed one of its two success lines. A
+note again (Step 3), and close the item once Step 4's last line is one of its two success lines. A
 recheck that differs voids that yes: close the item as superseded, and list any losses the new
 verdict names as a new item. The Director's check on the note accepts only a standing yes for
 losses (`dv:director-mode`, "End a finished worktree session", check 1), so after a yes verified

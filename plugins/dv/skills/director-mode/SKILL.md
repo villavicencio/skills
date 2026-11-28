@@ -1573,6 +1573,7 @@ W, S, NT = sys.argv[1:4]
 UTC = datetime.timezone.utc
 def stop(why):
     print("RESULT: cannot run (%s)" % why); sys.exit(2)
+if not re.fullmatch(r"\d{8}T\d{6}Z", NT): stop("the note timestamp is not YYYYMMDDTHHMMSSZ")
 try: note = datetime.datetime.strptime(NT, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
 except ValueError: stop("the note timestamp is not YYYYMMDDTHHMMSSZ")
 if not re.fullmatch(r"[A-Za-z0-9-]+", S): stop("the session id is not letters, digits and -")

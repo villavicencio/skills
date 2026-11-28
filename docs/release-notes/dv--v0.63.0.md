@@ -18,8 +18,8 @@ record dated at or after the note makes the test print `RESULT: cannot run`, whi
 as before. The other fifteen skills have no behaviour changes; their version moves to `0.63.0`
 only because the suite is released as one plugin.
 
-Numbering: 0.63.0 is the number the Director assigned this release; main is at 0.58.0 (skills PR
-141, merged).
+Numbering: 0.63.0 is the number the Director assigned this release; main is at 0.61.0 (skills PR
+137, merged).
 
 Why: during VIL-1191's closeout, Claude Code compacted the session's context after the closeout
 note, inside a turn a peer message had started. The summary it wrote is a user record with
@@ -56,13 +56,18 @@ as a message from David, and the Director had to override the check by hand (VIL
     the `turnOrigin` of the turn it was written in.
   - A line that is not a JSON record (a blank line before the last included), or a transcript
     that isn't UTF-8, means the test can't run.
+  - The note's timestamp must be exactly `YYYYMMDDTHHMMSSZ`, fourteen digits, checked before it is
+    parsed: an unpadded one such as `20261128T12345Z` makes the test print `RESULT: cannot run`
+    (Python's `strptime` alone would read it as 12:34:05).
   The places that run check 3 again ("Asking me to close it", "After I close it", and through
   it the supervised release's `RESULT: released`) now run this block too.
 - **`tooling/evals/test_director_owner_messages.py`, new.** Runs the block the skill ships
   (taken from the SKILL.md by its anchor paragraph, never a copy) under bash, and under zsh when
   it is installed, against hand-written transcripts under a stand-in `HOME`. Generated records
   alone pass, and so does the VIL-1191 shape end to end. Each owner record and each ambiguous
-  record fails. Each case the block can't run prints `RESULT: cannot run`. The transcript folder
+  record fails. Each case the block can't run prints `RESULT: cannot run`, and for a bad input (a timestamp,
+  a session id or a worktree path) its reason is checked too, so a skipped validation can't pass
+  by way of a missing transcript. The transcript folder
   name is checked too, and no run may print any fixture's text. CI's "Unit-test eval harness
   logic" step runs it with no workflow change.
 - **`README.md`.** dv's version reads `0.63.0`.

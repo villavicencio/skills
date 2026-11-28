@@ -32,8 +32,8 @@ stand-in HOME:
      place, an empty transcript, a transcript with no record dated at or after the note
      (undated records after it included), a line that is not JSON or not an object, a blank or
      all-space line before the last, text that
-     is not UTF-8, and inputs that are not a timestamp, a session id or an absolute path
-     (placeholders left in included)
+     is not UTF-8, and inputs that are not a timestamp (an unpadded one included), a session id
+     or an absolute path (placeholders left in included), each with the reason that names it
   f. the transcript is found where Claude Code keeps it: every character of the worktree path
      other than a letter or digit becomes `-`, a trailing slash ignored; a path with `$`,
      backticks, `$()`, quotes, a backslash, `;`, `*` and `!` reaches the test unchanged, and
@@ -322,12 +322,14 @@ def run(shell: str, block: str, home: Path, records: list | bytes | None,
 
 
 def expect(label: str, r: Run, result: str, code: int, mine: set[int] | None = None,
-           generated: set[int] | None = None) -> None:
+           generated: set[int] | None = None, reason: str | None = None) -> None:
     detail = f"exit {r.code}\n{r.out}{r.err}".rstrip()
     leaked = [t for t in FIXTURE_TEXT if t in r.out]
     check(f"{label}: prints no fixture text", not leaked, ", ".join(leaked))
     check(f"{label}: prints {result}", r.result.startswith(result), detail)
     check(f"{label}: exits {code}", r.code == code, detail)
+    if reason is not None:
+        check(f"{label}: the reason is {reason!r}", reason in r.result, detail)
     if mine is not None:
         check(f"{label}: MINE lines are {sorted(mine)}", r.mine == mine, detail)
     if generated is not None:
@@ -414,16 +416,32 @@ def scenario(shell: str, block: str, home: Path) -> None:
            run(shell, block, home, lines_of(hist + [peer_message(at(1))]).encode() + b"\xff\n"),
            "RESULT: cannot run", 2)
     good = hist + [peer_message(at(1))]
-    for label, kw in [
-        ("an ISO note timestamp", {"note": "2026-11-28T12:00:00Z"}),
-        ("a note timestamp that is no date", {"note": "20261340T120000Z"}),
-        ("the note timestamp placeholder", {"note": "<note timestamp>"}),
-        ("a session id with a slash", {"sid": "../" + SID}),
-        ("the session id placeholder", {"sid": "<session id>"}),
-        ("a relative worktree path", {"worktree": W.lstrip("/")}),
-        ("the worktree path placeholder", {"worktree": "<worktree path>"}),
+    # A transcript with a record after each unpadded timestamp below is read as a real time
+    # (12:34:05 on the 28th, 12:00:00 on the 2nd) unless the block checks the shape first.
+    later = hist + [peer_message(at(2400))]
+    NOTE_BAD = "the note timestamp is not YYYYMMDDTHHMMSSZ"
+    SID_BAD = "the session id is not letters, digits and -"
+    PATH_BAD = "the worktree path is not absolute"
+    # Each case must say why it can't run: run() writes the transcript as {SID}.jsonl whatever
+    # sid it is given, so without the reason a skipped check would still end as "cannot run"
+    # (no such transcript).
+    for label, records, kw, reason in [
+        ("an ISO note timestamp", good, {"note": "2026-11-28T12:00:00Z"}, NOTE_BAD),
+        ("a note timestamp that is no date", good, {"note": "20261340T120000Z"}, NOTE_BAD),
+        ("a note timestamp with an unpadded minute (20261128T12345Z)", later,
+         {"note": "20261128T12345Z"}, NOTE_BAD),
+        ("a note timestamp with an unpadded day (2026112T120000Z)", later,
+         {"note": "2026112T120000Z"}, NOTE_BAD),
+        ("the note timestamp placeholder", good, {"note": "<note timestamp>"}, NOTE_BAD),
+        ("a session id with a slash", good, {"sid": "../" + SID}, SID_BAD),
+        ("the session id placeholder", good, {"sid": "<session id>"}, SID_BAD),
+        ("a relative worktree path", good, {"worktree": W.lstrip("/")}, PATH_BAD),
+        ("the worktree path placeholder", good, {"worktree": "<worktree path>"}, PATH_BAD),
     ]:
-        expect(f"{tag} e. {label}", run(shell, block, home, good, **kw), "RESULT: cannot run", 2)
+        expect(f"{tag} e. {label}", run(shell, block, home, records, **kw), "RESULT: cannot run",
+               2, reason=reason)
+    r = run(shell, block, home, later, note="20261128T120000Z")
+    expect(f"{tag} e. the padded form of those timestamps still runs", r, "RESULT: pass", 0)
 
     # f. where the transcript lives
     odd = "/work/My Tree.d/vil-0001_x/"

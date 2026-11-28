@@ -11,8 +11,8 @@ report with the landed commit and version. `dv:director-mode` and `dv:manager-mo
 `scripts/head_wait.py` and its tests; the other fourteen skills have no behaviour changes, and
 their version moves to `0.55.0` only because the suite is released as one plugin.
 
-Numbering: 0.55.0 follows 0.54.0 (PR 134, merged); no open PR claimed a version when this was
-drafted.
+Numbering: 0.55.0 follows 0.54.0 (PR 134, merged). PRs 135 and 136 also name dv 0.55.0 while
+open; whichever of these PRs merges later takes the next free version at that point.
 
 Why: on 2026-11-26 skills PR 111 passed review at 12:57 AM PT and merged at 8:40 AM PT. The home
 Director was blocked by an open Orca prompt and never acknowledged the worktree session's
@@ -47,13 +47,20 @@ handoff, nothing noticed for 7 h 43 min, and the releases behind it waited (VIL-
   other session, and says `Merge handoff held, VIL-N: <key>. Holder: … Reason: … Next
   check: …` in its chat and as a highlight, which the Director relays as information. The same
   holds after a failed send and a new verification, judged once the new Director's `Director
-  address` reply has come (or 10 minutes passed without one). A record whose Merger address reads
-  `unknown` goes again only to a Director with the record's ListAgents name and the same `from`
-  address (the same session; a restart changes both). The record's Merger's acknowledgement,
+  address` reply has come (or 10 minutes passed without one). A merge handoff goes again only by the
+  record's Merger's recorded Orca session address: a ListAgents name, a `from` address or any
+  other alias never identifies the Merger. A record whose Merger address reads `unknown` gets its
+  first handoff and is never sent again, to anyone (not after a failed send, a restart, an
+  announcement or a hand-back): it stays held, under the Head's timed recheck (with no Head,
+  David's), until a new record at a new reviewed head. The Manager posts the record only once the
+  Director's Orca session address is known or can't be (its announcement, its `Director address`
+  reply, or 10 minutes after the request with none), so a reply still on its way doesn't leave
+  the record `unknown`. The record's Merger's acknowledgement,
   hand-back and merge report still count after the switch.
 - **A hand-back at the same head** (a check re-run, a thread resolved) goes back to the record's
   Merger alone: the Manager sends the handoff line again under the same record and, with a Head,
-  mails him again, once per hand-back. The Director takes a handoff line under a key it already
+  mails him again, once per hand-back. Under a record whose Merger reads `unknown` nothing goes
+  again, and the PR is held; the Director takes a repeat under such a record as no new handoff. The Director takes a handoff line under a key it already
   acknowledged as a new handoff only after its own hand-back, and acknowledges it again; the
   Head's wake reads acknowledgements and holds since the handoff its wait watches.
 - **With a Head, the record is mailed to him** (`--type merge_ready`, once, with the handoff line;
@@ -65,8 +72,8 @@ handoff, nothing noticed for 7 h 43 min, and the releases behind it waited (VIL-
   - `settled`: merged at the reviewed head, and the Manager's `Merge received` reply after it;
   - `re-sent`: the record still the PR's deciding record, the PR `OPEN` with `headRefOid` exactly
     the reviewed head (both, not just open), no acknowledgement from the Merger, no `Merge held`
-    reply but his own, the wait's owner the record's Merger at its Orca address, both sessions
-    open, and no earlier re-send under the key. The re-send goes once per key, only to the
+    reply but his own, the wait's owner exactly `orca_session_id:` and the record's Merger
+    session ID, both sessions open, and no earlier re-send under the key. The re-send goes once per key, only to the
     record's Merger;
   - `not-settled` otherwise (acknowledged but not merged, re-sent and still not acknowledged, a
     hold, merged with no receipt yet, closed, merged or open at another head, a second record at
@@ -131,6 +138,13 @@ handoff, nothing noticed for 7 h 43 min, and the releases behind it waited (VIL-
   - `arm` takes `--owner none --owner-session none` (both or neither) and `--waiting-session
     none` under a PR key, refused under any other key before any Orca call. The record reads
     `session none`, the wake is armed as usual, and `close` never sends for that wait.
+  - Under a PR key the wait's owner address must be exactly `orca_session_id:<owner session>`,
+    the Merger's recorded Orca session id. `arm` refuses any other `--owner` (a ListAgents name,
+    a `from` address, a bare id) before any Orca call, and `close` holds a record already on the
+    item with one (`NOT SENT`, not settled, before any Orca read for the send, and sends from the
+    wait as freshly read). Before this, the
+    script checked only an `orca_session_id:` owner against its session, and sent to any other
+    owner address as given.
   - `unclear_send` is renamed `earlier_send`.
 
 ## Tests
@@ -146,8 +160,13 @@ arms, and `none` refused under a question key or half given; a re-send Orca queu
 open prompt, its `recipient_delivery_held` warning in the first line and the
 disposition (the warning's shape read from Orca 1.4.277's `orcad-server.js`); a hold closing `not
 settled` and the next wait arming; either session closed stopping the send; two overlapping wakes
-sending once; no merge in the script, and `gh` called once, as that read-only `pr view`; and the
-handoff's lines named alike in both skills. The fake `orca` can now return send warnings, and a
+sending once; no merge in the script, and `gh` called once, as that read-only `pr view`; the
+handoff's lines named alike in both skills; under a PR key, an `--owner` that is a ListAgents
+name, a `from` address or a bare session id refused at arm with zero sends, a record already on
+the item with such an owner `NOT SENT` with zero sends and no `Re-send` line, and a question
+key's alias owner still arming; and both skills saying a record whose Merger reads `unknown` is
+never sent again, with no fallback to a ListAgents name or `from` address left in the skills or
+these notes. The owner-alias checks fail against the first 0.55.0 draft's script (a98d7ea). The fake `orca` can now return send warnings, and a
 fake `gh` answers `pr view` from the test's state. The once-per-key checks fail against the
 0.54.0 script.
 

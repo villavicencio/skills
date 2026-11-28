@@ -51,7 +51,11 @@ Checked (each name below is printed with ok or FAIL):
   `recipient_delivery_held` warning recorded, a hold closing not settled with the next wait armed,
   either session closed stopping the send, two overlapping wakes sending once, no merge in the
   script and gh only as one read-only `pr view`, and the handoff's lines named alike in
-  dv:director-mode and dv:manager-mode. The fake gh answers `pr view` from the fake's state.
+  dv:director-mode and dv:manager-mode; under a PR key, an owner address that isn't exactly
+  `orca_session_id:<owner session>` (a ListAgents name, a `from` address, a bare id) refused at
+  arm and held at the re-send, each with zero sends, a question key's alias owner still arming,
+  and no fallback to a ListAgents name or `from` address left in either skill for a record whose
+  Merger reads `unknown`. The fake gh answers `pr view` from the fake's state.
 
 Stdlib only, no network.
 
@@ -2916,6 +2920,67 @@ def test_merge_handoff() -> None:
         finally:
             c.close()
 
+    # Q3 round 2: under a PR key the re-send goes only to the Merger's recorded Orca session id.
+    # An --owner that is another alias for that session (a ListAgents name, a `from` address, a
+    # bare id) is refused at arm before any Orca call, and the whole flow sends nothing
+    for label, alias in (("a ListAgents name", "skills-03"),
+                         ("a `from` address", "uds:/tmp/claude-502/skills-03.sock"),
+                         ("the bare session id", OWNER_S)):
+        c = Case({7: {}})
+        try:
+            set_pr(c)
+            code, out, _ = c.arm(7, 1, key=PR_KEY, ticket="VIL-1219", owner=alias,
+                                 **{"owner-session": OWNER_S})
+            armed_log = list(c.fake.log())
+            if out.startswith("ARMED"):  # an older script arms it: its wake would then re-send
+                c.run(*handoff_resent(c, 7, 1))
+            sends = calls(c.fake.log(), "orchestration", "send")
+            check(f"merge handoff (Q3 round 2): an --owner that is {label}, not "
+                  "orca_session_id:<owner-session>, is REFUSED at arm before any Orca call, and "
+                  "the flow makes zero orchestration sends",
+                  code == 2 and out.startswith("REFUSED") and "orca_session_id:" in out
+                  and not armed_log and not sends and not c.fake.load()["messages"],
+                  f"{out} | sends {sends}")
+        finally:
+            c.close()
+    # the same check at send time: a record already on the item whose owner address is an alias
+    # (armed by an older script, or written by hand) is NOT SENT, not settled, with zero sends
+    for label, alias in (("a ListAgents name", "skills-03"),
+                         ("a `from` address", "uds:/tmp/claude-502/skills-03.sock"),
+                         ("the bare session id", OWNER_S)):
+        c = handoff_case()
+        try:
+            with c.fake.locked() as st:
+                for e in st["events"]:
+                    text = e["data"].get("text", "") if isinstance(e.get("data"), dict) else ""
+                    if text.startswith("Wait record, item 7 W1. "):
+                        e["data"]["text"] = text.replace(f"Owner: {OWNER_ADDR} (session",
+                                                         f"Owner: {alias} (session", 1)
+            rec = [e["data"]["text"] for e in c.fake.comments(7)
+                   if e["data"]["text"].startswith("Wait record, item 7 W1. ")]
+            code, out, _ = c.run(*handoff_resent(c, 7, 1))
+            sends = calls(c.fake.log(), "orchestration", "send")
+            disp = disposition(c, 7, 1)
+            check(f"merge handoff (Q3 round 2): a PR-key record whose owner address is {label} "
+                  "is NOT SENT and recorded not settled, with zero orchestration sends and no "
+                  "Re-send line", len(rec) == 1 and f"Owner: {alias} (session {OWNER_S})" in rec[0]
+                  and out.startswith("NOT SENT item 7 W1") and not sends
+                  and not c.fake.load()["messages"]
+                  and disp and disp[0].startswith("Wake disposition, item 7 W1: not settled.")
+                  and f"is not orca_session_id:{OWNER_S}" in disp[0]
+                  and not any(e["data"]["text"].startswith("Re-send, item 7 W1")
+                              for e in c.fake.comments(7)), f"{out} | sends {sends}")
+        finally:
+            c.close()
+    # a question key keeps its old rule: an alias owner still arms (questions route as before)
+    c = Case({7: {}})
+    try:
+        code, out, _ = c.arm(7, 1, owner="skills-03")
+        check("merge handoff (Q3 round 2): a question key's alias owner still arms (the exact-id "
+              "rule is for a PR key only)", out.startswith("ARMED item 7 W1"), out)
+    finally:
+        c.close()
+
     # a queued re-send: Orca's held-delivery warning is recorded, and it is not an acknowledgement
     c = handoff_case()
     try:
@@ -3009,6 +3074,21 @@ def test_merge_handoff() -> None:
                if line not in text]
     check("merge handoff: both skills name the record, acknowledgement, report, receipt, "
           "address request and held line the same way", not missing, str(missing))
+    # Q3 round 2: a merge handoff goes again only by the Merger's recorded Orca session id; the
+    # fallback to a ListAgents name and `from` address for a record reading `unknown` is gone
+    rule = "A record whose Merger reads `unknown` is never sent again"
+    fallbacks = ("when it has the record's ListAgents name",
+                 "answered from the `from` address you posted the record for",
+                 "or a later one of the same session",
+                 "goes again only to a Director with the record's ListAgents name")
+    notes = (REPO_ROOT / "docs" / "release-notes" / "dv--v0.55.0.md").read_text()
+    flat = {name: " ".join(text.split()) for name, text in  # a line wrap hides no phrase
+            (("director-mode", director), ("manager-mode", manager), ("release notes", notes))}
+    left = [f"{name}: {phrase}" for phrase in fallbacks for name, text in flat.items()
+            if phrase in text]
+    check("merge handoff (Q3 round 2): both skills say a record whose Merger reads unknown is "
+          "never sent again, and no fallback to a ListAgents name or `from` address is left",
+          rule in flat["director-mode"] and rule in flat["manager-mode"] and not left, str(left))
 
 
 def main() -> int:

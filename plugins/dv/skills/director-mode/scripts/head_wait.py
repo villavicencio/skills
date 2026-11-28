@@ -17,7 +17,9 @@ Commands (the first printed line starts with the outcome word):
              --ticket --key --record-file [--carried-from <m>/W<j>]
              (under a PR key only, `--owner none --owner-session none` for a Merger with no Orca
              address and `--waiting-session none` for a Manager with none: a timed recheck that
-             never sends)
+             never sends; any other `--owner` under a PR key must be exactly
+             `orca_session_id:<--owner-session>`, the Merger's recorded Orca session id, and is
+             REFUSED otherwise)
              ARMED | UNCHECKED | SPENT | OVERTAKEN | TAKEN | BLOCKED | UNARMED | ARM UNCLEAR (the
              Waiting write unclear and its read-back failed: the wake left armed) | NOT CLAIMED |
              CLOSED | FULL | REFUSED | UNREADABLE | UNCLEAR
@@ -26,7 +28,8 @@ Commands (the first printed line starts with the outcome word):
   close      --item --wait --trigger wake|notice|look --case no-follow-up|settled|re-sent|
              not-settled --text-file [--body-file]
              CLAIMED (closing record posted) | NOT SENT (a planned re-send the fresh check
-             stopped; closing record posted) | SEND UNCLEAR (the send answered with an error or
+             stopped, among them a PR key's record whose owner address isn't exactly
+             `orca_session_id:<owner session>`; closing record posted) | SEND UNCLEAR (the send answered with an error or
              unreadably, so it may have gone; closing record posted) | RETIRE UNVERIFIED (closing
              record posted, the wake not confirmed disabled) | NOT CLAIMED | STOPPED | CLOSED |
              FULL | REFUSED | UNREADABLE | UNCLEAR
@@ -989,6 +992,10 @@ def arm_inputs(a: argparse.Namespace) -> tuple:
     named = RE_OWNER_SESSION.fullmatch(a.owner)
     if named and named.group(1) != a.owner_session:
         raise Refused("--owner names one session and --owner-session another")
+    if pr and a.owner != NO_ADDRESS and a.owner != f"orca_session_id:{a.owner_session}":
+        raise Refused("under a PR key --owner must be exactly orca_session_id:<--owner-session> "
+                      "(the record's Merger by its Orca session id), or none: a merge handoff "
+                      "is re-sent only to that id, never to a name or another alias")
     need(RE_TICKET, a.ticket, "--ticket")
     need(RE_KEY, a.key, "--key")
     a.carried_from = None
@@ -1292,6 +1299,22 @@ def item_hold(item: Item, w: Wait, now_ms: float, reopened: bool = True) -> str 
     return None
 
 
+def owner_alias(w: Wait) -> str | None:
+    """Under a PR key, the re-send goes only to `orca_session_id:<owner session>`, the record's
+    Merger by its Orca session id. A record whose owner address is anything else (a ListAgents
+    name, a `from` address, a bare id: armed by an older script, or written by hand) is held,
+    since the send would go to that address, not to the session the checks read. None for any
+    other key, or when the owner is exactly that id."""
+    if RE_PR_KEY.fullmatch(w.field("key")) is None:
+        return None
+    owner, sid = w.field("owner"), w.field("owner_session")
+    if owner == f"orca_session_id:{sid}":
+        return None
+    shown = owner if RE_ADDRESS.fullmatch(owner) else "an unreadable address"
+    return f"the wait's owner address {shown} is not orca_session_id:{sid}, and a merge " \
+           "handoff is re-sent only to its Merger's recorded Orca session id: held, not re-sent"
+
+
 def fresh_send_check(n: int, k: int, item: Item | None, w: Wait | None) -> tuple:
     """Right before a re-send: (None, None) when it may go, else (case, reason)."""
     if item is None or w is None or w.record is None:
@@ -1300,6 +1323,10 @@ def fresh_send_check(n: int, k: int, item: Item | None, w: Wait | None) -> tuple
         return "stop", f"a closing record {w.closing['id']} is already there"
     if w.resend is not None:
         return "not-settled", f"a Re-send line {w.resend['id']} is already there"
+    if w.field("owner_session") != NO_ADDRESS:
+        problem = owner_alias(w)
+        if problem:
+            return "not-settled", problem
     held = item_hold(item, w, now_s() * 1000)
     if held:
         return "no-follow-up", held
@@ -1421,6 +1448,7 @@ def close_claimed(n: int, k: int, a: argparse.Namespace, w: Wait, text: str, bod
         if new_case == "stop":
             return EXIT_OTHER, f"STOPPED item {n} W{k}: claimed, but {why}; nothing sent or posted"
         if new_case is None:
+            w = w2  # the fresh read the send checks passed on: its owner is the address sent to
             address = w.field("owner")
             line = f"Re-send, item {n} W{k}: to {address} at {iso_utc(now_s())}."
             note = posted(post(n, line, scratch, "resend.txt")) if clock.ok() else None

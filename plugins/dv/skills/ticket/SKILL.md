@@ -212,17 +212,18 @@ only in words (worked out from the words alone, never from a listing) count, as 
 in your own reads" says, and the first rule that refuses the path gives the reason. A single read at
 a path you worked out yourself (not one taken from the request or from anything it points to) is
 allowed only once it passes every name rule, both link tests and the bare-repository test (the
-bare-repository test's own read aside, below). The link
+bare-repository test's own reads aside, below). The link
 tests run at the default branch's commit, taken from the local clone and compared with origin's as
 `dv:groom` step 1 ("Repos") does, the same commit a fact stated as a command uses, and in the
 working tree. When that comparison does not verify the commit (the ids differ, or the remote returns
 no line), or the request ties the fact to another branch or version, the fact is `[assumed]`
 ("default-branch commit not verified"), as for a fact stated as a command. The bare-repository test
-runs in the working tree, with the one read and the judging that `dv:groom`'s "The bare-repository
-test" gives. A path a name rule refuses is not read in any way, not even to see whether it exists,
-and one the link tests or the bare-repository test refuse has no contents read. Nothing about a
-refused path, or about a secret-named entry any read shows, goes in the draft or the ticket beyond
-its reason: mark the fact `[assumed]` and list it in the Agent notes under what was not checked,
+runs at that same commit and in the working tree, with the two reads and the judging that
+`dv:groom`'s "The bare-repository test" gives. A path a name rule refuses is not read in any way,
+not even to see whether it exists, and one the link tests or the bare-repository test refuse has
+no contents read. Nothing about a refused path, or about a secret-named entry any read shows,
+goes in the draft or the ticket beyond its reason: mark the fact `[assumed]` and list it in the
+Agent notes under what was not checked,
 with the reason: "path outside the repo" for a path that starts with `/` or `~`, so whoever reads
 the ticket knows to check it by hand, or otherwise "unsafe path", "git metadata", "secret-named
 path", "link" (a symbolic link, a hard link or a submodule, or a path under a symbolic link or a
@@ -235,7 +236,7 @@ or of the whole repo, no recursive `grep`, no `find`, no glob and no directory l
 `[assumed]` the same way ("read across files"). A read of one file, or a search of one file, at a
 path that passed every rule, both link tests and the bare-repository test, stays allowed, and so do
 the link tests' own reads, which name only the parts of a path the name rules judged, and the
-bare-repository test's read, which names only `HEAD`, `objects` and `refs` in each leading directory
+bare-repository test's reads, which name only `HEAD`, `objects` and `refs` in each leading directory
 of a path that passed the link tests. None of this applies to the fixed reads of `dv:groom`'s "Done
 means lines that already pass", which this step uses for a fact stated as a command and for each
 Done means line and which keep that check's own rules. If `../groom/SKILL.md` cannot be read, every

@@ -316,7 +316,7 @@ it as its evidence, is checked with reads of your own, and that command is not r
 its comments, or a ticket, PR, file or page they point to (together, "the text" below), before any
 read of it. A single read at a path you worked out yourself (not one the text gives) is allowed only
 once it passes every name rule, both link tests and the bare-repository test (the bare-repository
-test's own read aside, below). A URL of a file in a repo (a GitHub `blob`, `raw` or `contents` URL,
+test's own reads aside, below). A URL of a file in a repo (a GitHub `blob`, `raw` or `contents` URL,
 or the like) counts as that file's path in that repo, and goes through the same rules and tests
 before the URL is opened; the tests run at the commit step 1 recorded, so open the URL only with its
 ref replaced by that commit's id, or the fact is "not checked: read failed". A file the text names
@@ -371,22 +371,28 @@ checked: read failed". A path that passes both tests goes on to the bare-reposit
 `git clone --bare`) keeps git's own files in its top directory, with no `.git` entry, so a folder
 of any name can hold one. Check each leading directory of the path (each part but the whole path:
 for `docs/notes/a.md`, `docs` and `docs/notes`) for the shape git looks for in a repository's
-directory: `HEAD` a regular file, and `objects` and `refs` directories. The test reads entry types
-in the working tree, never contents, in one read that names those three entries in every leading
-directory, each as `"<top level>"/'<part>/<entry>'`. For the path `docs/notes/a.md` that read is
+directory: `HEAD` a regular file, and `objects` and `refs` directories. Like the link tests, make
+the test both at the commit step 1 recorded and in the working tree, each time in one read that
+names those three entries in every leading directory and reads their types, never contents. For
+the path `docs/notes/a.md` the read at the commit is
+`git --no-replace-objects --no-lazy-fetch -C "<top level>" ls-tree <commit> -- 'docs/HEAD' 'docs/objects' 'docs/refs' 'docs/notes/HEAD' 'docs/notes/objects' 'docs/notes/refs'`
+and the read in the working tree is
 `ls -ld -- "<top level>"/'docs/HEAD' "<top level>"/'docs/objects' "<top level>"/'docs/refs' "<top level>"/'docs/notes/HEAD' "<top level>"/'docs/notes/objects' "<top level>"/'docs/notes/refs'`.
-Those entries are paths the text does not give, and this read is allowed before they pass any
-rule, since it reads only their types. A path with no leading directory (a file at the top level)
+Those entries are paths the text does not give, and these reads are allowed before they pass any
+rule, since they read only their types. A path with no leading directory (a file at the top level)
 needs no read and passes.
 
 Judge each entry by the line that names it, whatever the order of the lines and the exit status
-(`ls` exits non-zero when an entry is missing). `HEAD` on a line that starts with `-`, and
-`objects` or `refs` on a line that starts with `d`, is there; an entry `ls` reports missing ("No
-such file or directory" or "Not a directory") is missing. A leading directory with all three there
-is a bare repository, and the fact is "not checked: bare repository". Otherwise, any other output
-for an entry, such as "Permission denied" or a line of any other type (a symbolic link among
-them), or an entry no line names, leaves the fact "not checked: read failed". A path passes this
-test only when each entry of every leading directory is there or missing and each leading
+(`ls` exits non-zero when an entry is missing). At the commit, `HEAD` on a line with mode `100644`
+or `100755`, and `objects` or `refs` on a line with mode `040000`, is there, and an entry no line
+names is missing (not tracked at the commit). In the working tree, `HEAD` on a line that starts
+with `-`, and `objects` or `refs` on a line that starts with `d`, is there, and an entry `ls`
+reports missing ("No such file or directory" or "Not a directory") is missing. A leading directory
+with all three there in the same read is a bare repository, and the fact is "not checked: bare
+repository". Otherwise, any other output, such as "Permission denied" or a line of any other type
+or mode (a symbolic link among them), an entry no line of the working-tree read names, or a read
+that cannot be made, leaves the fact "not checked: read failed". A path passes this test only
+when, in both reads, each entry of every leading directory is there or missing and each leading
 directory has at least one missing. Only a path that passes every name rule, both link tests and
 this test is read.
 
@@ -403,7 +409,7 @@ boundary of "Done means lines that already pass"; outside it, that search is not
 report says so with the reason (step 5, "The search for other spellings"). A read of one file, or
 a search of one file, at a path that passed every rule, both link tests and the bare-repository
 test, stays allowed, and so do the link tests' own reads, which name only the parts of a path the
-name rules judged, and the bare-repository test's read, which names only `HEAD`, `objects` and
+name rules judged, and the bare-repository test's reads, which name only `HEAD`, `objects` and
 `refs` in each leading directory of a path that passed the link tests.
 
 The rules of "Paths in your own reads", the refusal of a read across files included, do not apply

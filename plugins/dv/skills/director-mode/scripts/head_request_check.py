@@ -30,7 +30,13 @@ check that fails:
              The sender field a send carries is set by the caller, so it only names the chat to
              check; another department's Head's chat is not listed and fails here.
   5. record  `orca search` locates that chat's transcript (a locator only: it reads user and
-             assistant turns). The transcript's record of each command the chat's agent ran
+             assistant turns). Each try runs both searches, the request id's and the ticket's,
+             and the transcripts that the hits of both (the first 100 of each) name for that
+             chat must come to exactly one; once one is named, every hit for that chat must be
+             a Codex one. A try whose hits name no transcript for it is retried, 3 tries in all.
+             Every line of the transcript is parsed (a line that isn't a JSON object is skipped,
+             and one too deep for the JSON parser is UNREADABLE), and its record of each
+             command the chat's agent ran
              (Codex's `item_completed` event for a `CommandExecution`: the command line as run,
              its status, exit code and own output, whichever tool call ran it) must show exactly
              one command line that is the form's send and nothing else: the CLI as
@@ -42,7 +48,9 @@ check that fails:
              `handoff`, --subject the request line, and --body-file a plain path the shell
              doesn't expand: letters, digits, spaces and `._/+@%,:=-`, not starting with `-` or
              `=`. It completed with exit code 0, and its own output is exactly one Orca result,
-             ok, whose messageId is this message's id, with no other message id. Orca issues
+             ok, whose messageId is this message's id, with no other message id; an output with
+             a value deeper than level 8 (the output text is level 0), or JSON text too deep for
+             the parser, fails. Orca issues
              the id, so only the send that made this message has it in its own
              output; the body is the one Orca recorded for that message (check 3). Message
              records are never read, so inbound mail, a quote in a reply or in the Head's own
@@ -305,13 +313,15 @@ def check_chat(head: str, chat: str) -> None:
 
 
 def locate(chat: str, queries: list, pause_s: float) -> str:
-    """The chat's transcript path from orca search, which only locates it."""
+    """The chat's transcript path from orca search, which only locates it. Each try runs every
+    query, and the transcripts their hits name for the chat, all queries together, must be
+    exactly one, with every hit for the chat a supported agent's."""
     for attempt in range(LOCATE_TRIES):
         if attempt:
             fits("record", "another search", pause_s + CALL_TIMEOUT_S)
             time.sleep(pause_s)
         paths, agents = set(), set()
-        for q in queries:
+        for q in queries:  # all of them: a second transcript may be named by one query only
             res = orca("record", ["search", q, "--scope", "conversation", "--fresh",
                                   "--sort", "newest", "--limit", "100"])
             for h in res.get("hits") or []:
@@ -324,8 +334,6 @@ def locate(chat: str, queries: list, pause_s: float) -> str:
                 agents.add(str(h.get("agent")))
                 if src.get("presence") == "present" and isinstance(src.get("filePath"), str):
                     paths.add(src["filePath"])
-            if paths:
-                break
         if paths:
             bad = agents - set(SUPPORTED_AGENTS)
             if bad:
@@ -339,25 +347,35 @@ def locate(chat: str, queries: list, pause_s: float) -> str:
                f"{LOCATE_TRIES} tries")
 
 
-def walk(v, strs: list, objs: list, depth: int = 0) -> None:
-    """Every string and every object inside a JSON value; a string that is JSON is opened too."""
-    if depth > 8:
-        return
+# The deepest level walk reads, the output text being level 0. The deepest of 811 Orca send
+# outputs in hal's Codex transcripts of 2026-11-20 to 11-28 reaches level 5.
+WALK_DEPTH = 8
+
+
+def walk(v, strs: list, objs: list, depth: int = 0) -> bool:
+    """Every string and every object inside a JSON value; a string that is JSON is opened too.
+    False when it holds a value deeper than level WALK_DEPTH, or JSON text the parser can't read
+    for its depth; the walk doesn't read those. Lists, not generators, go to all(), so every
+    value is walked."""
+    if depth > WALK_DEPTH:
+        return False
     if isinstance(v, str):
         strs.append(v)
         t = v.strip()
         if t[:1] in ("[", "{"):
             try:
-                walk(json.loads(t), strs, objs, depth + 1)
+                inner = json.loads(t)
             except ValueError:
-                pass
+                return True
+            except RecursionError:
+                return False
+            return walk(inner, strs, objs, depth + 1)
     elif isinstance(v, dict):
         objs.append(v)
-        for x in v.values():
-            walk(x, strs, objs, depth + 1)
+        return all([walk(x, strs, objs, depth + 1) for x in v.values()])
     elif isinstance(v, list):
-        for x in v:
-            walk(x, strs, objs, depth + 1)
+        return all([walk(x, strs, objs, depth + 1) for x in v])
+    return True
 
 
 SHELLS = ("bash", "zsh", "sh")
@@ -440,7 +458,8 @@ def send_result(item: dict, msg: str) -> str | None:
     if not isinstance(out, str):
         return "no output"
     strs, objs = [], []
-    walk(out, strs, objs)
+    if not walk(out, strs, objs):
+        return f"an output nested deeper than level {WALK_DEPTH}, which this check doesn't read"
     if any(o.get("ok") is False for o in objs):
         return "an ok false result"
     results = [o for o in objs if o.get("ok") is True and isinstance(o.get("result"), dict)]
@@ -464,13 +483,18 @@ def read_record(path: str, own: str, chat: str, line: str, msg: str) -> dict:
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
             for n, raw in enumerate(fh, 1):
-                if '"CommandExecution"' not in raw:
-                    continue
+                # Every line is parsed: a raw-text filter would miss a record whose JSON spells
+                # its type with an escape, and with it a second send or record of one command.
                 try:
                     rec = json.loads(raw)
                 except ValueError:
                     continue
-                p = rec.get("payload") if isinstance(rec, dict) else None
+                except RecursionError:
+                    raise Stop("UNREADABLE", f"record: line {n} of {path} nests deeper than "
+                               "the JSON parser reads")
+                if not isinstance(rec, dict):
+                    continue
+                p = rec.get("payload")
                 if rec.get("type") != "event_msg" or not isinstance(p, dict) \
                         or p.get("type") != "item_completed":
                     continue

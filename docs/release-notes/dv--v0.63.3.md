@@ -85,8 +85,12 @@ record instead (the ticket's Q1).
   before a second command, a `--body-file` path the shell would expand or read as stdin, a
   reply, a send to another session, a read of the
   Director's mailbox, an output with ok false, a failed status, a non-zero or missing exit code,
-  two ids or two results, differing records of one command, two matching sends,
-  another agent's transcript, two or no transcripts, each form mismatch (another team's ticket
+  two ids or two results, an output with a value deeper than level 8 (the output text is level
+  0), a transcript line too deep for the JSON parser (`UNREADABLE`), differing records of one
+  command, two matching sends (also when one record spells its type with a JSON escape),
+  another agent's transcript or two transcripts among the chat's hits in both searches
+  together (the request id's and the ticket's, the first 100 hits of each, so two that different
+  searches name fail too), no transcript, each form mismatch (another team's ticket
   and a body padded with a space, tab, blank line or CRLF included), a message not in the
   mailbox, and no or two Heads all fail; a body that is the line and one newline, plain `orca`
   and a quoted `--body-file` path with a space pass; replays and `--check-only` claim nothing

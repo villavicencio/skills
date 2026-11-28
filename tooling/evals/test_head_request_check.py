@@ -32,9 +32,14 @@ Checked (each name below is printed with ok or FAIL):
     stdin (a glob, a tilde, a brace, `-`, a leading `=`) all fail; plain `orca` and a quoted
     path with a space pass
   - an output with ok false (alone or beside an ok result), a failed status, a non-zero or
-    missing exit code, two message ids, two Orca results or another message's id, differing
-    records of one command, two matching sends, a transcript of another agent, two transcripts
-    and no transcript all fail closed
+    missing exit code, two message ids, two Orca results or another message's id, an output
+    with a value deeper than level 8, the output text being level 0 (ok false or a second
+    result down there, and JSON text past Python 3.12's JSON parser), differing records of one
+    command, two matching sends (also when one record spells its type with a JSON escape), a
+    transcript of another agent (in either search), two transcripts (named by one search, or
+    split across the request id's and the ticket's searches) and no transcript all fail closed;
+    an output with a value at level 8 passes, transcript lines that are JSON but not an object
+    are skipped, and a line too deep for this Python's JSON parser is UNREADABLE
   - the form: subject, body, repository, the request id's chat and its ticket must agree; a
     ticket of another team (ENG-12, VILX-12, AVIL-12) fails with every later check passing for
     it; the body is compared exactly (a space, tab, blank line or CRLF around it fails), and
@@ -504,6 +509,26 @@ def test_record_shapes() -> None:
            Case(records=one(dict(envelope(), again=envelope()))), "NOT VERIFIED record")
     expect("record: a send that returned another message's id fails",
            Case(records=one(envelope(MSG2))), "NOT VERIFIED record")
+
+    # The output check reads every level of the output, or fails: an ok false result or a
+    # second result nested below what it reads is not passed over. Levels as walk counts them:
+    # the output text 0, the envelope 1, its `detail` value 2, each `nest` wrapper one more.
+    def nest(v, levels: int):
+        for _ in range(levels):
+            v = {"x": v}
+        return v
+    for label, detail in (("an ok false result nested deeper than the check reads",
+                           nest({"ok": False}, 8)),
+                          ("a second Orca result nested deeper than the check reads",
+                           nest(envelope(), 8)),
+                          ("a value at level 9, one past what the check reads", nest("x", 7)),
+                          ("JSON text nested 100000 levels (past Python 3.12's JSON parser)",
+                           "[" * 100000 + "]" * 100000)):
+        expect(f"record: an output with {label} fails",
+               Case(records=one(dict(envelope(), detail=detail))),
+               "NOT VERIFIED record", contains="nested deeper", claims=0)
+    expect("record: an output with a value at level 8, the deepest the check reads, passes",
+           Case(records=one(dict(envelope(), detail=nest("x", 6)))), "VERIFIED", claims=1)
     differ = [run_item(shell_send(), envelope(), "exec-1"),
               run_item(shell_send(), envelope(MSG2), "exec-1")]
     expect("record: differing records of one command fail", Case(records=differ),
@@ -526,8 +551,62 @@ def test_record_shapes() -> None:
     c.save()
     expect("record: two transcripts for one chat fail closed", c, "NOT VERIFIED record",
            contains="2 transcripts")
+    # Both searches are read, so a second transcript that only one of them names is seen.
+    rid = f"{TICKET}/{HOME}/R1"
+    for label, first, then in (("the request id's search names one, the ticket's another",
+                                rid, TICKET),
+                               ("the ticket's search names one, the request id's another",
+                                TICKET, rid)):
+        c = Case()
+        second = c.root / "rollout-two.jsonl"
+        Case.write_transcript(second, [meta()] + genuine())
+        c.state["search"] = [hit(HOME, str(c.transcript), queries=[first]),
+                             hit(HOME, str(second), queries=[then])]
+        c.save()
+        expect(f"record: two transcripts split across the searches ({label}) fail closed", c,
+               "NOT VERIFIED record", contains="2 transcripts", claims=0)
+    c = Case()
+    c.state["search"] = [hit(HOME, str(c.transcript), queries=[rid]),
+                         hit(HOME, str(c.transcript), agent="claude", queries=[TICKET])]
+    c.save()
+    expect("record: a hit of another agent for the chat in the ticket's search alone fails closed",
+           c, "NOT VERIFIED record", contains="claude", claims=0)
     expect("record: no transcript found fails closed", Case(search=[]), "NOT VERIFIED record",
            contains="no transcript")
+    # Every line of the transcript is read: a second send whose record spells its type with a
+    # JSON escape (backslash, then u0043 for the C) is still a second send.
+    c = Case(records=genuine("exec-1") + genuine("exec-2"))
+    escaped = '"' + chr(92) + 'u0043ommandExecution"'
+    lines = c.transcript.read_text().splitlines(keepends=True)
+    lines[-2] = lines[-2].replace('"CommandExecution"', escaped)
+    c.transcript.write_text("".join(lines))
+    check("record: (setup) the second send's record spells its type with the escape",
+          escaped in lines[-2] and '"exec-2"' in lines[-2], lines[-2][:200])
+    expect("record: a second matching send whose record escapes its type name fails as ambiguous",
+           c, "NOT VERIFIED record", contains="2 sends", claims=0)
+    # Lines that are JSON but not an object are skipped.
+    c = Case()
+    with c.transcript.open("a") as fh:
+        fh.write("[1, 2]\n42\nnull\n\"text\"\n")
+    expect("record: transcript lines that are JSON but not an object are skipped", c, "VERIFIED",
+           claims=1)
+    # A line this Python's JSON parser can't read (Python 3.12 stops at about 1000 levels; 3.14
+    # reads this one) could hide a record, so it is UNREADABLE, not skipped.
+    deep = "[" * 100000 + "]" * 100000
+    try:
+        json.loads(deep)
+        too_deep = False
+    except RecursionError:
+        too_deep = True
+    c = Case()
+    with c.transcript.open("a") as fh:
+        fh.write(deep + "\n")
+    if too_deep:
+        expect("record: a transcript line too deep for the JSON parser is UNREADABLE", c,
+               "UNREADABLE record", contains="nests deeper", claims=0)
+    else:
+        expect("record: a transcript line too deep for the JSON parser (none on this Python) "
+               "is skipped", c, "VERIFIED", claims=1)
     c = Case()
     c.state["search"] = [hit(HOME, str(c.transcript), queries=[TICKET])]
     c.save()

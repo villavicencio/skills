@@ -86,13 +86,24 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
   fails, the decision stays listed and the session still sends a new copy saying why; with a
   Head, that line takes nothing, and the item is mailed to the Head as any item no line took. With no Head, the note's message asks for any `Confirmed` line after
   the one-line receipt.
+- **`dv:closeout`, "Deliver the note".** With no Head, a copy of the note whose WAITING ON names a
+  closing record that doesn't count goes by the chat path (SendMessage), as a supervised
+  session's does, even when the parent has exactly one qualifying agent terminal, and so does
+  every later copy once one has gone by SendMessage: the Director confirms a record only on a
+  note sent by SendMessage, and a copy typed into its terminal or pasted gets no `Confirmed`
+  line. While no copy has gone by SendMessage, when that path can't run (Codex) or ends with
+  the copy not sent, the terminal bullets route that copy and every later one after all (with no
+  qualifying terminal, it stays not sent), except for a supervised session, and the decision
+  stays listed.
 - **`dv:closeout`, "With a Head".** An item that is also an open decision keeps its key and closes
   only by a closing record that counts; a `Closed` reply not in that form, or a close in the
   reply alone, leaves it open. "The acknowledgement" takes an item on a `Confirmed` line too,
-  matched by the record its link names rather than by Qk alone, and the item stays open until
-  the session's own closing record reads back; such an item is not handed over. The note's
-  message and the rule that an acknowledgement leaves out the line of an item the Director didn't
-  act on (skills PR 141) count a confirmed item among those it acted on.
+  matched by the record its link names rather than by Qk alone, so two items that share a Qk can
+  each be taken by a `Confirmed` line of its own, and the item stays open until the session's own
+  closing record reads back; such an item is not handed over. The note's message asks for one
+  `Confirmed` line for each open decision whose record the Director confirms, two that share a
+  Qk included, and the rule that an acknowledgement leaves out the line of an item the Director
+  didn't act on (skills PR 141) counts a confirmed item among those it acted on.
 - **`dv:director-mode`, "A closeout item" and "Take closeout notes".**
   - For an item that is also an open decision, the Director's `Closed` reply is
     `dv:manager-mode`'s closing record, on the open decision's own ticket. With or without a Head,
@@ -110,7 +121,10 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
     never an item under "What no default decides"). When the record passes and the note came by
     SendMessage, the Director confirms it with `Confirmed, VIL-N, Qk: <the record's link>` in its
     reply to the note (with a Head, its acknowledgement) and brings it to no one; otherwise the
-    entry is an item like any other.
+    entry is an item like any other. The reply carries one `Confirmed` line for each open
+    decision whose record the Director confirms, even two that share a Qk (two earlier sessions'
+    Q1), since the link tells them apart; `Answer` and `Forwarded to the Head` lines stay one per
+    Qk.
 - **`dv:director-mode`, "End a finished worktree session", check 1.** An open decision the
   Director's reply to a copy confirmed is not reported as failed yet: the session writes a new
   copy without it, and the Director waits up to 10 minutes for that copy and checks it instead.
@@ -131,7 +145,8 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
   own record. Each later session needs its own confirmation.
 - Matching acknowledgement lines by the full original key: `Answer` and `Forwarded to the Head`
   lines still match by Qk alone, so two earlier sessions' items with the same Qk are taken by
-  neither. A `Confirmed` line goes by its record's link.
+  neither. A `Confirmed` line goes by its record's link, so each of them can be confirmed on a
+  line of its own.
 - A way out of two closing records that disagree: they keep the decision open, and nothing in
   these skills resolves it.
 - A yes whose source a later reader can't read (a chat that isn't its own) keeps the decision

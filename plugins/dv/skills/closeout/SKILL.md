@@ -845,12 +845,17 @@ names that branch and its tip itself, in one answer to `git ls-remote --symref o
 in this run; the local `origin/HEAD`, which a fetch need not update, and local branches are not
 read. So the proof is about the branch origin named as its default at that read, and says
 nothing about the branch after it. It then prints a `left in place:` line naming the blob, that
-branch and its tip. That this branch's work is merged is Step 2's check (no commit here that is
-not on the default branch as Step 1 names it), which Step 4 needs before it runs. Anything else keeps the refusal: a staged or
-unstaged change, a file that branch at that tip lacks or holds with other bytes, mode or type,
-the owner-execute bit set in the worktree, a conflicted, flagged or missing index entry, an
-answer from origin that does not name one default branch with one tip (a detached `HEAD` on
-origin, say), a repo with no reachable origin, that tip not yet fetched, or a read that fails.
+branch and its tip. That this branch's work is merged is Step 2's check, which Step 4 needs
+before it runs: no commit here that is not on the default branch as Step 1 names it, from the
+local `origin/HEAD` or else a local `main` or `master`, compared as `origin/<name>` when that
+remote-tracking ref exists and as the local branch otherwise. That branch can differ from the one
+origin names as its default now (after origin makes another branch its default, say), and Step 2
+does not check that they are the same; that gap is tracked in VIL-1302. Anything else keeps the
+refusal: a staged or unstaged change, a file that branch at that tip lacks or holds with other
+bytes, mode or type, the owner-execute bit set in the worktree, a conflicted, flagged or missing
+index entry, an answer from origin that does not name one default branch with one tip (a
+detached `HEAD` on origin, say), a repo with no reachable origin, that tip not yet fetched, or a
+read that fails.
 Each ends in `ARCHIVE INCOMPLETE` with the first thing the proof could not show, so the note is
 `not confirmed safe` (Step 3, "The note follows Step 4", case 2), and every other check in the
 block still applies. A `HANDOFF.md` that is a symlink or not a regular file never reaches the

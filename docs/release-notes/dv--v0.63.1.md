@@ -1,4 +1,4 @@
-# dv — v0.61.1
+# dv — v0.63.1
 
 Patch release. `dv:closeout`'s Step 4 (the handoff archive) no longer refuses a finished
 worktree only because it inherited the default branch's tracked `HANDOFF.md`. When that file names
@@ -9,10 +9,10 @@ it. Every case it cannot prove still ends in `ARCHIVE INCOMPLETE`, now with the 
 proof could not show. `dv:director-mode`'s closeout recheck makes the same proof again on its own
 reads, in a new runnable handoff check, instead of requiring a byte-identical copy in
 `handoffs/_done/` for that file. Only `dv:closeout` and `dv:director-mode` change. The other
-fourteen skills have no behaviour changes; their version moves to `0.61.1` only because the suite
+fourteen skills have no behaviour changes; their version moves to `0.63.1` only because the suite
 is released as one plugin (and `head_wait.py`'s `VERSION` with it).
 
-Numbering: 0.61.1 follows 0.61.0 (skills PR 137, merged).
+Numbering: 0.63.1 follows 0.63.0 (skills PR 144, merged).
 
 Why: in a repo that tracks `HANDOFF.md`, `/handoff` commits it only on the default branch, so a
 new worktree checks out the default branch's copy, which names the default branch and the main
@@ -52,9 +52,12 @@ branch byte for byte. Code Review's finished VIL-247 worktree was kept this way.
   `HEAD` on origin, say), a repo with no reachable origin, that tip not yet fetched, or a read
   that fails. The proof is about the branch origin named as its default at that read and says
   nothing about the branch after it. That this branch's work is merged stays Step 2's check,
-  against the default branch as Step 1 names it, which Step 4 needs before it runs. The
-  `left in place:` line alone confirms nothing, like the `archived:` lines, and the reply's line
-  on where the handoff went names it.
+  which Step 4 needs before it runs. Step 2 compares against the default branch as Step 1 names
+  it, from the local `origin/HEAD` or else a local `main` or `master` (as `origin/<name>` when
+  that remote-tracking ref exists, else the local branch). That branch can differ from the one
+  origin names as its default now, and Step 2 does not check that they are the same; that gap is
+  tracked in VIL-1302. The `left in place:` line alone confirms nothing, like the `archived:`
+  lines, and the reply's line on where the handoff went names it.
 - **`dv:closeout`, Step 4, a comment on the clean-tree check.** The `??` in its case pattern is any
   two characters, so `HANDOFF.md` is set aside there in any status (untracked, modified, staged or
   conflicted), as Step 1 sets it aside; the archive loop decides about it. The code is unchanged.

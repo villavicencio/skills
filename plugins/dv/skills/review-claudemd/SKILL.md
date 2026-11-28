@@ -4,7 +4,7 @@ description: "Mine recent conversation history to improve CLAUDE.md — surface 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.63.2"
+  version: "0.64.1"
 ---
 
 # /review-claudemd — Improve CLAUDE.md from Conversation History

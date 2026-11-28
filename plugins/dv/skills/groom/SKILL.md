@@ -4,7 +4,7 @@ description: "Groom one Linear ticket before anyone works it. Checks it against 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.63.2"
+  version: "0.64.1"
 ---
 
 # /groom — groom a Linear ticket before work starts
@@ -314,18 +314,18 @@ it as its evidence, is checked with reads of your own, and that command is not r
 
 **Paths in your own reads.** Check each path that a read of your own takes from the ticket's text,
 its comments, or a ticket, PR, file or page they point to (together, "the text" below), before any
-read of it. A single read at a path you worked out yourself (not one the text gives) is allowed
-only once it passes every name rule and both link tests. A URL of a file in a repo (a GitHub
-`blob`, `raw` or `contents` URL, or the like)
-counts as that file's path in that repo, and goes through the same rules and tests before the URL
-is opened; the tests run at the commit step 1 recorded, so open the URL only with its ref replaced
-by that commit's id, or the fact is "not checked: read failed". A file the text names only in words
-counts, as the path you would read ("the env example file" is `.env.example`): work that path out
-from the words alone, never from a listing (below), and hold it to the rules below. Take the path
-as "The path and the pattern" (under "Done means lines that already pass" below) takes a file
-test's `<path>`: without its quotes, with a leading `./` dropped, and relative to the top level of
-the repo the fact is about (step 1, "Repos"). The first rule that refuses it gives the reason, and
-the fact is not checked, with that reason:
+read of it. A single read at a path you worked out yourself (not one the text gives) is allowed only
+once it passes every name rule, both link tests and the bare-repository test (the bare-repository
+test's own reads aside, below). A URL of a file in a repo (a GitHub `blob`, `raw` or `contents` URL,
+or the like) counts as that file's path in that repo, and goes through the same rules and tests
+before the URL is opened; the tests run at the commit step 1 recorded, so open the URL only with its
+ref replaced by that commit's id, or the fact is "not checked: read failed". A file the text names
+only in words counts, as the path you would read ("the env example file" is `.env.example`): work
+that path out from the words alone, never from a listing (below), and hold it to the rules below.
+Take the path as "The path and the pattern" (under "Done means lines that already pass" below) takes
+a file test's `<path>`: without its quotes, with a leading `./` dropped, and relative to the top
+level of the repo the fact is about (step 1, "Repos"). The first rule that refuses it gives the
+reason, and the fact is not checked, with that reason:
 
 - A path that starts with `/` or `~` is outside the repo: "not checked: path outside the repo", so
   whoever reads the report knows to check it by hand.
@@ -335,12 +335,16 @@ the fact is not checked, with that reason:
   link, a hard link or a submodule, or that sits under a symbolic link or a submodule, is "not
   checked: link". A submodule gets the same reason as a link, since both lead to files these rules
   did not judge (a submodule's files belong to another repo).
+- Then, for a path the link tests pass, the bare-repository test below: a path where the top level
+  or a leading directory has a bare repository's shape is "not checked: bare repository". A bare
+  repository has no `.git` part for the name rules to find, whatever its folder is named, and its
+  `config` can hold a remote URL with a credential.
 
-**The link tests.** They are the only reads of the path before it passes, and they read modes,
-never contents; the working-tree test may read a later part's mode through a link that an earlier
-part's line refuses, and nothing from it is used. Make both, on each part of the path from the top
-(the first directory, then the first two parts, and so on, to the whole path). A path passes only
-when every part passes both:
+**The link tests.** They and the bare-repository test are the only reads of the path before it
+passes, and they read modes, never contents; the working-tree link test may read a later part's
+mode through a link that an earlier part's line refuses, and nothing from it is used. Make both
+link tests, on each part of the path from the top (the first directory, then the first two parts,
+and so on, to the whole path). A path passes only when every part passes both:
 
 - **At the commit** step 1 recorded, one read per part, the read "Done means lines that already
   pass" makes ("Reads" item 1):
@@ -361,29 +365,78 @@ when every part passes both:
 
 Any other output, or a test that cannot be made (the commit is not in the local clone, or the repo
 has no local clone, as for a URL of a file in a repo you have not cloned), leaves the fact "not
-checked: read failed". Only a path that passes both tests is read.
+checked: read failed". A path that passes both tests goes on to the bare-repository test.
+
+**The bare-repository test.** A bare repository (made with `git init --bare` or
+`git clone --bare`) keeps git's own files in its top directory, with no `.git` entry, so a folder
+of any name can hold one, and so can the top level itself. `<top level>`, in these reads and the
+link tests', is the top level of the local clone that step 1 read: what
+`git rev-parse --show-toplevel` prints there, as in "Done means lines that already pass", and no
+other directory stands in for it. When that command fails, as it does in a bare clone, which has
+no working tree, the link tests and this test cannot be made, and every fact stated in words about
+that repo is "not checked: read failed", unless a rule before the link tests refuses its path
+first. Check the top level and each leading directory of the path (each part but the whole path),
+together the checked directories: for `docs/notes/a.md`, the top level, `docs` and `docs/notes`,
+and for a file at the top level, such as `config`, the top level alone. Check each for the shape
+git looks for in a repository's directory: `HEAD` a regular file, and `objects` and `refs`
+directories. Like the link tests, make the test both at the commit step 1 recorded and in the
+working tree, each time in one read that names those three entries in every checked directory
+(the top level's as `'HEAD'`, `'objects'` and `'refs'`) and reads their types, never contents. For
+the path `docs/notes/a.md` the read at the commit is
+`git --no-replace-objects --no-lazy-fetch -C "<top level>" ls-tree <commit> -- 'HEAD' 'objects' 'refs' 'docs/HEAD' 'docs/objects' 'docs/refs' 'docs/notes/HEAD' 'docs/notes/objects' 'docs/notes/refs'`
+and the read in the working tree is
+`ls -ld -- "<top level>"/'HEAD' "<top level>"/'objects' "<top level>"/'refs' "<top level>"/'docs/HEAD' "<top level>"/'docs/objects' "<top level>"/'docs/refs' "<top level>"/'docs/notes/HEAD' "<top level>"/'docs/notes/objects' "<top level>"/'docs/notes/refs'`.
+For `config` they are
+`git --no-replace-objects --no-lazy-fetch -C "<top level>" ls-tree <commit> -- 'HEAD' 'objects' 'refs'`
+and `ls -ld -- "<top level>"/'HEAD' "<top level>"/'objects' "<top level>"/'refs'`. Those entries
+are paths the text does not give, and these reads are allowed before they pass any rule, since
+they read only their types.
+
+Judge each entry by the line that names it, whatever the order of the lines and the exit status
+(`ls` exits non-zero when an entry is missing). At the commit, `HEAD` on a line with mode `100644`
+or `100755`, and `objects` or `refs` on a line with mode `040000`, is there, and an entry no line
+names is missing (not tracked at the commit). In the working tree, `HEAD` on a line that starts
+with `-`, and `objects` or `refs` on a line that starts with `d`, is there, and an entry `ls`
+reports missing ("No such file or directory" or "Not a directory") is missing. A checked directory
+with all three there in the same read is a bare repository, and the fact is "not checked: bare
+repository". Otherwise, a checked directory where, in the same read, `HEAD` is there (a regular
+file, as above) without both `objects` and `refs` (with one of them or neither) leaves the fact
+"not checked: read failed": git does not track an empty directory, so at the commit a bare
+repository whose refs are all packed shows `HEAD` and `objects` but no `refs`, and one committed
+while it was still empty shows `HEAD` alone; a repository can also keep its `objects` elsewhere,
+and a linked worktree's private directory holds `HEAD` and a `commondir` file that names another
+directory, which holds `objects` and `refs`. Any other output, such as "Permission denied" or a
+line of any other type or mode (a symbolic link among them), an entry no line of the working-tree
+read names, or a read that cannot be made, also leaves the fact "not checked: read failed". A path
+passes this test only when, in each of the two reads, each entry of every checked directory is
+there or missing, and `HEAD` is missing in every checked directory. Only a path that passes every
+name rule, both link tests and this test is read.
 
 A path a name rule refuses is not read in any way, not even to see whether it exists, and one the
-link tests refuse has no contents read. Nothing about a refused path, or about a secret-named entry
-any read of yours shows, goes in the reply, the report or Linear beyond the reason. While you check
-a fact stated in words, no read of yours opens or names a file whose path has not passed every rule
-and both link tests, whoever chose the word or path, so no search of a directory or of the whole
-repo, no recursive `grep`, no `find`, no glob and no directory listing. What depended on such a read
-is "not checked: read across files". The same holds in step 5 when you look for other spellings of
-a value the ticket changes, except step 5's one guarded search for them, which runs only inside the
-disclosure boundary of "Done means lines that already pass"; outside it, that search is not run, and
-the report says so with the reason (step 5, "The search for other spellings"). A read of one file,
-or a search of one file, at a path that passed every rule and both link tests, stays allowed, and so
-do the link tests' own reads, which name only the parts of a path the name rules judged.
+link tests or the bare-repository test refuse has no contents read. Nothing about a refused path,
+or about a secret-named entry any read of yours shows, goes in the reply, the report or Linear
+beyond the reason. While you check a fact stated in words, no read of yours opens or names a file
+whose path has not passed every rule, both link tests and the bare-repository test, whoever chose
+the word or path, so no search of a directory or of the whole repo, no recursive `grep`, no
+`find`, no glob and no directory listing. What depended on such a read is "not checked: read
+across files". The same holds in step 5 when you look for other spellings of a value the ticket
+changes, except step 5's one guarded search for them, which runs only inside the disclosure
+boundary of "Done means lines that already pass"; outside it, that search is not run, and the
+report says so with the reason (step 5, "The search for other spellings"). A read of one file, or
+a search of one file, at a path that passed every rule, both link tests and the bare-repository
+test, stays allowed, and so do the link tests' own reads, which name only the parts of a path the
+name rules judged, and the bare-repository test's reads, which name only `HEAD`, `objects` and
+`refs` in the top level and each leading directory of a path that passed the link tests.
 
 The rules of "Paths in your own reads", the refusal of a read across files included, do not apply
 to the fixed reads of "Done means lines that already pass" (its `ls-tree --name-only` listings of a
 parent directory included), which keep that check's own rules and results. Your own reads above are
 not held to the disclosure boundary; only the check's search and step 5's guarded search are. The
-rules judge a path by its name and its link tests, not by what the file holds, so in a private repo
-a fact stated in words about a file whose path passes them is still read and reported, and in any
-repo so is one about a file the repo does not track, a file inside a nested repository included:
-nothing checks whether a path sits inside one.
+rules judge a path by its name, its link tests and the bare-repository test, not by what the file
+holds, so in a private repo a fact stated in words about a file whose path passes them is still
+read and reported, and in any repo so is one about a file the repo does not track, a file in the
+working tree of a nested repository that is not bare included: that repository's `.git` is
+refused as git metadata, but nothing checks whether a path sits inside its working tree.
 
 Report each fact as current, stale (with what is true now) or not checked. Treat each
 `[assumed]` marker as a fact to check: if it holds, propose removing the marker; if it is stale,
@@ -1206,12 +1259,13 @@ when there were none, "Decided without asking: none."
   with the reason. A search pattern is the one exception: step 3's "The path and the pattern"
   says which patterns the check, and step 5's search for other spellings, take, and it reaches a
   read only inside single quotes, after `-e`. A path taken from that text also goes through step
-  3's "Paths in your own reads", its name rules and then its link tests, before any read of it, in
-  every step, and while you check a fact stated in words, or look for other spellings in step 5, no
-  read of yours opens or names a file whose path has not passed those rules and tests, whoever
-  chose the word or path ("not checked: read across files", the same paragraph), except step 5's
-  one search for other spellings, made only inside the disclosure boundary of "Done means lines
-  that already pass" (step 5, "The search for other spellings").
+  3's "Paths in your own reads", its name rules, then its link tests and its bare-repository test,
+  before any read of it, in every step, and while you check a fact stated in words, or look for
+  other spellings in step 5, no read of yours opens or names a file whose path has not passed
+  those rules and tests, whoever chose the word or path ("not checked: read across files", the
+  same paragraph), except the link tests' and the bare-repository test's own reads (step 3) and
+  step 5's one search for other spellings, made only inside the disclosure boundary of "Done means
+  lines that already pass" (step 5, "The search for other spellings").
 - Do not put secrets or credentials in a ticket.
 - When the ticket needs no text edits and its estimate is current, keep its text as it is. For a
   split parent whose points sit on its children, the estimate must be empty. For any other ticket,

@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.54.0"
+  version: "0.55.0"
 ---
 
 # /closeout — close out a finished worktree session
@@ -1269,7 +1269,7 @@ the heading reads `WAITING ON <the Head's name>`, the REPLY NEEDED question is l
 and the REPLY NEEDED line names its Qk (`REPLY NEEDED: yes: Qk`). Each item is one entry in the
 fields of `dv:manager-mode`'s question message: `Qk: <the item>. Key: <its original key>.
 Re-sent: <yes or no>. Handed over: <yes or no> ("Handed over"). PR: <its link, or none>. Options: <numbered>. Recommended: <the option>,
-because <why>. Reversible: <yes or no, and how>.`, with `CEO's 1%: yes` on one of the five, and `Mail: <each send's hop key and result>` once this session has mailed it ("Mail to him"). The
+because <why>. Reversible: <yes or no, and how>.`, with `CEO's 1%: yes` on one of the five, and `Mail: <each send's hop key, route and result>` (the route is `new` or the reused chat's id) once this session has mailed it ("Mail to him"). The
 message's `Sent:`, guard and reply lines are left out: the note's time is in its saved copy's
 name, and its message's last line ("Delivery") asks for the reply. With no ticket, every key and
 line form in this section that names `VIL-N` takes the branch in its place, apart from the mail's
@@ -1371,7 +1371,13 @@ each item not yet delivered, by agent mail, one message per item, with this comm
 CLI path the block in "Optional: Orca delivery and removal" printed in place of `<orca CLI>` (if
 it printed none, the send can't run and counts as one that returned an error):
 `"<orca CLI>" orchestration send --to "<his bot: address>" --chat new --type question --subject "<VIL-N> <Qk>: closeout item" --body-file "<a file outside the repo>" --json`.
-The subject holds none of the item's text: only the ticket id, the item's Qk and the words
+When the `Head:` line has `chat reuse: on` and the item has a ticket, `--chat new` becomes
+`--chat <id>` when `dv:director-mode`'s "Reuse a settled chat" finds a settled chat for that
+ticket; pick the route as it says just before each send, run its `orca` commands with the same CLI
+path, and treat a check that can't run as a failed one (`--chat new`). Step 2 there keeps every
+send of an item off each chat an earlier mail of the item is known to have gone to: the item's
+`Mail:` routes in this session's saved copies and the routes on any record for the item's
+original, the Director's included, each route matched only as the exact chat id. The subject holds none of the item's text: only the ticket id, the item's Qk and the words
 `closeout item`. Before the send, check that the whole ticket id is ASCII letters, one hyphen and
 ASCII digits, in that order, and the whole Qk is `Q` followed only by ASCII digits, with nothing
 else in either. With no ticket, or when either check fails, the subject is `closeout item`.
@@ -1395,7 +1401,9 @@ send's hop key and result go on the item's entry in the next saved copy (`Mail:`
 this session reads before it sends. After each send, post its record on the ticket, when there is
 one, in the form "A record on the ticket for each Qk" gives, under its hop key, at `sent` with the
 message id, or else at `failed` or `unclear` with the error and, as the form says, his mention: a
-log of the send, posted again in a later turn if the post fails. No question card opens, and I
+log of the send, posted again in a later turn if the post fails. With `chat reuse: on`, the record
+names the send's route on its `Chat:` line, and this session fills its `Answered in:` line when his
+answer to that send arrives ("Reuse a settled chat", step 4). No question card opens, and I
 click nothing. Then write the note again (Step 3), so the newest copy marks those items `Re-sent:
 yes`, and report "items mailed to the Head", with each item's message id, or that its send failed
 and whether it goes once more.

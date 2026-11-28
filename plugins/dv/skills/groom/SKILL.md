@@ -891,7 +891,7 @@ that changes no value needs none), unless a step below stops it, in this order:
    in-ticket improvement, with the spellings searched and the commit's short id as its evidence,
    within the cap below. A name left is a path relative to the top level of the repo searched.
    Before any read of its file, it goes through step 3's "Paths in your own reads" as a path taken
-   from the text would, its link tests included.
+   from the text would, its link tests and its bare-repository test included.
 
 When the search is not run, a copy in a file you did not read is not checked: list the search in
 the report (step 8) under what was not checked, as "scouting search: not run: <reason>", with the

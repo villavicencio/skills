@@ -222,11 +222,11 @@ runs at that same commit and in the working tree, on the top level and each lead
 the path, with the `<top level>`, the two reads and the judging that `dv:groom`'s "The
 bare-repository test" gives; when `git rev-parse --show-toplevel` fails in that clone, as it does
 in a bare clone, every fact the request states in words about that repo is `[assumed]` ("read
-failed"). A path a name rule refuses is not read in any way,
-not even to see whether it exists, and one the link tests or the bare-repository test refuse has
-no contents read. Nothing about a refused path, or about a secret-named entry any read shows,
-goes in the draft or the ticket beyond its reason: mark the fact `[assumed]` and list it in the
-Agent notes under what was not checked,
+failed"), unless a rule before the link tests refuses its path first. A path a name rule refuses
+is not read in any way, not even to see whether it exists, and one the link tests or the
+bare-repository test refuse has no contents read. Nothing about a refused path, or about a
+secret-named entry any read shows, goes in the draft or the ticket beyond its reason: mark the
+fact `[assumed]` and list it in the Agent notes under what was not checked,
 with the reason: "path outside the repo" for a path that starts with `/` or `~`, so whoever reads
 the ticket knows to check it by hand, or otherwise "unsafe path", "git metadata", "secret-named
 path", "link" (a symbolic link, a hard link or a submodule, or a path under a symbolic link or a
@@ -243,8 +243,8 @@ path that passed every rule, both link tests and the bare-repository test, stays
 the link tests' own reads, which name only the parts of a path the name rules judged, and the
 bare-repository test's reads, which name only `HEAD`, `objects` and `refs` in the top level and
 each leading directory of a path that passed the link tests. None of this applies to the fixed
-reads of `dv:groom`'s "Done
-means lines that already pass", which this step uses for a fact stated as a command and for each
+reads of `dv:groom`'s "Done means lines that already pass", which this step uses for a fact stated
+as a command and for each
 Done means line and which keep that check's own rules. If `../groom/SKILL.md` cannot be read, every
 fact whose check would read a path taken from the request or from anything it points to is
 `[assumed]` ("dv:groom's path rules could not be read"). These reads are not held to the disclosure

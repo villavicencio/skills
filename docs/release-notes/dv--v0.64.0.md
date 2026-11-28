@@ -3,18 +3,19 @@
 Minor release. The path rules that `dv:groom` and `dv:ticket` apply to their own reads for a fact
 stated in words get a bare-repository test. After the name rules and both link tests pass, it reads
 the entry types of `HEAD`, `objects` and `refs` in the repo's top level and in each leading
-directory of the path, once at the recorded commit and once in the working tree, as the link tests
-do. The top level is what `git rev-parse --show-toplevel` prints. A checked directory with `HEAD` a
-regular file and `objects` and `refs` directories, in the same read, is a bare repository, whatever
-its folder is named, and the fact is "not checked: bare repository" (in `dv:ticket`, `[assumed]`
-with that reason) before any content is read. A checked directory with `HEAD` a regular file but
-not both of those directories in the same read, or any other output, leaves the fact "not checked:
-read failed". When `git rev-parse --show-toplevel` fails, as it does in a bare clone, every fact
-stated in words about that repo is "not checked: read failed". A path passes the test only when,
-in both reads, `HEAD` is missing from the top level and from every leading directory, and each
-`objects` and `refs` there is a directory or missing. Only `dv:groom` and `dv:ticket` change. The
-other fourteen skills have no behaviour changes; their version moves to `0.64.0` only because the
-suite is released as one plugin.
+directory of the path, in one read at the recorded commit and one in the working tree (the link
+tests, too, are made at both). The top level is what `git rev-parse --show-toplevel` prints. A
+checked directory with `HEAD` a regular file and `objects` and `refs` directories, in the same
+read, is a bare repository, whatever its folder is named, and the fact is "not checked: bare
+repository" before any content is read. A checked directory with `HEAD` a regular file but not both
+of those directories in the same read, or any other output, leaves the fact "not checked: read
+failed". When `git rev-parse --show-toplevel` fails, as it does in a bare clone, every fact stated
+in words about that repo is "not checked: read failed". In `dv:ticket`, each of these facts is
+`[assumed]` with that reason. A path passes the test only when, in both reads, `HEAD` is missing
+from the top level and from every leading directory, and each `objects` and `refs` there is a
+directory or missing. Only `dv:groom` and `dv:ticket` change. The other fourteen skills have no
+behaviour changes; their version moves to `0.64.0` only because the suite is released as one
+plugin.
 
 Numbering: the Director assigned 0.64.0 in merge order on 2026-11-28. It follows 0.61.0 (skills PR
 137), the highest dv version on main when main was last merged into this branch. If a version above
@@ -49,10 +50,11 @@ a bare repository under any other folder name, so the test looks at the director
   top level, and a top-level `config` has no leading directory; a clone that is itself bare is
   caught by `<top level>` (next item).
   - **`<top level>`.** The test says it is what `git rev-parse --show-toplevel` prints in the local
-    clone step 1 read, the top level "Done means lines that already pass" already used, and that
-    it is used in the link tests' reads too. When that command fails, as it does in a bare clone,
-    which has no working tree, neither the link tests nor this test can be made, and every fact
-    stated in words about that repo is "not checked: read failed".
+    clone that step 1 read, the top level "Done means lines that already pass" already used, that
+    no other directory stands in for it, and that it is used in the link tests' reads too. When
+    that command fails, as it does in a bare clone, which has no working tree, neither the link
+    tests nor this test can be made, and every fact stated in words about that repo is "not
+    checked: read failed", unless a rule before the link tests refuses its path first.
   - **Judging.** Each entry is judged by the line that names it, not by the exit status. At the
     commit, `HEAD` on a `100644` or `100755` line and `objects` or `refs` on a `040000` line is
     there, and an entry no line names is missing; in the working tree, `HEAD` on a `-` line and
@@ -65,7 +67,7 @@ a bare repository under any other folder name, so the test looks at the director
     2.56.0). A repository can also keep its `objects` elsewhere, and a linked worktree's private
     directory holds `HEAD` and a `commondir` file that names another directory, which holds
     `objects` and `refs`. A regular file named `HEAD` is rare outside git; where one sits in the
-    top level, every path in that repo is refused.
+    top level, no path in that repo is read for a fact stated in words.
   - **Other output.** Any other output, such as "Permission denied" or a symbolic link for one of
     the entries, an entry no line of the working-tree read names, or a read that cannot be made, is
     "read failed" too.
@@ -82,7 +84,8 @@ a bare repository under any other folder name, so the test looks at the director
   the working tree, on the top level and each leading directory, with the `<top level>`, the reads
   and the judging that `dv:groom`'s "The bare-repository test" gives. When
   `git rev-parse --show-toplevel` fails in the clone, as in a bare clone, every fact the request
-  states in words about that repo is `[assumed]` ("read failed"). A refused path leaves the fact
+  states in words about that repo is `[assumed]` ("read failed"), unless a rule before the link
+  tests refuses its path first. A refused path leaves the fact
   `[assumed]` with "bare repository", and "read failed" covers that test too, a top level or
   leading directory with `HEAD` but not both `objects` and `refs` in one read included. The same
   sentences as in `dv:groom` name the test, and the closing sentence is narrowed the same way. Its
@@ -103,12 +106,13 @@ a bare repository under any other folder name, so the test looks at the director
   top-level `config`, passed the test with no read. Now the test reads the top level's `HEAD`,
   `objects` and `refs` too, and `<top level>` is what `git rev-parse --show-toplevel` prints. In a
   bare clone that command fails, so every fact stated in words about that repo is "not checked:
-  read failed" and its top-level `config` is not read; in a working tree whose top level holds
-  `HEAD` a regular file, in either read, no path in it is read for a fact stated in words.
+  read failed" and its top-level `config` is not read; in a clone whose top level holds `HEAD` a
+  regular file at the recorded commit or in the working tree, no path in it is read for a fact
+  stated in words.
 - MergeWren finding `94ab9e6#2` (critical, `dv:ticket`): File step 5 takes the same test from
   `dv:groom`'s section, the top level and `<top level>` included, so in a bare clone every fact the
-  request states in words about that repo is `[assumed]` ("read failed"), and a top level that
-  holds `HEAD` a regular file refuses every path.
+  request states in words about that repo is `[assumed]` ("read failed"), and where the top level
+  holds `HEAD` a regular file, no path a fact the request states in words names is read.
 - MergeWren finding `94ab9e6#3` (medium, this note's intro): the intro now says which directories
   the test checks (the top level and each leading directory), where the top level comes from and
   what happens when it cannot be found, and the condition under which a path passes.

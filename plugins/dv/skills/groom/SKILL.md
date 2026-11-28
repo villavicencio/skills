@@ -370,18 +370,19 @@ checked: read failed". A path that passes both tests goes on to the bare-reposit
 **The bare-repository test.** A bare repository (made with `git init --bare` or
 `git clone --bare`) keeps git's own files in its top directory, with no `.git` entry, so a folder
 of any name can hold one, and so can the top level itself. `<top level>`, in these reads and the
-link tests', is the top level of the local clone step 1 read: what `git rev-parse --show-toplevel`
-prints there, as in "Done means lines that already pass". When that command fails, as it does in
-a bare clone, which has no working tree, the link tests and this test cannot be made, and every
-fact stated in words about that repo is "not checked: read failed". Check the top level and each
-leading directory of the path (each part but the whole path), together the checked directories:
-for `docs/notes/a.md`, the top level, `docs` and `docs/notes`, and for a file at the top level,
-such as `config`, the top level alone. Check each for the shape git looks for in a repository's
-directory: `HEAD` a regular file, and `objects` and `refs` directories. Like the link tests, make
-the test both at the commit step 1 recorded and in the working tree, each time in one read that
-names those three entries in every checked directory (the top level's as `'HEAD'`, `'objects'` and
-`'refs'`) and reads their types, never contents. For the path `docs/notes/a.md` the read at the
-commit is
+link tests', is the top level of the local clone that step 1 read: what
+`git rev-parse --show-toplevel` prints there, as in "Done means lines that already pass", and no
+other directory stands in for it. When that command fails, as it does in a bare clone, which has
+no working tree, the link tests and this test cannot be made, and every fact stated in words about
+that repo is "not checked: read failed", unless a rule before the link tests refuses its path
+first. Check the top level and each leading directory of the path (each part but the whole path),
+together the checked directories: for `docs/notes/a.md`, the top level, `docs` and `docs/notes`,
+and for a file at the top level, such as `config`, the top level alone. Check each for the shape
+git looks for in a repository's directory: `HEAD` a regular file, and `objects` and `refs`
+directories. Like the link tests, make the test both at the commit step 1 recorded and in the
+working tree, each time in one read that names those three entries in every checked directory
+(the top level's as `'HEAD'`, `'objects'` and `'refs'`) and reads their types, never contents. For
+the path `docs/notes/a.md` the read at the commit is
 `git --no-replace-objects --no-lazy-fetch -C "<top level>" ls-tree <commit> -- 'HEAD' 'objects' 'refs' 'docs/HEAD' 'docs/objects' 'docs/refs' 'docs/notes/HEAD' 'docs/notes/objects' 'docs/notes/refs'`
 and the read in the working tree is
 `ls -ld -- "<top level>"/'HEAD' "<top level>"/'objects' "<top level>"/'refs' "<top level>"/'docs/HEAD' "<top level>"/'docs/objects' "<top level>"/'docs/refs' "<top level>"/'docs/notes/HEAD' "<top level>"/'docs/notes/objects' "<top level>"/'docs/notes/refs'`.

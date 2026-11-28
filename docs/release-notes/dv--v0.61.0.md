@@ -1,6 +1,6 @@
-# dv — v0.55.1
+# dv — v0.61.0
 
-Patch release. `dv:closeout`'s "safe once you accept losing" verdict, the note's Worktree line,
+Release. `dv:closeout`'s "safe once you accept losing" verdict, the note's Worktree line,
 Step 5's question and the Head's losses item now name each build-output line whole, as Step 1
 printed it: its name, entry count, directory count, every per-kind count (same as the main
 checkout, only here, different, not examined) and its fingerprint. Before, they gave a short form
@@ -10,12 +10,13 @@ change only to the main checkout's copy that moves a build-output entry between 
 and different, unless changes to two or more entries offset each other and left every per-kind
 count as it was (known limits, below). Only `dv:closeout` and
 `dv:director-mode` change. The other fourteen skills have no behaviour changes; their version
-moves to `0.55.1` only because the suite is released as one plugin (and `head_wait.py`'s
+moves to `0.61.0` only because the suite is released as one plugin (and `head_wait.py`'s
 `VERSION` with it).
 
-Numbering: 0.55.1 follows 0.55.0 (skills PR 135), which has merged. It is a patch because it
-closes a gap in an existing check and adds no feature. Skills PR 136, still open, claims 0.56.0;
-if it merges first, this release needs a number above it.
+Numbering: 0.61.0 was assigned by the Director. This branch merged origin/main at dv 0.57.0 (skills PR 138)
+before taking it; it replaces the patch number this PR first claimed. The change closes a gap in an existing
+check and adds no feature. If a version above 0.61.0 merges first, this version is picked again at
+the merge, since a release can't go below the highest one.
 
 Why: when only the main checkout's copy of a build-output entry changes or disappears after the
 note, the entry can move between same, only here and different, and the worktree's fingerprint

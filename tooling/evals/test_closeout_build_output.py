@@ -284,7 +284,7 @@ def compared(sec: list[str]) -> dict[str, str]:
 
 
 def without_per_kind(line: str) -> str:
-    """The line with its per-kind counts cut off, as the verdict named it before dv 0.55.1."""
+    """The line with its per-kind counts cut off, as the verdict named it before dv 0.61.0."""
     return PER_KIND.sub(";", line)
 
 

@@ -4,7 +4,7 @@ description: "File a Linear ticket in the agreed format. Filing turns a rough re
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.1"
+  version: "0.61.0"
 ---
 
 # /ticket — file a Linear ticket
@@ -208,8 +208,11 @@ Each path those reads take from the request, or from a ticket, PR, file or page 
 checked first, before any read of it, under `dv:groom` step 3's "Paths in your own reads" (in
 `../groom/SKILL.md`; read that part there), which applies its "The path and the pattern" and then
 its link tests: a URL of a file in a repo and a file the request names only in words (worked out
-from the words alone, never from a listing) count, as that part says, and the first rule that
-refuses the path gives the reason. The link tests run at the default branch's commit, taken from
+from the words alone, never from a listing) count, as `dv:groom`'s "Paths in your own reads"
+says, and the first rule that refuses the path gives the reason. A single read at a path you
+worked out yourself (not one taken from the request or from anything it points to) is allowed only
+once it passes every name rule and both link tests. The link tests run at the default branch's
+commit, taken from
 the local clone and compared with origin's as `dv:groom` step 1 ("Repos") does, the same commit a
 fact stated as a command uses, and in the working tree. When that comparison does not verify the
 commit (the ids differ, or the remote returns no line), or the request ties the fact to another
@@ -225,9 +228,10 @@ failed" (a link test that cannot be made, or that gives output the tests do not 
 "default-branch commit not verified". While you check a fact the request states in words, no read
 of yours opens or names a file whose path has not passed every rule and both link tests, whoever
 chose the word or path, so no search of a directory or of the whole repo, no recursive `grep`, no
-`find`, no glob and no directory listing, as that part says. The fact is `[assumed]` the same way
+`find`, no glob and no directory listing. The fact is `[assumed]` the same way
 ("read across files"). A read of one file, or a search of one file, at a path that passed every
-rule and both link tests, stays allowed. None of this applies to the fixed reads of `dv:groom`'s
+rule and both link tests, stays allowed, and so do the link tests' own reads, which name only the
+parts of a path the name rules judged. None of this applies to the fixed reads of `dv:groom`'s
 "Done means lines that already pass", which this step uses for a fact stated as a command and for
 each Done means line and which keep that check's own rules. If `../groom/SKILL.md` cannot be read,
 every fact whose check would read a path taken from the request or from anything it points to is

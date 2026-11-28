@@ -13,7 +13,7 @@ count as it was (known limits, below). Only `dv:closeout` and
 moves to `0.61.0` only because the suite is released as one plugin (and `head_wait.py`'s
 `VERSION` with it).
 
-Numbering: 0.61.0 was assigned by the Director. This branch merged origin/main at dv 0.57.0 (skills PR 138)
+Numbering: 0.61.0 was assigned by the Director. This branch merged origin/main at dv 0.58.0 (skills PR 141)
 before taking it; it replaces the patch number this PR first claimed. The change closes a gap in an existing
 check and adds no feature. If a version above 0.61.0 merges first, this version is picked again at
 the merge, since a release can't go below the highest one.

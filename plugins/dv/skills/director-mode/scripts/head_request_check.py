@@ -7,6 +7,8 @@ Head, and claims its request id once.
     python3 -I head_request_check.py --version
 
 Run it in the Director's own Orca session (ORCA_AGENT_SESSION_ID set), from the main checkout.
+Every orca call runs the Orca CLI the skill's commands run, `"${ORCA_CLI_COMMAND:-orca}"`: the
+one executable ORCA_CLI_COMMAND names, or `orca` from PATH when it is unset or empty.
 It sends nothing and changes nothing in Orca. It reads, in this order, and stops at the first
 check that fails:
 
@@ -85,8 +87,8 @@ import subprocess
 import sys
 import time
 
-VERSION = "0.56.0"
-ORCA = "orca"
+VERSION = "0.62.0"
+ORCA = "orca"              # used when ORCA_CLI_COMMAND is unset or empty
 CALL_TIMEOUT_S = 60
 RUN_BUDGET_S = 540        # every call starts and ends inside this, so 10 minutes covers a run
 LOCATE_TRIES = 3          # search can lag the Head's reply text by a few seconds
@@ -152,14 +154,20 @@ def run(argv: list, cwd: str | None = None) -> tuple:
     return p.returncode, p.stdout.decode("utf-8", "replace")
 
 
+def orca_exe() -> str:
+    """The Orca CLI the skill's commands run, `"${ORCA_CLI_COMMAND:-orca}"`: one executable."""
+    return os.environ.get("ORCA_CLI_COMMAND") or ORCA
+
+
 def orca(check: str, args: list) -> dict:
     """One orca call with --json; its `result`, or Stop(UNREADABLE)."""
     name = "orca " + " ".join(args[:2])
     fits(check, name, CALL_TIMEOUT_S)
+    exe = orca_exe()
     try:
-        code, out = run([ORCA] + list(args) + ["--json"])
+        code, out = run([exe] + list(args) + ["--json"])
     except FileNotFoundError:
-        raise Stop("UNREADABLE", f"{check}: orca is not on PATH")
+        raise Stop("UNREADABLE", f"{check}: the Orca CLI {exe!r} was not found")
     except subprocess.TimeoutExpired:
         raise Stop("UNREADABLE", f"{check}: {name} gave no answer in {CALL_TIMEOUT_S} s")
     except OSError as e:

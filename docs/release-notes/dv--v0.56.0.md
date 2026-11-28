@@ -1,106 +1,40 @@
 # dv — v0.56.0
 
-Minor release. A repository's registered department Head can ask its Director for
-`open worktree VIL-N` by Orca mail, and the Director runs the same checks, start and kickoff as
-for David's own command once the Head's own chat record shows that he sent the request.
-`dv:new-project` writes the `Head:` line for a new repository that has an assigned Head.
+Minor release. Three slips in the question protocol, seen in the VIL-1178 live test on dv 0.39.0,
+get clear rule text: where the question key's session ID comes from, where a `Sent:` time comes
+from, and where who settles a count target is stated. No rule changes who decides anything. The
+other skills have no behaviour changes; their version moves to `0.56.0` only because the suite
+is released as one plugin.
 
-Numbering: 0.56.0 follows 0.55.0 (PR 135, merged), which this branch merged in.
+Numbering: 0.56.0 follows 0.55.2 (skills PR 140, merged).
 
-Why: a Director asked David to repeat `open worktree VIL-N` even when the repository's Head had
-already asked for the same ticket. David approved on 2026-11-28 that a registered Head may
-request eligible starts, for Skills and for future Heads (VIL-1274). A local Orca send carries
-whatever sender field its caller sets, so the request is checked against the Head's own chat
-record instead (the ticket's Q1).
-
-## Added
-
-- **`dv:director-mode`, "Open a worktree on request", "A request from the Head".**
-  - The request's form: a new send (never a reply) from one of the Head's own chats to the
-    Director's address, whose subject and body are one line,
-    `open worktree VIL-N for <owner>/<name>, request VIL-N/<chat id>/R<k>`. Each request gets a new
-    id, and the Head names it in his own reply text in that chat so the check's search finds
-    the chat. He runs the send as a command line of its own, with literal values; which tool
-    call runs it doesn't matter. The block is also his procedure for asking.
-  - **"Announce yourself to the worktree sessions":** with a Head, the Director also sends him
-    one `Director announcement, <owner>/<name>` line with its `orca_session_id:` address when the
-    mode turns on, so a Head has an address for his first request.
-  - The sender check, before step 1: `scripts/head_request_check.py --message <id>`. It reads
-    the repository's `Head:` line and `origin`; the message from the Director's own mailbox (not
-    the text shown in the chat); the form; `orca bot chats --bot "<the Head>" --all`, which must
-    list the sending chat as his; and that chat's own transcript, located by `orca search`, where
-    Codex's record of each command the chat ran (the command line as run, its exit code and its
-    own output, whichever tool call ran it) must show exactly one command line that was that send
-    alone (one `orca orchestration send` to the Director with the request line and the form's
-    flags, with no other command, pipe, redirection, heredoc or variable on the line), completed
-    with exit code 0, its own output one Orca result with this message's id. The sender field a send carries
-    proves nothing; an inbound message, a quoted command (an echo, or a send inside a longer
-    command), a quote in the Head's reply text and a search hit never prove who sent a request. Then it claims the request id once, in
-    `<git-common-dir>/head-requests/`. It sends nothing. First line: `VERIFIED`, `CHECK ONLY`
-    (with `--check-only`, which claims nothing), `REPLAYED`, `NOT VERIFIED <check>`,
-    `UNREADABLE <check>` or `REFUSED`; only `VERIFIED` goes on.
-  - A refusal to an unverified sender goes to `--chat new` even with `chat reuse: on` (0.55.0):
-    it carries no key or record, so "Reuse a settled chat" doesn't cover it. The check reads the
-    `bot:` address on a `Head:` line that has the `chat reuse: on` field too.
-  - Then step 1 runs as written, except that any failure, the ticket-state check included,
-    stops the request with no question to David. Every refusal goes back to the Head: as a reply
-    to his message when the script verified his sender (`REPLAYED`, or a later step's failure),
-    and otherwise, never as a reply to that message, as a question in a new chat to the `bot:`
-    address on the `Head:` line, with the question that verifies the sender when the script
-    read a sender chat. Each unverified request also gets a one-line note to David.
-  - Replay: the same request id again is `REPLAYED`; a new request id for a ticket that already
-    has a worktree or a Manager stops at step 1's ownership lookup, as David's command does.
-  - Steps 2 and 3 run as written (the same 2a or 2b start and kickoff prompt). Step 4's reply
-    goes to the Head, and David gets a highlight for every start the Head requested, with the
-    ticket and the worktree path and chat. The Manager waits for neither.
-  - Limits, in the skill: the check reads a transcript file in the same account as every
-    session, so it stops a forged sender field or a quoted request, not a process that edits
-    the Head's transcript; two Directors on one repository could each start a different request
-    for one ticket; a Head whose chats don't run on Codex has no transcript the script reads, so
-    his requests are refused, and so are a Head's on another host than the Director, since the
-    bot, its chats and their transcripts are read on the Director's host only.
-  - The script's calls fit in 9 minutes (each starts only while its 60 s fit), so it always ends
-    with its first line inside a 10-minute tool timeout; an unknown argument is a `REFUSED`
-    first line.
-- **Tests:** `tooling/evals/test_head_request_check.py` (a fake `orca` and transcripts in the
-  record shapes read from real Head chats on hal (Codex's `CommandExecution` records): a genuine
-  request passes once, whichever tool call ran the send; a
-  forged sender field, another department's Head's chat, a forged copy of the send in an
-  inbound turn or in the Head's own text, a tool call with no command record, an echo that
-  prints an ok result with the id, a send
-  chained, piped, fed by a heredoc or a substitution, run by another program or through `env`,
-  a variable address, an extra flag, a reply, a send to another session, a read of the
-  Director's mailbox, an output with ok false, a failed status, a non-zero or missing exit code,
-  two ids or two results, differing records of one command, two matching sends,
-  another agent's transcript, two or no transcripts, each form mismatch, a message not in the
-  mailbox, and no or two Heads all fail; replays and `--check-only` claim nothing new), run by
-  CI's validate job.
-- **`dv:new-project`:** `--head <bot name> --head-handle <handle>`, given together and only when
-  the user names the repository's Head, add a line to the bootstrap AGENTS.md that starts
-  ``- Head: <name>, Orca address `bot:<name>`, Linear handle `<handle>`.`` and points to
-  `dv:director-mode`; without them it has no `Head:` line. Values with a trailing newline are
-  refused. A rerun's Head (bot and handle, or none) must be the checkout's, or it stops at the
-  checkout. `tooling/evals/test_new_project.py` covers
-  both, and checks that `dv:director-mode`'s script reads the line.
+Why: in the live test, two sessions built the question key from their Claude Code session id
+instead of `$ORCA_AGENT_SESSION_ID`, one session wrote `Sent:` times 4 to 7 minutes ahead of the
+real send because it never read the clock, and one said David's yes could settle a count target.
+None did harm there. Each would make a real question harder to trace or settle.
 
 ## Changed
 
-- **`dv:director-mode`:** David's command is his own message in the Director's chat; text that
-  arrives as Orca mail or by SendMessage is never his command. With no Head, a mailed
-  `open worktree` starts nothing and David hears of it in one line. "The roles", "Relay
-  highlights to me", "Recommend which worktree sessions to start next" and "The Head and the
-  CEO's 1%" now name the Head's start request; the last says it is neither a question nor an
-  answer, and that his answers stay advisory until VIL-1193 ships.
-- **README** and **plugin.json:** the `dv:director-mode` and `dv:new-project` entries, and the
-  version.
-- **`scripts/head_wait.py`:** `VERSION` moves to `0.56.0` with the plugin, as its test requires;
-  `scripts/head_request_check.py` carries the same `VERSION`, and its test checks it too.
+- **`dv:manager-mode`, "With a verified Director".** `<session ID>` in the question key, in the
+  Question format and in the Unanswered format, is `$ORCA_AGENT_SESSION_ID`, never the Claude Code
+  session id. When it is unset, the fallback is the one `dv:director-mode` gives in "A record on
+  the ticket for each Qk" (the session's ListAgents name); the rule is not copied a second time.
+- **`dv:manager-mode`, "The message".** Every `Sent:` time, in the Question format, the Unanswered
+  format and a `Re-sent: yes` send, is a read of `date -u +%Y-%m-%dT%H:%MZ` made just before the
+  send with no other step between them, never a time written earlier. A SendMessage send is not a
+  shell command, so the read is its own shell call right before it; for an
+  `orca orchestration send`, the read, the body file and the send are one shell call.
+- **`dv:closeout`, "With a Head", "Mail to him".** The hop key's `<session ID>` points to the same
+  `dv:director-mode` definition. No new rule.
+- **`dv:groom`, step 3, "Targets".** The one statement of who settles a count target (today's
+  rule, unchanged): David sets it, or in forks-only mode with a Head the Head does, and while the
+  Head's answers are advisory (VIL-1193) it stays pending whatever the Head answers. David's yes,
+  relayed by the Head, settles only keeping a 13 whole and creating a milestone, not a target. The other mentions
+  in `dv:groom` (the list of what only David sets, under "Forks-only mode", and the fork
+  list in "From a worktree session") and in `dv:manager-mode` ("With a Head") now point to it.
 
-## Unchanged
+## Not in this release
 
-- David's own `open worktree VIL-N`: the same checks (his yes still moves a ticket-state
-  failure on), the same start and kickoff, and the same reply to him.
-- With no Head, every rule still falls back to asking David, as before; the one addition is the
-  one-line note about a mailed `open worktree` (Changed, above). The CEO's 1% is unchanged.
-- The Head's decisions: still advisory until VIL-1193 ships. This release covers start requests
-  only.
+- Any change to who decides a target. VIL-1193 (verifiable Head decisions) changes that later, and
+  with one statement it is a one-place edit.
+- The `dv:groom` grooming-line clock read, which is the same class of slip in another section.

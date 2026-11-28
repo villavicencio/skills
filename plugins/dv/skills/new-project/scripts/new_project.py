@@ -672,11 +672,12 @@ def parse(argv: list[str]) -> argparse.Namespace:
             ap.error(f"{label} {v!r}: use letters, digits, '.', '_' and '-', starting with a letter or digit")
     if a.section == "david":
         ap.error("--section david is David's own section, not a project's")
-    if bool(a.head) != bool(a.head_handle):
+    # Presence is `is not None`, so an empty value is checked (and refused) like any other.
+    if (a.head is None) != (a.head_handle is None):
         ap.error("--head and --head-handle go together: a Head: line names both")
-    if a.head and not HEAD_RE.fullmatch(a.head):
+    if a.head is not None and not HEAD_RE.fullmatch(a.head):
         ap.error(f"--head {a.head!r}: an Orca bot name, letters, digits, spaces, '.', '_' and '-'")
-    if a.head_handle and not HANDLE_RE.fullmatch(a.head_handle):
+    if a.head_handle is not None and not HANDLE_RE.fullmatch(a.head_handle):
         ap.error(f"--head-handle {a.head_handle!r}: lowercase letters, digits, '.', '_' and '-'")
     return a
 

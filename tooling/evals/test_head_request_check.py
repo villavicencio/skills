@@ -34,6 +34,8 @@ Checked (each name below is printed with ok or FAIL):
   - the Head line: none, one with no bot address, and two different bots fail; so does an
     origin that is not GitHub
   - a refusal names the request and the claimed sender chat once they were read
+  - the check runs the Orca CLI ORCA_CLI_COMMAND names (one executable, a path with spaces
+    included), `orca` from PATH when it is unset or empty, and UNREADABLE when it names no file
   - an orca call that fails is UNREADABLE, and so is a call or a search retry that doesn't fit
     in the run's budget; a bad --message, an unknown argument or no Orca session is REFUSED
   - the script only reads: every orca call it makes is inbox, bot chats or search
@@ -255,8 +257,11 @@ class Case:
     def save(self) -> None:
         self.state_path.write_text(json.dumps(self.state))
 
-    def run(self, *args: str, session: str | None = DIRECTOR) -> tuple:
-        env_keys = ("PATH", "FAKE_ORCA_STATE", "FAKE_ORCA_LOG", "ORCA_AGENT_SESSION_ID")
+    def run(self, *args: str, session: str | None = DIRECTOR, cli: str | None = None) -> tuple:
+        # ORCA_CLI_COMMAND is unset unless a case sets it, so an ambient value never reaches
+        # the real Orca CLI.
+        env_keys = ("PATH", "FAKE_ORCA_STATE", "FAKE_ORCA_LOG", "ORCA_AGENT_SESSION_ID",
+                    "ORCA_CLI_COMMAND")
         saved = {k: os.environ.get(k) for k in env_keys}
         cwd = os.getcwd()
         buf = io.StringIO()
@@ -268,6 +273,10 @@ class Case:
                 os.environ.pop("ORCA_AGENT_SESSION_ID", None)
             else:
                 os.environ["ORCA_AGENT_SESSION_ID"] = session
+            if cli is None:
+                os.environ.pop("ORCA_CLI_COMMAND", None)
+            else:
+                os.environ["ORCA_CLI_COMMAND"] = cli
             os.chdir(self.repo)
             with contextlib.redirect_stdout(buf):
                 code = HRC.main(list(args))
@@ -585,6 +594,42 @@ def test_failures_and_usage() -> None:
         c.close()
 
 
+DECOY_ORCA = r'''#!/usr/bin/env python3
+import json, sys
+print(json.dumps({"id": "x", "ok": False, "error": {"code": "decoy", "message": "decoy"}}))
+sys.exit(1)
+'''
+
+
+def test_cli_command() -> None:
+    # The skill's commands run "${ORCA_CLI_COMMAND:-orca}"; the check must run the same CLI.
+    # The `orca` on PATH here is a decoy that always fails, and the working fake sits only at
+    # the ORCA_CLI_COMMAND path, which has spaces so it must reach exec as one argument.
+    c = Case()
+    try:
+        alt = c.root / "alt cli" / "orca cli"
+        alt.parent.mkdir()
+        (c.bin / "orca").rename(alt)
+        (c.bin / "orca").write_text(DECOY_ORCA)
+        (c.bin / "orca").chmod(0o755)
+        code, first, out = c.run("--message", MSG, "--check-only", cli=str(alt))
+        check("cli: ORCA_CLI_COMMAND names the Orca CLI the check runs, as one executable",
+              code == 0 and first.startswith(f"CHECK ONLY {TICKET}") and c.calls()
+              and not c.claims(), out)
+        code, first, out = c.run("--message", MSG, "--check-only")
+        check("cli: unset, the check runs `orca` from PATH",
+              code == 1 and first.startswith("UNREADABLE mail") and "decoy" in first, out)
+        code, first, out = c.run("--message", MSG, "--check-only", cli="")
+        check("cli: empty, the check runs `orca` from PATH, as ${ORCA_CLI_COMMAND:-orca} does",
+              code == 1 and first.startswith("UNREADABLE mail") and "decoy" in first, out)
+        missing = str(c.root / "no such orca")
+        code, first, out = c.run("--message", MSG, "--check-only", cli=missing)
+        check("cli: an ORCA_CLI_COMMAND that names no file is UNREADABLE, naming it",
+              code == 1 and first.startswith("UNREADABLE mail") and missing in first, out)
+    finally:
+        c.close()
+
+
 def test_static() -> None:
     plugin = json.loads((REPO_ROOT / "plugins/dv/.claude-plugin/plugin.json").read_text())
     check("version: the script's VERSION matches plugin.json", HRC.VERSION == plugin["version"],
@@ -601,7 +646,7 @@ def test_static() -> None:
 def main() -> int:
     for test in (test_genuine, test_sender, test_refusal_lines, test_record_shapes, test_form,
                  test_mail_and_head,
-                 test_failures_and_usage, test_static):
+                 test_failures_and_usage, test_cli_command, test_static):
         test()
     print()
     if failures:

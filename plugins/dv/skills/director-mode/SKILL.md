@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.56.0"
+  version: "0.62.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -1025,7 +1025,8 @@ asking, which he follows without turning Director Mode on.
   python3 -I "<this skill's directory>/scripts/head_request_check.py" --message "<message id>"
   ```
 
-  It sends nothing and changes nothing in Orca. It reads this repo's `Head:` line (its address
+  It sends nothing and changes nothing in Orca, and it runs the same Orca CLI as this skill's
+  commands, `"${ORCA_CLI_COMMAND:-orca}"`. It reads this repo's `Head:` line (its address
   in backticks, as `bot:<name>`, the form "The Head and the CEO's 1%" shows) and `origin`; the
   message from the newest 500 in this session's own mailbox, not from the text you were shown;
   the form; `orca bot chats --bot "<the Head>" --all`, which must list the chat the message came

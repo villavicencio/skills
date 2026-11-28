@@ -4,7 +4,7 @@ description: "Bootstrap a new project on David's personal Mac in one run: a loca
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.56.0"
+  version: "0.62.0"
 ---
 
 # /new-project — bootstrap a new project on the personal Mac
@@ -117,7 +117,7 @@ steps in order, then a report. Python 3.9 or later, stdlib only. Exit codes:
 |---|---|---|
 | 0 | done, or the dry run's plan | Go on to Step 3 (after a dry run, print Steps 3 and 4 as plans and stop) |
 | 1 | a check couldn't run, or a step or read-back failed | Report the error and what was done before it. Fix the cause and rerun |
-| 2 | usage error (no `--section`, a bad name, `--section david`, `--head` and `--head-handle` not given together, or a malformed one) | Report it; nothing was checked or written |
+| 2 | usage error (no `--section`, a bad name, `--section david`, `--head` and `--head-handle` not given together, or a malformed or empty one) | Report it; nothing was checked or written |
 | 3 | collision: the `STOP` lines name each one | Report them; nothing was written |
 
 What it does, in order:

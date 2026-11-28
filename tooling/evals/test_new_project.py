@@ -38,7 +38,7 @@ Checked (the ticket's Done means, plus the partial-run and memory-folder cases):
     link, made to fail through a wrapper) leaves a state the next run finishes
   - --head and --head-handle write one Head: line that dv:director-mode's check reads; without
     them AGENTS.md has none; one without the other, or a malformed value (a trailing newline
-    included), is a usage error; a rerun whose Head (bot and handle, or none) differs from the
+    included) or an empty one, is a usage error; a rerun whose Head (bot and handle, or none) differs from the
     checkout's stops at the checkout
 
 Stdlib only, no network. Needs git.
@@ -1080,7 +1080,10 @@ def test_head_line() -> None:
                          ("a --head with a backtick", ("--head", "Head`x", "--head-handle", HANDLE)),
                          ("an upper-case --head-handle", ("--head", HEAD, "--head-handle", "Head")),
                          ("a --head ending in a newline", ("--head", HEAD + "\n", "--head-handle", HANDLE)),
-                         ("a --head-handle ending in a newline", ("--head", HEAD, "--head-handle", HANDLE + "\n"))):
+                         ("a --head-handle ending in a newline", ("--head", HEAD, "--head-handle", HANDLE + "\n")),
+                         ("an empty --head and --head-handle", ("--head", "", "--head-handle", "")),
+                         ("an empty --head", ("--head", "", "--head-handle", HANDLE)),
+                         ("an empty --head-handle", ("--head", HEAD, "--head-handle", ""))):
         sb, td = sandbox()
         with td:
             before = sb.snapshot()

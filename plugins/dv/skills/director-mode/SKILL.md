@@ -1557,16 +1557,9 @@ carries no session id or more than one, ends nothing.
    when a `[Cross-session idle notice]` for that session arrives after the note's timestamp. A
    notice that the subscription expired fails it. `notify_when_idle` works only for a session
    on this machine, so a session on another host fails this check.
-3. **Nothing changed since the note.** The closeout recheck (below) passes against this note.
-   The session's transcript also has no message from me after the note's timestamp. The
-   transcript is the file `<session id>.jsonl` in
-   `~/.claude/projects/<the worktree path, with each character other than a letter or digit replaced by ->/`.
-   A message from me is a record with `"type":"user"` whose content is text, not a tool result,
-   or a record with `"type":"attachment"` whose attachment has `"type":"queued_command"` (a
-   message typed while the session was busy). Leave out a record marked `"isMeta":true` and one
-   whose `origin.kind`, on the record or on its attachment, is `peer` or `task-notification`;
-   every other such record counts as mine. If the file is missing, or has no record from after
-   the note's timestamp (so it may not be the live transcript), this check can't run.
+3. **Nothing changed since the note.** The closeout recheck (below) passes against this note,
+   and the transcript test (below) prints `RESULT: pass`: the session's transcript has no
+   message from me dated at or after the note's timestamp.
 4. **One session.** Both parts hold:
    - ListAgents lists the note's sender, and no other peer whose name is the worktree folder's
      basename, then `-`, then a suffix with no `-` in it.
@@ -1667,6 +1660,121 @@ the note already counts; and the per-kind counts are totals for each name, so ch
 checkout's copies of two or more entries that offset each other (one entry moving from same to
 only here while another moves from only here to same, for one) leave every count and the
 fingerprint as they were, and the check passes.
+
+**The transcript test.** Run the block below; don't read the transcript by eye. The transcript
+is the file `<session id>.jsonl` in
+`~/.claude/projects/<the worktree path, with each character other than a letter or digit replaced by ->/`.
+A message from me is a record with `"type":"user"` whose content is not only tool results, or
+a record with `"type":"attachment"` whose attachment has `"type":"queued_command"` (a
+message typed while the session was busy). The test leaves out a generated record: one that
+carries any of these marks and no other value:
+
+- `"isCompactSummary":true`, the summary Claude Code writes when it compacts the context.
+- `"isMeta":true`, on the record or on its attachment, such as a skill's text, a system reminder
+  or a peer's message.
+- An `origin.kind`, on the record or on its attachment, of `peer` or `task-notification`.
+
+Every other such record counts as mine. So does a record with any other `origin` (`null` included),
+or with `isCompactSummary` or `isMeta` set to anything but `true` or `false` (`null` included),
+whatever marks it carries: `origin.kind` `human` is a message typed at a terminal, and a value not
+named here is not known to be generated. A message I type in an Orca chat carries no mark at all, so
+a record with no mark counts as mine. A record whose time is not in the form Claude Code writes, UTC
+ending in `Z` (`2026-11-28T12:00:00.000Z`), counts as dated after the note. The test ignores
+`turnOrigin`. It names what started the turn, not who wrote the record: a compaction summary takes
+the `turnOrigin` of the turn it was written in. Why: during VIL-1191's closeout, a compaction
+summary with `turnOrigin` `peer` and no `origin` counted as a message from me. These marks were read
+from 479 Claude Code transcripts on hal (versions 2.1.296 to 2.1.332) on 2026-11-28.
+
+`<worktree path>` is the path the note's header names, `<session id>` is the id the `from`
+process's command line carries, and `<note timestamp>` is the UTC time in the saved copy's file
+name ("The note's header, time and sender"). Write each value on its own line as it is, with no
+quotes or escapes: the quoted here-document passes it to the test unchanged, `$`, quotes and
+backticks included. If a value has a line break in it, don't run the block: the check can't run.
+
+```bash
+{ IFS= read -r W; IFS= read -r S; IFS= read -r NT; } <<'VALUES'
+<worktree path>
+<session id>
+<note timestamp>
+VALUES
+python3 -I - "$W" "$S" "$NT" <<'PY'
+import datetime, json, os, re, sys
+W, S, NT = sys.argv[1:4]
+UTC = datetime.timezone.utc
+def stop(why):
+    print("RESULT: cannot run (%s)" % why); sys.exit(2)
+if not re.fullmatch(r"\d{8}T\d{6}Z", NT): stop("the note timestamp is not YYYYMMDDTHHMMSSZ")
+try: note = datetime.datetime.strptime(NT, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+except ValueError: stop("the note timestamp is not YYYYMMDDTHHMMSSZ")
+if not re.fullmatch(r"[A-Za-z0-9-]+", S): stop("the session id is not letters, digits and -")
+if not W.startswith("/"): stop("the worktree path is not absolute")
+T = os.path.join(os.path.expanduser("~"), ".claude", "projects",
+                 re.sub(r"[^A-Za-z0-9]", "-", W.rstrip("/") or "/"), S + ".jsonl")
+try:
+    with open(T, encoding="utf-8") as f: lines = f.read().split("\n")
+except (OSError, UnicodeError) as e: stop("can't read %s: %s" % (T, e.__class__.__name__))
+if lines[-1] == "": lines.pop()
+def when(r):
+    ts = r.get("timestamp")
+    m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?Z", ts) if isinstance(ts, str) else None
+    if not m: return None
+    try: return datetime.datetime(*[int(g) for g in m.groups()], tzinfo=UTC)
+    except ValueError: return None
+def shape(v):
+    return "null" if v is None else {bool: "a boolean", str: "a string", int: "a number", float: "a number",
+                                     list: "a list", dict: "an object"}.get(type(v), "a value")
+later = mine = 0
+for n, line in enumerate(lines, 1):
+    try: r = json.loads(line)
+    except ValueError: stop("line %d of %s is not JSON" % (n, T))
+    if not isinstance(r, dict): stop("line %d of %s is not a record" % (n, T))
+    t = when(r)
+    if t is not None and t >= note: later += 1
+    a = r.get("attachment") if isinstance(r.get("attachment"), dict) else {}
+    if r.get("type") == "user":
+        m = r.get("message")
+        c = m.get("content") if isinstance(m, dict) else None
+        if isinstance(c, list) and c and all(isinstance(i, dict) and i.get("type") == "tool_result" for i in c):
+            continue
+        what = "user record"
+    elif r.get("type") == "attachment" and a.get("type") == "queued_command":
+        what = "queued command"
+    else:
+        continue
+    if t is not None and t < note: continue
+    marks, other = [], []
+    for name, d in (("isCompactSummary", r), ("isMeta", r), ("isMeta", a)):
+        v = d.get(name)
+        if v is True: marks.append(name)
+        elif name in d and v is not False: other.append("%s is %s" % (name, shape(v)))
+    for d in (r, a):
+        if "origin" not in d: continue
+        o = d["origin"]
+        k = o.get("kind") if isinstance(o, dict) else None
+        if k in ("peer", "task-notification"): marks.append("origin " + k)
+        elif k == "human": other.append("origin human")
+        elif isinstance(o, dict): other.append("origin.kind is " + shape(k))
+        else: other.append("origin is " + shape(o))
+    stamp = r.get("timestamp") if t is not None else "(no readable time)"
+    if marks and not other:
+        print("GENERATED", n, stamp, what + ":", ", ".join(marks))
+    else:
+        mine += 1
+        print("MINE", n, stamp, what + (": " + ", ".join(other + marks) if other or marks else ""))
+if later == 0: stop("no record in %s is dated at or after the note, so it may not be the live transcript" % T)
+print("RESULT: fail" if mine else "RESULT: pass"); sys.exit(1 if mine else 0)
+PY
+```
+
+`MINE` lines are the records that count as mine, each with its line number, its time (or
+`(no readable time)`), its kind, its marks, and each other value it carries, named by its field
+and the type of value (`origin human`, `isMeta is a string`), never by the value's text.
+`GENERATED` lines are the generated records it left out, with their marks. It lists no other
+record. Only
+`RESULT: pass` (exit 0) passes check 3. `RESULT: fail` (exit 1) is a message from me.
+`RESULT: cannot run` (exit 2: an input that isn't one, a transcript that is missing or can't be
+read, a line in it that isn't a JSON record, a blank line before the last included, or no record
+dated at or after the note, so it may not be the live transcript) fails the check too, and so does output with no `RESULT:` line.
 
 **Before asking me to close it.** Run the global removal procedure's step 2 checks on this
 worktree (the Git bullet "Remove a finished Orca worktree yourself…"), all of them; its "no

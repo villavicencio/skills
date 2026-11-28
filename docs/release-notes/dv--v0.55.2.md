@@ -9,12 +9,12 @@ recursive `grep`, `find`, a glob or a directory listing: it looks only at a path
 line names, through "Paths in your own reads", and a means it cannot find that way is "not
 checked: read across files". Both skills now say that a single read at a path the session worked
 out itself is allowed only once it passes every name rule and both link tests. Only `dv:groom` and
-`dv:ticket` change. The other fourteen skills have no behaviour changes; their
-version moves to `0.55.2` only because the suite is released as one plugin.
+`dv:ticket` change. The other fourteen skills have no behaviour changes; their version moves to
+`0.55.2` only because the suite is released as one plugin.
 
-Numbering: 0.55.2 follows 0.55.0 (skills PR 135, merged). 0.55.1 is held by skills PR 137 and
-0.56.0 by skills PR 136, both open. If 0.56.0 merges first, this version is picked again at the
-merge, since a release can't go below the highest one.
+Numbering: 0.55.2 follows 0.55.0 (skills PR 135, merged). Open PRs hold 0.55.1 (skills PR 137),
+0.56.0 (skills PRs 136 and 139) and 0.57.0 (skills PR 138). If a version above 0.55.2 merges
+first, this version is picked again at the merge, since a release can't go below the highest one.
 
 Why: dv 0.46.0 (skills PR 127) held the reads that check a fact stated in words to the path rules,
 and a review of that PR left three wording gaps outside its brief (VIL-1253). These rules keep a

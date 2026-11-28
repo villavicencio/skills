@@ -514,9 +514,25 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
      only from his answer (step 4), so that chat carried an earlier question for this ticket, and
      his answer to it was delivered: that is what makes the chat settled (the question itself
      settles only as "His answer" says). No such record: `--chat new`.
-  2. **No question open in it:** no Head record on the ticket names that chat on its `Chat:` line
-     with `Answered in: none`, whatever its status, and you send it nothing else in this turn.
-     Otherwise `--chat new`.
+  2. **No question open in it, and no earlier mail of this one:** no Head record on the ticket
+     names that chat on its `Chat:` line with `Answered in: none`, whatever its status, and you
+     send it nothing else in this turn. Nor may the chat be on any route you know of for this
+     question's original key, since an earlier mail of it may have landed there:
+     - the `Chat:` or `Answered in:` line of any record for the original, whoever posted it;
+     - for a closeout item, the `Mail:` routes of the item in every copy of the closeout note you
+       hold or can read (the closing session's saved copies; for you, each note it sent you and
+       each saved copy under `<git-common-dir>/closeouts/` you read, "Take closeout notes"),
+       since a send's record on the ticket can fail to post;
+     - your own earlier mails of it, from your written state, when their record did not post: on
+       each send, write its route beside its hop key in your written state.
+
+     Any of these means `--chat new`. A send that mails a question for the first time (a
+     forward under "A record on the ticket for each Qk", steps 1 to 4, or `dv:manager-mode`'s
+     straight send) finds no such route, since those steps mail only a question with no record
+     for its original; the check costs nothing there. Under those steps a held or re-sent
+     question, and an `Unanswered` one, is never mailed, so it picks no route. A closeout item
+     that is mailed again ("A closeout item", `dv:closeout`'s "Mail to him") picks one by these
+     steps.
   3. **The chat's own state,** read when you pick the route, in the turn of the send. A read that
      fails, a result you can't parse or any check below that fails means `--chat new`:
      - `orca bot chats --bot "<his name>" --json` lists the chat exactly once, with `home`, `self`
@@ -546,15 +562,16 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
      `--chat new` would be. Under "A record on the ticket for each Qk", that is step 3: never
      mailed again by any route. A closeout item may be sent again under a new hop key (by you
      under "A closeout item", or by the closing session under `dv:closeout`'s "Mail to him", as
-     each says); that later send picks its route afresh by these steps, but never a chat named on
-     the `Chat:` or `Answered in:` line of any record for the item's original key (whoever posted
-     it), nor, for the closing session, on an earlier `Mail:` route of the item, since that mail
-     may have landed.
+     each says); that later send picks its route afresh by these steps, so step 2 keeps it off
+     every chat it knows an earlier mail of the item went to.
 
   Reuse moves no approval: an `Approved by:` field still counts only for the exact choice it
   names, so nothing said earlier in a reused chat approves the new question. Two senders can pick
   one chat at nearly the same time, since the records are not a lock; he then gets two questions
-  in one chat, each under its own keys, and answers each by its message id. Not yet tested live.
+  in one chat, each under its own keys, and answers each by its message id. A route no copy of
+  the note, no record and no written state shows (another sender's mail whose record never
+  posted) can't be excluded; he may then get the item twice in one chat, as advice under two
+  keys. Not yet tested live.
 - **The way forward** in your reply needs no one's yes, so the question never blocks the work,
   and it takes no choice the session doesn't own. It is the session's recommended option only
   when that decision is already the session's own under `dv:manager-mode` (its routine calls,

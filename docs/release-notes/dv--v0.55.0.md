@@ -36,7 +36,12 @@ a new one for each follow-up question.
     that has one (and whose `Chat:` line is `new` or names the same chat). Only his answer fills that line, so the chat carried an earlier question for
     this ticket and its answer was delivered (settled).
   - No record on the ticket may name that chat on its `Chat:` line with `Answered in: none`
-    (a question still open there), and one turn sends a chat at most one mail.
+    (a question still open there), and one turn sends a chat at most one mail. Nor may the chat
+    be on any route the sender knows of for the question's original key: the `Chat:` or
+    `Answered in:` line of any record for the original (whoever posted it), the item's `Mail:`
+    routes in every closeout note copy it holds or can read (the closing session's saved copies;
+    for the Director, the notes it received and the saved copies it read), and its own earlier
+    mails, whose routes it now writes in its written state beside their hop keys.
   - The chat's own state, read in the turn of the send: `orca bot chats --bot <name> --json`
     lists it once, not Home, not the sender's own chat, not closed, and its `lastAsked` subject
     starts with the ticket's id and a space (after any `Re: `), so it was last asked about this
@@ -49,9 +54,8 @@ a new one for each follow-up question.
     send's message id; the sender then writes that chat id on its record's `Answered in:` line.
   - A failed or unclear mail to a reused chat is handled as one to `--chat new`: never mailed
     again by any route. A closeout item's later send under a new hop key picks its route afresh,
-    but never a chat named on the `Chat:` or `Answered in:` line of any Head record for the
-    item's original key (whoever posted it), nor, for the closing session, on an earlier `Mail:`
-    route of the item.
+    and the route exclusion above keeps it off every chat it knows an earlier mail of the item
+    went to.
   - Reuse moves no approval: an `Approved by:` field counts only for the exact choice it names.
 - **`dv:director-mode`, "A record on the ticket for each Qk".** With `chat reuse: on`, the record
   has a second line, `Chat: <new, the reused chat's id, or none>. Answered in: <the chat id his
@@ -79,6 +83,8 @@ a new one for each follow-up question.
 - A lock across senders: two senders can pick one chat at nearly the same time, and he then gets
   two questions in one chat, each under its own keys.
 - Reuse for a closeout with no ticket: it always uses `--chat new`.
+- Excluding a route no note copy, record or written state shows (another sender's mail whose
+  record never posted): he may then get one item twice in one chat, as advice under two keys.
 
 ## Checked
 

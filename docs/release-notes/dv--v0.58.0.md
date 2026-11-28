@@ -1,6 +1,6 @@
-# dv — v0.55.1
+# dv — v0.58.0
 
-Patch release. Wording only. `dv:closeout` and `dv:director-mode` now say plainly that a
+Minor release. Wording only. `dv:closeout` and `dv:director-mode` now say plainly that a
 Director's acknowledgement of a closeout note has a line only for each item the Director decided
 or forwarded to the Head by its own mail. It leaves out the line of any other item, it is still a
 valid acknowledgement, and the closing session then mails that item to the Head. `dv:closeout`'s
@@ -8,10 +8,10 @@ valid acknowledgement, and the closing session then mails that item to the Head.
 its `Answer` line goes by. No behaviour changes: `dv:director-mode`'s "A closeout item" already
 told the Director to leave out the line of an item whose mail didn't return a message id with no
 error, and `dv:closeout` already mailed each item the acknowledgement didn't take. The other
-fourteen skills have no changes; their version moves to `0.55.1` only because the suite is
+fourteen skills have no changes; their version moves to `0.58.0` only because the suite is
 released as one plugin.
 
-Numbering: 0.55.1 follows 0.55.0 (skills PR 135, merged).
+Numbering: 0.58.0 follows 0.57.0 (skills PR 138, merged).
 
 Why: the two lines that ask for the acknowledgement still asked for "one line for each Qk", and
 README's `dv:director-mode` and `dv:closeout` entries said it names each item as decided or as
@@ -31,7 +31,7 @@ PR 125 (findings a5d4912#1, #3 and #4), declined there as wording for a later ch
   scope, the line names the item's `Recommended:` option.
 - **`dv:director-mode`, "Take closeout notes", the acknowledgement bullet.** It asks for one line
   only for each Qk under the note's WAITING ON that the Director decided or forwarded.
-- **README.** The plugin table reads `0.55.1`. The `dv:director-mode` and `dv:closeout` entries say
+- **README.** The plugin table reads `0.58.0`. The `dv:director-mode` and `dv:closeout` entries say
   the acknowledgement names only the items the Director decided or forwarded, and that the session
   mails the Head each item it doesn't take, those it leaves out included.
 

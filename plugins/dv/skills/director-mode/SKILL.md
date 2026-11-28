@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.64.0"
+  version: "0.64.1"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -441,7 +441,11 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   with no error, whatever the ticket shows; otherwise leave its line out of your reply, and the
   session mails it. Such an item stays open until a reply under that pickup note (with none, a
   comment on the ticket) closes it: `Closed, VIL-N, Qk: <what was done>. Verified: <the check and
-  its result>.`, or `Closed, VIL-N, Qk: superseded by Qm: <why>.` While the closeout session runs,
+  its result>.`, or `Closed, VIL-N, Qk: superseded by Qm: <why>.` For an item that is also an open
+  decision on the ticket, the reply is `dv:manager-mode`'s closing record instead, which starts
+  the same way and adds its `Key:`, `Settled by:`, `Answer:`, `Date:` and `Posted by:` fields,
+  and it goes on the open decision's own ticket as that skill says ("An open decision on the
+  ticket"). While the closeout session runs,
   it posts that reply, once the action has been carried out (by it or by you) and it has verified
   the result in the system the action changed; once it has ended, you do, for an action you
   carried out and verified ("Take closeout notes"). A send, an acknowledgement, an answer or
@@ -1259,7 +1263,8 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
 - Check its claims cheaply before you act on them: the PR's state, the ticket's state, the
   worktree's verdict.
 - Bring each decision under "WAITING ON" to me with your recommendation, in the form "Every ask
-  that reaches me stands on its own" gives. With a Head, `dv:closeout` asks me nothing and sends
+  that reaches me stands on its own" gives, except an open decision whose closing record you
+  confirm (next bullet). With a Head, `dv:closeout` asks me nothing and sends
   its note only by SendMessage, once its probe has verified you ("With a Head" there). Its
   WAITING ON lists each open item with its key, the REPLY NEEDED question included. Take each as
   a question from that session ("Answer a worktree session's question"): decide it when it is
@@ -1269,7 +1274,33 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   An item stays open until its action is done and verified, so a later note from the session
   lists the items still open. Once that session has ended, its open items are yours to resume:
   act on an answer as "His answer" says, and post the `Closed` reply for each item whose action
-  you carried out and verified ("A closeout item").
+  you carried out and verified ("A closeout item"). With or without a Head, an open decision on
+  the ticket that you settle once its session has ended, or whose action you carry out and
+  verify then, gets `dv:manager-mode`'s closing record from you ("An open decision on the
+  ticket"); write it in your written state with its comment id, its text and the answer it rests
+  on, as that skill says. The ended session's last note still lists that decision, which holds
+  nothing back once the session has ended (the worktree's removal goes by that note's Worktree
+  line, below), and a later session's closeout lists it with your record's link until you
+  confirm the record to that session (next bullet).
+- **An open decision listed with a closing record.** A WAITING ON entry can name a closing record
+  that doesn't count for that session (`dv:closeout`, "Open decisions on the ticket"). Check that
+  record before you bring the entry to anyone. Confirm it only on a note that came by
+  SendMessage, since only that note gets your reply (`dv:closeout` sends every copy that names
+  such a record by SendMessage when its probe verifies you, "Deliver the note"; a copy typed into
+  your terminal or pasted gets no `Confirmed` line), and only when the record is in
+  `dv:manager-mode`'s closing form with the open decision's own key, its `Verified:` check, run by
+  you now, shows the action still standing, no other closing record for the key names another
+  `Answer:`, and its settlement is one you stand behind: an answer of yours that your written
+  state records, a call you may make yourself ("Answer a worktree session's question") and make
+  the same way now, or a way forward that needed no one's yes and settled it. With a Head, never
+  confirm an item under "What no default decides": only what its bullet names settles it, and
+  closeout counts a yes in any record. Confirm it by the line
+  `Confirmed, VIL-N, Qk: <that record's link>`, its `VIL-N` and `Qk` those of the record's
+  `Key:`, in your reply to the note (with a Head, your acknowledgement, below), and bring it to no
+  one. The line is your answer that counts: the session posts its own closing record on it and
+  leaves the decision out of its next copy (`dv:closeout`, "A record the Director confirms"), and
+  check 1 under "End a finished worktree session" waits for that copy. A record you can't confirm
+  leaves the entry an item like any other.
 - With a Head, closeout asks no removal question at all. With no Head, its own reply still
   brings its questions to me, except the removal question. Once it has sent its note to
   the session that answered its probe with the main checkout's path (you, when you answered it;
@@ -1287,13 +1318,18 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   "NOTICED, NOT FILED" with `dv:ticket`, under its exception (b) ("Filing without my
   confirmation"), and name the new ids in your reply to me.
 - Reply to a SendMessage note with one line saying you received it (with a Head, the
-  acknowledgement below), sent to the note's `from` address with `notify_when_idle: true` (check
+  acknowledgement below; with no Head, followed by a `Confirmed` line for each open decision
+  whose closing record you confirm, below), sent to the note's `from` address with `notify_when_idle: true` (check
   2 under "End a finished worktree session" relies on it). With a Head, that reply is the
   session's acknowledgement, and the session mails him each item the reply doesn't take within
   10 minutes of the note's send. Send it in the turn the note arrives, after your forwards. Its first line is `Closeout note received, <ticket id, or
   the branch>: <the path on the note's Saved at: line>`, then one line only for each Qk under
-  its WAITING ON that you decided or forwarded: `Answer, VIL-N, Qk: <option>` for one you decided, or `Forwarded to the Head,
-  VIL-N, Qk: <the way forward>` for one your own mail delivered ("A closeout item"). In an
+  its WAITING ON that you decided or forwarded: `Answer, VIL-N, Qk: <option>` for one you
+  decided, or `Forwarded to the Head, VIL-N, Qk: <the way forward>` for one your own mail
+  delivered ("A closeout item"). Add `Confirmed, VIL-N, Qk: <the record's link>` once for each
+  open decision whose closing record you confirm (above), even when two of them share a Qk (two
+  earlier sessions' Q1): the session tells them apart by the link, whose record's `Key:` is one
+  decision's whole key. In an
   `Answer` line for a note with no ticket, its branch takes the place of `VIL-N`.
 - If any note asks for a reply (its `REPLY NEEDED` line), answer its question, deciding it as
   "Answer a worktree session's question" says (with a Head, one you don't decide goes to him
@@ -1421,7 +1457,12 @@ carries no session id or more than one, ends nothing.
    part its own `Handed over: yes` stands). An item with no ticket never passes this way, and a read
    that fails or can't be done fails the check. An item a copy marks `Handed over: no` that your
    own acknowledgement of that same copy forwarded is not reported as failed yet: the session
-   writes a new copy for it, so wait up to 10 minutes for that copy and check it instead.
+   writes a new copy for it, so wait up to 10 minutes for that copy and check it instead. The
+   same goes for an open decision your reply to that same copy confirmed with a `Confirmed` line
+   ("Take closeout notes"): the session posts its own closing record on it and writes a new copy
+   without it, so wait up to 10 minutes for that copy and check it instead. A new copy that still
+   lists it says why the session didn't use the line; the decision is then an item like any other,
+   and the check fails on it.
 2. **Idle after the note.** Your reply to the note went with `notify_when_idle: true`, so the
    session takes a turn to read it and the notice comes when that turn ends. The check holds
    when a `[Cross-session idle notice]` for that session arrives after the note's timestamp. A

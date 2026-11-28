@@ -5,10 +5,10 @@ standing-yes rule that `dv:closeout` has had since dv 0.50.0. The other fifteen 
 behaviour changes; their version moves to `0.63.2` only because the suite is released as one
 plugin.
 
-Numbering: 0.63.2 follows 0.63.0 (skills PR 144, merged). Open PRs hold 0.61.2 (skills PR 142),
-0.62.0 (PR 136), 0.63.1 (PR 143), 0.64.0 (PR 145), 0.67.0 (PR 147) and 0.68.0 (PR 148). If a
-version above 0.63.2 merges first, this version is picked again at the merge, since a release can't
-go below the highest one.
+Numbering: 0.63.2 follows 0.63.1 (skills PR 143, merged). Open PRs hold 0.61.2 (skills PR 142),
+0.62.0 (PR 136), 0.64.0 (PR 145), 0.67.0 (PR 147) and 0.68.0 (PR 148). If a version above 0.63.2
+merges first, this version is picked again at the merge, since a release can't go below the
+highest one.
 
 Why: dv 0.50.0 (skills PR 131) lets `dv:closeout` take a standing yes of mine as the answer to
 the removal question when it covers every listed loss, with the note's `Standing yes for` lines

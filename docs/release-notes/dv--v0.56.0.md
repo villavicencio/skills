@@ -20,16 +20,20 @@ record instead (the ticket's Q1).
     Director's address, whose subject and body are one line,
     `open worktree VIL-N for <owner>/<name>, request VIL-N/<chat id>/R<k>`. Each request gets a new
     id, and the Head names it in his own reply text in that chat so the check's search finds
-    the chat. He runs the send alone, as one tool call with literal values. The block is also
-    his procedure for asking.
+    the chat. He runs the send as a command line of its own, with literal values; which tool
+    call runs it doesn't matter. The block is also his procedure for asking.
+  - **"Announce yourself to the worktree sessions":** with a Head, the Director also sends him
+    one `Director announcement, <owner>/<name>` line with its `orca_session_id:` address when the
+    mode turns on, so a Head has an address for his first request.
   - The sender check, before step 1: `scripts/head_request_check.py --message <id>`. It reads
     the repository's `Head:` line and `origin`; the message from the Director's own mailbox (not
     the text shown in the chat); the form; `orca bot chats --bot "<the Head>" --all`, which must
     list the sending chat as his; and that chat's own transcript, located by `orca search`, where
-    exactly one tool call the chat made must have been that send alone (one
-    `orca orchestration send` to the Director with the request line and the form's flags, with
-    no other command, pipe, redirection, heredoc or variable around it), and its own output must
-    show a zero exit and one Orca result with this message's id. The sender field a send carries
+    Codex's record of each command the chat ran (the command line as run, its exit code and its
+    own output, whichever tool call ran it) must show exactly one command line that was that send
+    alone (one `orca orchestration send` to the Director with the request line and the form's
+    flags, with no other command, pipe, redirection, heredoc or variable on the line), completed
+    with exit code 0, its own output one Orca result with this message's id. The sender field a send carries
     proves nothing; an inbound message, a quoted command (an echo, or a send inside a longer
     command), a quote in the Head's reply text and a search hit never prove who sent a request. Then it claims the request id once, in
     `<git-common-dir>/head-requests/`. It sends nothing. First line: `VERIFIED`, `CHECK ONLY`
@@ -59,13 +63,15 @@ record instead (the ticket's Q1).
     with its first line inside a 10-minute tool timeout; an unknown argument is a `REFUSED`
     first line.
 - **Tests:** `tooling/evals/test_head_request_check.py` (a fake `orca` and transcripts in the
-  record shapes read from a real Head of Skills chat on hal: a genuine request passes once; a
+  record shapes read from real Head chats on hal (Codex's `CommandExecution` records): a genuine
+  request passes once, whichever tool call ran the send; a
   forged sender field, another department's Head's chat, a forged copy of the send in an
-  inbound turn or in the Head's own text, an echo that prints an ok result with the id, a send
+  inbound turn or in the Head's own text, a tool call with no command record, an echo that
+  prints an ok result with the id, a send
   chained, piped, fed by a heredoc or a substitution, run by another program or through `env`,
   a variable address, an extra flag, a reply, a send to another session, a read of the
-  Director's mailbox, an output with ok false, a non-zero or missing exit code, two ids or two
-  results, two matching sends,
+  Director's mailbox, an output with ok false, a failed status, a non-zero or missing exit code,
+  two ids or two results, differing records of one command, two matching sends,
   another agent's transcript, two or no transcripts, each form mismatch, a message not in the
   mailbox, and no or two Heads all fail; replays and `--check-only` claim nothing new), run by
   CI's validate job.

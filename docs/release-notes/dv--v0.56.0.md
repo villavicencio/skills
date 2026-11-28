@@ -59,7 +59,13 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
   itself); and, where closeout can run its `Verified:`
   check now, the action still stands (the result it names or a later one reached in the normal
   course, such as In Review now Done; not undone); and no other closing record for the key names
-  another answer. A read that fails keeps every known open decision listed.
+  another answer. A settlement by the Director, `own call` or `way forward` counts only in a
+  record this session posted itself (its written state holds the comment id, the text and the
+  answer it rests on, and the text on the ticket still matches); a yes of David's counts in any
+  record once closeout verifies it in his own source. Any other closing record leaves the
+  decision listed with that record's link, for the Director to check. A read that fails keeps
+  every known open decision listed and adds the line `Open decisions on <ticket id>: not read
+  (…)`, so WAITING ON is never `none` while they are unread.
 - **`dv:closeout`, "With a Head".** An item that is also an open decision keeps its key and closes
   only by a closing record that counts; a `Closed` reply not in that form, or a close in the
   reply alone, leaves it open.
@@ -80,8 +86,10 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
 - A Director that stays silent (VIL-1198) and a Director sweep of closeout notes (VIL-1241).
 - A `superseded` close for an open decision: `dv:director-mode`'s `superseded by Qm` form stays
   for closeout items that are not open decisions.
-- Proof of who sent an answer: a closing record is its closer's claim, and a reader checks its
-  form, key, `Settled by:` and, where it can, its `Verified:` check.
+- Proof of who sent an answer: a ticket comment can't show it, so a closing record that rests on
+  the Director's answer, an own call or a way forward counts only for the session that posted it.
+  A record the Director or a later session posts leaves the decision listed in another session's
+  closeout note until the Director checks it.
 - A way out of two closing records that disagree: they keep the decision open, and nothing in
   these skills resolves it.
 - A yes of David's whose source a later reader can't read (a chat that isn't its own) keeps the

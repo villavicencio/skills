@@ -509,12 +509,16 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   comment and never edits another session's, so the open decision's sender need not be its
   closer (`dv:director-mode`, "A record on the ticket for each Qk": one sender per hop key). Read
   the comments back to see it there; one that can't be posted or doesn't read back is posted in a
-  later turn, and until then the decision stays open. Two closing records for one key that name
-  different answers keep it open (`dv:closeout`, "Open decisions on the ticket"); nothing in this
-  skill resolves that, so say so where you report. A closing record is its closer's claim:
-  the reader checks its form, its key, its `Settled by:` against the open decision's own fields
-  and, where it can, its `Verified:` check (`dv:closeout`, "Open decisions on the ticket"), not
-  who sent the answer.
+  later turn, and until then the decision stays open. Write each closing record you post in your
+  written state, with its comment id, its text and the answer or call it rests on. Two closing
+  records for one key that name different answers keep it open (`dv:closeout`, "Open decisions
+  on the ticket"); nothing in this skill resolves that, so say so where you report. A closing
+  record is its closer's claim, and a ticket comment proves nothing about who sent an answer, so
+  a reader counts one settled by the Director, `own call` or `way forward` only when it posted
+  that record itself, and one settled by my yes only once it has verified the yes in its source
+  (`dv:closeout`, "Open decisions on the ticket"). A record posted by a later session or the
+  Director therefore still leaves the decision listed for another session's closeout, with that
+  record's link, for the Director to check.
 - **Every ask to me stands on its own**, held questions included, with or without a Director, as
   `dv:director-mode`'s "Every ask that reaches me stands on its own" says: the ticket id and the
   PR (or that there is none yet), the options numbered with their labels, your pick by its number

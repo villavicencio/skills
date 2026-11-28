@@ -804,7 +804,8 @@ other tickets come from your written state, the handoff and earlier copies of th
 find every open decision there, this session's and earlier sessions'. One whose closing record
 counts is settled: leave it out of WAITING ON, and so out of the REPLY NEEDED line. Every copy of
 the note reads them afresh. Every other open decision is still open and goes under WAITING ON
-(with a Head, as an item that keeps its key: "With a Head", "Open items"). A closing record
+(with a Head, as an item that keeps its key: "With a Head", "Open items"), its entry naming the
+link of any closing record that doesn't count, so the Director can check it. A closing record
 counts only when all of these hold:
 
 - It is a comment on the open decision's own ticket in `dv:manager-mode`'s closing form, outside
@@ -814,7 +815,14 @@ counts only when all of these hold:
   decision's own fields: the verified Director with an answer that counts; my own explicit yes
   with its source; `own call`, only for a decision of a kind `dv:manager-mode`'s "'Ask David'
   becomes this" makes the session's own; or `way forward`, only when the way forward, which
-  needs no one's yes, settled it. With a Head, a decision under `dv:director-mode`'s "What no
+  needs no one's yes, settled it.
+- Its settlement is one you can verify yourself. A yes of mine, in its source (below), you can
+  verify whoever posted the record. The other three rest on what only the closing session saw
+  (the Director's reply from its verified `from` address, its own call, its own way forward), so
+  they count only in a closing record this session posted itself: one your written state
+  records, by its comment id and text, with the answer or call it rests on, and whose text on the
+  ticket still matches it. A record another session or the Director posted with one of those
+  three doesn't count here; the decision stays listed with that record's link. With a Head, a decision under `dv:director-mode`'s "What no
   default decides" (`Reversible: no`, `CEO's 1%: yes`, or a `Reserved:` other than none) counts
   only as that bullet says, never by `own call`, `way forward` or the Director's own answer. A
   yes of mine counts only once you have checked its source yourself, as `dv:director-mode`'s "An
@@ -832,8 +840,11 @@ counts only when all of these hold:
 - No other closing record for that key names another `Answer:`. Two that disagree keep it open.
 
 A read that fails or can't be done keeps every open decision this session knows of (from its
-written state, the handoff and earlier copies of the note) under WAITING ON. With no ticket,
-there is nothing on a ticket to read.
+written state, the handoff and earlier copies of the note) under WAITING ON, and WAITING ON also
+gets the line `Open decisions on <ticket id>: not read (<the error, or why the read can't be
+done>)`, so it is never `none` while a ticket's open decisions are unread. That line is not an
+item: it has no Qk, is mailed to no one and is never handed over, and a later copy whose read
+succeeds leaves it out. With no ticket, there is nothing on a ticket to read.
 
 **The note follows Step 4.** The Worktree line and CLEANUP say what Step 4 printed in this
 turn. Only the first case names a removal command:

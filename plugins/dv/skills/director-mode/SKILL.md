@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.57.0"
+  version: "0.58.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -1346,8 +1346,8 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   2 under "End a finished worktree session" relies on it). With a Head, that reply is the
   session's acknowledgement, and the session mails him each item the reply doesn't take within
   10 minutes of the note's send. Send it in the turn the note arrives, after your forwards. Its first line is `Closeout note received, <ticket id, or
-  the branch>: <the path on the note's Saved at: line>`, then one line for each Qk under its
-  WAITING ON: `Answer, VIL-N, Qk: <option>` for one you decided, or `Forwarded to the Head,
+  the branch>: <the path on the note's Saved at: line>`, then one line only for each Qk under
+  its WAITING ON that you decided or forwarded: `Answer, VIL-N, Qk: <option>` for one you decided, or `Forwarded to the Head,
   VIL-N, Qk: <the way forward>` for one your own mail delivered ("A closeout item"). In an
   `Answer` line for a note with no ticket, its branch takes the place of `VIL-N`.
 - If any note asks for a reply (its `REPLY NEEDED` line), answer its question, deciding it as

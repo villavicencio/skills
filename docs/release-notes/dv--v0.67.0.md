@@ -2,9 +2,10 @@
 
 Minor release. `dv:director-mode` can launch a ticket's Manager on a chosen model and effort under
 the Head of Skills' model-selection pilot (his item 120). A pilot setting applies only once its
-ticket comment is posted and read back; if that fails, the launch uses the default. A successor
-launch takes the setting from that comment, and `dv:manager-mode` checks the running session
-against it. Every other launch is unchanged: no `--model` and no `--effort`, and Manager Mode
+ticket comment is posted and read back. If that fails, the Director re-reads the comments and
+launches on the default only when the comment is not there or a `none` comment is read back;
+otherwise it stops. A successor launch takes the setting from that comment, and `dv:manager-mode`
+checks the running session against it. Every other launch is unchanged: no `--model` and no `--effort`, and Manager Mode
 expects Opus at high effort. The
 other fourteen skills have no changes; their version moves to `0.67.0` only because the suite is
 released as one plugin.
@@ -24,16 +25,18 @@ warned whenever a session was not Opus at high effort.
   first posts the setting as a ticket comment with a one-line reason and reads it back with
   `list_comments`. Only then does it add `--model <id> --effort <level>` to the 2a `worker-start`
   line or the 2b `worktree create` line and put the pilot line in the kickoff prompt. If the
-  comment can't be posted or read back, it launches on the default (no `--model`, no `--effort`,
-  no pilot line) and says so in its reply, after trying to post a `none` comment when the first one
-  was posted but not read back; it never launches with pilot flags and no record. The
+  comment can't be posted or read back, a failed write included, it re-reads the ticket's comments.
+  If the pilot comment is not there, it launches on the default (no `--model`, no `--effort`, no
+  pilot line). If it is there, or the read can't settle it, it posts a `none` comment, reads that
+  back, and launches on the default only once it shows as the latest pilot comment; if it can't,
+  it launches nothing, and stops and tells David. It says which happened in its reply, and never
+  launches with pilot flags and no record. The
   Director decides eligibility; the skill sets no threshold, and with no setting selected the
   default path runs.
 - **`dv:director-mode`, step 2c (new), "Successor launch".** For a ticket whose worktree exists and
-  whose earlier Manager session has ended, the Director launches a successor with
-  `orca agent launch --agent claude --worktree "path:<worktree>" --surface chat --prompt "$PROMPT" --json`,
-  after checking that no session is live in the worktree. It stops if it can't read the ticket's
-  comments. It adds `--model` and `--effort` from the latest pilot comment written by the Director
+  whose earlier Manager session has ended, the Director launches a successor with `orca agent launch` and the step 3 kickoff prompt (step 2c holds the full
+  command), after checking that no session is live in the worktree. It stops if it can't read the
+  ticket's comments. It adds `--model` and `--effort` from the latest pilot comment written by the Director
   or David (a latest one that reads `none` means no setting), and passes neither when there is
   none. The successor's kickoff prompt has a successor
   line: run `dv:pickup` first, and the worktree, its current branch and the PRs whose head is
@@ -43,8 +46,9 @@ warned whenever a session was not Opus at high effort.
 - **`dv:director-mode`, steps 3 and 4.** The kickoff prompt gets a bracketed successor line, kept
   only for a 2c launch, and a bracketed
   `- Pilot setting (item 120): model <id>, effort <level>. Reason: <one line>.` line, kept only
-  when the setting's comment was read back. The reply names the setting and says whether it ran or
-  the launch fell back to the default, and covers a 2c launch.
+  when the setting's comment was read back. The reply names the setting and says whether it ran, the
+  launch fell back to the default, or nothing launched because the setting couldn't be neutralized,
+  and covers a 2c launch.
 - **`dv:manager-mode`, "Expected setting".** When the kickoff prompt carries that pilot line, the
   expected setting is its model and effort instead of Opus at high. The session says in one line
   that they match, or shows a warning line and sends the Director a highlight naming the requested

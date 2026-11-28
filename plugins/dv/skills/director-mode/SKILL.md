@@ -1043,10 +1043,14 @@ finds when I ask again.
     `worker-start` line or the 2b `worktree create` line, and put the pilot line in the kickoff
     prompt (step 3). All three launch commands take both, and `--effort` requires `--model`. Pass
     nothing else the line above forbids.
-  - If the comment can't be posted or read back, launch on the default: no `--model`, no
-    `--effort`, no pilot line. If it was posted but not read back, try to post
-    `Pilot setting (item 120): none. Reason: launched on the default.` after it. Say so in step 4,
-    with the reason. Never launch with pilot flags and no record.
+  - If the comment can't be posted or read back, a failed `save_comment` included (the server may
+    have written it), read the ticket's comments again with `list_comments`. If the comment is
+    not there, launch on the default: no `--model`, no `--effort`, no pilot line. If it is there,
+    or that read can't settle it, post `Pilot setting (item 120): none. Reason: launched on the
+    default.` and read it back. Launch on the default only once that `none` comment shows as the
+    latest pilot comment. If it can't be posted or read back, launch nothing: stop and tell me, as
+    2c does, because a later successor launch (2c) could read the pilot comment. Say what
+    happened in step 4, with the reason. Never launch with pilot flags and no record.
 - Don't put a line that is only `EOF` inside the prompt; it would end the heredoc early.
 
 **2a. Supervised start.** From the main checkout, with the kickoff prompt (step 3, with its
@@ -1303,8 +1307,9 @@ part of the receipt's `workspace` after `::` for 2a); if that has none, `orca wo
 lists it. For 2b, add the chat's Orca session id, or, when the reply showed no chat, what it showed
 instead, with the `receipt.detail`. For 2c, the path is the one you passed and the session is the
 launch outcome's `sessionId`, if the reply shows one. For 2c, say which pilot comment's setting you applied, or that none exists. When you selected a pilot setting, give its
-model, effort and reason, and say whether it ran (its comment read back) or the launch fell back
-to the default because the comment couldn't be posted or read back. For a supervised
+model, effort and reason, and say whether it ran (its comment read back), the launch fell back
+to the default because the comment couldn't be posted or read back (with the `none` comment read
+back if one was needed), or nothing launched because the setting couldn't be neutralized. For a supervised
 start, add the dispatch and, when the setup
 block printed them, the chat's Orca session id and the workspace instance. If it printed anything
 but `RESULT: setup complete`, say so with each `FAIL` line: that chat I close myself. A

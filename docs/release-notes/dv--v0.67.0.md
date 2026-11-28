@@ -13,7 +13,7 @@ passes no `--model` and no `--effort`, and Manager Mode expects Opus at high eff
 other fourteen skills have no changes; their version moves to `0.67.0` only because the suite is
 released as one plugin.
 
-Numbering: 0.67.0 follows 0.63.0 (skills PR 144, merged). The Director assigned it; 0.64.0 to
+Numbering: 0.67.0 follows 0.63.1 (skills PR 143, merged). The Director assigned it; 0.64.0 to
 0.66.0 are not used in this release.
 
 Why: the Director's launch procedure forbade `--model` and `--effort`, so a cheaper launch that

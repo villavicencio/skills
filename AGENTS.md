@@ -99,6 +99,16 @@ checkout.
   With `--plugin-dir` outside the throwaway clone, the headless session can't Read the plugin's
   own reference files (both VIL-1239 live checks were denied `references/ticket-format.md`,
   2026-11-27); add `--add-dir <worktree>/plugins/dv` so it can.
+  `dv:closeout`'s archive block (Step 4) was refused headless with `--permission-mode bypassPermissions`
+  and no `--allowed-tools` (Claude Code 2.1.332, 2 of 2 runs, VIL-1264, 2026-11-28: "Claude Code
+  can't be sure it read this command the way the shell will, so it can't rule out a dangerous
+  removal"); the read-only block ran 3 of 3 times, and a refusal that is intermittent makes a clean
+  run weak evidence. In probes before the merge, the `mv`, `cp` and `mkdir` text was not needed to
+  trip it: the block with all three replaced by `true` was still refused, with or without its
+  comment lines. The archive block differs from the read-only block by the archive section (the
+  `dest` loop, the `mkdir` check and the `cp`/`mv` if-chains, `ANAMES`) and by the `rest` loop
+  after the per-file loop; any of these, or none, may be the trigger, and the probes did not
+  narrow it further.
   Every dv skill first runs `dv-latest-check` (`plugins/dv/scripts/dv_latest_check.py`, VIL-1083).
   A `--plugin-dir` copy is a development copy: the check compares its `metadata.version` with the
   latest stable release and passes when the branch's version is at or above it. To see the

@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.0"
+  version: "0.57.1"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -1516,12 +1516,17 @@ of these hold:
   --format=%gd HEAD` shows that HEAD last moved before the note's timestamp. No output, or a
   move at or after the timestamp, fails it.
 - Step 1 lists no stash made on that branch.
-- If the worktree has a `HANDOFF.md`, it is a regular file, not a symlink, and `cmp` finds it
-  byte-identical to a regular file in `handoffs/_done/` under the git common directory's real path
-  (`pwd -P`), named `<branch slug>.<YYYYMMDDTHHMMSSZ>.md`, or with `-<n>` before `.md`, as
-  closeout's Step 4 archives it (`<branch slug>` as "Take closeout notes" gives it). A `handoffs` or `_done` that is
-  a symlink, a listing that fails, a `cmp` error, or no identical copy fails it. Step 1 leaves
+- The handoff check (below) ends with a line that starts `HANDOFF: pass`. Step 1 leaves
   `HANDOFF.md` out of its inventory, so without this a handoff edited after the note would pass.
+  It passes when the worktree has no `HANDOFF.md`, or has one that is a regular file, not a
+  symlink, and either `cmp` finds it byte-identical to a regular file in `handoffs/_done/` under
+  the git common directory's real path (`pwd -P`), named `<branch slug>.<YYYYMMDDTHHMMSSZ>.md`,
+  or with `-<n>` before `.md`, as closeout's Step 4 archives it (`<branch slug>` as "Take
+  closeout notes" gives it), or, with no such copy, its own reads prove it is the file the
+  worktree inherited and the default branch keeps, the proof closeout's Step 4 makes before it
+  leaves such a file in place (`dv:closeout`, "An inherited `HANDOFF.md`"). With a `HANDOFF.md`
+  there, a `handoffs` or `_done` that is a symlink or not a directory, a listing that fails, a
+  `cmp` error, or a proof that fails prints `HANDOFF: KEEP:` with the reason, and fails it.
 
 If the block can't run, or anything differs, keep the worktree, do not ask me to close it, and tell me. The
 recheck is only as good as closeout's inventory. The verdict line names each build-output line
@@ -1530,6 +1535,105 @@ symlink targets), so a build-output file edited in place since the note changes 
 fails the check even when every count is the same. That line leaves out the per-kind counts, so a
 change only to the main checkout's copy of a build-output entry, which moves the entry between
 same, only here and different and leaves the fingerprint as it was, is not caught here.
+
+**The handoff check.** Run it from the main checkout, with `<worktree path>` the path the note's
+header names. It reads the worktree, its index, HEAD and origin now, and takes nothing from the
+note or from closeout's run, so a `HANDOFF.md` that closeout left in place passes only while
+every part of that proof still holds: a change since then to the file, its mode, the index, HEAD's
+copy or the default branch's copy at origin's tip, a tip not yet fetched here, or an origin that
+can't be read fails it, even when the note said safe. The function `dv_inherited_handoff` is
+closeout's Step 4 function word for word.
+
+```bash
+W="<worktree path>"
+TOP=""; GA=""; B=""; SLUG=""; WHY=""; NONE=""; MATCH=""
+if ! TOP=$(git -C "$W" rev-parse --show-toplevel) || [ -z "$TOP" ]; then WHY="git could not read the worktree's top"
+elif ! RW=$(cd "$W" >/dev/null 2>&1 && pwd -P) || ! RT=$(cd "$TOP" >/dev/null 2>&1 && pwd -P) || [ "$RW" != "$RT" ]; then WHY="$W is not the worktree's top"
+elif ! GCD=$(git -C "$TOP" rev-parse --git-common-dir) || ! GA=$(cd "$TOP" >/dev/null 2>&1 && cd "$GCD" >/dev/null 2>&1 && pwd -P) || [ -z "$GA" ]; then WHY="the git common directory could not be resolved"
+elif ! B=$(git -C "$TOP" branch --show-current); then WHY="git branch --show-current failed"
+fi
+if [ -z "$WHY" ]; then
+  if [ -n "$B" ]; then SLUG=$(printf '%s' "$B" | sed -e 's/%/%25/g' -e 's#/#%2F#g')
+  elif HS=$(git -C "$TOP" rev-parse HEAD) && [ -n "$HS" ]; then SLUG="detached-$HS"; fi
+  [ -n "$SLUG" ] || WHY="the handoff name could not be worked out"
+fi
+H="$TOP/HANDOFF.md"; S="$GA/handoffs"; D="$S/_done"
+if [ -n "$WHY" ]; then :
+elif [ ! -e "$H" ] && [ ! -L "$H" ]; then NONE=1
+elif [ -L "$H" ] || [ ! -f "$H" ]; then WHY="$H is a symlink or not a regular file"
+elif [ -L "$S" ] || [ -L "$D" ]; then WHY="$S or $D is a symlink"
+elif { [ -e "$S" ] && [ ! -d "$S" ]; } || { [ -e "$D" ] && [ ! -d "$D" ]; }; then WHY="$S or $D is not a directory"
+elif [ -d "$D" ]; then
+  # Only names closeout's Step 4 gives: <slug>.<YYYYMMDDTHHMMSSZ>.md, or with -<n> before .md.
+  if DL=$(find "$D" -maxdepth 1 -type f -name "$SLUG.*.md"); then
+    DSEEN=""
+    while IFS= read -r a; do
+      [ "$a" = __DL_END__ ] && { DSEEN=1; continue; }
+      [ -n "$a" ] || continue
+      m=${a##*/}; m=${m#"$SLUG".}; m=${m%.md}; t=${m%%-*}
+      case "$t" in ([0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) ;; (*) continue ;; esac
+      case "$m" in (*-*) case "${m#*-}" in (""|*[!0-9]*) continue ;; esac ;; esac
+      cmp -s "$a" "$H"; rc=$?
+      if [ "$rc" = 0 ]; then MATCH="$a"; elif [ "$rc" != 1 ]; then WHY="cmp failed on $a"; fi
+    done <<DL_END
+$DL
+__DL_END__
+DL_END
+    [ -n "$DSEEN" ] || WHY="the listing of $D could not be read"
+  else WHY="listing $D failed"; fi
+fi
+dv_inherited_handoff() {
+  IHOK=""; IHWHY=""; IHF="$TOP/HANDOFF.md"; IHTAB=$(printf '\t'); IHNL='
+'
+  if [ -L "$IHF" ] || [ ! -f "$IHF" ]; then IHWHY="it is not a regular file"; return; fi
+  if ! IHL=$(command ls -ld -- "$IHF") || [ -z "$IHL" ]; then IHWHY="reading its mode failed"; return; fi
+  case "$IHL" in
+    (-??[xs]*) IHWHY="its owner-execute bit is set, so it is not a plain 100644 file"; return ;;
+    (-*) ;;
+    (*) IHWHY="it is not a regular file"; return ;;
+  esac
+  if ! IHW=$(git -C "$TOP" hash-object --no-filters -- "$IHF") || [ -z "$IHW" ]; then IHWHY="hashing it failed"; return; fi
+  if ! IHI=$(git -C "$TOP" ls-files -s -v -- HANDOFF.md); then IHWHY="reading the index failed"; return; fi
+  case "$IHI" in
+    ("") IHWHY="the index has no entry for it (it is not tracked)"; return ;;
+    (*"$IHNL"*) IHWHY="the index has more than one entry for it (a conflict leaves one per stage)"; return ;;
+    (*"${IHTAB}HANDOFF.md") ;;
+    (*) IHWHY="the index entry is not for the path HANDOFF.md"; return ;;
+  esac
+  IHE=${IHI%"${IHTAB}HANDOFF.md"}; IHG=${IHE%% *}; IHE=${IHE#* }; IHM=${IHE%% *}; IHE=${IHE#* }
+  IHB=${IHE%% *}; IHS=${IHE#* }
+  if [ "$IHS" != 0 ]; then IHWHY="the index entry is conflicted (stage $IHS)"; return; fi
+  if [ "$IHG" != H ]; then IHWHY="the index entry carries the tag $IHG, not H (assume-unchanged or skip-worktree hides changes from git)"; return; fi
+  if [ "$IHM" != 100644 ]; then IHWHY="the index entry's mode is $IHM, not 100644"; return; fi
+  if [ "$IHB" != "$IHW" ]; then IHWHY="its bytes differ from the index entry (an unstaged change)"; return; fi
+  if ! IHH=$(git -C "$TOP" ls-tree HEAD -- HANDOFF.md); then IHWHY="reading HEAD's tree failed"; return; fi
+  if [ -z "$IHH" ]; then IHWHY="HEAD has no HANDOFF.md (it is only staged)"; return; fi
+  if [ "$IHH" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="the index entry differs from HEAD's (a staged change)"; return; fi
+  IHD=$(git -C "$TOP" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@')
+  [ -z "$IHD" ] && git -C "$TOP" rev-parse -q --verify refs/heads/main >/dev/null && IHD=main
+  [ -z "$IHD" ] && git -C "$TOP" rev-parse -q --verify refs/heads/master >/dev/null && IHD=master
+  if [ -z "$IHD" ]; then IHWHY="the default branch is unknown"; return; fi
+  if ! IHR=$(git -C "$TOP" ls-remote origin "refs/heads/$IHD"); then IHWHY="asking origin for the tip of $IHD failed (git ls-remote)"; return; fi
+  IHT=$(printf '%s\n' "$IHR" | awk -F '\t' -v r="refs/heads/$IHD" '$(2) == r { n++; s = $(1) } END { if (n == 1) print s }')
+  if [ -z "$IHT" ]; then IHWHY="origin has no single refs/heads/$IHD"; return; fi
+  if ! git -C "$TOP" cat-file -e "$IHT^{commit}" 2>/dev/null; then IHWHY="origin's tip of $IHD ($IHT) is not in this repository yet (fetch, then check again)"; return; fi
+  if ! IHO=$(git -C "$TOP" ls-tree "$IHT" -- HANDOFF.md); then IHWHY="reading the tree of $IHD failed"; return; fi
+  if [ -z "$IHO" ]; then IHWHY="$IHD at origin's tip $IHT has no HANDOFF.md"; return; fi
+  if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHD at origin's tip $IHT holds a different HANDOFF.md (other bytes, mode or type)"; return; fi
+  IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index, HEAD and $IHD at origin's tip $IHT"
+}
+if [ -n "$WHY" ]; then echo "HANDOFF: KEEP: $WHY"
+elif [ -n "$NONE" ]; then echo "HANDOFF: pass: the worktree has no HANDOFF.md"
+elif [ -n "$MATCH" ]; then echo "HANDOFF: pass: byte-identical to the archived copy $MATCH"
+else
+  dv_inherited_handoff
+  if [ -n "$IHOK" ]; then echo "HANDOFF: pass: no archived copy matches it, and it is inherited: $IHOK"
+  else echo "HANDOFF: KEEP: no archived copy in $D matches it, and it is not proven to be an inherited file the default branch keeps: $IHWHY"; fi
+fi
+```
+
+Only a last line that starts `HANDOFF: pass` passes. `HANDOFF: KEEP:` with its reason, any other
+last line, or no output at all fails the check: keep the worktree and tell me the reason.
 
 **Before asking me to close it.** Run the global removal procedure's step 2 checks on this
 worktree (the Git bullet "Remove a finished Orca worktree yourself…"), all of them; its "no

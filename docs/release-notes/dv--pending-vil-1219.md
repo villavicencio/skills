@@ -1,4 +1,4 @@
-# dv — v0.58.0
+# dv — version to be assigned (VIL-1219)
 
 Minor release. A PR that passed MergeWren now goes to the Director as a merge handoff that starts
 with a record on the ticket. Only the Director that record names may merge it: a Director
@@ -9,12 +9,14 @@ arms even when the Director has no Orca address.
 Before any merge the Director rechecks the PR's gates fresh, and after it sends the Manager one
 report with the landed commit and version. `dv:director-mode` and `dv:manager-mode` change, with
 `scripts/head_wait.py` and its tests; the other fourteen skills have no behaviour changes, and
-their version moves to `0.58.0` only because the suite is released as one plugin.
+their version moves to the number assigned at release only because the suite is released as one plugin.
 
-Numbering: 0.58.0 is the next free version on 2026-11-28. 0.55.0 is released (skills PR 135,
-VIL-1271, merged as e3763dc, which this branch merged in); open PRs 137, 140, 136 and 139 name
-0.55.1, 0.55.2 and 0.56.0 (twice), and PR 138 names 0.57.0. Whichever PR merges later takes the next free
-version at that point.
+Numbering: not chosen yet. This file is named `dv--pending-vil-1219.md`, not `dv--v<version>.md`,
+so it does not collide with the notes of releases already on main (0.55.0 from skills PR 135,
+0.55.2 from PR 140). The Director assigns the version; then this file is renamed to
+`dv--v<version>.md` and the plugin, every skill, `head_wait.py`'s `VERSION`, the README row and the
+notes path in `tooling/evals/test_head_wait.py` move to it. Open PRs claimed 0.56.0 (PRs 136 and
+139) and 0.57.0 (PR 138) on 2026-11-28.
 
 Why: on 2026-11-26 skills PR 111 passed review at 12:57 AM PT and merged at 8:40 AM PT. The home
 Director was blocked by an open Orca prompt and never acknowledged the worktree session's

@@ -25,7 +25,8 @@ Checked (each name below is printed with ok or FAIL):
     run by another program or through `env`, a variable address, an extra flag, another sender
     chat or recipient, a reply and a mailbox read all fail, each with an output holding the id
     and ok
-  - the send must have every flag of the form once: no --from, no --type, a --type other than
+  - the send must have every flag of the form once: no --from, --type, --to, --subject,
+    --body-file or --json, a flag given twice, a --type other than
     handoff, --body in place of or beside --body-file, a comment after it, a `#` inside a word
     followed by a second command, and a --body-file path the shell would expand or read as
     stdin (a glob, a tilde, a brace, `-`, a leading `=`) all fail; plain `orca` and a quoted
@@ -550,6 +551,12 @@ def test_send_form() -> None:
             ("a send with a --type other than handoff",
              shell_send().replace("--type handoff", "--type status")),
             ("a send with no --type", shell_send().replace("--type handoff ", "")),
+            ("a send with no --to",
+             shell_send().replace(f'--to "orca_session_id:{DIRECTOR}" ', "")),
+            ("a send with no --subject", shell_send().replace(f'--subject "{LINE}" ', "")),
+            ("a send with no --body-file", shell_send().replace(f"--body-file {path} ", "")),
+            ("a send with no --json", shell_send().replace(" --json", "")),
+            ("a send with a flag given twice", shell_send(extra=" --type handoff")),
             ("a send with a comment after it", shell_send(extra=" # request R1")),
             ("a send with a # inside a word, which the shell keeps, then a second command",
              shell_send(extra="#;echo done")),

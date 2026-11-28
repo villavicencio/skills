@@ -382,7 +382,7 @@ FROM_ENV = "orca_session_id:$ORCA_AGENT_SESSION_ID"
 # A --body-file path the shell takes as written: only these characters, so no glob, brace,
 # tilde, quote or expansion character, and no `-` (stdin, or a flag) or `=` (zsh expands it)
 # first.
-RE_BODY_FILE = re.compile(r"[A-Za-z0-9._/+@%,:][A-Za-z0-9 ._/+@%,:=-]{0,1023}")
+RE_BODY_FILE = re.compile(r"(?![-=])[A-Za-z0-9 ._/+@%,:=-]+")
 
 
 def send_flags(cmd: str) -> dict | None:

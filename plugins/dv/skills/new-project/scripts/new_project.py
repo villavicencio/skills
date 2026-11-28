@@ -8,8 +8,8 @@
 Steps, in order:
   1. checkout  ~/Projects/<name>, one bootstrap commit (AGENTS.md, CLAUDE.md, README.md,
                .gitignore, docs/discovery.md). AGENTS.md has the `## Vault` section, and a
-               `Head:` line naming the department's Head and its Orca `bot:` address when
-               --head is given (none without it).
+               `Head:` line naming the department's Head, its Orca `bot:` address and its
+               Linear handle when --head and --head-handle are given (none without them).
   2. github    <owner>/<name>, created with --private; once the create succeeds, a receipt
                goes into the checkout's git config. Nothing is pushed until the read-back shows
                this repository (name, URL) as PRIVATE, and only the bootstrap commit is pushed.

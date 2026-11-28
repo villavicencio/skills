@@ -5,7 +5,7 @@ Minor release. A repository's registered department Head can ask its Director fo
 for David's own command once the Head's own chat record shows that he sent the request.
 `dv:new-project` writes the `Head:` line for a new repository that has an assigned Head.
 
-Numbering: 0.62.0 follows 0.57.0 (skills PR 138, merged), which this branch merged in; the
+Numbering: 0.62.0 follows 0.58.0 (skills PR 141, merged), which this branch merged in; the
 Director set 0.62.0 for this PR. If a version above 0.62.0 merges first, this version is
 picked again at the merge, since a release can't go below the highest one.
 

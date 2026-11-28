@@ -23,21 +23,22 @@ worktree made here, the worktree's ticket work merged into main and pushed:
      without its store copy) still archives normally, once, and the handoff check passes on the
      archived copy, not on the inherited proof
   4. keep: an unstaged change, a staged change, HANDOFF.md gone from main, a different file on
-     main (other bytes, a symlink, mode 100755), main's tip on origin not fetched here, a symlink
-     in the worktree, the owner-execute bit, a conflicted index, a skip-worktree flag, no index
-     entry, an origin that cannot be read, origin making another branch without the file its
-     default while main keeps it (with origin/HEAD here stale, still naming main, and with no
-     origin/HEAD here), a detached HEAD on origin, and a failed ls-files, hash-object or ls-remote
-     each end Step 4 in ARCHIVE INCOMPLETE with the reason and leave the file untouched, and the
-     handoff check prints `HANDOFF: KEEP:` with the same reason on the same tree
+     main (other bytes, a symlink, mode 100755), main's tip on origin not fetched here, the
+     owner-execute bit, a conflicted index, a skip-worktree flag, no index entry, an origin that
+     cannot be read, origin making another branch without the file its default while main keeps
+     it (with origin/HEAD here stale, still naming main, and with no origin/HEAD here), a detached
+     HEAD on origin, and a failed ls-files, hash-object or ls-remote each end Step 4 in ARCHIVE
+     INCOMPLETE with the reason and leave the file untouched, and the handoff check prints
+     `HANDOFF: KEEP:` with the same reason on the same tree; a symlink in the worktree is refused
+     by Step 4 before anything moves, and the handoff check keeps the worktree
   5. the other checks still apply: an untracked file elsewhere still stops Step 4 with
      `uncommitted changes` and moves nothing, and a symlinked _done still fails both
   6. drift after closeout: after Step 4 and the handoff check both passed, a change to the file,
-     the index, its mode or main's copy, origin's tip moving past what is fetched here, an origin
-     that can no longer be read, or origin making another branch without the file its default
-     (origin/HEAD here still naming main) makes the handoff check KEEP and a Step 4 rerun ARCHIVE
-     INCOMPLETE; an unrelated commit on main, fetched, keeps the proof, and the check's pass line
-     names the new tip it read itself
+     the index or its mode, a symlink in its place, main's copy changed or removed, origin's tip
+     moving past what is fetched here, an origin that can no longer be read, or origin making
+     another branch without the file its default (origin/HEAD here still naming main) makes the
+     handoff check KEEP and a Step 4 rerun ARCHIVE INCOMPLETE; an unrelated commit on main,
+     fetched, keeps the proof, and the check's pass line names the new tip it read itself
   7. no HANDOFF.md in the worktree passes the handoff check
   8. the function both blocks run, dv_inherited_handoff, is the same text in both skills, and the
      recheck's other bullets are still there

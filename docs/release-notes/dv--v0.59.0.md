@@ -52,7 +52,7 @@ branch byte for byte. Code Review's finished VIL-247 worktree was kept this way.
   `HEAD` on origin, say), a repo with no reachable origin, that tip not yet fetched, or a read
   that fails. The proof is about the branch origin named as its default at that read and says
   nothing about the branch after it. That this branch's work is merged stays Step 2's check,
-  which Step 4 needs before it runs. The `left in place:` line alone confirms nothing, like the
+  against the default branch as Step 1 names it, which Step 4 needs before it runs. The `left in place:` line alone confirms nothing, like the
   `archived:` lines, and the reply's line on where the handoff went names it.
 - **`dv:closeout`, Step 4, a comment on the clean-tree check.** The `??` in its case pattern is any
   two characters, so `HANDOFF.md` is set aside there in any status (untracked, modified, staged or
@@ -84,8 +84,8 @@ branch byte for byte. Code Review's finished VIL-247 worktree was kept this way.
   or bytes git cannot match without filters (a CRLF conversion, say) is still refused.
 - The proof needs an `origin` that answers `git ls-remote --symref origin HEAD` with one default
   branch and one tip, and that tip already fetched. A repo with no remote, an unreachable origin,
-  an origin with a detached `HEAD`, or a tip that moved since the last fetch is refused; rerunning
-  closeout (its Step 1 fetches) clears the last.
+  an origin with a detached `HEAD`, or a tip that moved since the last fetch is refused; a fetch
+  that brings the new tip, such as closeout's Step 1 on a rerun, clears the last.
 - The proof compares with the tip of origin's default branch, not its history. If the default
   branch changes or drops `HANDOFF.md` after the worktree branched, the worktree is kept even
   though its copy is still in the default branch's history.
@@ -136,7 +136,7 @@ branch byte for byte. Code Review's finished VIL-247 worktree was kept this way.
   shell: both blocks print a pass for the stale and absent `origin/HEAD` cases and for a detached
   `HEAD` on origin (the drift case too), the first pass case in 10 keeps the worktree, and the
   unreadable-origin and failed-`ls-remote` cases give the old reason.
-  Pointed at 0.57.0's closeout `SKILL.md`, it fails 96 checks; pointed at 0.57.0's director-mode
+  Pointed at 0.58.0's closeout `SKILL.md`, it fails 96 checks; pointed at 0.58.0's director-mode
   `SKILL.md`, it stops because there is no handoff check.
 - No live run on Code Review's kept VIL-247 worktree: that recheck belongs to its own Director
   after release.

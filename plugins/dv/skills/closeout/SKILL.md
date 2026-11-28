@@ -833,13 +833,13 @@ none to archive), only when the function `dv_inherited_handoff` proves all of th
 in this run: one regular file at the path `HANDOFF.md`, mode `100644`, with the same bytes
 (hashed with no filters) in the worktree, in a single plain index entry (stage 0, no
 assume-unchanged or skip-worktree flag), at HEAD and at the tip of origin's default branch, a
-commit already in this repository (Step 1's fetch brought it). Origin names that branch and its
-tip itself, in one answer to `git ls-remote --symref origin HEAD` made in this run; the local
-`origin/HEAD`, which a fetch need not update, and local branches are not read. So the proof is
-about the branch origin named as its default at that read, and says nothing about the branch
-after it. It then prints a `left in place:` line naming the blob, that branch and its tip. That
-this branch's work is merged is Step 2's check (no commit here that is not on the default
-branch), which Step 4 needs before it runs. Anything else keeps the refusal: a staged or
+commit already in this repository (a fetch, such as Step 1's, must have brought it). Origin
+names that branch and its tip itself, in one answer to `git ls-remote --symref origin HEAD` made
+in this run; the local `origin/HEAD`, which a fetch need not update, and local branches are not
+read. So the proof is about the branch origin named as its default at that read, and says
+nothing about the branch after it. It then prints a `left in place:` line naming the blob, that
+branch and its tip. That this branch's work is merged is Step 2's check (no commit here that is
+not on the default branch as Step 1 names it), which Step 4 needs before it runs. Anything else keeps the refusal: a staged or
 unstaged change, a file that branch at that tip lacks or holds with other bytes, mode or type,
 the owner-execute bit set in the worktree, a conflicted, flagged or missing index entry, an
 answer from origin that does not name one default branch with one tip (a detached `HEAD` on

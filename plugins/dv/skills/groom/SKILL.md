@@ -4,7 +4,7 @@ description: "Groom one Linear ticket before anyone works it. Checks it against 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.0"
+  version: "0.56.0"
 ---
 
 # /groom — groom a Linear ticket before work starts
@@ -74,9 +74,8 @@ overrule it.
   conflicting rules (Current rules);
 - anything destructive or hard to undo;
 - a target only I can set (step 3, Targets), or a missing pull condition only I can supply (with
-  a Head, these and the split and new milestone below go to him and stay pending while his answers
-  are advisory, though keeping a 13 whole and creating a milestone settle on my yes, relayed by him
-  and verified: "From a worktree session");
+  a Head, these and the split and new milestone below go to him; step 3, Targets, says who settles
+  a target, and "From a worktree session" says what settles the others);
 - a split, with the parent's replacement description when it stays as the parent;
 - a prerequisite that the shared rules' "Prerequisites" sends to a question (step 3; no relation
   is set on a guess);
@@ -123,7 +122,7 @@ answer is advice (below). A split, a target, a pull
 condition or a fork that offers a new milestone (step 3, "Milestone") is never the Director's.
 When the project has a Head, the Head of <department> (`dv:director-mode`, "The Head and the CEO's 1%"), it goes to the
 Director like any other fork, and the Director forwards it to the Head. A Head's mailed answer is advisory until verified Head decision delivery ships (VIL-1193). So a fork only
-the Head decides (a target, a split, splitting a ticket pointed 13, a pull condition, a new
+the Head decides (a target, as step 3, "Targets", says; a split, splitting a ticket pointed 13, a pull condition, a new
 milestone fork's "No milestone" answer) stays pending, whatever he answers: the ticket isn't ready and gets no
 `groomed` label. Two choices settle on my explicit yes instead, relayed in his answer's
 `Approved by:` field and verified by this session against my own words in the source it names, as
@@ -615,7 +614,11 @@ Then, for the parts below, the result is either an edit-list item (step 7) or an
   repo you can read) against the ticket's creation date. A conflict is an open decision: do not
   quietly prefer the ticket or one of the files. If you cannot tell when a rule changed, say so.
 - **Targets.** A numeric threshold or target (a time, a count, a size) is mine to set, or, in
-  forks-only mode with a Head, his ("From a worktree session", under "Forks-only mode"). Do not
+  forks-only mode with a Head, his ("From a worktree session", under "Forks-only mode"). This is
+  the one statement of who settles a target; the other mentions here and in `dv:manager-mode`
+  point to it. While the Head's answers are advisory (VIL-1193), a target the Head decides stays
+  pending, whatever he answers, and my yes relayed by him settles it no more than his own answer
+  does: that yes settles only keeping a 13 whole and creating a milestone. Do not
   confirm one for me, and do not make up one for a check you propose. Bring it to the interview
   with any measured figures beside it. Only when I decline to set it, or say I cannot yet, write it
   as "proposed, not confirmed" and list it under Needs you in the report.

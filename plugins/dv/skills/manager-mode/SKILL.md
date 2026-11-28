@@ -4,7 +4,7 @@ description: "Switch this session into Manager Mode: you work as an engineering 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.0"
+  version: "0.56.0"
 ---
 
 # /manager-mode — you are the manager, not an engineer
@@ -280,7 +280,9 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   Director first, one question per message, by SendMessage to its `from` address. Number the
   questions for the ticket (Q1, Q2, ...) so each answer matches its question. With a Head, each
   question also has a key, `VIL-N/<session ID>/Qk` (`dv:director-mode`, "A record on the ticket
-  for each Qk"), its original key: write it in your written state when the question comes up, put it in the message,
+  for each Qk"), its original key. In it, here and in the Unanswered format below, `<session ID>`
+  is `$ORCA_AGENT_SESSION_ID`, never the Claude Code session id; when that is unset, use the
+  fallback `dv:director-mode` gives in that section. Write the key in your written state when the question comes up, put it in the message,
   and after a restart or handoff reuse the written key for that question, never a new one. A
   question you sent before, to any Director or straight to the Head, even in a send that failed,
   goes with `Re-sent: yes`, and the Director then never mails it to him again. Skip the Director
@@ -292,6 +294,12 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   waiting on me, so it gets no decision highlight.
 - **The message**, on one or a few lines:
   `Question, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Re-sent: <yes or no>. PR: <its link, or none>. Options: <each option, numbered, one phrase each>. Recommended: <the option>, because <one-line reason>. Reversible: <yes or no, and how it would be undone>. Sent: <UTC date and time, such as 2026-11-23T18:04Z>. Answer only under dv:director-mode's "Answer a worktree session's question"; if Director Mode is not on in your session, or your dv:director-mode has no section of that name, reply "Ask David, VIL-N, Qk: no question rule". Reply with one line: "Answer, VIL-N, Qk: <option>" (optionally followed by ". Note: <a short note>"), "Answer from the Head, VIL-N, Qk: <option>" (with an "Approved by:" field when it relays someone's approval), "Held for David, VIL-N, Qk: <the way forward>", "Forwarded to the Head, VIL-N, Qk: <the way forward>" or "Ask David, VIL-N, Qk: <why>".`
+  Every `Sent:` time you write, in a `Re-sent: yes` send and in the Unanswered format below too,
+  comes from the clock at the send: run `date -u +%Y-%m-%dT%H:%MZ` just before it, with no other
+  step between the read and the send, and write what it prints, never a time you wrote
+  earlier or took from your written state. A SendMessage send is not a shell command, so the read
+  is its own shell call right before the SendMessage; for an `orca orchestration send`, the read
+  is in the same shell call as the send.
 - **Mail before a card, always** (with or without a Head). An open question card
   (AskUserQuestion) blocks this session's turn, Orca has no command to answer or dismiss one, and
   mail to and from the session queues behind it (`orca orchestration send` warns "Queued behind an
@@ -364,7 +372,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   anywhere in this skill, goes to the Director. What no message can grant (a permission prompt, a
   harness approval, a barrier set for me) is not a question and still comes to me ("Decisions and
   escalation", "Limits"). A question forwarded to the Head never blocks other work. Only the
-  grooming work that depends on a `dv:groom` fork only the Head decides (a target, a split, a pull
+  grooming work that depends on a `dv:groom` fork only the Head decides (a target, as `dv:groom` step 3, "Targets", says; a split, a pull
   condition, a new milestone) waits, and it stays pending until a verified Head decision path
   exists: the ticket's start and its `groomed` label (`dv:director-mode`, "What no default
   decides"):
@@ -408,7 +416,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     fallback pickup (`dv:director-mode`, "A record on the ticket for each Qk"), not to me.
   - **Unanswered at the end.** When the ticket's other work is done, send the Director, for each
     question still without an answer that counts (a held kind and a forwarded one included),
-    `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time>. Head advice (advisory only): <his option and note, with its message id, for a question you sent straight to him; none otherwise>.`,
+    `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as the Question's rule says>. Head advice (advisory only): <his option and note, with its message id, for a question you sent straight to him; none otherwise>.`,
     and wait for it as for a question. The key is the question's original one, and the advice line
     is advice only: the Director may decide within its own authority, and a Head-only choice stays
     pending. Its `Answer` is the Director's own decision, which may follow

@@ -9,7 +9,7 @@ confirms a closing record to a later session with a `Confirmed` line, so that se
 the decision too. The other skills have no behaviour changes; their version moves to `0.60.0`
 only because the suite is released as one plugin.
 
-Numbering: 0.60.0 follows 0.57.0 (skills PR 138, merged); the Director assigned 0.60.0 to this PR.
+Numbering: 0.60.0 follows 0.58.0 (skills PR 141, merged); the Director assigned 0.60.0 to this PR.
 
 Why: nothing said how an open decision on a ticket is closed once the question is settled, so an
 answered and acted-on question kept WAITING ON open, and the Director's check 1 under "End a
@@ -86,7 +86,9 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
   only by a closing record that counts; a `Closed` reply not in that form, or a close in the
   reply alone, leaves it open. "The acknowledgement" takes an item on a `Confirmed` line too,
   matched by the record its link names rather than by Qk alone, and the item stays open until
-  the session's own closing record reads back; such an item is not handed over.
+  the session's own closing record reads back; such an item is not handed over. The note's
+  message and the rule that an acknowledgement leaves out the line of an item the Director didn't
+  act on (skills PR 141) count a confirmed item among those it acted on.
 - **`dv:director-mode`, "A closeout item" and "Take closeout notes".**
   - For an item that is also an open decision, the Director's `Closed` reply is
     `dv:manager-mode`'s closing record, on the open decision's own ticket. With or without a Head,

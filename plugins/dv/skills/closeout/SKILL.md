@@ -1401,7 +1401,7 @@ note" (the "None" case, steps 1 to 5), as for a supervised session, even with ex
 qualifying terminal. In the note's message (step 5), the last line reads instead:
 
 ```
-Reply with "Closeout note received, <ticket id, or the branch>: <note path>", then one line only for each Qk under WAITING ON that you decided or forwarded to the Head by your own mail, as dv:director-mode's "Take closeout notes" says.
+Reply with "Closeout note received, <ticket id, or the branch>: <note path>", then one line only for each Qk under WAITING ON that you decided, forwarded to the Head by your own mail, or whose closing record you confirm, as dv:director-mode's "Take closeout notes" says.
 ```
 
 A later copy is a new note, not a resend: it goes the same way, to the Director already
@@ -1433,8 +1433,8 @@ when its line for that Qk is one of these:
 A line whose Qk fits more than one item the copy lists takes none of them, except a `Confirmed`
 line, which goes by the record its link names: that record's `Key:` is one item's whole key.
 
-An acknowledgement leaves out the line of an item the Director neither decided nor delivered by
-its own mail; it is still a valid acknowledgement, and this session then mails that item to the
+An acknowledgement leaves out the line of an item the Director neither decided, delivered by its
+own mail nor confirmed; it is still a valid acknowledgement, and this session then mails that item to the
 Head, as the next paragraph says.
 
 When the acknowledgement arrives, stop the timer and report "note sent and acknowledged", quoting

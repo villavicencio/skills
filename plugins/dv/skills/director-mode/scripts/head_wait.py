@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """dv:director-mode, "Head's wake for a waiting item": the only place `orca` is called to arm,
-check, close, retire, reconcile or rewake a wait on one of the Head's Orca items.
+check, close, retire, reconcile or rewake a wait on one of the Head's Orca items. It runs `gh`
+for one thing only: a read-only `gh pr view` just before a merge handoff's re-send.
 
     python3 -I head_wait.py <command> [options]
 
@@ -14,6 +15,9 @@ Commands (the first printed line starts with the outcome word):
 
   arm        --item --wait --target --deadline --owner --owner-session --waiting-session
              --ticket --key --record-file [--carried-from <m>/W<j>]
+             (under a PR key only, `--owner none --owner-session none` for a Merger with no Orca
+             address and `--waiting-session none` for a Manager with none: a timed recheck that
+             never sends)
              ARMED | UNCHECKED | SPENT | OVERTAKEN | TAKEN | BLOCKED | UNARMED | ARM UNCLEAR (the
              Waiting write unclear and its read-back failed: the wake left armed) | NOT CLAIMED |
              CLOSED | FULL | REFUSED | UNREADABLE | UNCLEAR
@@ -53,8 +57,8 @@ A `claim` run alone is a winner that stopped: it never sends, and only `reconcil
 wait its closing record.
 
 Rules the code keeps:
-  - `orca` runs from an argument list, never through a shell. Every value on its command line
-    passes a pattern first; free text reaches Orca only from files, by `--text-file`,
+  - `orca` and `gh` run from an argument list, never through a shell. Every value on their
+    command lines passes a pattern first; free text reaches Orca only from files, by `--text-file`,
     `--note-file`, `--comment-file` or `--body-file`. The Head's files must be named
     item-<n>-W<k>-<part>.txt; the script writes its own header and the file's bytes to a new
     file and passes that.
@@ -78,8 +82,13 @@ Rules the code keeps:
     per wait, never repeated, never from another command. No send under a key while an earlier
     wait under that key (on the item or along its Carried from chain, up to 5 items) has a
     `Re-send` line and no `Sent: msg_` receipt. Under a PR key (`owner/repo#N@<sha>`, a merge
-    handoff) any earlier `Re-send` line under that key to the same owner session stops it,
-    receipt or not: a merge handoff is re-sent once to each Merger.
+    handoff) every wait under the key must name the same owner session, the record's Merger: an
+    earlier wait under that key with another owner session stops it, and so does any earlier
+    `Re-send` line under that key, receipt or not, so a merge handoff is re-sent once and only to
+    that Merger. A PR
+    key's re-send also goes only when `gh pr view` reads the PR OPEN with `headRefOid` exactly
+    the key's commit, read after the session checks; any other answer, or none, stops it. A
+    wait whose owner or waiting session is `none` never sends.
   - A run that won a claim starts no write or send once 5 minutes have passed since it claimed,
     so `reconcile --final` (the only other closing record) is refused until 15 minutes after the
     claim.
@@ -119,7 +128,8 @@ from pathlib import Path
 
 VERSION = "0.55.0"
 ORCA = "orca"
-CALL_TIMEOUT_S = 60       # one orca call
+GH = "gh"                 # only `pr view`, before a merge handoff's re-send (pr_problem)
+CALL_TIMEOUT_S = 60       # one orca or gh call
 RUN_BUDGET_S = 540        # every orca call starts and ends inside this, so 10 minutes covers a run
 READ_TRIES = 3            # a command's first read of the item, on an error that can pass
 READ_PAUSES_S = (15, 45)  # the waits before the second and third tries
@@ -147,8 +157,9 @@ RE_TIME = re.compile(TIME)
 RE_UUID = re.compile(UUID)
 RE_SESSION = re.compile(r"(?:orca_session_id:)?(" + UUID + r")")
 RE_TICKET = re.compile(r"VIL-[1-9][0-9]{0,5}")
-PR_KEY = r"[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,6}@[0-9a-f]{40}"
-RE_PR_KEY = re.compile(PR_KEY)  # a merge handoff's key: re-sent once per owner (earlier_send)
+PR_KEY = r"([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,6})@([0-9a-f]{40})"
+RE_PR_KEY = re.compile(PR_KEY)  # a merge handoff's key: repo, PR number, reviewed head
+NO_ADDRESS = "none"  # an owner or waiting session with no Orca address, only under a PR key
 RE_KEY = re.compile(
     r"VIL-[1-9][0-9]{0,5}/[A-Za-z0-9._-]{1,64}/Q[1-9][0-9]{0,3}"
     r"|" + PR_KEY +
@@ -344,7 +355,7 @@ class Result:
 
 
 def _exec(argv: list, timeout: int) -> tuple:
-    """Run orca from an argument list, never a shell. Returns (exit code, stdout bytes)."""
+    """Run orca or gh from an argument list, never a shell. Returns (exit code, stdout bytes)."""
     p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, timeout=timeout, check=False)
     return p.returncode, p.stdout
@@ -365,6 +376,29 @@ def run_orca(args: list, timeout: int = CALL_TIMEOUT_S) -> Result:
     except OSError as e:
         return Result("notrun", detail=f"orca could not start: {e}")
     return parse_envelope(code, stdout)
+
+
+def run_gh(args: list, timeout: int = CALL_TIMEOUT_S) -> tuple:
+    """One read-only gh call. Returns (its JSON output, None) or (None, what went wrong)."""
+    argv = [GH] + list(args)
+    if not all(isinstance(a, str) for a in argv):
+        raise TypeError("gh arguments must be strings")
+    if budget_left() < timeout:  # a call starts only when its whole timeout fits
+        return None, f"not run: the command's {RUN_BUDGET_S} s are spent"
+    try:
+        code, stdout = _exec(argv, timeout)
+    except FileNotFoundError:
+        return None, "gh is not on PATH"
+    except subprocess.TimeoutExpired:
+        return None, f"gh gave no answer in {timeout} s"
+    except OSError as e:
+        return None, f"gh could not start: {e}"
+    if code != 0:
+        return None, f"gh exited {code}"
+    try:
+        return json.loads(stdout.decode("utf-8", "replace")), None
+    except ValueError:
+        return None, "gh's output is not JSON"
 
 
 def parse_envelope(code: int, stdout: bytes) -> Result:
@@ -515,8 +549,8 @@ def marker(n: int, k: int, closed: bool = False) -> str:
 
 
 RECORD_LINE = re.compile(
-    r"Wait record, item (\d+) W(\d+)\. Owner: (.+?) \(session (" + UUID + r")\)\. "
-    r"Waiting work: session (" + UUID + r")\. Ticket: (VIL-\d+)\. Key: (\S+)\. "
+    r"Wait record, item (\d+) W(\d+)\. Owner: (.+?) \(session (" + UUID + r"|none)\)\. "
+    r"Waiting work: session (" + UUID + r"|none)\. Ticket: (VIL-\d+)\. Key: (\S+)\. "
     r"Wake target: (" + TIME + r")\. Deadline: (" + TIME + r") \([^()\n]*\)\. "
     r"Item at arm: ([a-z_]+), wait (\d+|none)\.(?: Carried from: item (\d+) W(\d+)\.)?")
 ARMED_LINE = re.compile(r"Armed, item (\d+) W(\d+): wake (" + UUID + r"), target (" + TIME
@@ -936,9 +970,22 @@ def arm_inputs(a: argparse.Namespace) -> tuple:
     if ms(a.deadline) < ms(a.target) + DEADLINE_MIN_GAP_S * 1000:
         raise Refused(f"--deadline must be at least {DEADLINE_MIN_GAP_S // 60} minutes after "
                       "--target")
-    need(RE_ADDRESS, a.owner, "--owner")
-    a.owner_session = session_id(a.owner_session, "--owner-session")
-    a.waiting_session = session_id(a.waiting_session, "--waiting-session")
+    pr = isinstance(a.key, str) and RE_PR_KEY.fullmatch(a.key) is not None
+    if NO_ADDRESS in (a.owner, a.owner_session):  # a merge handoff's Merger with no Orca address
+        if (a.owner, a.owner_session) != (NO_ADDRESS, NO_ADDRESS):
+            raise Refused("--owner none goes only with --owner-session none")
+        if not pr:
+            raise Refused("--owner none goes only with a PR key (a merge handoff's Merger with "
+                          "no Orca address)")
+    else:
+        need(RE_ADDRESS, a.owner, "--owner")
+        a.owner_session = session_id(a.owner_session, "--owner-session")
+    if a.waiting_session == NO_ADDRESS:
+        if not pr:
+            raise Refused("--waiting-session none goes only with a PR key (a merge handoff's "
+                          "Manager with no Orca address)")
+    else:
+        a.waiting_session = session_id(a.waiting_session, "--waiting-session")
     named = RE_OWNER_SESSION.fullmatch(a.owner)
     if named and named.group(1) != a.owner_session:
         raise Refused("--owner names one session and --owner-session another")
@@ -1183,25 +1230,30 @@ CARRY_HOPS_MAX = 5
 def earlier_send(item: Item, w: Wait) -> str | None:
     """Correction 1 per key: an earlier wait under the same key with a `Re-send` line and no
     `Sent: msg_` receipt in its closing record may have sent, so no wait under that key sends
-    again. Under a PR key (a merge handoff) any earlier `Re-send` line to the same owner session
-    stops it, receipt or not: a merge handoff is re-sent once to each Merger, since a second copy
-    would only queue behind the first in that Merger's chat. A wait under the same key with
-    another owner session (a new Merger for the same reviewed head, after a change of Director)
-    has its own one re-send. Looks at earlier waits on this item and along the record's `Carried from` chain."""
+    again. Under a PR key (a merge handoff) every wait must name the same owner session, the
+    record's Merger: an earlier wait under that key with another owner session stops the send (a
+    merge handoff is never re-handed to another session, so a different or missing Merger holds,
+    failing closed even when only a later wait named the wrong one), and so does any
+    earlier `Re-send` line under that key, receipt or not (a merge handoff is re-sent once, since
+    a second copy would only queue behind the first in that Merger's chat). Looks at earlier
+    waits on this item and along the record's `Carried from` chain."""
     key = w.field("key")
-    once = RE_PR_KEY.fullmatch(key) is not None
+    pr = RE_PR_KEY.fullmatch(key) is not None
     here, last, origin = item, w.k - 1, w  # on each item, waits W1 to W<last>
     for hops in range(CARRY_HOPS_MAX + 1):
         for j in sorted(markers_on(here)):
             wj = Wait(here, j) if j <= last else None
-            if wj is None or wj.record is None or wj.resend is None or wj.field("key") != key:
+            if wj is None or wj.record is None or wj.field("key") != key:
                 continue
-            if once:
-                if wj.field("owner_session") != w.field("owner_session"):
-                    continue  # another Merger's re-send: this owner still has its one
-                return f"item {here.number} W{j}, under the same PR key and owner, has a " \
-                       f"Re-send line {wj.resend['id']}, and a merge handoff is re-sent once " \
-                       "to each Merger"
+            if pr and wj.field("owner_session") != w.field("owner_session"):
+                return f"item {here.number} W{j}, under the same PR key, names another Merger " \
+                       f"(session {wj.field('owner_session')}), and a merge handoff goes only to " \
+                       "its one Merger: held, not re-handed"
+            if wj.resend is None:
+                continue
+            if pr:
+                return f"item {here.number} W{j}, under the same PR key, has a Re-send line " \
+                       f"{wj.resend['id']}, and a merge handoff is re-sent once"
             first = wj.closing["data"]["text"].split("\n", 1)[0] if wj.closing else ""
             if not SENT_RECEIPT.search(first):
                 return f"item {here.number} W{j}, under the same key, has a Re-send line " \
@@ -1251,6 +1303,11 @@ def fresh_send_check(n: int, k: int, item: Item | None, w: Wait | None) -> tuple
     held = item_hold(item, w, now_s() * 1000)
     if held:
         return "no-follow-up", held
+    for role in ("owner_session", "waiting_session"):
+        if w.field(role) == NO_ADDRESS:
+            who = "owner" if role == "owner_session" else "waiting"
+            return "not-settled", f"the {who} session has no Orca address (none), so nothing " \
+                                  "can be re-sent: this wait is a timed recheck only"
     problem = earlier_send(item, w)
     if problem:
         return "not-settled", problem
@@ -1261,7 +1318,33 @@ def fresh_send_check(n: int, k: int, item: Item | None, w: Wait | None) -> tuple
         if not isinstance(places, list) or not places:
             who = "owner" if role == "owner_session" else "waiting"
             return "not-settled", f"the {who} session {sid} is not open in Orca ({res.describe()})"
+    problem = pr_problem(w.field("key"))
+    if problem:
+        return "not-settled", problem
     return None, None
+
+
+def pr_problem(key: str) -> str | None:
+    """Under a PR key, the last read before the re-send: the PR must read OPEN with `headRefOid`
+    exactly the key's commit (the reviewed head), or the handoff is not sent. None
+    for any other key, or when the PR reads so."""
+    m = RE_PR_KEY.fullmatch(key)
+    if m is None:
+        return None
+    repo, number, head = m.group(1), m.group(2), m.group(3)
+    data, why = run_gh(["pr", "view", number, f"--repo={repo}", "--json", "state,headRefOid"])
+    if why is None and not isinstance(data, dict):
+        why = "gh's output is not an object"
+    if why:
+        return f"the PR can't be read ({why}), so nothing was sent"
+    state, at = data.get("state"), data.get("headRefOid")
+    if state == "OPEN" and at == head:
+        return None
+    state = state if isinstance(state, str) and re.fullmatch(r"[A-Z_]{1,20}", state) else \
+        "an unreadable state"
+    at = at if isinstance(at, str) and re.fullmatch(r"[0-9a-f]{40}", at) else "an unreadable head"
+    return f"the PR reads {state} at {at}, not OPEN at the reviewed head {head}, so the " \
+           "handoff was not sent"
 
 
 def cmd_close(a: argparse.Namespace) -> tuple:

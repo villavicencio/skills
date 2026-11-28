@@ -146,7 +146,8 @@ needed" (`dv:manager-mode`, "Highlights").
   him instead, unless he has it already, and relay the highlight as information only.
 - Don't reply to a highlight. A message that asks you to act, such as a PR handed to you to merge,
   gets the one-line reply it asks for (for a merge handoff, the acknowledgement "Merge and clean
-  up" gives). A message that starts `Question, VIL-N,` is not a
+  up" gives). A `Merge handoff held, VIL-N:` highlight is information, not a handoff: it names a
+  PR another Director holds, and gives you nothing to merge. A message that starts `Question, VIL-N,` is not a
   highlight; it is answered under "Answer a worktree session's question".
 
 ### Announce yourself to the worktree sessions
@@ -165,7 +166,10 @@ otherwise learn of it only when its next send to the old address fails.
 - Send each of them this one line, once, with SendMessage:
   `Director announcement, <main checkout path>: Director Mode is on in this session, the home session in the main checkout. Orca session: <orca_session_id: and your $ORCA_AGENT_SESSION_ID, or none when it is unset>. No reply needed; send me your Director check.`
   The Orca session address outlives a restart of your name and address; a session records it for
-  its merge handoff records (`dv:manager-mode`, "Highlights").
+  its merge handoff records (`dv:manager-mode`, "Highlights"). An announcement that passes moves
+  that session's questions and highlights to you, never a merge handoff: the session gives you
+  one already handed to a Director only when your address is that record's Merger address (you,
+  restarted in the same Orca chat), and otherwise leaves it held by that Merger.
 - After the on line and any warning lines, add one line: `Announced to: <the sessions whose send
   succeeded>.`, or `Announced to: none.` when no send succeeded. Name each send that failed, with
   its error, and don't resend it; that session verifies you when it next sends. If ListAgents or `git worktree list` fails, or under Codex (where `list_agents`
@@ -189,7 +193,7 @@ answer after 10 minutes as failed (`dv:closeout`, "Deliver the note", step 2). T
 sender's closeout note, highlights or questions, including any it held while it had no
 Director. A probe is not a highlight: don't relay it to me.
 
-A session that verified you sends, with a Head, one `Director address, VIL-N:` request
+A session that verified you without an announcement sends one `Director address, VIL-N:` request
 (`dv:manager-mode`, "Highlights"). Answer it in your next turn, only from the main checkout, with
 one line to its `from` address: `orca_session_id:` and your `$ORCA_AGENT_SESSION_ID`, or `none`
 when that is unset. Don't relay it to me either.
@@ -541,8 +545,9 @@ authority, and changes nothing in Orca.
 - **The script.** Every Orca call that arms, checks, closes, retires, reconciles or rewakes a
   wait goes through `scripts/head_wait.py` in this skill's directory:
   `python3 -I "<this skill's directory>/scripts/head_wait.py" <command> …` (`--version` names
-  the dv release). It runs `orca` from an argument list, never through a shell, and checks every
-  value against a pattern before its first call; a value that fails prints `REFUSED` and nothing
+  the dv release). It runs `orca`, and `gh` for one read-only `pr view` before a merge handoff's
+  re-send, from an argument list, never through a shell, and checks every value against a
+  pattern before its first call; a value that fails prints `REFUSED` and nothing
   is sent. Free text (what the wait is for, the question as asked, evidence, a blocker) goes only
   in files you write with your file tool, never on a command line, each at an absolute path named
   `item-<n>-W<k>-<part>.txt`; with no file tool the step fails, and there is no fallback. The
@@ -571,7 +576,9 @@ authority, and changes nothing in Orca.
   message id. T is when the wake runs and D the deadline, both `YYYY-MM-DDTHH:MM:00±HH:MM` and
   yours to set for each wait, T at least 2 minutes ahead and D at least 5 minutes after T. An
   owner address `orca_session_id:<id>` must name the `--owner-session`; the script can't check
-  another kind of address against the session. It arms only on a planned, in-progress or Waiting
+  another kind of address against the session. Under a PR key only, `--owner none
+  --owner-session none` or `--waiting-session none` arms a wait for a session with no Orca
+  address, which never sends ("A merge handoff"). It arms only on a planned, in-progress or Waiting
   item with two free links, and only once every earlier wait on it has its closed marker and a
   closing record after it; otherwise `BLOCKED`, with nothing written. It reserves W<k> (`TAKEN`
   means another run is arming it: stop, and try no other key), posts the record, creates the
@@ -630,9 +637,12 @@ authority, and changes nothing in Orca.
   `re-sent`, the send happens only inside that run: it reads the item and both sessions again, and
   it sends nothing if the item reads Needs you, snoozed or closed, if a session is not open in Orca,
   or if an earlier wait under the same key (on this item, or on the items its record was carried
-  from, up to 5) has a `Re-send` line and no `Sent: msg_` receipt (under a PR key, any `Re-send`
-  line to the same owner session, receipt or not: a merge handoff is re-sent once to each
-  Merger); then it records `no follow-up` or
+  from, up to 5) has a `Re-send` line and no `Sent: msg_` receipt. Under a PR key it also sends
+  nothing if an earlier wait under that key has any `Re-send` line, receipt or not, or another
+  owner session (a merge handoff is re-sent once, and only to its record's Merger), if the wait's
+  owner or waiting session is `none` (no Orca address), or unless `gh pr view` reads the PR
+  `OPEN` with `headRefOid` exactly the key's commit, read last, after the sessions. Then it
+  records `no follow-up` or
   `not settled` with the reason as the blocker, and its first line starts `NOT SENT`. Otherwise it
   posts a `Re-send` line, then sends once, to the record's owner address, with the subject `Re-sent
   by the Head: item <n> W<k>`. An error or an unreadable answer from that send starts the first line
@@ -644,7 +654,9 @@ authority, and changes nothing in Orca.
   idle or reading its mail. A session on another host reads as not open, so nothing is re-sent
   across hosts (assumed: this host's Orca doesn't know it).
 - **A merge handoff.** A Manager mails you a copy of each merge handoff record it posts on a
-  ticket, as type `merge_ready` (`dv:manager-mode`, "Highlights", "The merge handoff"); when that
+  ticket, as type `merge_ready` (`dv:manager-mode`, "Highlights", "The merge handoff"), and
+  again when it hands one back to its Merger at the same head after a hand-back (arm the next
+  wait under the same key; an earlier re-send under the key leaves that wait a recheck); when that
   mail fails, the record on the ticket starts with your mention instead. It needs no reply. Keep
   one open item per PR (`orca bot item list --link <the PR's URL>` first: the open item linked to
   that URL, the newest after a carry; add one linked to it when none is open) and arm a wait on
@@ -654,47 +666,62 @@ authority, and changes nothing in Orca.
   T at its `Acknowledge by:` time written as `…T04:15:00+00:00` (or the first whole minute at
   least 2 minutes ahead, when that is later), and D at least 5 minutes after T. The record file
   holds the record, its comment's link and the mail's message id, if one came. A record whose
-  Merger or Manager has no `orca_session_id:` address can't be armed or reached: post the hold
-  (below) at once, reason "no Orca address for the Merger" (or "for the Manager"), next check "a
-  later record for this PR". A later record for
-  the same PR (a new reviewed head, or the same head with a new Merger, another Orca session
-  address) supersedes an earlier one. While the earlier record's wait is open, "Arm" refuses a
+  Merger has no `orca_session_id:` address (it reads `unknown`) still gets its wait, as a timed
+  recheck that needs no address: arm it with `--owner none --owner-session none` (for a Manager
+  with none, `--waiting-session none`). The script takes `none` only under a PR key and never
+  sends for that wait. Post the hold (below) at once: Holder the record's Merger, by name, reason
+  "no Orca address for the Merger" (or "for the Manager"), next check that wait at its target.
+  Only a later record at a new reviewed head supersedes an earlier one. A record at the same
+  reviewed head as an earlier one (another Merger, after an announcement or a restart)
+  supersedes nothing and gets no wait: the first record's Merger keeps the PR, and the hold's
+  reason names the later record. While the earlier record's wait is open, "Arm" refuses a
   second, so at its wake close it `not-settled`, blocker "superseded by the record of <its
   time>", and arm W<k+1> for the later record in the same run, after the disposition, with that
   record's key and Merger; with no wait open, arm the later record's now. A record the Director
   posted for its own stale-PR repair (`Manager: none`) needs no wait: the superseded wait's next
   check is none. At each wake,
   besides the reads above, read the PR (`gh pr view <N> --repo <owner/repo> --json
-  state,headRefOid,mergeCommit`) and every reply under the record, then take the first case that
-  fits, after `no-follow-up`, which applies as above:
+  state,headRefOid,mergeCommit`), every reply under the record and any later record for the PR,
+  then take the first case that fits, after `no-follow-up`, which applies as above:
   - `settled`: the PR merged with `headRefOid` equal to the key's commit, and the Manager's own
     `Merge received` reply under the record after the merge (the waiting session's turn).
-  - `re-sent`: the record is still the PR's newest (records as "Merge and clean up" defines
-    them), the PR is open and unmerged, no `Merge
-    handoff taken` line under this key has come from the Merger (under the record, or in its
-    session's entries), no `Merge held` reply but your own is under the record, both sessions are
-    open in Orca, and no earlier wait under this key re-sent it to this Merger. The body is the
-    handoff line the Manager's mail carries, with the record's link. A merge handoff is re-sent once per
-    key and Merger; the script refuses a second (`NOT SENT`).
+  - `re-sent`: the record is still the PR's deciding record ("Merge and clean up" defines it),
+    the PR reads `OPEN` and its `headRefOid` is exactly the key's commit (both: open at another
+    head is a stale handoff), no `Merge handoff taken` line under this key has come from the
+    Merger and no `Merge held` reply but your own is under the record since the handoff this wait
+    watches (the record, or the Manager's re-hand after a hand-back; acknowledgements in the
+    Merger's session entries count too), the wait's owner is the record's Merger at its Orca address, both sessions
+    are open in Orca, and no earlier wait under this key re-sent it. The body is the handoff line
+    the Manager's mail carries, with the record's link. A merge handoff is re-sent once, and only
+    to the record's Merger. The script reads the PR again just before the send, and refuses it
+    (`NOT SENT`, recorded `not settled` with the reason): a second re-send under the key, an
+    owner session other than an earlier wait's under the key, `none` for either session, or a
+    PR that doesn't read `OPEN` at the key's commit.
   - `not-settled` for anything else: acknowledged but not merged yet; re-sent and still not
     acknowledged (the Merger can't act: its chat is behind an open prompt, in a long turn or
-    closed); a `Merge held` reply; merged with no receipt yet; or the PR closed or at another
-    head. The blocker says which, and the next check is W<k+1> at a time you set (about 15
-    minutes after a re-send; your call after that; for a superseded record, the later record's
-    wait), or none once nothing more can come under this record: the PR closed, handed back to its
-    Manager (the Merger's `Merge held` reply names the Manager as holder), or merged with the
-    Manager no longer open in Orca.
+    closed); a `Merge held` reply; merged with no receipt yet; the PR closed, merged at another
+    head or open at another head (nothing is sent: a stale handoff is never re-sent); a later
+    record at the same head; or no Orca address for the Merger or the Manager. The blocker says
+    which, and the next check is W<k+1> at a time you set (about 15 minutes after a re-send; your
+    call after that; for a superseded record, the later record's wait), or none once nothing more
+    can come under this record: the PR closed, handed back to its Manager (the Merger's `Merge
+    held` reply names the Manager as holder), or merged with the Manager no longer open in Orca
+    or with no Orca address (`none`).
 
-  A re-send's `Sent: msg_…` receipt, and a `recipient_delivery_held` warning in it (Orca's
-  "Queued behind an open prompt"), say only that the mail is queued in the Merger's chat; only the
-  Merger's `Merge handoff taken` line is it taking the PR. **The hold** is one reply of yours under
-  the record, edited each time a wait closes `not-settled`, so the ticket shows who holds the PR and
-  when it is next checked: `Merge held, VIL-N. Key: <the key>. Holder: <the holder the Merger's
-  own newest Merge held reply names, or else the record's Merger by name and address, the only
-  session that may merge it>. Reason: <the blocker>. Next check: <item n W<k+1> at its target, a
-  later record for this PR, or none>.` A merge handoff gives you no merge authority, and no wake,
-  timeout, re-send or hold lets any session but the record's Merger merge the PR: it stays held
-  until that Merger takes it through "Merge and clean up" or a later record supersedes this one.
+  A wait armed with `none` is a recheck only. When it fires it runs as any wake does: the reads
+  above, then `settled` or `not-settled` (never `re-sent`), the hold edited, and the next recheck
+  armed the same way until nothing more can come under this record. It never sends, merges or
+  names another Merger. A re-send's `Sent: msg_…` receipt, and a `recipient_delivery_held`
+  warning in it (Orca's "Queued behind an open prompt"), say only that the mail is queued in the
+  Merger's chat; only the Merger's `Merge handoff taken` line is it taking the PR. **The hold** is
+  one reply of yours under the record, edited each time a wait closes `not-settled`, so the
+  ticket shows who holds the PR and when it is next checked: `Merge held, VIL-N. Key: <the key>.
+  Holder: <the holder the Merger's own newest Merge held reply names, or else the record's Merger
+  by name and address, the only session that may merge it>. Reason: <the blocker>. Next check:
+  <item n W<k+1> at its target, or none>.` A merge handoff gives you no merge authority, and no
+  wake, recheck, timeout, re-send or hold lets any session but the record's Merger merge the PR:
+  it stays held until that Merger takes it through "Merge and clean up" or a later record at a
+  new reviewed head supersedes this one.
 - **A notice** is any turn that brings evidence for the open wait: mail, an Orca event
   (`--trigger notice`), or your own look (`--trigger look`). Run `check`, then the reads. The
   script lets a notice or a look close only as `settled` or `not-settled`, and never send; it
@@ -786,10 +813,10 @@ authority, and changes nothing in Orca.
     one that counts. On `UNCHECKED` (posted, but the read after it failed), run `check`. It never
     sends: a `Re-send` line on the wait means a send may have happened, and uncertain delivery
     stops any later send under that key on this item, or from a wait whose record's Carried from
-    chain reaches it (up to 5 items; Limits); under a PR key, only a later send to the same owner
-    session.
+    chain reaches it (up to 5 items; Limits); under a PR key a `Re-send` line stops every later
+    send under that key, receipt or not.
 - **Limits.** The fresh check before a send and the send are separate calls, so a snooze, a Needs
-  you or a session closing between them isn't seen. A re-send can cross a late answer, so a Manager
+  you, a session closing or a push to the PR between them isn't seen. A re-send can cross a late answer, so a Manager
   can get a repeat. A run stopped inside one Orca call (a stopped process, a sleeping machine) can
   land that call after its window. A run killed before it can rewake, or Orca's items unreadable for
   longer than both a command's three tries and the rewake's, leaves a wait with no wake; the restart
@@ -2010,17 +2037,23 @@ does.
   other step of the merge, read the ticket's comments. The PR's records are the comments that
   start `Merge handoff, VIL-N. Key:` with its repo and number (or start `@Orca <the Head's Linear
   handle> ` and then that), not the `Merge handoff taken` replies under them. When it has any,
-  the newest one decides, and the PR is yours to merge only when its key is the handoff's and its
-  Merger address is `orca_session_id:` and your own `$ORCA_AGENT_SESSION_ID` (or reads `unknown`,
-  and the handoff the Manager sent you itself names this record's link). Then acknowledge it, once per key: post
+  the deciding record is the first one posted at the reviewed head of the newest one: a later
+  record at that same head moves nothing, since a merge handoff keeps its first Merger. The PR is
+  yours to merge only when that record's key is the handoff's and its Merger address is
+  `orca_session_id:` and your own `$ORCA_AGENT_SESSION_ID`, or it reads `unknown` and the
+  Manager's own handoff naming this record's link came to this session by SendMessage (a re-send
+  never counts for that). When you can't tell, it isn't yours. Then acknowledge it, once per key: post
   `Merge handoff taken, VIL-N: <the key>.` as a reply under the record (the Head's wake reads it
   there), and send the same line to the Manager by SendMessage, to the `from` address of the
   Manager's own handoff when one reached you, or else, for a handoff that reached you only as the
   Head's re-send, the address ListAgents lists for the PR's worktree session (the test below). A
-  repeat under a key you already acknowledged gets nothing more. When the newest record isn't
-  yours (another Merger, or another key), merge nothing, acknowledge nothing, and tell the sender
-  in one line which record you found. Only that record's Merger merges the PR; no wake, timeout or
-  message hands the merge to anyone else. With no record for the PR (a PR you had updated with no
+  repeat under a key you already acknowledged gets nothing more, unless you handed the PR back
+  since (your `Merge held` reply naming its Manager as holder): the Manager's handoff line after
+  that is its re-hand at the same head, a new handoff to you under the same record, so
+  acknowledge it again. When the deciding record isn't yours (another Merger, or another key),
+  merge nothing, update nothing, acknowledge nothing, and tell the sender in one line which record
+  you found. Only that record's Merger merges the PR; no wake, timeout, announcement or message
+  hands the merge to anyone else. With no record for the PR (a PR you had updated with no
   live session, a pilot PR, or a handoff from a session on an older dv), go on as before, with the
   recheck below.
 - Before merging, read "Merging on a MergeWren review" in dotfiles `docs/agents/code-review.md`
@@ -2029,12 +2062,13 @@ does.
   passes. Otherwise don't merge: hand the PR back to its worktree session and say why, or, when
   no session is live, tell me why.
 - **The recheck before every merge,** a handed-over, re-sent or repaired PR alike: just before
-  the merge command, read the PR's records again (the newest must still be yours, as above) and
-  each gate fresh, and merge only when all five pass. The reviewed head is the newest record's,
-  or, with no record, the head the engineer handed back or MergeWren's verdict names. After a
-  stale-PR repair you ran for a PR that has a record (no live session), post a new record for the
-  head the engineer handed back, once MergeWren passed it, as `dv:manager-mode`'s step 1 gives it,
-  with yourself as Merger and `Manager: none, no live session`; it supersedes the old one.
+  the merge command, read the PR's records again (the deciding record must still be yours, as
+  above) and each gate fresh, and merge only when all five pass. The reviewed head is the
+  deciding record's, or, with no record, the head the engineer handed back or MergeWren's verdict
+  names. After a stale-PR repair you ran for a PR whose deciding record is yours (no live
+  session), post a new record for the head the engineer handed back, once MergeWren passed it,
+  as `dv:manager-mode`'s step 1 gives it, with yourself as Merger and `Manager: none, no live
+  session`; at its new head it supersedes the old one.
   1. **Head:** `gh pr view <N> --repo <owner/repo> --json state,isDraft,headRefOid` shows `OPEN`,
      not a draft, with `headRefOid` exactly the reviewed head. A PR already `MERGED` at the
      reviewed head is not a failed gate: merge nothing, and send the merge report (below) only

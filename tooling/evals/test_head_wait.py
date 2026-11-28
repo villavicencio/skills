@@ -42,12 +42,16 @@ Checked (each name below is printed with ok or FAIL):
   included, and an item list cut at its page limit is INCOMPLETE; argv lists only, every value
   checked before the first call, and free text reaching Orca byte for byte without running; a
   cleanup failure after a send; a merge handoff's wait (a PR key, VIL-1219): a missed
-  acknowledgement re-sent once to the record's Merger, no second re-send to that Merger under
-  that key (on the item or along a carry) while a new reviewed head's key, or a new Merger at the
-  same head, gets its own one, a queued re-send's
+  acknowledgement re-sent once to the record's Merger, no second re-send under that key (on the
+  item or along a carry) while a new reviewed head's key gets its own one, another Merger at the
+  same reviewed head held and never re-sent to (with or without an earlier re-send), the re-send
+  stopped unless `gh pr view` reads the PR OPEN at the key's commit (a changed head, merged,
+  closed or unreadable: not settled, no send), a Merger or Manager with no Orca address arming a
+  timed recheck (`none`, only under a PR key) that never sends, a queued re-send's
   `recipient_delivery_held` warning recorded, a hold closing not settled with the next wait armed,
-  either session closed stopping the send, two overlapping wakes sending once, no gh or merge in
-  the script, and the handoff's lines named alike in dv:director-mode and dv:manager-mode.
+  either session closed stopping the send, two overlapping wakes sending once, no merge in the
+  script and gh only as one read-only `pr view`, and the handoff's lines named alike in
+  dv:director-mode and dv:manager-mode. The fake gh answers `pr view` from the fake's state.
 
 Stdlib only, no network.
 
@@ -197,8 +201,33 @@ class FakeOrca:
 
     # -- calls
 
+    def gh(self, argv: list) -> tuple:
+        """gh, argv without the leading gh: only `pr view <N> --repo=<owner/repo> --json
+        state,headRefOid`, answered from state["prs"]["<owner/repo>#<N>"]. Logged apart from
+        orca's calls."""
+        with self.locked() as st:
+            with open(self.root / "gh-log.jsonl", "a") as fh:
+                fh.write(json.dumps(argv) + "\n")
+            if st.get("gh_fail"):
+                return 1, b""
+            if (len(argv) != 6 or argv[:2] != ["pr", "view"] or not argv[3].startswith("--repo=")
+                    or argv[4:] != ["--json", "state,headRefOid"]):
+                return 99, f"fake gh: unknown command {argv}".encode()
+            pr = st.get("prs", {}).get(f"{argv[3][len('--repo='):]}#{argv[2]}")
+            if pr is None:
+                return 1, b""
+            return 0, json.dumps(pr).encode()
+
+    def gh_log(self) -> list:
+        path = self.root / "gh-log.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+
     def exec(self, argv: list) -> tuple:
         """argv without the leading orca. Returns (exit code, stdout bytes)."""
+        if argv[:2] == ["pr", "view"]:  # in-process runs send gh here too (Case.inproc)
+            return self.gh(argv)
         fault = self.take_fault(argv)
         if fault and fault["mode"] == "pause":
             flag = Path(fault["flag"])
@@ -404,6 +433,7 @@ code, out = FakeOrca(Path(os.environ["FAKE_ORCA_ROOT"])).exec(sys.argv[1:])
 sys.stdout.write(out.decode())
 sys.exit(code)
 '''
+FAKE_GH = FAKE_MAIN.replace(".exec(sys.argv[1:])", ".gh(sys.argv[1:])")
 
 
 # ------------------------------------------------------------------------------ harness
@@ -431,6 +461,9 @@ class Case:
         orca = self.bin / "orca"
         orca.write_text(FAKE_MAIN)
         orca.chmod(0o755)
+        gh = self.bin / "gh"
+        gh.write_text(FAKE_GH)
+        gh.chmod(0o755)
         self.fake = FakeOrca(self.root)
         self.fake.init(items)
 
@@ -2679,7 +2712,7 @@ def test_review_round2() -> None:
         c.close()
 
 
-OTHER_S = "33333333-3333-4333-8333-333333333333"            # a new Director's session
+OTHER_S = "33333333-3333-4333-8333-333333333333"            # another Director's session
 OTHER_ADDR = f"orca_session_id:{OTHER_S}"
 PR_KEY = "villavicencio/skills-scratch#5@" + "a1" * 20      # a merge handoff's key
 PR_KEY_NEW = "villavicencio/skills-scratch#5@" + "b2" * 20  # the same PR at a new reviewed head
@@ -2690,10 +2723,19 @@ HELD = [{"code": "recipient_delivery_held", "recipient": OWNER_ADDR,
                     "answered."}]
 
 
+def set_pr(c: Case, key: str = PR_KEY, state: str = "OPEN", head: str | None = None) -> None:
+    """What the fake gh's `pr view` reads for the key's PR: open at the key's commit unless told."""
+    pr, sha = key.split("@")
+    st = c.fake.load()
+    st.setdefault("prs", {})[pr] = {"state": state, "headRefOid": head or sha}
+    c.fake.save(st)
+
+
 def handoff_case(n: int = 7, key: str = PR_KEY, **items) -> Case:
     """W1 armed on item n for a merge handoff: the owner is the record's Merger (the Director),
-    the waiting session the record's Manager."""
+    the waiting session the record's Manager. The PR reads open at the key's commit."""
     c = Case({n: items})
+    set_pr(c, key)
     code, out, _ = c.arm(n, 1, key=key, ticket="VIL-1219")
     assert out.startswith("ARMED"), out
     return c
@@ -2712,8 +2754,9 @@ def disposition(c: Case, n: int, k: int) -> list:
 
 
 def test_merge_handoff() -> None:
-    """VIL-1219: a merge handoff's wait (a PR key) recovers through the same Merger once, records
-    a queued re-send as queued, holds when the Merger can't act, and never merges."""
+    """VIL-1219: a merge handoff's wait (a PR key) recovers through the same Merger once and only
+    while the PR is open at the reviewed head, holds for another Merger, arms a timed recheck
+    with no Orca address, records a queued re-send as queued, and never merges."""
     # a missed acknowledgement: the wake re-sends the handoff once, to the Merger's address
     c = handoff_case()
     try:
@@ -2758,6 +2801,7 @@ def test_merge_handoff() -> None:
     c = handoff_case()
     try:
         c.run(*handoff_resent(c, 7, 1))
+        set_pr(c, PR_KEY_NEW)
         c.arm(7, 2, key=PR_KEY_NEW, ticket="VIL-1219")
         code, out, _ = c.run(*handoff_resent(c, 7, 2))
         check("merge handoff: a later record's key (a new reviewed head) can be re-sent once too",
@@ -2766,26 +2810,111 @@ def test_merge_handoff() -> None:
     finally:
         c.close()
 
-    # the same reviewed head with a new Merger (a new Director after an announcement): that
-    # Merger gets its own one re-send, and only one
-    c = handoff_case()
-    try:
-        c.fake.save({**c.fake.load(), "sessions": {OWNER_S: True, WAIT_S: True, OTHER_S: True}})
-        c.run(*handoff_resent(c, 7, 1))
-        new_owner = {"owner": OTHER_ADDR, "owner-session": OTHER_S}
-        code, out, _ = c.arm(7, 2, key=PR_KEY, ticket="VIL-1219", **new_owner)
-        code2, out2, _ = c.run(*handoff_resent(c, 7, 2))
-        msgs = c.fake.load()["messages"]
-        code3, out3, _ = c.arm(7, 3, key=PR_KEY, ticket="VIL-1219", **new_owner)
-        code4, out4, _ = c.run(*handoff_resent(c, 7, 3))
-        check("merge handoff: the same PR key with a new Merger is re-sent once, to the new "
-              "Merger, and a second wait for that Merger is NOT SENT",
-              out.startswith("ARMED item 7 W2") and out2.startswith("CLAIMED item 7 W2: re-sent")
-              and len(msgs) == 2 and msgs[1]["to"] == OTHER_ADDR
-              and out4.startswith("NOT SENT item 7 W3") and "to each Merger" in out4
-              and len(c.fake.load()["messages"]) == 2, f"{out} | {out2} | {out3} | {out4}")
-    finally:
-        c.close()
+    # Q3 change 1: the same reviewed head with another Merger (a new Director after an
+    # announcement) is held, never re-handed: no send to that session, with or without an
+    # earlier re-send to the first Merger
+    new_owner = {"owner": OTHER_ADDR, "owner-session": OTHER_S}
+    for label, first in (("after the first Merger's re-send", "re-sent"),
+                         ("with no re-send before it", "not-settled")):
+        c = handoff_case()
+        try:
+            c.fake.save({**c.fake.load(), "sessions": {OWNER_S: True, WAIT_S: True,
+                                                       OTHER_S: True}})
+            if first == "re-sent":
+                c.run(*handoff_resent(c, 7, 1))
+            else:
+                c.run(*c.close_wait(7, 1, "not-settled", "wake",
+                                    "Evidence: no acknowledgement yet.\nBlocker: not yet\n"
+                                    "Next check: W2\n"))
+            sent_before = len(c.fake.load()["messages"])
+            code, out, _ = c.arm(7, 2, key=PR_KEY, ticket="VIL-1219", **new_owner)
+            code2, out2, _ = c.run(*handoff_resent(c, 7, 2))
+            msgs = c.fake.load()["messages"]
+            disp = disposition(c, 7, 2)
+            check(f"merge handoff (Q3 change 1): another Merger at the same reviewed head, {label}, "
+                  "is NOT SENT and recorded not settled (held, not re-handed)",
+                  out.startswith("ARMED item 7 W2") and out2.startswith("NOT SENT item 7 W2")
+                  and len(msgs) == sent_before and not any(m["to"] == OTHER_ADDR for m in msgs)
+                  and disp and disp[0].startswith("Wake disposition, item 7 W2: not settled.")
+                  and "names another Merger" in disp[0] and "held, not re-handed" in disp[0],
+                  f"{out} | {out2}")
+        finally:
+            c.close()
+
+    # Q3 change 2: the re-send goes only while the PR reads OPEN at the reviewed head; a changed
+    # head (or a merged, closed or unreadable PR) reaches not settled with no send
+    for label, pr in (("a changed head", {"head": "c3" * 20}),
+                      ("merged at the reviewed head", {"state": "MERGED"}),
+                      ("closed at the reviewed head", {"state": "CLOSED"}),
+                      ("unreadable", None)):
+        c = handoff_case()
+        try:
+            if pr is None:
+                c.fake.save({**c.fake.load(), "gh_fail": True})
+            else:
+                set_pr(c, **pr)
+            code, out, _ = c.run(*handoff_resent(c, 7, 1))
+            disp = disposition(c, 7, 1)
+            calls_gh = c.fake.gh_log()
+            want = ("can't be read" if pr is None else "not OPEN at the reviewed head")
+            check(f"merge handoff (Q3 change 2): the PR {label} stops the re-send; NOT SENT, not "
+                  "settled, with the PR's state in the reason",
+                  out.startswith("NOT SENT item 7 W1") and not c.fake.load()["messages"]
+                  and disp and disp[0].startswith("Wake disposition, item 7 W1: not settled.")
+                  and want in disp[0] and not any(l.startswith("Re-send, item 7 W1")
+                                                  for l in (e["data"]["text"]
+                                                            for e in c.fake.comments(7)))
+                  and calls_gh == [["pr", "view", "5", "--repo=villavicencio/skills-scratch",
+                                    "--json", "state,headRefOid"]], f"{out} | {calls_gh}")
+        finally:
+            c.close()
+
+    # Q3 change 3: a Merger (or Manager) with no Orca address still arms a timed recheck under a
+    # PR key; it never sends, and the next recheck arms after it
+    for label, over in (("the Merger", {"owner": "none", "owner-session": "none"}),
+                        ("the Manager", {"waiting-session": "none"})):
+        c = Case({7: {}})
+        try:
+            set_pr(c)
+            code, out, _ = c.arm(7, 1, key=PR_KEY, ticket="VIL-1219", **over)
+            rec = [e["data"]["text"] for e in c.fake.comments(7)
+                   if e["data"]["text"].startswith("Wait record, item 7 W1. ")]
+            autos = list(c.fake.load()["automations"].values())
+            code2, out2, _ = c.run("check", "--item", "7", "--wait", "W1")
+            code3, out3, _ = c.run(*handoff_resent(c, 7, 1))
+            disp = disposition(c, 7, 1)
+            shows = [a for a in c.fake.log() if a[:2] == ["agent", "show"]]
+            code4, out4, _ = c.arm(7, 2, key=PR_KEY, ticket="VIL-1219", **over)
+            check(f"merge handoff (Q3 change 3): {label} with no Orca address arms a timed "
+                  "recheck (a one-time wake), and its re-sent close is NOT SENT, not settled, "
+                  "with no send and the next recheck armed",
+                  out.startswith("ARMED item 7 W1") and len(rec) == 1
+                  and ("Owner: none (session none)" in rec[0] if "owner" in over
+                       else "Waiting work: session none." in rec[0])
+                  and len(autos) == 1 and autos[0].get("once")
+                  and out2.startswith("OPEN item 7 W1")
+                  and out3.startswith("NOT SENT item 7 W1") and not c.fake.load()["messages"]
+                  and disp and disp[0].startswith("Wake disposition, item 7 W1: not settled.")
+                  and "no Orca address" in disp[0] and "timed recheck" in disp[0]
+                  and not any("none" in a[2] for a in shows) and not c.fake.gh_log()
+                  and out4.startswith("ARMED item 7 W2"),
+                  f"{out} | {out2} | {out3} | {out4}")
+        finally:
+            c.close()
+    # `none` is only for a PR key, and an owner none goes only with an owner session none
+    for label, over in (("a question key", {"owner": "none", "owner-session": "none"}),
+                        ("a question key's waiting session", {"waiting-session": "none"}),
+                        ("--owner none with a real owner session",
+                         {"owner": "none", "key": PR_KEY}),
+                        ("--owner-session none with a real owner",
+                         {"owner-session": "none", "key": PR_KEY})):
+        c = Case({7: {}})
+        try:
+            code, out, _ = c.arm(7, 1, **over)
+            check(f"merge handoff (Q3 change 3): none refused for {label}, before any Orca call",
+                  code == 2 and out.startswith("REFUSED") and not c.fake.log(), out)
+        finally:
+            c.close()
 
     # a queued re-send: Orca's held-delivery warning is recorded, and it is not an acknowledgement
     c = handoff_case()
@@ -2822,6 +2951,7 @@ def test_merge_handoff() -> None:
     # recovery once along a carry: a wait carried from a full item doesn't re-send the key again
     c = Case({7: {"links": 47}, 8: {}})
     try:
+        set_pr(c)
         c.arm(7, 1, key=PR_KEY, ticket="VIL-1219")
         c.run(*handoff_resent(c, 7, 1))
         code, out, _ = c.arm(7, 2, key=PR_KEY, ticket="VIL-1219")
@@ -2851,13 +2981,21 @@ def test_merge_handoff() -> None:
     finally:
         c.close()
 
-    # nothing in the script merges or reads a merge gate: the gates are the Director's
+    # nothing in the script merges or reads a merge gate (the gates are the Director's): its one
+    # gh call is the read-only `pr view` before a merge handoff's re-send
     tree = ast.parse(SCRIPT.read_text())
     consts = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)
               and isinstance(n.value, str)}
-    check("merge handoff: the script runs no gh and no merge (only orca; the merge and its "
-          "gates are the Director's)", not ({"gh", "merge", "pr"} & consts)
-          and HW.ORCA == "orca", str({"gh", "merge", "pr"} & consts))
+    gh_calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                and getattr(n.func, "id", None) == "run_gh"]
+    gh_args = [[a.value if isinstance(a, ast.Constant) else None for a in n.args[0].elts]
+               for n in gh_calls if n.args and isinstance(n.args[0], ast.List)]
+    check("merge handoff: the script runs no merge, and gh only once, as a read-only `pr view "
+          "--json state,headRefOid` (the merge and its gates are the Director's)",
+          "merge" not in consts and HW.ORCA == "orca" and getattr(HW, "GH", None) == "gh"
+          and len(gh_calls) == 1
+          and gh_args == [["pr", "view", None, None, "--json", "state,headRefOid"]],
+          str(gh_args))
 
     # the two skills name the handoff's lines the same way
     skills = REPO_ROOT / "plugins" / "dv" / "skills"
@@ -2865,12 +3003,12 @@ def test_merge_handoff() -> None:
     manager = (skills / "manager-mode" / "SKILL.md").read_text()
     lines = ("Merge handoff, VIL-N", "Merge handoff taken, VIL-N:", "Merge held, VIL-N. Key:",
              "Merge received", "Merged, VIL-N:", "Director address, VIL-N:", "Acknowledge by:",
-             "merge_ready")
+             "merge_ready", "Merge handoff held, VIL-N:")
     missing = [f"{name}: {line}" for line in lines for name, text in
                (("director-mode", director), ("manager-mode", manager))
                if line not in text]
-    check("merge handoff: both skills name the record, acknowledgement, report, receipt and "
-          "address request the same way", not missing, str(missing))
+    check("merge handoff: both skills name the record, acknowledgement, report, receipt, "
+          "address request and held line the same way", not missing, str(missing))
 
 
 def main() -> int:

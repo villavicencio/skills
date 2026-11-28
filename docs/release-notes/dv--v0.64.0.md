@@ -1,4 +1,4 @@
-# dv — v0.58.0
+# dv — v0.64.0
 
 Minor release. The path rules that `dv:groom` and `dv:ticket` apply to their own reads for a fact
 stated in words now refuse a path that sits inside a bare git repository. After the name rules and
@@ -9,12 +9,12 @@ repository, whatever its folder is named, and the fact is "not checked: bare rep
 `dv:ticket`, `[assumed]` with that reason) before any content is read. A directory with `HEAD` a
 regular file and exactly one of those two directories, or any other output, leaves the fact "not
 checked: read failed". Only `dv:groom` and `dv:ticket` change. The other fourteen skills have no
-behaviour changes; their version moves to `0.58.0` only because the suite is released as one plugin.
+behaviour changes; their version moves to `0.64.0` only because the suite is released as one plugin.
 
-Numbering: 0.58.0 follows 0.56.0 (skills PR 139, merged). On 2026-11-28 at 13:01 PST, open PRs
-held 0.55.0 (skills PR 143), 0.55.1 (skills PRs 137 and 141), 0.56.0 (skills PRs 136 and 142)
-and 0.57.0 (skills PR 138). If a version above 0.58.0 merges first, this version is picked again
-at the merge, since a release can't go below the highest one.
+Numbering: the Director assigned 0.64.0 in merge order on 2026-11-28. It follows 0.57.0 (skills PR
+138), the highest dv version on main when main was last merged into this branch. If a version above
+0.64.0 merges first, this version is picked again at the merge, since a release can't go below the
+highest one.
 
 Why: dv 0.46.0 (skills PR 127) held these reads to the path rules, but a bare repository has no
 `.git` entry, so a path such as `nested/foo.git/config` passed them: no part is exactly `.git` and
@@ -62,7 +62,7 @@ a bare repository under any other folder name, so the test looks at the director
   as in `dv:groom` name the test, and the closing sentence is narrowed the same way. Its
   Guardrails bullet on paths names the test too and excepts the two tests' own reads.
 - **README**: the `dv:groom` and `dv:ticket` entries describe the test and say that the files of
-  a nested repository that is not bare are still read, and the plugin table reads `0.58.0`.
+  a nested repository that is not bare are still read, and the plugin table reads `0.64.0`.
 
 ## Closed
 

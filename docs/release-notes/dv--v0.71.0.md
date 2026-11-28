@@ -11,9 +11,9 @@ through "Paths in your own reads" before it is read. Only `dv:groom` changes. Th
 skills have no behaviour changes; their version moves to `0.71.0` only because the suite is
 released as one plugin.
 
-Numbering: 0.71.0 follows 0.64.2 (skills PR 136, merged), the highest dv version on main when main
-was last merged into this branch. Open PRs hold 0.63.2 (skills PR 149), 0.65.0 (skills PR 146),
-0.67.0 (skills PR 147), 0.68.0 (skills PR 148) and 0.69.0 (skills PR 150).
+Numbering: 0.71.0 follows 0.65.0 (skills PR 146, merged), the highest dv version on main when main
+was last merged into this branch. Open PRs hold 0.63.2 (skills PR 149), 0.67.0 (skills PR 147),
+0.68.0 (skills PR 148) and 0.69.0 (skills PR 150).
 If a version above 0.71.0 merges first, this version is picked again at the merge, since a release
 can't go below the highest one.
 

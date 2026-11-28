@@ -52,8 +52,9 @@ branch byte for byte. Code Review's finished VIL-247 worktree was kept this way.
   `HEAD` on origin, say), a repo with no reachable origin, that tip not yet fetched, or a read
   that fails. The proof is about the branch origin named as its default at that read and says
   nothing about the branch after it. That this branch's work is merged stays Step 2's check,
-  against the default branch as Step 1 names it, which Step 4 needs before it runs. The `left in place:` line alone confirms nothing, like the
-  `archived:` lines, and the reply's line on where the handoff went names it.
+  against the default branch as Step 1 names it, which Step 4 needs before it runs. The
+  `left in place:` line alone confirms nothing, like the `archived:` lines, and the reply's line
+  on where the handoff went names it.
 - **`dv:closeout`, Step 4, a comment on the clean-tree check.** The `??` in its case pattern is any
   two characters, so `HANDOFF.md` is set aside there in any status (untracked, modified, staged or
   conflicted), as Step 1 sets it aside; the archive loop decides about it. The code is unchanged.

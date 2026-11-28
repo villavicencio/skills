@@ -1401,7 +1401,7 @@ note" (the "None" case, steps 1 to 5), as for a supervised session, even with ex
 qualifying terminal. In the note's message (step 5), the last line reads instead:
 
 ```
-Reply with "Closeout note received, <ticket id, or the branch>: <note path>", then one line for each Qk under WAITING ON, as dv:director-mode's "Take closeout notes" says.
+Reply with "Closeout note received, <ticket id, or the branch>: <note path>", then one line only for each Qk under WAITING ON that you decided or forwarded to the Head by your own mail, as dv:director-mode's "Take closeout notes" says.
 ```
 
 A later copy is a new note, not a resend: it goes the same way, to the Director already
@@ -1417,8 +1417,10 @@ when its line for that Qk is one of these:
 
 - `Answer, VIL-N, Qk: <option>`, when that line passes `dv:manager-mode`'s "What counts as the
   answer" checks other than the one that the reply starts with `Answer`: it names one of that
-  item's options, and the decision is one the Director may make, with the same carve-outs (with no
-  ticket, the branch in place of `VIL-N`).
+  item's options, and the decision is one the Director may make, with the same carve-outs,
+  `dv:manager-mode`'s recommended-option check among them (on a question that is not a fix round,
+  a decline, a merge, a delete or cutting scope, it names the item's `Recommended:` option). With
+  no ticket, the branch takes the place of `VIL-N`.
   Carry out what it calls for when that is this session's to do; the item stays open until that is
   verified.
 - `Forwarded to the Head, VIL-N, Qk: <the way forward>`, except in a note with no ticket. The
@@ -1430,6 +1432,10 @@ when its line for that Qk is one of these:
 
 A line whose Qk fits more than one item the copy lists takes none of them, except a `Confirmed`
 line, which goes by the record its link names: that record's `Key:` is one item's whole key.
+
+An acknowledgement leaves out the line of an item the Director neither decided nor delivered by
+its own mail; it is still a valid acknowledgement, and this session then mails that item to the
+Head, as the next paragraph says.
 
 When the acknowledgement arrives, stop the timer and report "note sent and acknowledged", quoting
 it; that is the outcome "note sent and replied". Each item not yet delivered that it doesn't take

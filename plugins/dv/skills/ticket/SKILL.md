@@ -218,8 +218,11 @@ tests run at the default branch's commit, taken from the local clone and compare
 working tree. When that comparison does not verify the commit (the ids differ, or the remote returns
 no line), or the request ties the fact to another branch or version, the fact is `[assumed]`
 ("default-branch commit not verified"), as for a fact stated as a command. The bare-repository test
-runs at that same commit and in the working tree, with the two reads and the judging that
-`dv:groom`'s "The bare-repository test" gives. A path a name rule refuses is not read in any way,
+runs at that same commit and in the working tree, on the top level and each leading directory of
+the path, with the `<top level>`, the two reads and the judging that `dv:groom`'s "The
+bare-repository test" gives; when `git rev-parse --show-toplevel` fails in that clone, as it does
+in a bare clone, every fact the request states in words about that repo is `[assumed]` ("read
+failed"). A path a name rule refuses is not read in any way,
 not even to see whether it exists, and one the link tests or the bare-repository test refuse has
 no contents read. Nothing about a refused path, or about a secret-named entry any read shows,
 goes in the draft or the ticket beyond its reason: mark the fact `[assumed]` and list it in the
@@ -227,18 +230,20 @@ Agent notes under what was not checked,
 with the reason: "path outside the repo" for a path that starts with `/` or `~`, so whoever reads
 the ticket knows to check it by hand, or otherwise "unsafe path", "git metadata", "secret-named
 path", "link" (a symbolic link, a hard link or a submodule, or a path under a symbolic link or a
-submodule), "bare repository" (a path with a leading directory that has a bare repository's shape),
-"read failed" (a link test or the bare-repository test that cannot be made, or that gives output the
-tests do not name, or that finds in one read a leading directory with `HEAD` and exactly one of
-`objects` and `refs`) or "default-branch commit not verified". While you check a fact the request
+submodule), "bare repository" (a path where the top level or a leading directory has a bare
+repository's shape), "read failed" (a link test or the bare-repository test that cannot be made,
+as when `git rev-parse --show-toplevel` fails, or that gives output the tests do not name, or that
+finds in one read the top level or a leading directory with `HEAD` but not both `objects` and
+`refs`) or "default-branch commit not verified". While you check a fact the request
 states in words, no read of yours opens or names a file whose path has not passed every rule, both
 link tests and the bare-repository test, whoever chose the word or path, so no search of a directory
 or of the whole repo, no recursive `grep`, no `find`, no glob and no directory listing. The fact is
 `[assumed]` the same way ("read across files"). A read of one file, or a search of one file, at a
 path that passed every rule, both link tests and the bare-repository test, stays allowed, and so do
 the link tests' own reads, which name only the parts of a path the name rules judged, and the
-bare-repository test's reads, which name only `HEAD`, `objects` and `refs` in each leading directory
-of a path that passed the link tests. None of this applies to the fixed reads of `dv:groom`'s "Done
+bare-repository test's reads, which name only `HEAD`, `objects` and `refs` in the top level and
+each leading directory of a path that passed the link tests. None of this applies to the fixed
+reads of `dv:groom`'s "Done
 means lines that already pass", which this step uses for a fact stated as a command and for each
 Done means line and which keep that check's own rules. If `../groom/SKILL.md` cannot be read, every
 fact whose check would read a path taken from the request or from anything it points to is

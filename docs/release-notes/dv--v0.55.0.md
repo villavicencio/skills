@@ -6,7 +6,9 @@ settled chat of his that carried an earlier question for the same ticket, by
 `orca orchestration send --chat <id>`, instead of opening a new chat each time. A chat that is
 busy, closed, held for another purpose, waiting on an approval, ambiguous or one David asked him
 to close is skipped, and the send uses `--chat new` as before. A `Head:` line without the field
-keeps `--chat new` for every send. This repo's `Head:` line sets the field: the Head of Skills
+keeps `--chat new` for every send. The opt-in needs the sending session to be able to read the
+Head's closing list (`scripts/review_chat_tabs.py` in his bot folder); a session that can't
+read it sends to `--chat new` while it can't. This repo's `Head:` line sets the field: the Head of Skills
 opted in on 2026-11-28 (VIL-1271). The other thirteen skills have no behaviour changes; their
 version moves to `0.55.0` only because the suite is released as one plugin.
 
@@ -21,7 +23,9 @@ a new one for each follow-up question.
 ## Changed
 
 - **`dv:director-mode`, "The Head and the CEO's 1%", the `Head:` line.** Defines the
-  `chat reuse: on` field. Without it, nothing in these skills changes: every send uses
+  `chat reuse: on` field, with one prerequisite: the sending session can read the Head's
+  closing list; while it can't, its sends go to `--chat new`. Without the field, nothing in these
+  skills changes: every send uses
   `--chat new`, and the record gets no new line. Reuse changes only where the mail lands; the
   keys, the record, the approval rules, who decides and the Head's scheduled jobs (fresh
   sessions) stay as they were.
@@ -37,14 +41,17 @@ a new one for each follow-up question.
     lists it once, not Home, not the sender's own chat, not closed, and its `lastAsked` subject
     starts with the ticket's id and a space (after any `Re: `), so it was last asked about this
     ticket; its id is not in the Head's closing list
-    (`scripts/review_chat_tabs.py` in his bot folder; a file that can't be read fails the check);
+    (`scripts/review_chat_tabs.py` in his bot folder; a file that can't be read fails the check,
+    so that send goes to `--chat new`);
     `orca agent show` shows it open in exactly one place, a chat in state `done`; its inbox has no unhandled mail;
     and `orca bot item list --chat <id>` shows no open item.
   - His answer comes from `orca_session_id:<chat id>` with `payload.requestId` equal to the
     send's message id; the sender then writes that chat id on its record's `Answered in:` line.
   - A failed or unclear mail to a reused chat is handled as one to `--chat new`: never mailed
     again by any route. A closeout item's later send under a new hop key picks its route afresh,
-    but never a chat an earlier mail of that item went to.
+    but never a chat named on the `Chat:` or `Answered in:` line of any Head record for the
+    item's original key (whoever posted it), nor, for the closing session, on an earlier `Mail:`
+    route of the item.
   - Reuse moves no approval: an `Approved by:` field counts only for the exact choice it names.
 - **`dv:director-mode`, "A record on the ticket for each Qk".** With `chat reuse: on`, the record
   has a second line, `Chat: <new, the reused chat's id, or none>. Answered in: <the chat id his
@@ -59,7 +66,9 @@ a new one for each follow-up question.
 - **`dv:closeout`, "With a Head", "Mail to him".** An item with a ticket takes the same route rule
   just before each send, with the CLI path closeout already uses; its record names the route and
   gets `Answered in:` when his answer arrives. The item's `Mail:` entry now records each send's
-  route, so a later send never goes back to a chat an earlier send of the item used.
+  route. A later send of the item skips every chat on those routes and every chat named
+  (`Chat:` or `Answered in:`) on any Head record for the item's original key, so it never goes
+  back to a chat that carried the item, including through the Director's own mail of it.
 - **`AGENTS.md`.** This repo's `Head:` line gets `chat reuse: on`, citing the Head's opt-in.
 
 ## Not in this release

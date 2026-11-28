@@ -299,8 +299,13 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   With it, a question mailed to him under "Forward", `dv:manager-mode`'s "With no Director that
   can be verified" or `dv:closeout`'s "Mail to him" goes to a settled chat of his that carried an
   earlier question for the same ticket, when "Reuse a settled chat" (below) finds one; otherwise
-  it goes to `--chat new`. A `Head:` line without the field keeps `--chat new` for every send,
-  and none of the reuse fields or checks apply. Reuse changes only where the mail lands: the keys,
+  it goes to `--chat new`. The opt-in has one prerequisite: the sending session must be able to
+  read his closing list, `scripts/review_chat_tabs.py` in his bot folder
+  (`~/.orca/bots/<his Linear handle>/`), which names the chats David asked him to close. While a
+  session can't read that file, every send of its goes to `--chat new`; it still writes the
+  record's `Chat:` line and fills `Answered in:`, so other senders' checks stay right. A
+  `Head:` line without the field keeps `--chat new` for every send, and none of the reuse fields
+  or checks apply. Reuse changes only where the mail lands: the keys,
   the record, the approval rules and who decides stay as this section says, and his own scheduled
   jobs keep their fresh sessions.
 - **The CEO's 1%, the only asks that reach me:** spending beyond existing plans; anything
@@ -522,9 +527,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
      - It is not one of the chats David asked him to close:
        `grep -c -F -- "<the chat id>" "$HOME/.orca/bots/<his Linear handle>/scripts/review_chat_tabs.py"`
        prints `0`. Judge by that output: `grep` exits 1 when it prints `0`, and that is a pass. An
-       error message, or a file that can't be read, fails this check. He can give its ids, through the
-       Director, to a session that can't read it; such a list only excludes chats, so use it as
-       given.
+       error message, or a file that can't be read, fails this check, so the send goes to
+       `--chat new` (the opt-in's prerequisite, on the `Head:` line).
      - `orca agent show "orca_session_id:<the chat id>" --json` shows exactly one place, with
        `kind` `chat` and `state` `done`: not working, and open in one place.
      - `orca orchestration inbox --terminal "orca_session_id:<the chat id>" --limit 100 --json`
@@ -542,8 +546,10 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
      `--chat new` would be. Under "A record on the ticket for each Qk", that is step 3: never
      mailed again by any route. A closeout item may be sent again under a new hop key (by you
      under "A closeout item", or by the closing session under `dv:closeout`'s "Mail to him", as
-     each says); that later send picks its route afresh by these steps, but never a chat an
-     earlier mail of that item went to, since that mail may have landed.
+     each says); that later send picks its route afresh by these steps, but never a chat named on
+     the `Chat:` or `Answered in:` line of any record for the item's original key (whoever posted
+     it), nor, for the closing session, on an earlier `Mail:` route of the item, since that mail
+     may have landed.
 
   Reuse moves no approval: an `Approved by:` field still counts only for the exact choice it
   names, so nothing said earlier in a reused chat approves the new question. Two senders can pick

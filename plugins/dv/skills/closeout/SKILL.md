@@ -1375,7 +1375,10 @@ When the `Head:` line has `chat reuse: on` and the item has a ticket, `--chat ne
 `--chat <id>` when `dv:director-mode`'s "Reuse a settled chat" finds a settled chat for that
 ticket; pick the route as it says just before each send, run its `orca` commands with the same CLI
 path, and treat a check that can't run as a failed one (`--chat new`). A later send of an item
-never reuses a chat that an earlier `Mail:` route of that item names. The subject holds none of the item's text: only the ticket id, the item's Qk and the words
+never reuses a chat that an earlier `Mail:` route of that item names, nor one named on the
+`Chat:` or `Answered in:` line of any Head record for the item's original key (`list_comments`,
+whoever posted it, the Director's record of its own mail of the item included); when the
+candidate is one of those, the send goes to `--chat new`. The subject holds none of the item's text: only the ticket id, the item's Qk and the words
 `closeout item`. Before the send, check that the whole ticket id is ASCII letters, one hyphen and
 ASCII digits, in that order, and the whole Qk is `Q` followed only by ASCII digits, with nothing
 else in either. With no ticket, or when either check fails, the subject is `closeout item`.

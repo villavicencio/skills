@@ -87,7 +87,8 @@ record instead (the ticket's Q1).
   answer, and that his answers stay advisory until VIL-1193 ships.
 - **README** and **plugin.json:** the `dv:director-mode` and `dv:new-project` entries, and the
   version.
-- **`scripts/head_wait.py`:** `VERSION` moves to `0.55.0` with the plugin, as its test requires.
+- **`scripts/head_wait.py`:** `VERSION` moves to `0.56.0` with the plugin, as its test requires;
+  `scripts/head_request_check.py` carries the same `VERSION`, and its test checks it too.
 
 ## Unchanged
 

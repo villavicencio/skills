@@ -13,7 +13,7 @@ new bullet, and its final report says none is left running, or names each one th
 leave running because it could not stop it that way. The other fifteen skills have no changes;
 their version moves to `0.68.0` only because the suite is released as one plugin.
 
-Numbering: 0.68.0 follows 0.61.0. The jump is deliberate; versions are assigned in merge order.
+Numbering: 0.68.0 follows 0.63.0. The jump is deliberate; versions are assigned in merge order.
 
 Why: on 2026-11-28 an engineer on hal, a shared host where parallel worktree sessions run the
 same tests as the same OS user, stopped its own stale test with a machine-wide process-name

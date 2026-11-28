@@ -1537,16 +1537,16 @@ carries any of these marks and no other value:
   or a peer's message.
 - An `origin.kind`, on the record or on its attachment, of `peer` or `task-notification`.
 
-Every other such record counts as mine. So does a record with any other `origin` (`null`
-included), or with `isCompactSummary` or `isMeta` set to anything but `true` or `false` (`null`
-included), whatever marks it carries: `origin.kind` `human` is a message typed at a terminal, and
-a value not named here is not known to be generated. A message I type in an Orca chat carries no
-mark at all, so a record with no mark counts as mine. A record whose time can't be read counts as
-dated after the note. The test ignores `turnOrigin`. It names what started the turn, not who wrote the record: a
-compaction summary takes the `turnOrigin` of the turn it was written in. Why: during VIL-1191's
-closeout, a compaction summary with `turnOrigin` `peer` and no `origin` counted as a message from
-me. These marks were read from 479 Claude Code transcripts on hal (versions 2.1.296 to 2.1.332)
-on 2026-11-28.
+Every other such record counts as mine. So does a record with any other `origin` (`null` included),
+or with `isCompactSummary` or `isMeta` set to anything but `true` or `false` (`null` included),
+whatever marks it carries: `origin.kind` `human` is a message typed at a terminal, and a value not
+named here is not known to be generated. A message I type in an Orca chat carries no mark at all, so
+a record with no mark counts as mine. A record whose time is not in the form Claude Code writes, UTC
+ending in `Z` (`2026-11-28T12:00:00.000Z`), counts as dated after the note. The test ignores
+`turnOrigin`. It names what started the turn, not who wrote the record: a compaction summary takes
+the `turnOrigin` of the turn it was written in. Why: during VIL-1191's closeout, a compaction
+summary with `turnOrigin` `peer` and no `origin` counted as a message from me. These marks were read
+from 479 Claude Code transcripts on hal (versions 2.1.296 to 2.1.332) on 2026-11-28.
 
 `<worktree path>` is the path the note's header names, `<session id>` is the id the `from`
 process's command line carries, and `<note timestamp>` is the UTC time in the saved copy's file
@@ -1575,19 +1575,18 @@ T = os.path.join(os.path.expanduser("~"), ".claude", "projects",
 try:
     with open(T, encoding="utf-8") as f: lines = f.read().split("\n")
 except (OSError, UnicodeError) as e: stop("can't read %s: %s" % (T, e.__class__.__name__))
+if lines[-1] == "": lines.pop()
 def when(r):
-    m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)",
-                     str(r.get("timestamp")))
+    ts = r.get("timestamp")
+    m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?Z", ts) if isinstance(ts, str) else None
     if not m: return None
-    try: t = datetime.datetime(*[int(g) for g in m.groups()[:6]], tzinfo=UTC)
+    try: return datetime.datetime(*[int(g) for g in m.groups()], tzinfo=UTC)
     except ValueError: return None
-    z = m.group(7)
-    if z == "Z": return t
-    off = datetime.timedelta(hours=int(z[1:3]), minutes=int(z[4:6]))
-    return t - off if z[0] == "+" else t + off
+def shape(v):
+    return "null" if v is None else {bool: "a boolean", str: "a string", int: "a number", float: "a number",
+                                     list: "a list", dict: "an object"}.get(type(v), "a value")
 later = mine = 0
 for n, line in enumerate(lines, 1):
-    if not line.strip(): continue
     try: r = json.loads(line)
     except ValueError: stop("line %d of %s is not JSON" % (n, T))
     if not isinstance(r, dict): stop("line %d of %s is not a record" % (n, T))
@@ -1609,12 +1608,15 @@ for n, line in enumerate(lines, 1):
     for name, d in (("isCompactSummary", r), ("isMeta", r), ("isMeta", a)):
         v = d.get(name)
         if v is True: marks.append(name)
-        elif name in d and v is not False: other.append(name + " " + json.dumps(v))
+        elif name in d and v is not False: other.append("%s is %s" % (name, shape(v)))
     for d in (r, a):
         if "origin" not in d: continue
-        k = d["origin"].get("kind") if isinstance(d["origin"], dict) else None
+        o = d["origin"]
+        k = o.get("kind") if isinstance(o, dict) else None
         if k in ("peer", "task-notification"): marks.append("origin " + k)
-        else: other.append("origin " + json.dumps(k))
+        elif k == "human": other.append("origin human")
+        elif isinstance(o, dict): other.append("origin.kind is " + shape(k))
+        else: other.append("origin is " + shape(o))
     stamp = r.get("timestamp") if t is not None else "(no readable time)"
     if marks and not other:
         print("GENERATED", n, stamp, what + ":", ", ".join(marks))
@@ -1627,12 +1629,14 @@ PY
 ```
 
 `MINE` lines are the records that count as mine, each with its line number, its time (or
-`(no readable time)`), its kind, and any other value and marks it carries. `GENERATED` lines are
-the generated records it left out, with their marks. It lists no other record. Only
+`(no readable time)`), its kind, its marks, and each other value it carries, named by its field
+and the type of value (`origin human`, `isMeta is a string`), never by the value's text.
+`GENERATED` lines are the generated records it left out, with their marks. It lists no other
+record. Only
 `RESULT: pass` (exit 0) passes check 3. `RESULT: fail` (exit 1) is a message from me.
 `RESULT: cannot run` (exit 2: an input that isn't one, a transcript that is missing or can't be
-read, a line in it that isn't a JSON record, or no record dated at or after the note, so it may
-not be the live transcript) fails the check too, and so does output with no `RESULT:` line.
+read, a line in it that isn't a JSON record, a blank line before the last included, or no record
+dated at or after the note, so it may not be the live transcript) fails the check too, and so does output with no `RESULT:` line.
 
 **Before asking me to close it.** Run the global removal procedure's step 2 checks on this
 worktree (the Git bullet "Remove a finished Orca worktree yourself…"), all of them; its "no

@@ -13,24 +13,25 @@ stand-in HOME:
      queued peer message, a task notification and a queued one, an isMeta record, an isMeta
      record with turnOrigin system, and a queued command whose attachment is isMeta; tool
      results, assistant, system and other attachment records are not listed at all; owner
-     messages dated before the note don't count, one of them with a +01:00 time
+     messages dated before the note don't count
   b. the VIL-1191 shape end to end: after the note, the Director's reply, an auto compaction
      boundary and its summary with turnOrigin peer pass, the summary listed as GENERATED
   c. each owner record fails (RESULT: fail, exit 1) and is the one MINE line: a message typed in
      an Orca chat, one typed at a terminal, each queued while the session was busy, a slash
-     command, an interrupt, an image with no text, a message whose time has a -07:00 offset,
-     and owner input inside a peer-started turn (queued in an Orca chat, and typed at a
-     terminal as a later prompt of that turn)
+     command, an interrupt, an image with no text, and owner input inside a peer-started turn
+     (queued in an Orca chat, and typed at a terminal as a later prompt of that turn)
   d. each record whose provenance is ambiguous fails: turnOrigin peer with no mark, marks that
      disagree (a compaction summary or an isMeta record that also has a `human`, unknown,
      kindless or null origin), a flag that is the string "true" (isCompactSummary, isMeta on
      the record or on its attachment, and isMeta beside a peer origin) or null beside a mark,
-     a record with no
-     readable time, a record at the note's own second, empty content, and content that mixes
-     a tool result with text
+     malformed values holding text (a string isMeta, a list isCompactSummary, a string
+     origin), a record with no readable time (none, not a string, no seconds, or an offset
+     instead of Z, valid or not, after the note or before it), a record at the note's own
+     second, empty content, and content that mixes a tool result with text
   e. the block can't run (RESULT: cannot run, exit 2): no transcript, a directory in its
-     place, a transcript with no record dated at or after the note (undated records after it
-     included), a line that is not JSON or not an object, text that
+     place, an empty transcript, a transcript with no record dated at or after the note
+     (undated records after it included), a line that is not JSON or not an object, a blank or
+     all-space line before the last, text that
      is not UTF-8, and inputs that are not a timestamp, a session id or an absolute path
      (placeholders left in included)
   f. the transcript is found where Claude Code keeps it: every character of the worktree path
@@ -40,7 +41,7 @@ stand-in HOME:
 
 The block runs under bash, and under zsh when it is installed (Claude Code's Bash tool runs
 zsh). Every fixture is hand-written: no real transcript text, ids or paths. No run prints
-any fixture's text: the block lists records by line number, time and marks only.
+any fixture's text: the block lists records by line number, time, kind, marks and value types only.
 
 Stdlib only, no network.
 
@@ -180,7 +181,6 @@ def history() -> list[dict]:
         queued("2026-11-28T11:30:00.000Z", "Example queued earlier.", rowSource="local"),
         user(BEFORE, "Example typed at a terminal.", origin={"kind": "human"},
              turnOrigin="human", promptSource="typed", entrypoint="cli"),
-        typed_orca("2026-11-28T12:59:59+01:00"),
         rec("assistant", BEFORE, message={"role": "assistant", "content": [
             {"type": "text", "text": "CLOSEOUT NOTE from fix/example ..."}]}),
     ]
@@ -218,7 +218,6 @@ OWNER = {
                                    "<command-args></command-args>")],
     "interrupt": [user(at(30), [{"type": "text", "text": "[Request interrupted by user]"}],
                        rowSource="harness")],
-    "message whose time has a -07:00 offset": [typed_orca("2026-11-28T05:00:30-07:00")],
     "image with no text": [user(at(30), [{"type": "image", "source": {
         "type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}],
         turnOrigin="sdk", promptSource="sdk")],
@@ -244,7 +243,11 @@ AMBIGUOUS = {
     "compaction summary that also has origin human": [summary(at(30), "peer",
                                                               origin={"kind": "human"})],
     "isMeta record with an origin kind not named": [user(at(30), "Example.", isMeta=True,
-                                                         origin={"kind": "automation"})],
+                                                         origin={"kind": "Example automation"})],
+    "malformed values holding text (none of it printed)": [
+        user(at(30), "Example.", isMeta="Example secret text", origin=PEER),
+        user(at(31), "Example.", isCompactSummary=["Example list"]),
+        queued(at(32), "Example.", origin="Example origin text")],
     "isMeta record with an origin that has no kind": [user(at(30), "Example.", isMeta=True,
                                                            origin={"from": "example"})],
     "queued peer message whose record has origin human": [queued(
@@ -262,6 +265,11 @@ AMBIGUOUS = {
         user(at(30), "Example.", isMeta="true"),
         queued(at(31), "Example.", isMeta="true")],
     "message with no readable time": [typed_orca(None), typed_orca("yesterday")],
+    "message whose time has an offset instead of Z (one after the note, one before, one invalid)": [
+        typed_orca("2026-11-28T05:00:30-07:00"), typed_orca("2026-11-28T12:59:59+01:00"),
+        typed_orca("2026-11-28T12:00:30+99:99")],
+    "message whose time is a number, or has no seconds": [typed_orca(1764331230),
+                                                          typed_orca("2026-11-28T12:00Z")],
     "message at the note's own second": [typed_orca(AT_NOTE), typed_orca(END_OF_NOTE_SECOND)],
     "tool result mixed with text": [user(at(30), [
         {"type": "tool_result", "tool_use_id": "t-1", "content": "ok"},
@@ -311,10 +319,6 @@ def run(shell: str, block: str, home: Path, records: list | bytes | None,
     p = subprocess.run([shell, "-c", script], capture_output=True, text=True, env=env,
                        timeout=60, cwd=str(home))
     return Run(p)
-
-
-def numbered(records: list) -> dict[int, dict]:
-    return {i: r for i, r in enumerate(records, 1)}
 
 
 def expect(label: str, r: Run, result: str, code: int, mine: set[int] | None = None,
@@ -396,6 +400,13 @@ def scenario(shell: str, block: str, home: Path) -> None:
     expect(f"{tag} e. a line that is not JSON",
            run(shell, block, home, hist + [typed_orca(at(1))] + ['{"type": "user", "mess']),
            "RESULT: cannot run", 2)
+    expect(f"{tag} e. a blank line before the last",
+           run(shell, block, home, hist + [peer_message(at(1)), "", peer_message(at(2))]),
+           "RESULT: cannot run", 2)
+    expect(f"{tag} e. a line of spaces before the last",
+           run(shell, block, home, hist + [peer_message(at(1)), "   ", peer_message(at(2))]),
+           "RESULT: cannot run", 2)
+    expect(f"{tag} e. an empty transcript", run(shell, block, home, b""), "RESULT: cannot run", 2)
     expect(f"{tag} e. a line that is not an object",
            run(shell, block, home, hist + [typed_orca(at(1)), "[1, 2]"]),
            "RESULT: cannot run", 2)
@@ -432,7 +443,8 @@ def scenario(shell: str, block: str, home: Path) -> None:
     check(f"{tag} f. nothing in the path was run as a command", not ran, ", ".join(ran))
     for m in ran:
         (home / m).unlink()
-    for wrong in ("-work-My Tree.d-vil-0001_x", "-work-My-Tree-d-vil-0001-x-", "work-My-Tree-d-vil-0001-x"):
+    for wrong in ("-work-My Tree.d-vil-0001_x", "-work-My-Tree-d-vil-0001-x-",
+                  "work-My-Tree-d-vil-0001-x"):
         expect(f"{tag} f. a transcript in folder {wrong!r} is not found",
                run(shell, block, home, good, worktree=odd, folder=wrong), "RESULT: cannot run", 2)
 

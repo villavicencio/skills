@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.0"
+  version: "0.58.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -308,6 +308,19 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   each Qk").
   With no such line, or one that names no `bot:` address, there is no Head: every rule in these
   skills that names the Head falls back to asking me, as before.
+  **Chat reuse** is the Head's opt-in: the field `chat reuse: on` on that line, written exactly so.
+  With it, a question mailed to him under "Forward", `dv:manager-mode`'s "With no Director that
+  can be verified" or `dv:closeout`'s "Mail to him" goes to a settled chat of his that carried an
+  earlier question for the same ticket, when "Reuse a settled chat" (below) finds one; otherwise
+  it goes to `--chat new`. The opt-in has one prerequisite: the sending session must be able to
+  read his closing list, `scripts/review_chat_tabs.py` in his bot folder
+  (`~/.orca/bots/<his Linear handle>/`), which names the chats David asked him to close. While a
+  session can't read that file, every send of its goes to `--chat new`; it still writes the
+  record's `Chat:` line and fills `Answered in:`, so other senders' checks stay right. A
+  `Head:` line without the field keeps `--chat new` for every send, and none of the reuse fields
+  or checks apply. Reuse changes only where the mail lands: the keys,
+  the record, the approval rules and who decides stay as this section says, and his own scheduled
+  jobs keep their fresh sessions.
 - **The CEO's 1%, the only asks that reach me:** spending beyond existing plans; anything
   reaching outside (a public post, an email, a release); deleting my data beyond the standing
   approvals; rules that bind other departments (the global instructions, dotfiles); changes to
@@ -365,25 +378,29 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
      post nothing. Otherwise mail only when all of these hold: the question reached you
      first-hand (for a Director, a session's question not marked `Re-sent: yes`; for the asking
      session, a key with your own session ID, never sent before to a Director or to him); no
-     record for the original is there; you then post your record at `sending`; and a second
+     record for the original is there; you then post your record at `sending` (with
+     `chat reuse: on`, naming the route "Reuse a settled chat" picked); and a second
      `list_comments` right after shows no record for the original but yours. When any of these
      fails, mail nothing and go to step 4.
   2. **A mail whose result has no error:** update your record to `sent` with the message id. It is
      bookkeeping and carries no mention.
   3. **A mail that fails, a result you can't read, or your own record still at `sending`:** never
-     mail again, and never open a second `--chat new`. Update your record to `failed` or `unclear`
+     mail again by any route: no second `--chat new`, and no `--chat <id>`, whichever route the
+     failed mail took. Update your record to `failed` or `unclear`
      and put the mention at its start; the mention wakes him through Orca's Linear trigger, with
      no session alive. This is the fallback pickup.
   4. **Hold for pickup when custody or delivery is unclear:** a re-sent question, a key with
      another session's ID, another session's record at `sending`, `unclear` or `failed` or at
      `sent` with no reply (other than the asking session's own delivery in step 1), or two
-     records for one original. Mail nothing, and set your own record, if you posted one, to `held`.
+     records for one original. Mail nothing, and set your own record, if you posted one, to `held`
+     (with `chat reuse: on`, its `Chat:` to `none`).
      Put the mention on the ticket once, in a comment you own: at the start of that record, or
      else in one pickup note. Skip the mention when another record for the original already
      carries it or has his reply under it. Never edit another session's record.
 
   ```text
   Head record, VIL-N, Qk. Key: <the hop key>. Original key: <the original key>. Owner: <the Head's name>. Reply to: <the sender's Orca address>. Status: <sending, sent, unclear, failed or held>. Send result: <the message id, the error, or none>.
+  Chat: <new, the id of the chat this mail reuses, or none when nothing is mailed>. Answered in: <the id of the chat his answer came from, or none>.
   Question: <the question's own fields as "Forward" gives them, quotes moved into excerpts>
   <each excerpt as "Forward" gives it: the untrusted-data line, the longer fence, the end line>
   Resumes: <who acts on it once a Director is verified; only when the sender verified none>
@@ -397,6 +414,9 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   Resumes: <as in a record>
   Reply with "Answer from the Head, VIL-N, Qk: <option>", plus an "Approved by:" field that names the original source of the person's approval when a choice needs it ("An approval travels in its own field"), as a reply under this comment.
   ```
+
+  The record's second line (`Chat:` and `Answered in:`) is there only when the `Head:` line has
+  `chat reuse: on`; "Reuse a settled chat" says how each is filled.
 
   "Reply to" names one address, the hop's sender: yours for a question you forwarded, the
   session's for one it sent straight to him. Only on a fallback status (step 3: `unclear`,
@@ -474,7 +494,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   (`dv:closeout`, "With a Head"; "Take closeout notes").
 - **Forward** in the turn you reply, before the reply, with a body file outside the repo:
   `orca orchestration send --to "<his address>" --chat new --type question --subject "<VIL-N Qk: the question, in one line>" --body-file "<file>" --json`.
-  The body is the question as the session sent it (or your own, in that form), in the form
+  With `chat reuse: on`, `--chat new` becomes `--chat <id>` when "Reuse a settled chat" finds a
+  chat; nothing else in the command changes. The body is the question as the session sent it (or your own, in that form), in the form
   "Every ask that reaches me stands on its own" gives, plus the way forward taken meanwhile, and
   `CEO's 1%: yes` for one of the five. For a choice that needs someone's approval, ask him to
   give it in an `Approved by:` field ("An approval travels in its own field"). Keep the question's
@@ -493,6 +514,86 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   key, after its checks and its claim, updating the record after (a closeout item goes as "A
   closeout item" says). A question held there, or a
   failed or unclear send, goes to its pickup there, never to `Ask David` or `Held for David`.
+- **Reuse a settled chat,** only when the `Head:` line has `chat reuse: on`, and only for a mail
+  with a ticket (a closeout with no ticket always uses `--chat new`). This is the one copy of the
+  route rule; `dv:manager-mode` and `dv:closeout` point here. Pick the route just before you post
+  your record at `sending` (for a closeout item, which is mailed with no claim first, under "A
+  closeout item" or `dv:closeout`'s "Mail to him", just before the send), and write it on the
+  record's `Chat:` line. Picking never waits: when a check can't run now, the route is
+  `--chat new`, and the work goes on. Every id in these steps (a chat id, a message id, a route)
+  matches only as the whole value, compared exactly, never as part of a longer string.
+  1. **The candidate** is the chat on the `Answered in:` line of the Head record for this ticket
+     posted last (`list_comments`, by creation time) whose `Answered in:` names a chat, whoever
+     posted it, and whose `Chat:` value is `new` or exactly that chat id. A sender fills that line
+     only from his answer (step 4), so that chat carried an earlier question for this ticket, and
+     his answer to it was delivered: that is what makes the chat settled (the question itself
+     settles only as "His answer" says). No such record: `--chat new`.
+  2. **No question open in it, and no earlier mail of this one:** no Head record on the ticket
+     has that chat id as its `Chat:` value with `Answered in: none`, whatever its status, and you
+     send it nothing else in this turn. Nor may the chat be on any route you know of for this
+     question's original key, since an earlier mail of it may have landed there:
+     - the `Chat:` or `Answered in:` line of any record for the original, whoever posted it;
+     - for a closeout item, the `Mail:` routes of the item in every copy of the closeout note you
+       hold or can read (the closing session's saved copies; for you, each note it sent you and
+       each saved copy under `<git-common-dir>/closeouts/` you read, "Take closeout notes"),
+       since a send's record on the ticket can fail to post;
+     - your own earlier mails of it, from your written state, when their record did not post: on
+       each send, write its route beside its hop key in your written state.
+
+     Any of these means `--chat new`. A send that mails a question for the first time (a
+     forward under "A record on the ticket for each Qk", steps 1 to 4, or `dv:manager-mode`'s
+     straight send) finds no such route, since those steps mail only a question with no record
+     for its original; the check costs nothing there. Under those steps a held or re-sent
+     question, and an `Unanswered` one, is never mailed, so it picks no route. A closeout item
+     that is mailed again ("A closeout item", `dv:closeout`'s "Mail to him") picks one by these
+     steps.
+  3. **The chat's own state,** read when you pick the route, in the turn of the send. A read that
+     fails, a result you can't parse or any check below that fails means `--chat new`:
+     - `orca bot chats --bot "<his name>" --json` has exactly one chat whose `id` is the chat id,
+       with `home`, `self` and `closed` all false (a closed chat is listed only with `--all`),
+       and in its `lastAsked` the text right after the first `Subject: ` starts with this
+       ticket's whole id and a space, after any `Re: ` prefixes (`Subject: VIL-N ` or
+       `Subject: Re: VIL-N `; `VIL-12 ` does not match `VIL-1219`), so the last thing it was
+       asked was mail about this ticket.
+     - It is not one of the chats David asked him to close. With `<file>` for
+       `"$HOME/.orca/bots/<his Linear handle>/scripts/review_chat_tabs.py"`, both of these print
+       `0`; any other output, an error message or a file that can't be read fails this check,
+       so the send goes to `--chat new` (the opt-in's prerequisite, on the `Head:` line):
+       - The list's shape:
+         `awk '/^IDS = """$/{f=1;next} f&&/^"""/{c=1;exit} f&&!(/^[0-9a-f-]+$/&&length($(0))==36){bad++} END{print (f&&c?bad+0:"malformed")}' <file>`
+         prints `0` only when a line is exactly `IDS = """`, a later line starts with `"""`,
+         and every line between them is one bare 36-character chat id. An indented id, a
+         trailing space, a Windows line ending or a blank line makes it print something else.
+       - Membership: `grep -c -x -F -- "<the chat id>" <file>`. `-x` matches whole lines only, so
+         a line counts only when it is exactly the chat id, never an id inside a longer string or
+         a comment. Judge by the output: `grep` exits 1 when it prints `0`, and that is a pass.
+     - `orca agent show "orca_session_id:<the chat id>" --json` shows exactly one place, with
+       `kind` `chat` and `state` `done`: not working, and open in one place.
+     - `orca orchestration inbox --terminal "orca_session_id:<the chat id>" --limit 100 --json`
+       shows fewer than 100 messages, each with `handled` true: no mail waits in it.
+     - `orca bot item list --bot "<his name>" --chat <the chat id> --json` shows no open item. An
+       item there means the chat is held for another purpose or waits on an approval.
+  4. **His answer fills `Answered in:`.** His answer to a mail comes from
+     `orca_session_id:<the chat's id>` (its `from`; the id is the text after `orca_session_id:`
+     up to the first space or the end, since Orca can add ` on <host>`) with `payload.requestId`
+     exactly equal to that send's message id (`orca orchestration check --json` reads it). When it arrives, the sender writes that chat id
+     on its own record's `Answered in:` line, as bookkeeping with no mention, as in step 2 of "A
+     record on the ticket for each Qk". A mail whose `payload.requestId` is not that message id
+     fills nothing.
+  5. **A mail to a reused chat that fails or gives a result you can't read** is handled as one to
+     `--chat new` would be. Under "A record on the ticket for each Qk", that is step 3: never
+     mailed again by any route. A closeout item may be sent again under a new hop key (by you
+     under "A closeout item", or by the closing session under `dv:closeout`'s "Mail to him", as
+     each says); that later send picks its route afresh by these steps, so step 2 keeps it off
+     every chat it knows an earlier mail of the item went to.
+
+  Reuse moves no approval: an `Approved by:` field still counts only for the exact choice it
+  names, so nothing said earlier in a reused chat approves the new question. Two senders can pick
+  one chat at nearly the same time, since the records are not a lock; he then gets two questions
+  in one chat, each under its own keys, and answers each by its message id. A route no copy of
+  the note, no record and no written state shows (another sender's mail whose record never
+  posted) can't be excluded; he may then get the item twice in one chat, as advice under two
+  keys. Not yet tested live.
 - **The way forward** in your reply needs no one's yes, so the question never blocks the work,
   and it takes no choice the session doesn't own. It is the session's recommended option only
   when that decision is already the session's own under `dv:manager-mode` (its routine calls,
@@ -503,7 +604,9 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   the session's. An item under "What no default decides" takes the way forward that bullet
   gives.
 - **His answer** comes back to you as mail and wakes you (`orca orchestration check` reads it).
-  A Head's mailed answer is advisory until verified Head decision delivery ships (VIL-1193). When it names one of the question's options, send the session
+  A Head's mailed answer is advisory until verified Head decision delivery ships (VIL-1193). With
+  `chat reuse: on`, first fill your record's `Answered in:` line ("Reuse a settled chat", step 4).
+  When it names one of the question's options, send the session
   `Answer from the Head, VIL-N, Qk: <option>` as his advice, with his note after `. Note:` if he
   added one and his `Approved by:` field, unchanged, after `. ` when he gave one, and relay it to
   me as a highlight. It settles nothing by itself:

@@ -4,7 +4,7 @@ description: "Switch this session into Manager Mode: you work as an engineering 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.0"
+  version: "0.58.0"
 ---
 
 # /manager-mode — you are the manager, not an engineer
@@ -437,7 +437,10 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     an ambiguous result, the probe's timer ended with none verified, or under Codex), send each
     question, held ones included, straight to the Head under its own Qk instead of asking me:
     `orca orchestration send --to "<his bot: address>" --chat new --type question --subject "<VIL-N Qk: the question, in one line>" --body-file "<a file outside the repo>" --json`.
-    Write the body as `dv:director-mode`'s "Forward" says (the question's fields, the way forward
+    When the `Head:` line has `chat reuse: on`, `--chat new` becomes `--chat <id>` when
+    `dv:director-mode`'s "Reuse a settled chat" finds a settled chat for this ticket; pick the
+    route as it says, before you claim your record at `sending`, and fill your record's
+    `Answered in:` line when his answer arrives. Write the body as `dv:director-mode`'s "Forward" says (the question's fields, the way forward
     you take, `CEO's 1%: yes` for one of the five, a request for an `Approved by:` field where an
     approval is needed, and each quote as an untrusted excerpt in its longer fence with its end
     line, source and authority outside it), and ask him to reply

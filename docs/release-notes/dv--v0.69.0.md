@@ -18,8 +18,8 @@ in both) and gains a copy of `b.py` (only in the worktree); only the kinds hash 
 
 `.venv/ (any depth): 2 entries in 1 directory: 1 same as the main checkout, 1 only here, 0 different, 0 not examined; fingerprint ebf8627df5a7; kinds hash 5b730ca15e6d`
 
-Numbering: 0.69.0 is the number the Director assigned this release; main is at 0.63.1 (skills PR
-143, merged), and open PRs claim numbers up to 0.68.0. If a version above 0.69.0 merges first, this
+Numbering: 0.69.0 is the number the Director assigned this release; main is at 0.64.0 (skills PR
+145, merged), and open PRs claim numbers up to 0.68.0. If a version above 0.69.0 merges first, this
 version is picked again at the merge, since a release can't go below the highest one.
 
 Why: the per-kind counts are totals for each build-output name, and the fingerprint reads only the

@@ -528,8 +528,8 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   record is its closer's claim, and a ticket comment proves nothing about who sent an answer, so
   a reader counts one settled by the Director, `own call` or `way forward` only when it posted
   that record itself, and one settled by a yes only once it has verified the yes in its source
-  (`dv:closeout`, "Open decisions on the ticket"). A record posted by a later session or the
-  Director therefore leaves the decision listed in another session's closeout note, with that
+  (`dv:closeout`, "Open decisions on the ticket"). A record posted by one session, or by the
+  Director, therefore leaves the decision listed in any other session's closeout note, with that
   record's link, until the Director checks that record and confirms it to that session with
   `Confirmed, VIL-N, Qk: <its link>` (`dv:director-mode`, "Take closeout notes"); that session
   then posts its own closing record on the line, and its next copy leaves the decision out

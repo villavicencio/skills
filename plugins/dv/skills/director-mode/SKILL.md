@@ -1284,13 +1284,15 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   confirm the record to that session (next bullet).
 - **An open decision listed with a closing record.** A WAITING ON entry can name a closing record
   that doesn't count for that session (`dv:closeout`, "Open decisions on the ticket"). Check that
-  record before you bring the entry to anyone. Confirm it only when it is in `dv:manager-mode`'s
-  closing form with the open decision's own key, its `Verified:` check, run by you now, shows the
-  action still standing, no other closing record for the key names another `Answer:`, and its
-  settlement is one you stand behind: an answer of yours that your written state records, or a
-  call you may make yourself ("Answer a worktree session's question") and make the same way now.
-  With a Head, never confirm an item under "What no default decides": only the yes its bullet
-  names settles it, and closeout counts that yes in any record. Confirm it by the line
+  record before you bring the entry to anyone. Confirm it only on a note that came by
+  SendMessage, since only that note gets your reply, and only when the record is in
+  `dv:manager-mode`'s closing form with the open decision's own key, its `Verified:` check, run by
+  you now, shows the action still standing, no other closing record for the key names another
+  `Answer:`, and its settlement is one you stand behind: an answer of yours that your written
+  state records, a call you may make yourself ("Answer a worktree session's question") and make
+  the same way now, or a way forward that needed no one's yes and settled it. With a Head, never
+  confirm an item under "What no default decides": only what its bullet names settles it, and
+  closeout counts a yes in any record. Confirm it by the line
   `Confirmed, VIL-N, Qk: <that record's link>`, its `VIL-N` and `Qk` those of the record's
   `Key:`, in your reply to the note (with a Head, your acknowledgement, below), and bring it to no
   one. The line is your answer that counts: the session posts its own closing record on it and

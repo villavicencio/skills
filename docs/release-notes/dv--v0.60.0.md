@@ -79,9 +79,13 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
   `Confirmed, VIL-N, Qk: <the record's link>` in its acknowledgement of a copy of the note (with
   no Head, its reply to that copy). On it, the session reruns the record's `Verified:` check,
   posts its own closing record with the confirmed record's action and answer, reads it back, and
-  writes and sends a new copy of the note that leaves the decision out. The line follows the
-  carve-outs of `dv:manager-mode`'s "What counts as the answer", and with a Head it confirms
-  nothing for an item under "What no default decides".
+  writes and sends a new copy of the note that leaves the decision out (a new note, not a
+  resend, with or without a Head). The line confirms only a record that meets every other
+  condition for a closing record to count, its `Settled by:` included, so with a Head it confirms
+  nothing for an item under "What no default decides". With a Head, a `Confirmed` line whose
+  record's check fails on the session's rerun takes nothing, and the item is mailed to the Head
+  as any item no line took. With no Head, the note's message asks for any `Confirmed` line after
+  the one-line receipt.
 - **`dv:closeout`, "With a Head".** An item that is also an open decision keeps its key and closes
   only by a closing record that counts; a `Closed` reply not in that form, or a close in the
   reply alone, leaves it open. "The acknowledgement" takes an item on a `Confirmed` line too,
@@ -101,11 +105,12 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
     by the note's Worktree line). A later session's closeout lists it too, with the record's link.
   - New bullet "An open decision listed with a closing record": the Director checks the record
     (closing form, the open decision's own key, its `Verified:` check rerun now, no disagreeing
-    record, and a settlement it stands behind: its own answer from its written state, or a call
-    it may make and makes the same way now; with a Head, never an item under "What no default
-    decides"). When the record passes, the Director confirms it with `Confirmed, VIL-N, Qk: <the
-    record's link>` in its reply to the note (with a Head, its acknowledgement) and brings it to
-    no one; otherwise the entry is an item like any other.
+    record, and a settlement it stands behind: its own answer from its written state, a call it
+    may make and makes the same way now, or a way forward that needed no one's yes; with a Head,
+    never an item under "What no default decides"). When the record passes and the note came by
+    SendMessage, the Director confirms it with `Confirmed, VIL-N, Qk: <the record's link>` in its
+    reply to the note (with a Head, its acknowledgement) and brings it to no one; otherwise the
+    entry is an item like any other.
 - **`dv:director-mode`, "End a finished worktree session", check 1.** An open decision the
   Director's reply to a copy confirmed is not reported as failed yet: the session writes a new
   copy without it, and the Director waits up to 10 minutes for that copy and checks it instead.

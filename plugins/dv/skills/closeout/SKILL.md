@@ -850,19 +850,21 @@ Director can confirm it to this session: the verified Director's acknowledgement
 this note (with no Head, its reply to that copy, from the `from` address of the Director the
 probe verified, "Deliver the note") has a line `Confirmed, VIL-N, Qk: <that record's link>`, its
 link naming a closing record this copy lists, compared exactly, and its `VIL-N` and `Qk` those of
-that record's `Key:` (`dv:director-mode`, "Take closeout notes"). That line is the Director's
-answer that counts, given to this session, for a decision the Director may make: the carve-outs
-of `dv:manager-mode`'s "What counts as the answer" apply, and with a Head a `Confirmed` line for a
-decision under "What no default decides" confirms nothing. On it, run the record's `Verified:` check yourself, and when it shows the
+that record's `Key:` (`dv:director-mode`, "Take closeout notes"). It confirms only a record that
+meets every condition above but the third, which the line stands in for: so its `Settled by:`
+must be one the form allows for this decision, and with a Head a `Confirmed` line for a decision
+under "What no default decides" confirms nothing. That line is then the Director's answer that
+counts, given to this session. On it, run the record's `Verified:` check yourself, and when it shows the
 action still standing, post your own closing record for that key in `dv:manager-mode`'s form:
 its action and `Answer:` the confirmed record's, word for word; its `Verified:` your check and
 its result; its `Settled by:` the verified Director, by its ListAgents name, with that
 `Confirmed` line. Post it under the item's pickup note too when that note is on another ticket,
 read it back, and write it and the line in your written state. Your own record then counts, so
-write the note again (Step 3) and send that copy as the first one went: its WAITING ON leaves the
+write the note again (Step 3) and send that copy to the same Director as the first one went (a
+later copy is a new note, not a resend: "Deliver the note", step 5): its WAITING ON leaves the
 decision out, for the Director's check on the note (`dv:director-mode`, "End a finished worktree
 session", check 1). A check that fails, or a line that names no closing record this copy lists,
-leaves the decision listed. A later session on the ticket lists the decision again until the Director
+leaves the decision listed (with a Head, the line then takes nothing: "The acknowledgement"). A later session on the ticket lists the decision again until the Director
 confirms it to that session too.
 
 A read that fails or can't be done keeps every open decision this session knows of (from its
@@ -1206,7 +1208,7 @@ routes as the bullets say.
      Closeout note, <ticket id, or the branch when there is none>: <the note's Worktree verdict line>
      Saved at: <note path>
      <the note, from its Worktree line to its REPLY NEEDED line>
-     Please reply with one line to say you received it.
+     Please reply with one line to say you received it, plus any Confirmed line dv:director-mode's "Take closeout notes" gives.
      ```
 
      With a Head, the last line differs ("With a Head", "Delivery").
@@ -1218,7 +1220,9 @@ routes as the bullets say.
      turn of that send, Steps 1, 2 and 4 run again and Step 3 saves a new copy, which is the one
      sent. If that
      second note send fails too, send nothing more and report the note not sent. After a send that
-     succeeded, resend neither the probe nor the note.
+     succeeded, resend neither the probe nor the note. A later copy that Step 3's "A record the
+     Director confirms" or "With a Head" sends is a new note, not a resend: it goes the same way, to
+     the Director already verified.
 
   Report one of these outcomes: not sent, naming what failed or could not run; probe sent, the
   note waits for the answers; send failed and probe sent again, the note waits for the answers;
@@ -1427,8 +1431,10 @@ when its line for that Qk is one of these:
   Director sends it only once its own mail of the item has read back (`dv:director-mode`, "A
   closeout item"). Take the way forward.
 - `Confirmed, VIL-N, Qk: <a closing record's link>`, for an open decision this copy lists with
-  that record's link. Post your own closing record on it (Step 3, "A record the Director
-  confirms"); the item stays open until that record reads back.
+  that record's link, when it confirms that record and your rerun of the record's `Verified:`
+  check shows the action still standing (Step 3, "A record the Director confirms"); otherwise it
+  takes nothing, and the item is mailed like any other the acknowledgement doesn't take. Post
+  your own closing record on it; the item stays open until that record reads back.
 
 A line whose Qk fits more than one item the copy lists takes none of them, except a `Confirmed`
 line, which goes by the record its link names: that record's `Key:` is one item's whole key.

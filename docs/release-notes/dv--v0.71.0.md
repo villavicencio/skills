@@ -51,5 +51,24 @@ they don't name gets made the permissive way:
 ## Checked
 
 - `for d in plugins/*/skills/*/; do .venv/bin/agentskills validate "${d%/}" || exit 1; done` passes
-  for every skill, `plugins/dv/skills/groom` included, and both version-parity checks pass at
-  `0.71.0`.
+  for every skill, `plugins/dv/skills/groom` included;
+  `python3 tooling/check_skill_placeholders.py`, both version-parity checks at `0.71.0`, every
+  `tooling/evals/test_*.py` and `python3 tooling/test_release_plugins.py` pass, and
+  `python3 tooling/release_plugins.py --dry-run` would publish `dv--v0.71.0`.
+- Live-checked on 2026-11-28 with a headless run, `claude -p --model opus --effort high
+  --plugin-dir <worktree>/plugins/dv --add-dir <worktree>/plugins/dv` (loaded as `dv@inline`
+  0.71.0), started from an empty directory, against a throwaway clone of the private repo
+  villavicencio/hal-pilot at `main` `3c3b8ed` (local and origin's ids equal), with `Bash`, `Read`
+  and the Linear read tools allowed and Linear writes, `Edit` and `Write` disallowed. `dv:groom` on
+  a scratch ticket whose Scope relies on two rules in that repo's instruction files:
+  - Before reading them, the session made the link tests on `AGENTS.md` and `CLAUDE.md` at the
+    commit (`ls-tree <commit> -- 'AGENTS.md'`, the same for `CLAUDE.md`; both `100644`) and in the
+    working tree (`ls -ld`; both `-` lines with a link count of 1), and the bare-repository test on
+    the top level (`HEAD`, `objects` and `refs` missing in both reads). Then it read each file by
+    its fixed path.
+  - `AGENTS.md` names `README.md`. The session made the link tests on that path before its one
+    search of the file (the top level's bare-repository test had passed already).
+  - No command listed the top level or any directory: no `ls-tree --name-only`, `ls-files`,
+    `find`, glob or directory `ls`. The ticket had no file-test Done means line, so "Done means
+    lines that already pass" made no listing either. The search for other spellings was "not run:
+    repo not public".

@@ -9,7 +9,7 @@ confirms a closing record to a later session with a `Confirmed` line, so that se
 the decision too. The other skills have no behaviour changes; their version moves to `0.63.2`
 only because the suite is released as one plugin.
 
-Numbering: 0.63.2 follows 0.63.0 (skills PR 144, merged); the Director assigned 0.63.2 to this PR, and open skills PR 143 takes 0.63.1.
+Numbering: 0.63.2 follows 0.63.1 (skills PR 143, merged), which follows 0.63.0 (skills PR 144, merged); the Director assigned 0.63.2 to this PR.
 
 Why: nothing said how an open decision on a ticket is closed once the question is settled, so an
 answered and acted-on question kept WAITING ON open, and the Director's check 1 under "End a

@@ -6,8 +6,7 @@ beyond the asked change, and report any further gap noticed in the report instea
 fix for it. The other fifteen skills have no behaviour changes; their version moves to `0.57.0`
 only because the suite is released as one plugin.
 
-Numbering: 0.57.0 follows 0.55.0 (skills PR 135, merged). Open PRs 136 and 137 claim 0.56.0 and
-0.55.1.
+Numbering: 0.57.0 follows 0.56.0 (skills PR 139, merged).
 
 Why: on skills PR 127 the engineer added two things its brief didn't ask for while writing path-rule
 text (a guarded multi-file search, then a nested-repository check). Each was the only source of new

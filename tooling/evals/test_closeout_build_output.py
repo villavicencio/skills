@@ -48,6 +48,12 @@ main repo and a linked worktree made here:
      marker, its entry or directory count, or a fingerprint) is a whole Step 1 line, per-kind
      counts and fingerprint included, there is at least one, and no "without the per-kind
      counts" remains
+  r. two changes to the main checkout's copies of build-output entries that offset each other
+     change the line the recheck compares: file A in both checkouts with the same contents and
+     file B only in the worktree, then A deleted from the main checkout and a copy of B (the
+     worktree's contents) added there, leave the worktree and its fingerprint as they were, but
+     A is now only here and B is the same; the whole `.venv/` line differs between the runs
+     (KNOWN GAP, VIL-1290: fails until Step 1 prints a line that tells these apart)
 
 Step 1 also calls gh and git fetch. A gh shim that always fails keeps the run off the network
 (the block then lists "gh missing" among the checks that did not run, which these checks
@@ -581,6 +587,32 @@ def scenario(shell: str, awk_label: str, path_env: str, block: str) -> None:
         check(f"{tag} p. without its per-kind counts the line would not change (not vacuous)",
               None not in lines and len({without_per_kind(l) for l in lines}) == 1,
               f"{lines}\n     {p_detail}")
+
+    # r. Two changes to the main checkout's copies that offset each other (VIL-1290): A was the
+    # same and is now only here; B was only here and is now the same. The totals and the
+    # worktree's own entries are as they were, so a line built from totals and a fingerprint of
+    # the worktree's entries alone stays the same. The recheck must still see a change, so the
+    # whole line is compared, not any one field of it.
+    def swap_in_main(main: Path, wt: Path) -> None:
+        delete(".venv/lib/a.py", where="main")(main, wt)
+        edit(".venv/lib/b.py", "only here\n", where="main")(main, wt)
+
+    r_runs = run_steps(
+        shell, path_env, block,
+        {".venv/lib/a.py": "same\n"},
+        {".venv/lib/a.py": "same\n", ".venv/lib/b.py": "only here\n"},
+        steps=(("A deleted from the main checkout, a copy of B added there", swap_in_main),),
+        label=f"{tag} r")
+    r_secs = [sec for sec, _ in r_runs]
+    r_detail = "\n     ".join(d for _, d in r_runs)
+    if any(sec is None for sec in r_secs):
+        failures.append(f"{tag} r: no 'Ignored entries' section in some run\n     {r_detail}")
+    else:
+        r_lines = [compared(sec).get(".venv/") for sec in r_secs]
+        check(f"{tag} r. offsetting changes to the main checkout's copies change the compared "
+              ".venv/ line",
+              None not in r_lines and r_lines[0] != r_lines[1],
+              f"before: {r_lines[0]!r}\n     after:  {r_lines[1]!r}\n     {r_detail}")
 
 
 def main() -> int:

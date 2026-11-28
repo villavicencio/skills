@@ -523,10 +523,17 @@ clone in `.venv/src/<pkg>/`; an initialized submodule is not one) is never build
 under a build-output name: it can hold unpushed commits, Step 1 lists it on its
 top-level line and by path, and any one of them rules this verdict out. And commits listed as
 reachable only from this worktree's HEAD reflog or ORIG_HEAD (usually commits amended or reset away; removal ends their recovery path).
-The verdict names every build-output line Step 1 printed in a short form: its name, entry count,
-directory count and fingerprint word for word as printed, without the per-kind counts (for example
-`__pycache__/ (any depth): 666 entries in 87 directories; fingerprint 3f9a0c1e2b7d`), and the
-reflog-only commits with their count, list id and the commits as listed (all of them, or the
+The verdict names every build-output line Step 1 printed, whole and word for word as printed:
+its name, entry count, directory count, every per-kind count (same as the main checkout, only
+here, different, not examined) and its fingerprint, for example
+`__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d`.
+The per-kind counts are in it because a change only to the main checkout's copy that moves an
+entry between same, only here and different leaves the fingerprint as it was: a later recheck
+that compares this line word for word (Step 5's, and `dv:director-mode`'s against the note's
+Worktree line) sees that move only through them. A change to the main checkout's copy that leaves
+the entry's kind as it was (a copy already different, edited again) shows in neither; the
+worktree's copy it would lose is the one this line already counts.
+The verdict also names the reflog-only commits with their count, list id and the commits as listed (all of them, or the
 first 50 when there are more). It is not "safe" until my answer for them is given: my yes, or a
 standing yes that covers every one ("A standing yes for the losses", below). Nothing in Steps 4
 and 5 that needs "safe" runs before that answer, and when no standing yes covers them, the
@@ -775,7 +782,7 @@ them out:
 
 ```
 CLOSEOUT NOTE from <branch or "detached"> at <worktree path>, <date and time with zone>
-Worktree: <safe to delete | safe once you accept losing: <each build-output line as name, entry count, directory count and fingerprint; reflog-only commits with count and list id> | NOT safe to delete: what would be lost, each nested git repo by path | not confirmed safe: what is unverified>, by these checks
+Worktree: <safe to delete | safe once you accept losing: <each build-output line whole, as Step 1 printed it, per-kind counts and fingerprint included; reflog-only commits with count and list id> | NOT safe to delete: what would be lost, each nested git repo by path | not confirmed safe: what is unverified>, by these checks
 Not checked: <the fixed list from Step 2>
 Standing yes for <the loss as the Worktree line names it>: "<my words that name it and state its conditions, quoted>" (<source file>, <the date the words give for the yes, or else the file's modified date, saying which>); conditions: <each, with what in this run showed it>; still to be met at removal: <that this session has ended, or none>
 
@@ -1038,9 +1045,9 @@ listed: that is not safe), I have not said yes yet, and no standing yes covers e
 the note says the losses wait on my yes (Step 3, "The note
 follows Step 4", case 3). With a Head this question is not asked: it is an open item ("With a
 Head", "The losses"). Otherwise end the reply with one plain question that names what would be lost:
-each build-output line with its name, entry count, directory count and fingerprint (for example
-`__pycache__/ (any depth): 666 entries in 87 directories; fingerprint 3f9a0c1e2b7d`), and the
-reflog-only commits with their count and list id. Accept losing them? On my yes, recheck first
+each build-output line whole, as Step 1 printed it, per-kind counts and fingerprint included, for example
+`__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d`,
+and the reflog-only commits with their count and list id. Accept losing them? On my yes, recheck first
 (below), then run Step 4, then write the note again with Step 3 (a new copy that follows this
 Step 4), then, only if Step 4 confirmed the archive, name the removal command (or make the Orca
 offer below); otherwise say why removal is blocked (the bullet "Removal cleared").
@@ -1064,8 +1071,8 @@ yes, Step 3's case 3), and ask again for any yes still needed.
 Reply in this order, short:
 
 1. One line: the verdict as the note's Worktree line gives it (Step 3, "The note follows
-   Step 4"): safe to delete; safe once you accept losing (each build-output line with its name,
-   entry count, directory count and fingerprint, and the reflog-only commits); not safe to delete (and what
+   Step 4"): safe to delete; safe once you accept losing (each build-output line whole, as Step 1
+   printed it, per-kind counts and fingerprint included, and the reflog-only commits); not safe to delete (and what
    would be lost, each nested git repo by path); or not confirmed safe (and which check is
    missing, that the handoff archive is not confirmed, or that the listed losses wait on my yes).
    Then the Not checked list from Step 2.
@@ -1515,9 +1522,9 @@ and an item under "What no default decides" settles only as that bullet says.
 **The losses.** When a standing yes of mine covers every listed loss (Step 2, "A standing yes
 for the losses"), there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
 case 1 note quotes it (Step 3). A losses item already open for those losses closes once Step 4 printed one of its two
-success lines. Otherwise the item reads `Accept losing <each build-output line with its name, entry
-count, directory count and fingerprint, and the reflog-only commits with their count and list
-id>?`, with the options `1. Accept losing them` and `2. Keep them`, this session's
+success lines. Otherwise the item reads `Accept losing <each build-output line whole, as Step 1 printed
+it, per-kind counts and fingerprint included, and the reflog-only commits with their count and
+list id>?`, with the options `1. Accept losing them` and `2. Keep them`, this session's
 recommendation, `Reversible: no`, `CEO's 1%: yes` and a request for an `Approved by:` field. Its
 way forward is option 2: Step 4 doesn't run, and no removal command is named. It settles only on
 my own yes to that exact list, which this session verifies itself as "An approval travels in its

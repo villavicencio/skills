@@ -21,15 +21,18 @@ record instead (the ticket's Q1).
     Director's address, whose subject and body are one line,
     `open worktree VIL-N for <owner>/<name>, request VIL-N/<chat id>/R<k>`. Each request gets a new
     id, and the Head names it in his own reply text in that chat so the check's search finds
-    the chat. The block is also his procedure for asking.
+    the chat. He runs the send alone, as one tool call with literal values. The block is also
+    his procedure for asking.
   - The sender check, before step 1: `scripts/head_request_check.py --message <id>`. It reads
     the repository's `Head:` line and `origin`; the message from the Director's own mailbox (not
     the text shown in the chat); the form; `orca bot chats --bot "<the Head>" --all`, which must
     list the sending chat as his; and that chat's own transcript, located by `orca search`, where
-    exactly one tool call the chat made must have sent this message to the Director with the
-    request line, its own output returning this message's id. The sender field a send carries
-    proves nothing; an inbound message, a quoted command, a quote in the Head's reply text and a
-    search hit never prove who sent a request. Then it claims the request id once, in
+    exactly one tool call the chat made must have been that send alone (one
+    `orca orchestration send` to the Director with the request line and the form's flags, with
+    no other command, pipe, redirection, heredoc or variable around it), and its own output must
+    show a zero exit and one Orca result with this message's id. The sender field a send carries
+    proves nothing; an inbound message, a quoted command (an echo, or a send inside a longer
+    command), a quote in the Head's reply text and a search hit never prove who sent a request. Then it claims the request id once, in
     `<git-common-dir>/head-requests/`. It sends nothing. First line: `VERIFIED`, `CHECK ONLY`
     (with `--check-only`, which claims nothing), `REPLAYED`, `NOT VERIFIED <check>`,
     `UNREADABLE <check>` or `REFUSED`; only `VERIFIED` goes on.
@@ -56,16 +59,20 @@ record instead (the ticket's Q1).
 - **Tests:** `tooling/evals/test_head_request_check.py` (a fake `orca` and transcripts in the
   record shapes read from a real Head of Skills chat on hal: a genuine request passes once; a
   forged sender field, another department's Head's chat, a forged copy of the send in an
-  inbound turn or in the Head's own text, a quoting call, a reply, a send to another session, a
-  read of the Director's mailbox, an output with ok false or two ids, two matching sends,
+  inbound turn or in the Head's own text, an echo that prints an ok result with the id, a send
+  chained, piped, fed by a heredoc or a substitution, run by another program or through `env`,
+  a variable address, an extra flag, a reply, a send to another session, a read of the
+  Director's mailbox, an output with ok false, a non-zero or missing exit code, two ids or two
+  results, two matching sends,
   another agent's transcript, two or no transcripts, each form mismatch, a message not in the
   mailbox, and no or two Heads all fail; replays and `--check-only` claim nothing new), run by
   CI's validate job.
 - **`dv:new-project`:** `--head <bot name> --head-handle <handle>`, given together and only when
   the user names the repository's Head, add a line to the bootstrap AGENTS.md that starts
   ``- Head: <name>, Orca address `bot:<name>`, Linear handle `<handle>`.`` and points to
-  `dv:director-mode`; without them it has no `Head:` line. A rerun with `--head` needs AGENTS.md to name
-  that Head and no other, or it stops at the checkout. `tooling/evals/test_new_project.py` covers
+  `dv:director-mode`; without them it has no `Head:` line. Values with a trailing newline are
+  refused. A rerun's Head (bot and handle, or none) must be the checkout's, or it stops at the
+  checkout. `tooling/evals/test_new_project.py` covers
   both, and checks that `dv:director-mode`'s script reads the line.
 
 ## Changed

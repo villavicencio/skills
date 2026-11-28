@@ -37,8 +37,9 @@ Checked (the ticket's Done means, plus the partial-run and memory-folder cases):
   - a write that fails halfway (the bootstrap commit, the Orca read-back, the memory rename or
     link, made to fail through a wrapper) leaves a state the next run finishes
   - --head and --head-handle write one Head: line that dv:director-mode's check reads; without
-    them AGENTS.md has none; one without the other, or a malformed value, is a usage error; a
-    rerun naming another Head, or adding one to a checkout made without it, stops at the checkout
+    them AGENTS.md has none; one without the other, or a malformed value (a trailing newline
+    included), is a usage error; a rerun whose Head (bot and handle, or none) differs from the
+    checkout's stops at the checkout
 
 Stdlib only, no network. Needs git.
 
@@ -1061,6 +1062,11 @@ def test_head_line() -> None:
         expect_stop("head: a rerun naming another Head", sb, NAME, "--section", SECTION, "--head",
                     "Head of Review", "--head-handle", "head-of-review", step="checkout",
                     says="bot:Head of Review")
+        expect_stop("head: a rerun with the same Head but another handle", sb, NAME, "--section",
+                    SECTION, "--head", HEAD, "--head-handle", "head-of-other", step="checkout",
+                    says="head-of-other")
+        expect_stop("head: a rerun without --head on a checkout that has a Head", sb, NAME,
+                    "--section", SECTION, step="checkout", says="rerun with --head")
     sb, td = sandbox()
     with td:
         ok_run(sb, "head: full run without --head")
@@ -1072,7 +1078,9 @@ def test_head_line() -> None:
     for label, extra in (("--head without --head-handle", ("--head", HEAD)),
                          ("--head-handle without --head", ("--head-handle", HANDLE)),
                          ("a --head with a backtick", ("--head", "Head`x", "--head-handle", HANDLE)),
-                         ("an upper-case --head-handle", ("--head", HEAD, "--head-handle", "Head"))):
+                         ("an upper-case --head-handle", ("--head", HEAD, "--head-handle", "Head")),
+                         ("a --head ending in a newline", ("--head", HEAD + "\n", "--head-handle", HANDLE)),
+                         ("a --head-handle ending in a newline", ("--head", HEAD, "--head-handle", HANDLE + "\n"))):
         sb, td = sandbox()
         with td:
             before = sb.snapshot()

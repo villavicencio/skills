@@ -26,12 +26,21 @@ check that fails:
              check; another department's Head's chat is not listed and fails here.
   5. record  `orca search` locates that chat's transcript (a locator only: it reads user and
              assistant turns). In the transcript, exactly one tool call the chat's own agent made
-             runs `orchestration send` to this session's address with the request line, and that
-             call's one output shows `"ok": true` and exactly one message id, this one. Orca
-             issues the id, so only the send that made this message has it in its own output.
-             No message record counts: inbound mail, a quote in a reply, a quoted command or a
-             caller-set sender field proves nothing. A Head whose chats don't run on Codex has no
-             record this script reads, so its requests fail here.
+             ran one command that is `orca orchestration send` and nothing else (no other
+             command, separator, pipe, redirection, heredoc, substitution or variable, and no flag
+             but --to, --from, --type, --subject, --body-file or --body and --json), with --to
+             this session's address, --subject the request line, --json, a body, and --from the
+             sending chat if given. That call's one output shows a zero exit code and exactly one
+             Orca result, ok, whose messageId is this message's id, and no other message id.
+             Orca issues the id, so only the send that made this message has it in its own
+             output; the body is the one Orca recorded for that message (check 3). Message
+             records never count, and neither does a call that only prints or quotes a send:
+             inbound mail, a quote in a reply, an echo or a send inside a longer command proves
+             nothing, nor does a caller-set sender field. The tool call shapes read are Codex's
+             `exec` tool running one `tools.exec_command` and printing its result, a
+             `function_call` with `cmd` or a shell `-c` command, and a `local_shell_call`; a Head
+             whose chats don't run on Codex has no record this script reads, so its requests
+             fail here.
   6. claim   a new file `<git-common-dir>/head-requests/<VIL-N>--<chat id>--R<k>.json`, created
              only if it is absent, so a request id is claimed at most once on this repository's
              host. `--check-only` stops before this step and writes nothing.
@@ -72,6 +81,7 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -99,8 +109,6 @@ RE_REQUEST = re.compile(
     r", request (?P<rid>(?P=ticket)/(?P<chat>" + UUID + r")/R(?P<k>[1-9][0-9]{0,3}))")
 RE_HEAD_LINE = re.compile(r"^\s*(?:[-*+]\s+|[0-9]{1,3}[.)]\s+)?Head:(?P<rest>.*)$")
 RE_BOT_ADDRESS = re.compile(r"`bot:([A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,62}[A-Za-z0-9._-])?)`")
-RE_OK_TRUE = re.compile(r'"ok"\s*:\s*true')
-RE_OK_FALSE = re.compile(r'"ok"\s*:\s*false')
 
 CALL_TYPES = ("custom_tool_call", "function_call", "local_shell_call")
 OUTPUT_TYPES = ("custom_tool_call_output", "function_call_output")
@@ -318,27 +326,148 @@ def locate(chat: str, queries: list, pause_s: float) -> str:
                f"{LOCATE_TRIES} tries")
 
 
-def strings(v) -> list:
-    """Every string inside a JSON value, depth first; a string that is JSON is opened too."""
-    out = []
+def walk(v, strs: list, objs: list, depth: int = 0) -> None:
+    """Every string and every object inside a JSON value; a string that is JSON is opened too."""
+    if depth > 8:
+        return
     if isinstance(v, str):
-        out.append(v)
-        s = v.strip()
-        if s[:1] in "[{":
+        strs.append(v)
+        t = v.strip()
+        if t[:1] in ("[", "{"):
             try:
-                out.extend(strings(json.loads(s)))
+                walk(json.loads(t), strs, objs, depth + 1)
             except ValueError:
                 pass
     elif isinstance(v, dict):
+        objs.append(v)
         for x in v.values():
-            out.extend(strings(x))
+            walk(x, strs, objs, depth + 1)
     elif isinstance(v, list):
         for x in v:
-            out.extend(strings(x))
-    return out
+            walk(x, strs, objs, depth + 1)
 
 
-def read_record(path: str, own: str, line: str, msg: str) -> dict:
+# The Codex exec tool's input when it runs one command and prints its result, as a real Head
+# of Skills chat records it: text(await tools.exec_command({cmd:`...`,max_output_tokens:90}))
+RE_JS_EXEC = re.compile(
+    r"\s*text\(\s*await\s+tools\.exec_command\(\s*\{\s*cmd\s*:\s*"
+    r"(?P<q>[`'\"])(?P<body>(?:\\.|(?!(?P=q))[^\\])*)(?P=q)"
+    r"(?:\s*,\s*(?:max_output_tokens|yield_time_ms)\s*:\s*[0-9]{1,9})*\s*,?\s*\}\s*\)\s*\)\s*;?\s*",
+    re.S)
+JS_ESCAPES = {"n": "\n", "t": "\t", "\\": "\\", '"': '"', "'": "'", "`": "`", "$": "$"}
+SHELLS = (("bash", "-lc"), ("bash", "-c"), ("zsh", "-lc"), ("zsh", "-c"), ("sh", "-c"))
+
+
+def js_string(q: str, body: str) -> str | None:
+    """A JS string literal's value, or None for an escape this reads no further, or `${`."""
+    out, i = [], 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\":
+            nxt = body[i + 1] if i + 1 < len(body) else ""
+            if nxt not in JS_ESCAPES:
+                return None
+            out.append(JS_ESCAPES[nxt])
+            i += 2
+            continue
+        if q == "`" and ch == "$" and body[i + 1:i + 2] == "{":
+            return None  # a template literal's interpolation
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def command_of(p: dict) -> str | None:
+    """The one shell command a call record ran, or None when it isn't one this reads."""
+    kind = p.get("type")
+    if kind == "custom_tool_call":
+        if p.get("name") != "exec" or not isinstance(p.get("input"), str):
+            return None
+        m = RE_JS_EXEC.fullmatch(p["input"])
+        return js_string(m.group("q"), m.group("body")) if m else None
+    if kind == "function_call":
+        try:
+            args = json.loads(p.get("arguments") or "")
+        except (TypeError, ValueError):
+            return None
+    elif kind == "local_shell_call":
+        args = p.get("action")
+    else:
+        return None
+    if not isinstance(args, dict):
+        return None
+    cmd = args.get("cmd", args.get("command"))
+    if isinstance(cmd, str):
+        return cmd
+    if isinstance(cmd, list) and len(cmd) == 3 and all(isinstance(x, str) for x in cmd) \
+            and tuple(cmd[:2]) in SHELLS:
+        return cmd[2]
+    return None
+
+
+VALUE_FLAGS = ("--to", "--from", "--type", "--subject", "--body-file", "--body")
+ORCA_EXES = ("orca", "${ORCA_CLI_COMMAND:-orca}")
+FROM_ENV = "orca_session_id:$ORCA_AGENT_SESSION_ID"
+
+
+def send_flags(cmd: str) -> dict | None:
+    """The flags of a command that is one `orca orchestration send` and nothing else: no other
+    command, separator, pipe, redirection, heredoc or substitution. None for anything else."""
+    if "\n" in cmd or "\r" in cmd:
+        return None
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+    lex.whitespace_split = True
+    try:
+        tokens = list(lex)
+    except ValueError:
+        return None
+    if len(tokens) < 4 or tokens[0] not in ORCA_EXES or tokens[1:3] != ["orchestration", "send"]:
+        return None
+    flags, i = {}, 3
+    while i < len(tokens):
+        t = tokens[i]
+        if t == "--json":
+            key, val, i = t, True, i + 1
+        elif t in VALUE_FLAGS and i + 1 < len(tokens):
+            key, val, i = t, tokens[i + 1], i + 2
+        else:
+            return None  # an unknown flag, or a separator, pipe or redirection token
+        if key in flags:
+            return None
+        if isinstance(val, str) and ("$" in val or "`" in val) \
+                and not (key == "--from" and val == FROM_ENV):
+            return None
+        flags[key] = val
+    return flags
+
+
+def is_request_send(flags: dict, own: str, chat: str, line: str) -> bool:
+    frm = flags.get("--from")
+    return (flags.get("--to") == f"orca_session_id:{own}" and flags.get("--subject") == line
+            and flags.get("--json") is True
+            and ("--body-file" in flags or flags.get("--body") == line)
+            and frm in (None, f"orca_session_id:{chat}", FROM_ENV)
+            and re.fullmatch(r"[a-z_]{1,30}", flags.get("--type", "handoff")) is not None)
+
+
+def send_result(output, msg: str) -> str | None:
+    """None when the output is one successful send that returned exactly this message id; else
+    why not."""
+    strs, objs = [], []
+    walk(output, strs, objs)
+    codes = [o["exit_code"] for o in objs if "exit_code" in o]
+    if not codes or any(c != 0 for c in codes):
+        return f"exit codes {codes or 'none'}"
+    if any(o.get("ok") is False for o in objs):
+        return "an ok false result"
+    results = [o for o in objs if o.get("ok") is True and isinstance(o.get("result"), dict)]
+    ids = set(RE_MSG_ANY.findall("\n".join(strs)))
+    if len(results) != 1 or results[0]["result"].get("messageId") != msg or ids != {msg}:
+        return f"{len(results)} Orca results, message ids {sorted(ids) or 'none'}"
+    return None
+
+
+def read_record(path: str, own: str, chat: str, line: str, msg: str) -> dict:
     """The one send in the transcript that made this message, or Stop(NOT VERIFIED)."""
     if not os.path.isabs(path) or not os.path.isfile(path):
         raise Stop("UNREADABLE", f"record: {path} is not a file")
@@ -357,41 +486,34 @@ def read_record(path: str, own: str, line: str, msg: str) -> dict:
                 p = rec.get("payload")
                 if not isinstance(p, dict) or not isinstance(p.get("call_id"), str):
                     continue
-                kind = p.get("type")
-                if kind in CALL_TYPES:
-                    text = "\n".join(strings([p.get("input"), p.get("arguments"),
-                                              p.get("action")]))
-                    calls.setdefault(p["call_id"], []).append((n, rec.get("timestamp"), text))
-                elif kind in OUTPUT_TYPES:
-                    outputs.setdefault(p["call_id"], []).append(
-                        (n, "\n".join(strings(p.get("output")))))
+                if p.get("type") in CALL_TYPES:
+                    calls.setdefault(p["call_id"], []).append((n, rec.get("timestamp"), p))
+                elif p.get("type") in OUTPUT_TYPES:
+                    outputs.setdefault(p["call_id"], []).append((n, p.get("output")))
     except OSError as e:
         raise Stop("UNREADABLE", f"record: {path} can't be read: {e}")
-    address = f"orca_session_id:{own}"
     matches, near = [], []
     for call_id, found in calls.items():
-        n, stamp, text = found[0]
-        flat = " ".join(text.split())
-        if not ("orchestration send" in flat and address in flat.lower() and line in text):
+        n, stamp, p = found[0]
+        cmd = command_of(p)
+        flags = send_flags(cmd) if cmd is not None else None
+        if flags is None or not is_request_send(flags, own, chat, line):
             continue
         outs = outputs.get(call_id, [])
         if len(found) != 1 or len(outs) != 1:
-            near.append(f"call at line {n}: {len(found)} call and {len(outs)} output records")
+            near.append(f"send at line {n}: {len(found)} call and {len(outs)} output records")
             continue
-        on, out = outs[0]
-        norm = re.sub(r'\\+"', '"', out)
-        ids = set(RE_MSG_ANY.findall(out))
-        ok = bool(RE_OK_TRUE.search(norm)) and not RE_OK_FALSE.search(norm)
-        if ok and ids == {msg}:
-            matches.append({"call_line": n, "output_line": on, "at": stamp})
+        why = send_result(outs[0][1], msg)
+        if why is None:
+            matches.append({"call_line": n, "output_line": outs[0][0], "at": stamp})
         else:
-            near.append(f"call at line {n}: ok {ok}, message ids {sorted(ids) or 'none'}")
+            near.append(f"send at line {n}: {why}")
     if len(matches) == 1:
         return matches[0]
     if matches:
         raise Stop("NOT VERIFIED", f"record: {len(matches)} sends in the chat's transcript "
                    "returned this message id")
-    raise Stop("NOT VERIFIED", "record: no tool call in the chat's transcript sent this message"
+    raise Stop("NOT VERIFIED", "record: no send in the chat's transcript made this message"
                + (" (" + "; ".join(near[:3]) + ")" if near else ""))
 
 
@@ -454,7 +576,7 @@ def main(argv: list) -> int:
         known.insert(0, f"request: {form['ticket']} {form['rid']}")
         check_chat(head, mail["chat"])
         path = locate(mail["chat"], [form["rid"], form["ticket"]], LOCATE_PAUSE_S)
-        rec = read_record(path, own, form["line"], a.message)
+        rec = read_record(path, own, mail["chat"], form["line"], a.message)
         evidence = [f"head: {head} (bot:{head}); repository {repo}",
                     f"mail: {a.message} from orca_session_id:{mail['chat']}",
                     f"record: {path}, send at line {rec['call_line']} ({rec['at']}), its output "

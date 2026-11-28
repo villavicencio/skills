@@ -24,8 +24,8 @@ Steps, in order:
 What counts as this project's (one rule per target, used by the check and by the write):
   checkout  a real folder whose refs, except the stash and notes, reach one root commit,
             carrying the lines `Bootstrapped-by: dv:new-project` and `Project: <name>`, with
-            no other section in AGENTS.md and no other origin; with --head, its AGENTS.md has
-            that Head's line.
+            no other section in AGENTS.md and no other origin; its AGENTS.md names the Head
+            this run names (bot and handle), or none when the run names none.
   github    PRIVATE, and holding that root commit, or empty while the checkout holds the
             receipt that this tool's create of <owner>/<name> succeeded.
   orca      exactly one entry at the checkout path, kind git, for this repository or with no
@@ -70,10 +70,12 @@ MARKER = "Bootstrapped-by: dv:new-project"
 BRANCH = "main"
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 # A Head is an Orca bot: its name is the `bot:` address, its folder name the Linear handle.
-HEAD_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,62}[A-Za-z0-9._-])?$")
-HANDLE_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+# Checked with fullmatch, so a value with a trailing newline is refused too.
+HEAD_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,62}[A-Za-z0-9._-])?")
+HANDLE_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 HEAD_LINE_RE = re.compile(r"^\s*(?:[-*+]\s+|[0-9]{1,3}[.)]\s+)?Head:(.*)$", re.M)
 HEAD_BOT_RE = re.compile(r"`bot:([^`]+)`")
+HEAD_HANDLE_RE = re.compile(r"Linear handle `([^`]+)`")
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_STOP = 0, 1, 2, 3
 
 DONE, TODO, STOP = "done", "todo", "stop"
@@ -193,13 +195,20 @@ def check_checkout(c: Ctx) -> tuple[str, str]:
     m = re.search(r"section of the scriptorium vault is `([^`]+)`", agents_text)
     if m and m.group(1) != c.section:
         return STOP, f"{p}/AGENTS.md names section `{m.group(1)}`, not `{c.section}`"
-    if c.head:
-        bots = {b for rest in HEAD_LINE_RE.findall(agents_text) for b in HEAD_BOT_RE.findall(rest)}
-        if bots != {c.head}:
-            named = ", ".join(f"`bot:{b}`" for b in sorted(bots)) or "no Head"
-            return STOP, (f"{p}/AGENTS.md names {named}, not `bot:{c.head}`; the bootstrap commit "
-                          "is written once, so change its Head: line on a branch, or rerun without "
-                          "--head")
+    # The Head the checkout has (bot and handle, from every Head: line) must be this run's,
+    # or none on both sides: the bootstrap commit is written once.
+    have = {(b, (HEAD_HANDLE_RE.findall(rest) or [None])[0])
+            for rest in HEAD_LINE_RE.findall(agents_text) for b in HEAD_BOT_RE.findall(rest)}
+    want = {(c.head, c.head_handle)} if c.head else set()
+    if have != want:
+        def named(heads: set) -> str:
+            return ", ".join(f"`bot:{b}` (handle `{h}`)" for b, h in sorted(heads, key=str)) \
+                or "no Head"
+        how = (f"rerun with --head {next(iter(have))[0]!r} --head-handle {next(iter(have))[1]!r}"
+               if len(have) == 1 and not c.head else
+               "change its Head: line on a branch, or rerun with the Head it names")
+        return STOP, (f"{p}/AGENTS.md names {named(have)}, but this run names {named(want)}; the "
+                      f"bootstrap commit is written once, so {how}")
     origin = git(p, "config", "--get", "remote.origin.url", check=False)
     if origin.returncode == 0 and c.owner and \
             canonical_remote(origin.stdout) != f"github.com/{c.full}".lower():
@@ -665,9 +674,9 @@ def parse(argv: list[str]) -> argparse.Namespace:
         ap.error("--section david is David's own section, not a project's")
     if bool(a.head) != bool(a.head_handle):
         ap.error("--head and --head-handle go together: a Head: line names both")
-    if a.head and not HEAD_RE.match(a.head):
+    if a.head and not HEAD_RE.fullmatch(a.head):
         ap.error(f"--head {a.head!r}: an Orca bot name, letters, digits, spaces, '.', '_' and '-'")
-    if a.head_handle and not HANDLE_RE.match(a.head_handle):
+    if a.head_handle and not HANDLE_RE.fullmatch(a.head_handle):
         ap.error(f"--head-handle {a.head_handle!r}: lowercase letters, digits, '.', '_' and '-'")
     return a
 

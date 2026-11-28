@@ -53,9 +53,10 @@ before each later dv-dependent action.
 - `--head` and `--head-handle`, together: the department Head assigned to the new repository,
   as an Orca bot name (its `bot:` address is `bot:<name>`) and its Linear handle (the bot's
   folder name, which Orca's **How to ask** line shows). Pass them only when the user names that
-  Head for this repository; never infer one from another repository. With them, AGENTS.md gets
-  a `Head:` line in the form `dv:director-mode` reads ("The Head and the CEO's 1%"); without
-  them, it gets no `Head:` line and the repository has no Head. The run doesn't check that the
+  Head for this repository; never infer one from another repository. On the first run, with
+  them AGENTS.md gets a `Head:` line in the form `dv:director-mode` reads ("The Head and the
+  CEO's 1%"), and without them it gets none, so the repository has no Head. A rerun must name
+  the Head the checkout already has, bot and handle, or none when it has none. The run doesn't check that the
   bot exists: a bot lives on the computer that runs it, often not this Mac.
 - `--dry-run`: print every action in order and write nothing, in Linear too.
 
@@ -131,9 +132,9 @@ What it does, in order:
    `Bootstrapped-by: dv:new-project` and `Project: <name>`. A rerun takes an existing checkout
    as its own only when every ref except the stash and notes reaches one root commit, that
    commit has both lines, and any section named in AGENTS.md and any `origin` match this run.
-   With `--head`, a rerun also needs AGENTS.md to name that Head and no other; a checkout made
-   without `--head`, or for another Head, stops the run, since the bootstrap commit is written
-   once (change its `Head:` line on a branch instead).
+   A rerun also needs AGENTS.md's Head (bot and handle) to be the one this run names, or none
+   on both sides. Anything else stops the run, since the bootstrap commit is written once:
+   change its `Head:` line on a branch, or rerun with the Head it names.
 2. **GitHub.** `gh repo create <owner>/<name> --private`. Once the create returns success, the
    script writes a receipt into the checkout's git config (`dv-new-project.created`). Then
    `gh repo view` checks that GitHub answered with this repository (name and URL) and that it

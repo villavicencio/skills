@@ -41,7 +41,7 @@ before each later dv-dependent action.
 
 ## Arguments
 
-`<name> --section <section> [--linear-project <name>] [--description <text>] [--owner <login>] [--dry-run]`
+`<name> --section <section> [--linear-project <name>] [--description <text>] [--owner <login>] [--head <bot name> --head-handle <handle>] [--dry-run]`
 
 - `<name>`: the repository and folder name (`~/Projects/<name>`, `github.com/<owner>/<name>`).
 - `--section`: the scriptorium section. Required. Without it, stop before any check or write
@@ -50,6 +50,14 @@ before each later dv-dependent action.
   a project named `<name>`.
 - `--description`: one line for the README, AGENTS.md, GitHub and the Linear project.
 - `--owner`: the GitHub owner. Default: the account `gh` is logged in as.
+- `--head` and `--head-handle`, together: the department Head assigned to the new repository,
+  as an Orca bot name (its `bot:` address is `bot:<name>`) and its Linear handle (the bot's
+  folder name, which Orca's **How to ask** line shows). Pass them only when the user names that
+  Head for this repository; never infer one from another repository. On the first run, with
+  them AGENTS.md gets a `Head:` line in the form `dv:director-mode` reads ("The Head and the
+  CEO's 1%"), and without them it gets none, so the repository has no Head. A rerun must name
+  the Head the checkout already has, bot and handle, or none when it has none. The run doesn't check that the
+  bot exists: a bot lives on the computer that runs it, often not this Mac.
 - `--dry-run`: print every action in order and write nothing, in Linear too.
 
 ## Rules
@@ -100,7 +108,7 @@ python3 "<skill base dir>/scripts/new_project.py" "<name>" --section "<section>"
 ```
 
 Pass on any of the optional arguments the user gave, each as one quoted value:
-`--linear-project`, `--description`, `--owner`, `--dry-run`.
+`--linear-project`, `--description`, `--owner`, `--head` with `--head-handle`, `--dry-run`.
 
 It prints the plan (each step `done, skip`, `todo`, `would` or `STOP`), then does the `todo`
 steps in order, then a report. Python 3.9 or later, stdlib only. Exit codes:
@@ -109,19 +117,27 @@ steps in order, then a report. Python 3.9 or later, stdlib only. Exit codes:
 |---|---|---|
 | 0 | done, or the dry run's plan | Go on to Step 3 (after a dry run, print Steps 3 and 4 as plans and stop) |
 | 1 | a check couldn't run, or a step or read-back failed | Report the error and what was done before it. Fix the cause and rerun |
-| 2 | usage error (no `--section`, a bad name, `--section david`) | Report it; nothing was checked or written |
+| 2 | usage error (no `--section`, a bad name, `--section david`, `--head` and `--head-handle` not given together, or a malformed or empty one) | Report it; nothing was checked or written |
 | 3 | collision: the `STOP` lines name each one | Report them; nothing was written |
 
 What it does, in order:
 
 1. **Checkout.** `~/Projects/<name>`, which must not exist yet on a first run (an empty folder
    there is a collision too), built in a temp folder beside it and moved into place,
-   with one commit: `AGENTS.md` (with a `## Vault` section naming the section), `CLAUDE.md`
-   (imports AGENTS.md, so the two stay in step), `README.md`, `.gitignore`,
-   `docs/discovery.md`. No feature code. The commit carries the lines
+   with one commit: `AGENTS.md` (with a `## Vault` section naming the section and, with
+   `--head`, a line under `## Workflow` that starts
+   ``- Head: <name>, Orca address `bot:<name>`, Linear handle `<handle>`.`` and points to
+   `dv:director-mode`), `CLAUDE.md` (imports AGENTS.md, so the two stay in step), `README.md`,
+   `.gitignore`, `docs/discovery.md`. No feature code. The commit carries the lines
    `Bootstrapped-by: dv:new-project` and `Project: <name>`. A rerun takes an existing checkout
    as its own only when every ref except the stash and notes reaches one root commit, that
    commit has both lines, and any section named in AGENTS.md and any `origin` match this run.
+   A rerun also needs each `Head:` line in AGENTS.md to name one Head in full (a backticked
+   `bot:` address and a backticked Linear handle), and that Head (bot and handle) to be the one
+   this run names, or no `Head:` line when the run names none. Anything else stops the run,
+   since the bootstrap commit is written once. A `Head:` line without both (a malformed or
+   half-edited one) never counts as no Head: fix that line in AGENTS.md on a branch. Otherwise
+   change the `Head:` line on a branch, or rerun with the Head it names.
 2. **GitHub.** `gh repo create <owner>/<name> --private`. Once the create returns success, the
    script writes a receipt into the checkout's git config (`dv-new-project.created`). Then
    `gh repo view` checks that GitHub answered with this repository (name and URL) and that it
@@ -186,6 +202,7 @@ new repository's AGENTS.md says the same.
 Reply in the user's layout (answer line first). Include:
 
 - repository URL and visibility, local path, Orca id, section;
+- the Head: the `--head` given, whose `Head:` line AGENTS.md has, or that the run named none;
 - the Linear project and the onboarding ticket, each as a markdown link;
 - what the run did, and what it skipped as already done;
 - what is still open: the Orca name and icon (set in the app), MergeWren adoption, the

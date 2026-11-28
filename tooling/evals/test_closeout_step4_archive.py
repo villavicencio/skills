@@ -28,10 +28,18 @@ finds a handoff. These checks run the fenced bash blocks the skill actually ship
   f. the other outcomes the archive block decides before any move stay the same: outside a git
      repo, the main checkout, a dirty tree
   g. on every state where the read-only block does not report a handoff, the archive block
-     prints the same outcome (the same success line, or ARCHIVE INCOMPLETE too)
+     prints the same outcome (the same success line, or ARCHIVE INCOMPLETE with the same reason)
   h. every run of the read-only block exits 0, prints a last line, and leaves every file and
      directory of the fixture as it was (paths, kinds, modes, sizes, mtimes, contents and link
-     targets), git's index included; no run leaves anything in TMPDIR
+     targets), git's index and the scratch origin included; no run leaves anything in TMPDIR
+  i. an inherited HANDOFF.md (VIL-1276: main's own handoff, tracked on main, which is origin's
+     default branch): both blocks run the same dv_inherited_handoff, word for word. Proven, it is
+     left in place by both, with the same "left in place:" line, alone (no handoff), beside this
+     session's store file (found, then archived without HANDOFF.md) or beside an earlier archive.
+     Not proven (an unstaged change, main no longer keeping it, an origin that cannot be read,
+     origin's tip not fetched here) both blocks print ARCHIVE INCOMPLETE with the same reason; with
+     this session's store file there too, the read-only block stops before anything moves, while
+     the archive block on its own moves the store file first
 
 Not covered: a here-doc whose sentinel is missing. bash and zsh both fall back to another
 temp directory when TMPDIR cannot be written, so a test can't make one fail.
@@ -129,6 +137,21 @@ def writes_in(block: str) -> list[str]:
     return found
 
 
+def function_text(block: str, name: str) -> str | None:
+    """The function definition `name() {` ... `}` in a block, dedented (i.)."""
+    lines = block.splitlines()
+    start = next((i for i, l in enumerate(lines) if l.strip() == f"{name}() {{"), None)
+    if start is None:
+        return None
+    indent = lines[start][: len(lines[start]) - len(lines[start].lstrip())]
+    out = []
+    for line in lines[start:]:
+        out.append(line[len(indent):] if line.startswith(indent) else line)
+        if line == indent + "}":
+            return "\n".join(out)
+    return None
+
+
 # ---- fixtures ---------------------------------------------------------------------------------
 
 @dataclass
@@ -148,9 +171,16 @@ class Fx:
         return self.store / "_done"
 
 
+# Fixture git commands only, never the blocks' runs: no automatic maintenance, so a background
+# run that a commit or push starts cannot add or remove a lock file while a snapshot is taken.
+NO_AUTO_MAINTENANCE = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.auto",
+                       "GIT_CONFIG_VALUE_0": "false", "GIT_CONFIG_KEY_1": "gc.auto",
+                       "GIT_CONFIG_VALUE_1": "0"}
+
+
 def git(env: dict[str, str], cwd: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True,
-                          text=True).stdout.strip()
+    return subprocess.run(["git", *args], cwd=cwd, env={**env, **NO_AUTO_MAINTENANCE}, check=True,
+                          capture_output=True, text=True).stdout.strip()
 
 
 def handoff(branch: str, worktree: str, body: str = "work\n") -> str:
@@ -354,6 +384,61 @@ def dirty(fx: Fx) -> None:
     (fx.wt / "scratch.txt").write_text("uncommitted\n")
 
 
+def inherited(fx: Fx) -> None:
+    """i. What a worktree of a repo that tracks HANDOFF.md inherits: main's own handoff, committed
+    on main and pushed to a scratch origin whose default branch is main."""
+    origin = fx.root / "origin.git"
+    git(fx.env, fx.root, "init", "-q", "--bare", str(origin))
+    git(fx.env, origin, "symbolic-ref", "HEAD", "refs/heads/main")
+    (fx.main / "HANDOFF.md").write_text(handoff("main", str(fx.main)))
+    git(fx.env, fx.main, "add", "HANDOFF.md")
+    git(fx.env, fx.main, "commit", "-q", "-m", "a tracked HANDOFF.md")
+    git(fx.env, fx.main, "remote", "add", "origin", str(origin))
+    git(fx.env, fx.main, "push", "-q", "-u", "origin", "main")
+    git(fx.env, fx.wt, "merge", "-q", "--ff-only", "main")
+
+
+def inherited_and_store(fx: Fx) -> None:
+    inherited(fx)
+    store_by_name(fx)
+
+
+def inherited_archived_before(fx: Fx) -> None:
+    inherited(fx)
+    archived_before(fx)
+
+
+def inherited_edited(fx: Fx) -> None:
+    inherited(fx)
+    (fx.wt / "HANDOFF.md").write_text(handoff("main", str(fx.main), "edited in the worktree\n"))
+
+
+def inherited_dropped_on_main(fx: Fx) -> None:
+    inherited(fx)
+    git(fx.env, fx.main, "rm", "-q", "HANDOFF.md")
+    git(fx.env, fx.main, "commit", "-q", "-m", "drop HANDOFF.md")
+    git(fx.env, fx.main, "push", "-q", "origin", "main")
+
+
+def inherited_origin_unreadable(fx: Fx) -> None:
+    inherited(fx)
+    git(fx.env, fx.main, "remote", "set-url", "origin", str(fx.root / "gone.git"))
+
+
+def inherited_tip_not_fetched(fx: Fx) -> None:
+    inherited(fx)
+    other = fx.root / "other"
+    git(fx.env, fx.root, "clone", "-q", str(fx.root / "origin.git"), str(other))
+    (other / "README").write_text("main moves on\n")
+    git(fx.env, other, "commit", "-q", "-am", "main moves on")
+    git(fx.env, other, "push", "-q", "origin", "main")
+
+
+def inherited_edited_and_store(fx: Fx) -> None:
+    inherited_edited(fx)
+    store_by_name(fx)
+
+
 # name, setup, expected read-only last line: an exact line, or (prefix, substring) for a family
 CASES: list[tuple[str, Setup, object]] = [
     ("b. no handoffs/ directory", nothing, NO_HANDOFF),
@@ -392,7 +477,30 @@ CASES: list[tuple[str, Setup, object]] = [
     ("e. a HANDOFF.md naming another branch (ambiguous match)", ambiguous_handoff_md,
      (INCOMPLETE, "does not name this branch and worktree")),
     ("f. a dirty tree", dirty, DIRTY_LINE),
+    ("i. an inherited HANDOFF.md, proven", inherited, NO_HANDOFF),
+    ("i. an inherited HANDOFF.md, proven, and this session's store file", inherited_and_store,
+     (FOUND, "/handoffs/feature.md")),
+    ("i. an inherited HANDOFF.md, proven, archived by an earlier run", inherited_archived_before,
+     (COMPLETE, "/handoffs/_done")),
+    ("i. an inherited HANDOFF.md with an unstaged change", inherited_edited,
+     (INCOMPLETE, "its bytes differ from the index entry (an unstaged change)")),
+    ("i. an inherited HANDOFF.md main no longer keeps", inherited_dropped_on_main,
+     (INCOMPLETE, "has no HANDOFF.md")),
+    ("i. an inherited HANDOFF.md, origin unreadable", inherited_origin_unreadable,
+     (INCOMPLETE, "asking origin for its default branch and that branch's tip failed")),
+    ("i. an inherited HANDOFF.md, origin's tip not fetched", inherited_tip_not_fetched,
+     (INCOMPLETE, "is not in this repository yet")),
+    ("i. an unproven inherited HANDOFF.md and this session's store file",
+     inherited_edited_and_store,
+     (INCOMPLETE, "its bytes differ from the index entry (an unstaged change)")),
 ]
+# i. Whether each block prints a "left in place:" line for the inherited HANDOFF.md.
+LEFT_IN_PLACE = {name: want[0] != INCOMPLETE if isinstance(want, tuple) else True
+                 for name, _, want in CASES if name.startswith("i. ")}
+# i. The archive block on its own moves this session's store file before the proof fails; the
+# read-only block stops first, which is why Step 4 runs it first.
+ARCHIVE_MOVES_FIRST = {"i. an unproven inherited HANDOFF.md and this session's store file"}
+LEFT = "left in place: "
 # Cases that run with a shim on PATH, and cases that need permissions a root user ignores.
 SHIMS = {"e. a store path that cannot be resolved": "git-no-common-dir",
          "e. an unreadable store listing (find fails)": "find-fails"}
@@ -475,37 +583,62 @@ def scenario(shell: str, ro: str, arch: str, shims: dict[str, str], base_path: s
                       matches(line, want), f"want {want!r}\n     got {detail}")
                 check(f"{label}: ARCHIVE INCOMPLETE is never beside a success line",
                       not ("ARCHIVE INCOMPLETE" in out and any(s in out for s in SUCCESS)), detail)
+                ro_left = left_lines(out)
+                if name in LEFT_IN_PLACE:
+                    want_left = [f"{LEFT}{fx.top}/HANDOFF.md names another branch or worktree, "
+                                 "and it is inherited: the same file (mode 100644, blob "]
+                    check(f"{label}: i. the read-only block "
+                          + ("leaves HANDOFF.md in place" if LEFT_IN_PLACE[name] else
+                             "does not leave HANDOFF.md in place"),
+                          ([l[:len(want_left[0])] for l in ro_left] == want_left)
+                          == LEFT_IN_PLACE[name] and len(ro_left) <= 1, detail)
                 if line.startswith(FOUND):
-                    found_then_archive(shell, ro, arch, fx, run_env, label, line)
+                    found_then_archive(shell, ro, arch, fx, run_env, label, line, ro_left)
                 else:
-                    same_as_archive_block(shell, arch, fx, run_env, label, line)
+                    same_as_archive_block(shell, arch, fx, run_env, label, line, want, ro_left,
+                                          name in ARCHIVE_MOVES_FIRST)
             finally:
                 restore_permissions(fx.root)
 
 
+def left_lines(stdout: str) -> list[str]:
+    return [l for l in stdout.splitlines() if l.startswith(LEFT)]
+
+
 def same_as_archive_block(shell: str, arch: str, fx: Fx, env: dict[str, str], label: str,
-                          line: str) -> None:
+                          line: str, want: object, ro_left: list[str],
+                          moves_first: bool = False) -> None:
     """g. Where the read-only block finds nothing to archive, the archive block agrees."""
     rc, out, err = run(shell, arch, fx, env=env)
     got = last_line(out)
     detail = f"read-only: {line!r}\n     archive block: rc={rc} {out!r} {err!r}"
     if line.startswith(INCOMPLETE):
-        ok = got.startswith(INCOMPLETE)
+        reason = want[1] if isinstance(want, tuple) else line[len(INCOMPLETE):]
+        ok = got.startswith(INCOMPLETE) and reason in got
     else:
         ok = got == line
     check(f"{label}: g. the archive block prints the same outcome", rc == 0 and ok, detail)
-    check(f"{label}: g. the archive block archived nothing",
-          not re.search(r"^archived( a copy of HANDOFF\.md)?: ", out, re.M), detail)
+    check(f"{label}: i. the archive block prints the same left-in-place line",
+          left_lines(out) == ro_left, detail)
+    if not moves_first:
+        check(f"{label}: g. the archive block archived nothing",
+              not re.search(r"^archived( a copy of HANDOFF\.md)?: ", out, re.M), detail)
 
 
 def found_then_archive(shell: str, ro: str, arch: str, fx: Fx, env: dict[str, str],
-                       label: str, line: str) -> None:
+                       label: str, line: str, ro_left: list[str]) -> None:
     """c. After "handoff found", the archive block archives each file the line names, and the
-    read-only block run again agrees."""
+    read-only block run again agrees. i. An inherited HANDOFF.md it left in place is neither
+    named nor archived, and stays as it was."""
     named = [Path(x) for x in line[len(FOUND):-len(FOUND_TAIL)].split("; ")]
     check(f"{label}: c. every file the found line names exists", all(x.is_file() for x in named),
           line)
     contents = {x: x.read_bytes() for x in named if x.is_file()}
+    hmd = fx.wt / "HANDOFF.md"
+    kept = hmd.read_bytes() if ro_left and hmd.is_file() else None
+    if ro_left:
+        check(f"{label}: i. the found line does not name the inherited HANDOFF.md",
+              hmd not in named, line)
     rc, out, err = run(shell, arch, fx, env=env)
     got = last_line(out)
     detail = f"rc={rc} stdout={out!r} stderr={err!r}"
@@ -519,9 +652,17 @@ def found_then_archive(shell: str, ro: str, arch: str, fx: Fx, env: dict[str, st
             check(f"{label}: c. HANDOFF.md stays in the worktree", x.is_file(), detail)
         else:
             check(f"{label}: c. {x.name} is no longer in the store", not x.exists(), detail)
-    again, _, detail = run_ro(shell, ro, fx, f"{label} (run again)", env=env)
+    if kept is not None:
+        check(f"{label}: i. the archive block prints the same left-in-place line",
+              left_lines(out) == ro_left, detail)
+        check(f"{label}: i. the inherited HANDOFF.md is unchanged and not archived",
+              hmd.is_file() and hmd.read_bytes() == kept and kept not in archived, detail)
+    again, again_out, detail = run_ro(shell, ro, fx, f"{label} (run again)", env=env)
     check(f"{label}: c. the read-only block run again prints archive complete",
           again.startswith(COMPLETE), detail)
+    if kept is not None:
+        check(f"{label}: i. the read-only block run again leaves HANDOFF.md in place",
+              left_lines(again_out) == ro_left, detail)
 
 
 def other_outcomes(shell: str, ro: str, arch: str, base_path: str) -> None:
@@ -560,6 +701,12 @@ def main() -> int:
     if 'mv "$f" "$dest"' not in arch or 'cp "$f" "$dest"' not in arch:
         print("FAILED: the second bash block under Step 4 is not the archive block")
         return 1
+
+    # i. One proof of an inherited HANDOFF.md, word for word, in both blocks.
+    f_ro, f_arch = function_text(ro, "dv_inherited_handoff"), function_text(arch, "dv_inherited_handoff")
+    check("i. the read-only block defines dv_inherited_handoff", f_ro is not None)
+    check("i. the read-only block's dv_inherited_handoff is the archive block's, word for word",
+          f_ro is not None and f_ro == f_arch)
 
     # a. The read-only block holds no write; the same check flags the archive block.
     writes = writes_in(ro)

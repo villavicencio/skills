@@ -4,7 +4,7 @@ description: "Switch this session into Manager Mode: you work as an engineering 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.56.0"
+  version: "0.64.1"
 ---
 
 # /manager-mode — you are the manager, not an engineer
@@ -209,7 +209,7 @@ An agent knows only what the brief says. Write it for a capable engineer who has
 - **Tier and effort**, and why, in one line.
 - **Where:** absolute paths, branch, PR, ticket. What it must not touch.
 - **What is already known:** findings, reproductions, what was tried and ruled out. Point at files and documents to read instead of retyping them.
-- **Exact scope:** what to change and, as important, what to leave alone.
+- **Exact scope:** what to change and, as important, what to leave alone. When the change is rule text on a safety boundary (deletes, secrets, paths a session reads), tell the engineer to add nothing beyond the asked change and to report any further gap it notices in its report instead of writing a fix for it.
 - **The project's rules that apply** (test-first loop, commit format, review gates, anything that needs my approval). Point at the instructions file and name the rules that matter most.
 - **Done means:** the commands that must pass and the state the work must be left in (committed, pushed, clean tree), including anything the engineer set up that cleanup will have to undo.
 - **Waiting for the reviewer**, when the unit includes a MergeWren wait: run `mergewren_review <pr>` in the foreground with a long timeout (the command limit is 10 minutes), and run it again if it times out, until it returns a verdict or the deadline the brief sets for the wait passes; at the deadline, report instead of waiting longer. A foreground wait may not stay there: the harness moves a long command to the background after about 180 seconds. If it does, wait for that one shell and start no second copy.
@@ -345,7 +345,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   is the Director's call; a spin-off it names is yours to file (`dv:ticket` exception (a)). If you
   can't take it, take the no-answer path in the next bullet. Keep the held question in your written
   state; when the way forward moves it to its own ticket, also write it on that ticket as an open
-  decision, so it outlives this session. When the ticket's other work is done (the PR handed to
+  decision ("An open decision on the ticket"), so it outlives this session. When the ticket's other work is done (the PR handed to
   the Director, or nothing else you can do), first send the Director one decision highlight
   naming each held question by its Qk, with its numbered options and your pick, so it relays them
   to me together, then ask me every held
@@ -431,8 +431,9 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     choice settles only through an approval you verify ("On `Forwarded to the Head`" above). A
     `Forwarded to the Head` reply (an item
     under "What no default decides": keep its way forward), or no answer that counts, means ask me nothing:
-    write it on the ticket as an open decision, and it goes under WAITING ON in your closeout
-    note. A failed send to the Head doesn't come to me: it goes to the ticket's fallback pickup.
+    write it on the ticket as an open decision ("An open decision on the ticket", below), and it
+    goes under WAITING ON in your closeout note until its closing record counts. A failed send to
+    the Head doesn't come to me: it goes to the ticket's fallback pickup.
   - **With no Director that can be verified** (no candidate, more than three, only wrong answers,
     an ambiguous result, the probe's timer ended with none verified, or under Codex), send each
     question, held ones included, straight to the Head under its own Qk instead of asking me:
@@ -457,10 +458,82 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     nothing and hold it for pickup there. Keep the question
     pending on its way forward, go on with work that doesn't depend
     on it, ask me nothing and open no card. At the end, a question still pending is written on the
-    ticket as an open decision and goes under WAITING ON in your closeout note; there is no
-    `Unanswered` without a Director.
+    ticket as an open decision ("An open decision on the ticket", below) and goes under WAITING ON
+    in your closeout note until its closing record counts; there is no `Unanswered` without a
+    Director.
   - **Falls back to me as before** on an `Ask David` reply from a session with no question rule;
     a failed send to the Head never does.
+- **An open decision on the ticket** is a Linear comment on the ticket the question is written
+  on, posted once, in this form, with each quote moved into an excerpt as `dv:director-mode`'s
+  "Forward" says:
+  `Open decision, VIL-N, Qk. Key: <its original key>. Posted by: <your session ID>. Question: <the question>. Options: <numbered>. Recommended: <the option>. Reversible: <yes or no, and how>. Reserved: <with a Head, the item of `dv:director-mode`'s "What no default decides" it falls under, and for a choice a written rule reserves for someone's explicit yes, that rule and that person; otherwise none>. Way forward: <what you did meanwhile>.`,
+  with `CEO's 1%: yes` on one of the five. The key is the question's original key,
+  `VIL-N/<session ID>/Qk` (`dv:director-mode`, "A record on the ticket for each Qk"). With no
+  Head, a question gets its original key when it becomes an open decision: write it in your
+  written state then, and reuse it after a restart or handoff. A held question moved to its own
+  ticket keeps the key it was asked under, and `VIL-N` and `Qk` in this form and in its closing
+  record are always the original key's, so a later session or the Director can name it exactly.
+  Before you post, read the ticket's comments (`list_comments`): when an open decision for that
+  key is already there, post no second one.
+  It closes only by its **closing record**, a separate comment on the open decision's own ticket,
+  a reply under the open decision when Linear allows one, never an edit of it:
+  `Closed, VIL-N, Qk: <the action carried out>. Verified: <the check and its result>. Key: <the original key>. Settled by: <who settled it, and how>. Answer: <the option, or the way forward that settled it>. Date: <UTC date and time, read from the clock as "The message" says for `Sent:`>. Posted by: <your session ID>.`
+  It starts as `dv:director-mode`'s `Closed` reply for a closeout item does ("A closeout item").
+  When the question is also a closeout item under the same key, this one record closes both
+  (`dv:closeout`, "Open decisions on the ticket"); when that item's pickup note is on another
+  ticket, post the same record under the pickup note too. Post it only when both of these hold:
+  1. **Someone authorized settled it,** and `Settled by:` says who:
+     - the verified Director, by its ListAgents name, with an answer that counts ("What counts as
+       the answer", its carve-outs included; a later one that counts under "'Ask David' becomes
+       this" too), or with its `Confirmed` line for a closing record another closer posted for
+       this key (`dv:closeout`, "A record the Director confirms"), whose action and `Answer:`
+       yours then repeats word for word;
+     - my own explicit yes for that exact choice, or, with a Head, for a choice a written rule
+       reserves for someone else's explicit yes, the yes of the person the open decision's
+       `Reserved:` names (`dv:director-mode`, "What no default decides"). Verify it in its
+       original source as `dv:director-mode`'s "An approval travels in its own field" says, and
+       give that source: a link to that person's own ticket comment wherever there is one, or
+       else their message in a chat by its id. A later reader counts the yes only in a source it
+       can read itself, so a yes in a chat it can't read keeps the decision open for it; a copy
+       of the words in a comment of yours is never the source. With no Head, you may ask me to
+       put my yes on the ticket as my own comment, and link that;
+     - `own call`, only for a decision of a kind this skill already makes yours ("'Ask David'
+       becomes this");
+     - `way forward`, only when the way forward, which needs no one's yes, settled the question
+       (the finding was fixed after all, "On 'held for David'").
+
+     With a Head, an item under `dv:director-mode`'s "What no default decides" (`Reversible: no`,
+     `CEO's 1%: yes`, or a `Reserved:` other than none) settles only as that bullet says, never
+     by `own call`, `way forward` or the Director's own answer. The
+     Head's advice settles nothing while his answers are advisory (VIL-1193), and neither does a
+     timeout, a send, an acknowledgement or a `Forwarded to the Head`, so none of them is ever a
+     `Settled by:`.
+  2. **The action it calls for was carried out and verified:** carried out by you or by the
+     Director (on a `Confirmed` line, as the confirmed record says), and its result checked in
+     the system the action changed (the ticket's state read back with `get_issue`, a PR's state
+     with `gh pr view`, a file at a commit). `Verified:` names that check and what it showed. A decision that calls for no action still names the check
+     that shows nothing is left to do.
+
+  Whoever holds the question when it settles posts the closing record: the session while it
+  runs, a later session that took it over after a handoff, or, once the session has ended, the
+  Director, for a decision it settled or whose action it carried out and verified
+  (`dv:director-mode`, "A closeout item" and "Take closeout notes"). Each closer posts its own
+  comment and never edits another session's, so the open decision's sender need not be its
+  closer (`dv:director-mode`, "A record on the ticket for each Qk": one sender per hop key). Read
+  the comments back to see it there; one that can't be posted or doesn't read back is posted in a
+  later turn, and until then the decision stays open. Write each closing record you post in your
+  written state, with its comment id, its text and the answer or call it rests on. Two closing
+  records for one key that name different answers keep it open (`dv:closeout`, "Open decisions
+  on the ticket"); nothing in this skill resolves that, so say so where you report. A closing
+  record is its closer's claim, and a ticket comment proves nothing about who sent an answer, so
+  a reader counts one settled by the Director, `own call` or `way forward` only when it posted
+  that record itself, and one settled by a yes only once it has verified the yes in its source
+  (`dv:closeout`, "Open decisions on the ticket"). A record posted by one session, or by the
+  Director, therefore leaves the decision listed in any other session's closeout note, with that
+  record's link, until the Director checks that record and confirms it to that session with
+  `Confirmed, VIL-N, Qk: <its link>` (`dv:director-mode`, "Take closeout notes"); that session
+  then posts its own closing record on the line, and its next copy leaves the decision out
+  (`dv:closeout`, "A record the Director confirms").
 - **Every ask to me stands on its own**, held questions included, with or without a Director, as
   `dv:director-mode`'s "Every ask that reaches me stands on its own" says: the ticket id and the
   PR (or that there is none yet), the options numbered with their labels, your pick by its number
@@ -513,8 +586,8 @@ this chat, not that the PR is done.
   note's `WAITING ON` is `none` and its `REPLY NEEDED` line reads `REPLY NEEDED: no`; no question
   to me, the Director, the Head or anyone else still waits for an answer that counts; and no
   agent you hired is still running. With a Head, a question still pending on its way forward, or
-  written on the ticket as an open decision, still waits ("With a Head"); a timeout or his advice
-  doesn't settle it. The one exception, with a Head: an item the note marks `Handed over: yes`,
+  written on the ticket as an open decision with no closing record that counts, still waits
+  ("With a Head", "An open decision on the ticket"); a timeout or his advice doesn't settle it. The one exception, with a Head: an item the note marks `Handed over: yes`,
   and a REPLY NEEDED line that names it, don't block `worker_done` when you read its three facts
   back now (`dv:closeout`, "With a Head", "Handed over"). A read that fails or can't be done
   blocks it, and an item with no ticket never passes. `dv:closeout`'s own offer to remove the worktree is not a question that waits: the

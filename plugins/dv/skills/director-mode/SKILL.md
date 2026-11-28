@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.56.0"
+  version: "0.64.1"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -441,7 +441,11 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   with no error, whatever the ticket shows; otherwise leave its line out of your reply, and the
   session mails it. Such an item stays open until a reply under that pickup note (with none, a
   comment on the ticket) closes it: `Closed, VIL-N, Qk: <what was done>. Verified: <the check and
-  its result>.`, or `Closed, VIL-N, Qk: superseded by Qm: <why>.` While the closeout session runs,
+  its result>.`, or `Closed, VIL-N, Qk: superseded by Qm: <why>.` For an item that is also an open
+  decision on the ticket, the reply is `dv:manager-mode`'s closing record instead, which starts
+  the same way and adds its `Key:`, `Settled by:`, `Answer:`, `Date:` and `Posted by:` fields,
+  and it goes on the open decision's own ticket as that skill says ("An open decision on the
+  ticket"). While the closeout session runs,
   it posts that reply, once the action has been carried out (by it or by you) and it has verified
   the result in the system the action changed; once it has ended, you do, for an action you
   carried out and verified ("Take closeout notes"). A send, an acknowledgement, an answer or
@@ -1259,7 +1263,8 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
 - Check its claims cheaply before you act on them: the PR's state, the ticket's state, the
   worktree's verdict.
 - Bring each decision under "WAITING ON" to me with your recommendation, in the form "Every ask
-  that reaches me stands on its own" gives. With a Head, `dv:closeout` asks me nothing and sends
+  that reaches me stands on its own" gives, except an open decision whose closing record you
+  confirm (next bullet). With a Head, `dv:closeout` asks me nothing and sends
   its note only by SendMessage, once its probe has verified you ("With a Head" there). Its
   WAITING ON lists each open item with its key, the REPLY NEEDED question included. Take each as
   a question from that session ("Answer a worktree session's question"): decide it when it is
@@ -1269,7 +1274,33 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   An item stays open until its action is done and verified, so a later note from the session
   lists the items still open. Once that session has ended, its open items are yours to resume:
   act on an answer as "His answer" says, and post the `Closed` reply for each item whose action
-  you carried out and verified ("A closeout item").
+  you carried out and verified ("A closeout item"). With or without a Head, an open decision on
+  the ticket that you settle once its session has ended, or whose action you carry out and
+  verify then, gets `dv:manager-mode`'s closing record from you ("An open decision on the
+  ticket"); write it in your written state with its comment id, its text and the answer it rests
+  on, as that skill says. The ended session's last note still lists that decision, which holds
+  nothing back once the session has ended (the worktree's removal goes by that note's Worktree
+  line, below), and a later session's closeout lists it with your record's link until you
+  confirm the record to that session (next bullet).
+- **An open decision listed with a closing record.** A WAITING ON entry can name a closing record
+  that doesn't count for that session (`dv:closeout`, "Open decisions on the ticket"). Check that
+  record before you bring the entry to anyone. Confirm it only on a note that came by
+  SendMessage, since only that note gets your reply (`dv:closeout` sends every copy that names
+  such a record by SendMessage when its probe verifies you, "Deliver the note"; a copy typed into
+  your terminal or pasted gets no `Confirmed` line), and only when the record is in
+  `dv:manager-mode`'s closing form with the open decision's own key, its `Verified:` check, run by
+  you now, shows the action still standing, no other closing record for the key names another
+  `Answer:`, and its settlement is one you stand behind: an answer of yours that your written
+  state records, a call you may make yourself ("Answer a worktree session's question") and make
+  the same way now, or a way forward that needed no one's yes and settled it. With a Head, never
+  confirm an item under "What no default decides": only what its bullet names settles it, and
+  closeout counts a yes in any record. Confirm it by the line
+  `Confirmed, VIL-N, Qk: <that record's link>`, its `VIL-N` and `Qk` those of the record's
+  `Key:`, in your reply to the note (with a Head, your acknowledgement, below), and bring it to no
+  one. The line is your answer that counts: the session posts its own closing record on it and
+  leaves the decision out of its next copy (`dv:closeout`, "A record the Director confirms"), and
+  check 1 under "End a finished worktree session" waits for that copy. A record you can't confirm
+  leaves the entry an item like any other.
 - With a Head, closeout asks no removal question at all. With no Head, its own reply still
   brings its questions to me, except the removal question. Once it has sent its note to
   the session that answered its probe with the main checkout's path (you, when you answered it;
@@ -1287,13 +1318,18 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   "NOTICED, NOT FILED" with `dv:ticket`, under its exception (b) ("Filing without my
   confirmation"), and name the new ids in your reply to me.
 - Reply to a SendMessage note with one line saying you received it (with a Head, the
-  acknowledgement below), sent to the note's `from` address with `notify_when_idle: true` (check
+  acknowledgement below; with no Head, followed by a `Confirmed` line for each open decision
+  whose closing record you confirm, below), sent to the note's `from` address with `notify_when_idle: true` (check
   2 under "End a finished worktree session" relies on it). With a Head, that reply is the
   session's acknowledgement, and the session mails him each item the reply doesn't take within
   10 minutes of the note's send. Send it in the turn the note arrives, after your forwards. Its first line is `Closeout note received, <ticket id, or
-  the branch>: <the path on the note's Saved at: line>`, then one line for each Qk under its
-  WAITING ON: `Answer, VIL-N, Qk: <option>` for one you decided, or `Forwarded to the Head,
-  VIL-N, Qk: <the way forward>` for one your own mail delivered ("A closeout item"). In an
+  the branch>: <the path on the note's Saved at: line>`, then one line only for each Qk under
+  its WAITING ON that you decided or forwarded: `Answer, VIL-N, Qk: <option>` for one you
+  decided, or `Forwarded to the Head, VIL-N, Qk: <the way forward>` for one your own mail
+  delivered ("A closeout item"). Add `Confirmed, VIL-N, Qk: <the record's link>` once for each
+  open decision whose closing record you confirm (above), even when two of them share a Qk (two
+  earlier sessions' Q1): the session tells them apart by the link, whose record's `Key:` is one
+  decision's whole key. In an
   `Answer` line for a note with no ticket, its branch takes the place of `VIL-N`.
 - If any note asks for a reply (its `REPLY NEEDED` line), answer its question, deciding it as
   "Answer a worktree session's question" says (with a Head, one you don't decide goes to him
@@ -1421,22 +1457,20 @@ carries no session id or more than one, ends nothing.
    part its own `Handed over: yes` stands). An item with no ticket never passes this way, and a read
    that fails or can't be done fails the check. An item a copy marks `Handed over: no` that your
    own acknowledgement of that same copy forwarded is not reported as failed yet: the session
-   writes a new copy for it, so wait up to 10 minutes for that copy and check it instead.
+   writes a new copy for it, so wait up to 10 minutes for that copy and check it instead. The
+   same goes for an open decision your reply to that same copy confirmed with a `Confirmed` line
+   ("Take closeout notes"): the session posts its own closing record on it and writes a new copy
+   without it, so wait up to 10 minutes for that copy and check it instead. A new copy that still
+   lists it says why the session didn't use the line; the decision is then an item like any other,
+   and the check fails on it.
 2. **Idle after the note.** Your reply to the note went with `notify_when_idle: true`, so the
    session takes a turn to read it and the notice comes when that turn ends. The check holds
    when a `[Cross-session idle notice]` for that session arrives after the note's timestamp. A
    notice that the subscription expired fails it. `notify_when_idle` works only for a session
    on this machine, so a session on another host fails this check.
-3. **Nothing changed since the note.** The closeout recheck (below) passes against this note.
-   The session's transcript also has no message from me after the note's timestamp. The
-   transcript is the file `<session id>.jsonl` in
-   `~/.claude/projects/<the worktree path, with each character other than a letter or digit replaced by ->/`.
-   A message from me is a record with `"type":"user"` whose content is text, not a tool result,
-   or a record with `"type":"attachment"` whose attachment has `"type":"queued_command"` (a
-   message typed while the session was busy). Leave out a record marked `"isMeta":true` and one
-   whose `origin.kind`, on the record or on its attachment, is `peer` or `task-notification`;
-   every other such record counts as mine. If the file is missing, or has no record from after
-   the note's timestamp (so it may not be the live transcript), this check can't run.
+3. **Nothing changed since the note.** The closeout recheck (below) passes against this note,
+   and the transcript test (below) prints `RESULT: pass`: the session's transcript has no
+   message from me dated at or after the note's timestamp.
 4. **One session.** Both parts hold:
    - ListAgents lists the note's sender, and no other peer whose name is the worktree folder's
      basename, then `-`, then a suffix with no `-` in it.
@@ -1516,20 +1550,246 @@ of these hold:
   --format=%gd HEAD` shows that HEAD last moved before the note's timestamp. No output, or a
   move at or after the timestamp, fails it.
 - Step 1 lists no stash made on that branch.
-- If the worktree has a `HANDOFF.md`, it is a regular file, not a symlink, and `cmp` finds it
-  byte-identical to a regular file in `handoffs/_done/` under the git common directory's real path
-  (`pwd -P`), named `<branch slug>.<YYYYMMDDTHHMMSSZ>.md`, or with `-<n>` before `.md`, as
-  closeout's Step 4 archives it (`<branch slug>` as "Take closeout notes" gives it). A `handoffs` or `_done` that is
-  a symlink, a listing that fails, a `cmp` error, or no identical copy fails it. Step 1 leaves
+- The handoff check (below) ends with a line that starts `HANDOFF: pass`. Step 1 leaves
   `HANDOFF.md` out of its inventory, so without this a handoff edited after the note would pass.
+  It passes when the worktree has no `HANDOFF.md`, or has one that is a regular file, not a
+  symlink, and either `cmp` finds it byte-identical to a regular file in `handoffs/_done/` under
+  the git common directory's real path (`pwd -P`), named `<branch slug>.<YYYYMMDDTHHMMSSZ>.md`,
+  or with `-<n>` before `.md`, as closeout's Step 4 archives it (`<branch slug>` as "Take
+  closeout notes" gives it), or, with no such copy, its own reads prove it is the file the
+  worktree inherited and the default branch keeps, the proof closeout's Step 4 makes before it
+  leaves such a file in place (`dv:closeout`, "An inherited `HANDOFF.md`"). With a `HANDOFF.md`
+  there, a `handoffs` or `_done` that is a symlink or not a directory, a listing that fails, a
+  `cmp` error, or a proof that fails prints `HANDOFF: KEEP:` with the reason, and fails it.
 
 If the block can't run, or anything differs, keep the worktree, do not ask me to close it, and tell me. The
 recheck is only as good as closeout's inventory. The verdict line names each build-output line
-with the fingerprint Step 1 printed for it (a hash over its entries' paths, file contents and
-symlink targets), so a build-output file edited in place since the note changes that line and
-fails the check even when every count is the same. That line leaves out the per-kind counts, so a
-change only to the main checkout's copy of a build-output entry, which moves the entry between
-same, only here and different and leaves the fingerprint as it was, is not caught here.
+whole, as Step 1 printed it, so the word-for-word comparison covers its per-kind counts (same as
+the main checkout, only here, different, not examined) and its fingerprint (a hash over its
+entries' paths, file contents and symlink targets). A build-output file edited in place since the
+note changes the fingerprint, and a change only to the main checkout's copy that moves a
+build-output entry between same, only here and different, which leaves the fingerprint as it was,
+changes the per-kind counts. Either one fails the check even when the entry count is the same.
+Known limits: a change to the main checkout's copy that leaves the entry's kind as it was (a copy
+already different, edited again) changes neither, and the worktree's copy it would lose is the one
+the note already counts; and the per-kind counts are totals for each name, so changes to the main
+checkout's copies of two or more entries that offset each other (one entry moving from same to
+only here while another moves from only here to same, for one) leave every count and the
+fingerprint as they were, and the check passes.
+
+**The handoff check.** Run it from the main checkout, with `<worktree path>` the path the note's
+header names. It reads the worktree, its index, HEAD and origin now, and takes nothing from the
+note or from closeout's run, so a `HANDOFF.md` that closeout left in place passes only when every
+part of that proof holds on these reads. Origin names its default branch and that branch's tip
+itself, in one answer to `git ls-remote --symref origin HEAD`; the local `origin/HEAD` and local
+branches are not read. So a change since then to the file, its mode, the index or HEAD's copy, a
+different file or none at the tip origin now names for its default branch (also when origin has
+since made another branch its default), that tip not yet fetched here, or an origin that can't be
+read or doesn't name one default branch with one tip fails it, even when the note said safe. The
+function `dv_inherited_handoff` is closeout's Step 4 function word for word.
+
+```bash
+W="<worktree path>"
+TOP=""; GA=""; B=""; SLUG=""; WHY=""; NONE=""; MATCH=""
+if ! TOP=$(git -C "$W" rev-parse --show-toplevel) || [ -z "$TOP" ]; then WHY="git could not read the worktree's top"
+elif ! RW=$(cd "$W" >/dev/null 2>&1 && pwd -P) || ! RT=$(cd "$TOP" >/dev/null 2>&1 && pwd -P) || [ "$RW" != "$RT" ]; then WHY="$W is not the worktree's top"
+elif ! GCD=$(git -C "$TOP" rev-parse --git-common-dir) || ! GA=$(cd "$TOP" >/dev/null 2>&1 && cd "$GCD" >/dev/null 2>&1 && pwd -P) || [ -z "$GA" ]; then WHY="the git common directory could not be resolved"
+elif ! B=$(git -C "$TOP" branch --show-current); then WHY="git branch --show-current failed"
+fi
+if [ -z "$WHY" ]; then
+  if [ -n "$B" ]; then SLUG=$(printf '%s' "$B" | sed -e 's/%/%25/g' -e 's#/#%2F#g')
+  elif HS=$(git -C "$TOP" rev-parse HEAD) && [ -n "$HS" ]; then SLUG="detached-$HS"; fi
+  [ -n "$SLUG" ] || WHY="the handoff name could not be worked out"
+fi
+H="$TOP/HANDOFF.md"; S="$GA/handoffs"; D="$S/_done"
+if [ -n "$WHY" ]; then :
+elif [ ! -e "$H" ] && [ ! -L "$H" ]; then NONE=1
+elif [ -L "$H" ] || [ ! -f "$H" ]; then WHY="$H is a symlink or not a regular file"
+elif [ -L "$S" ] || [ -L "$D" ]; then WHY="$S or $D is a symlink"
+elif { [ -e "$S" ] && [ ! -d "$S" ]; } || { [ -e "$D" ] && [ ! -d "$D" ]; }; then WHY="$S or $D is not a directory"
+elif [ -d "$D" ]; then
+  # Only names closeout's Step 4 gives: <slug>.<YYYYMMDDTHHMMSSZ>.md, or with -<n> before .md.
+  if DL=$(find "$D" -maxdepth 1 -type f -name "$SLUG.*.md"); then
+    DSEEN=""
+    while IFS= read -r a; do
+      [ "$a" = __DL_END__ ] && { DSEEN=1; continue; }
+      [ -n "$a" ] || continue
+      m=${a##*/}; m=${m#"$SLUG".}; m=${m%.md}; t=${m%%-*}
+      case "$t" in ([0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) ;; (*) continue ;; esac
+      case "$m" in (*-*) case "${m#*-}" in (""|*[!0-9]*) continue ;; esac ;; esac
+      cmp -s "$a" "$H"; rc=$?
+      if [ "$rc" = 0 ]; then MATCH="$a"; elif [ "$rc" != 1 ]; then WHY="cmp failed on $a"; fi
+    done <<DL_END
+$DL
+__DL_END__
+DL_END
+    [ -n "$DSEEN" ] || WHY="the listing of $D could not be read"
+  else WHY="listing $D failed"; fi
+fi
+dv_inherited_handoff() {
+  IHOK=""; IHWHY=""; IHF="$TOP/HANDOFF.md"; IHTAB=$(printf '\t'); IHNL='
+'
+  if [ -L "$IHF" ] || [ ! -f "$IHF" ]; then IHWHY="it is not a regular file"; return; fi
+  if ! IHL=$(command ls -ld -- "$IHF") || [ -z "$IHL" ]; then IHWHY="reading its mode failed"; return; fi
+  case "$IHL" in
+    (-??[xs]*) IHWHY="its owner-execute bit is set, so it is not a plain 100644 file"; return ;;
+    (-*) ;;
+    (*) IHWHY="it is not a regular file"; return ;;
+  esac
+  if ! IHW=$(git -C "$TOP" hash-object --no-filters -- "$IHF") || [ -z "$IHW" ]; then IHWHY="hashing it failed"; return; fi
+  if ! IHI=$(git -C "$TOP" ls-files -s -v -- HANDOFF.md); then IHWHY="reading the index failed"; return; fi
+  case "$IHI" in
+    ("") IHWHY="the index has no entry for it (it is not tracked)"; return ;;
+    (*"$IHNL"*) IHWHY="the index has more than one entry for it (a conflict leaves one per stage)"; return ;;
+    (*"${IHTAB}HANDOFF.md") ;;
+    (*) IHWHY="the index entry is not for the path HANDOFF.md"; return ;;
+  esac
+  IHE=${IHI%"${IHTAB}HANDOFF.md"}; IHG=${IHE%% *}; IHE=${IHE#* }; IHM=${IHE%% *}; IHE=${IHE#* }
+  IHB=${IHE%% *}; IHS=${IHE#* }
+  if [ "$IHS" != 0 ]; then IHWHY="the index entry is conflicted (stage $IHS)"; return; fi
+  if [ "$IHG" != H ]; then IHWHY="the index entry carries the tag $IHG, not H (assume-unchanged or skip-worktree hides changes from git)"; return; fi
+  if [ "$IHM" != 100644 ]; then IHWHY="the index entry's mode is $IHM, not 100644"; return; fi
+  if [ "$IHB" != "$IHW" ]; then IHWHY="its bytes differ from the index entry (an unstaged change)"; return; fi
+  if ! IHH=$(git -C "$TOP" ls-tree HEAD -- HANDOFF.md); then IHWHY="reading HEAD's tree failed"; return; fi
+  if [ -z "$IHH" ]; then IHWHY="HEAD has no HANDOFF.md (it is only staged)"; return; fi
+  if [ "$IHH" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="the index entry differs from HEAD's (a staged change)"; return; fi
+  if ! IHR=$(git -C "$TOP" ls-remote --symref origin HEAD); then IHWHY="asking origin for its default branch and that branch's tip failed (git ls-remote --symref origin HEAD)"; return; fi
+  IHA=$(printf '%s\n' "$IHR" | awk -F '\t' '$(2) != "HEAD" { next } $(1) ~ /^ref: / { n++; d = substr($(1), 6); next } { t++; s = $(1) } END { if (n == 1 && t == 1 && d ~ /^refs\/heads\/./) print s " " substr(d, 12) }')
+  if [ -z "$IHA" ]; then IHWHY="origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD)"; return; fi
+  IHT=${IHA%% *}; IHD=${IHA#* }
+  if ! git -C "$TOP" cat-file -e "$IHT^{commit}" 2>/dev/null; then IHWHY="origin's tip of $IHD ($IHT) is not in this repository yet (fetch, then check again)"; return; fi
+  if ! IHO=$(git -C "$TOP" ls-tree "$IHT" -- HANDOFF.md); then IHWHY="reading the tree of $IHD failed"; return; fi
+  if [ -z "$IHO" ]; then IHWHY="$IHD at origin's tip $IHT has no HANDOFF.md"; return; fi
+  if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHD at origin's tip $IHT holds a different HANDOFF.md (other bytes, mode or type)"; return; fi
+  IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index, HEAD and $IHD at origin's tip $IHT"
+}
+if [ -n "$WHY" ]; then echo "HANDOFF: KEEP: $WHY"
+elif [ -n "$NONE" ]; then echo "HANDOFF: pass: the worktree has no HANDOFF.md"
+elif [ -n "$MATCH" ]; then echo "HANDOFF: pass: byte-identical to the archived copy $MATCH"
+else
+  dv_inherited_handoff
+  if [ -n "$IHOK" ]; then echo "HANDOFF: pass: no archived copy matches it, and it is inherited: $IHOK"
+  else echo "HANDOFF: KEEP: no archived copy in $D matches it, and it is not proven to be an inherited file the default branch keeps: $IHWHY"; fi
+fi
+```
+
+Only a last line that starts `HANDOFF: pass` passes. `HANDOFF: KEEP:` with its reason, any other
+last line, or no output at all fails the check: keep the worktree and tell me the reason.
+
+**The transcript test.** Run the block below; don't read the transcript by eye. The transcript
+is the file `<session id>.jsonl` in
+`~/.claude/projects/<the worktree path, with each character other than a letter or digit replaced by ->/`.
+A message from me is a record with `"type":"user"` whose content is not only tool results, or
+a record with `"type":"attachment"` whose attachment has `"type":"queued_command"` (a
+message typed while the session was busy). The test leaves out a generated record: one that
+carries any of these marks and no other value:
+
+- `"isCompactSummary":true`, the summary Claude Code writes when it compacts the context.
+- `"isMeta":true`, on the record or on its attachment, such as a skill's text, a system reminder
+  or a peer's message.
+- An `origin.kind`, on the record or on its attachment, of `peer` or `task-notification`.
+
+Every other such record counts as mine. So does a record with any other `origin` (`null` included),
+or with `isCompactSummary` or `isMeta` set to anything but `true` or `false` (`null` included),
+whatever marks it carries: `origin.kind` `human` is a message typed at a terminal, and a value not
+named here is not known to be generated. A message I type in an Orca chat carries no mark at all, so
+a record with no mark counts as mine. A record whose time is not in the form Claude Code writes, UTC
+ending in `Z` (`2026-11-28T12:00:00.000Z`), counts as dated after the note. The test ignores
+`turnOrigin`. It names what started the turn, not who wrote the record: a compaction summary takes
+the `turnOrigin` of the turn it was written in. Why: during VIL-1191's closeout, a compaction
+summary with `turnOrigin` `peer` and no `origin` counted as a message from me. These marks were read
+from 479 Claude Code transcripts on hal (versions 2.1.296 to 2.1.332) on 2026-11-28.
+
+`<worktree path>` is the path the note's header names, `<session id>` is the id the `from`
+process's command line carries, and `<note timestamp>` is the UTC time in the saved copy's file
+name ("The note's header, time and sender"). Write each value on its own line as it is, with no
+quotes or escapes: the quoted here-document passes it to the test unchanged, `$`, quotes and
+backticks included. If a value has a line break in it, don't run the block: the check can't run.
+
+```bash
+{ IFS= read -r W; IFS= read -r S; IFS= read -r NT; } <<'VALUES'
+<worktree path>
+<session id>
+<note timestamp>
+VALUES
+python3 -I - "$W" "$S" "$NT" <<'PY'
+import datetime, json, os, re, sys
+W, S, NT = sys.argv[1:4]
+UTC = datetime.timezone.utc
+def stop(why):
+    print("RESULT: cannot run (%s)" % why); sys.exit(2)
+if not re.fullmatch(r"\d{8}T\d{6}Z", NT): stop("the note timestamp is not YYYYMMDDTHHMMSSZ")
+try: note = datetime.datetime.strptime(NT, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+except ValueError: stop("the note timestamp is not YYYYMMDDTHHMMSSZ")
+if not re.fullmatch(r"[A-Za-z0-9-]+", S): stop("the session id is not letters, digits and -")
+if not W.startswith("/"): stop("the worktree path is not absolute")
+T = os.path.join(os.path.expanduser("~"), ".claude", "projects",
+                 re.sub(r"[^A-Za-z0-9]", "-", W.rstrip("/") or "/"), S + ".jsonl")
+try:
+    with open(T, encoding="utf-8") as f: lines = f.read().split("\n")
+except (OSError, UnicodeError) as e: stop("can't read %s: %s" % (T, e.__class__.__name__))
+if lines[-1] == "": lines.pop()
+def when(r):
+    ts = r.get("timestamp")
+    m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?Z", ts) if isinstance(ts, str) else None
+    if not m: return None
+    try: return datetime.datetime(*[int(g) for g in m.groups()], tzinfo=UTC)
+    except ValueError: return None
+def shape(v):
+    return "null" if v is None else {bool: "a boolean", str: "a string", int: "a number", float: "a number",
+                                     list: "a list", dict: "an object"}.get(type(v), "a value")
+later = mine = 0
+for n, line in enumerate(lines, 1):
+    try: r = json.loads(line)
+    except ValueError: stop("line %d of %s is not JSON" % (n, T))
+    if not isinstance(r, dict): stop("line %d of %s is not a record" % (n, T))
+    t = when(r)
+    if t is not None and t >= note: later += 1
+    a = r.get("attachment") if isinstance(r.get("attachment"), dict) else {}
+    if r.get("type") == "user":
+        m = r.get("message")
+        c = m.get("content") if isinstance(m, dict) else None
+        if isinstance(c, list) and c and all(isinstance(i, dict) and i.get("type") == "tool_result" for i in c):
+            continue
+        what = "user record"
+    elif r.get("type") == "attachment" and a.get("type") == "queued_command":
+        what = "queued command"
+    else:
+        continue
+    if t is not None and t < note: continue
+    marks, other = [], []
+    for name, d in (("isCompactSummary", r), ("isMeta", r), ("isMeta", a)):
+        v = d.get(name)
+        if v is True: marks.append(name)
+        elif name in d and v is not False: other.append("%s is %s" % (name, shape(v)))
+    for d in (r, a):
+        if "origin" not in d: continue
+        o = d["origin"]
+        k = o.get("kind") if isinstance(o, dict) else None
+        if k in ("peer", "task-notification"): marks.append("origin " + k)
+        elif k == "human": other.append("origin human")
+        elif isinstance(o, dict): other.append("origin.kind is " + shape(k))
+        else: other.append("origin is " + shape(o))
+    stamp = r.get("timestamp") if t is not None else "(no readable time)"
+    if marks and not other:
+        print("GENERATED", n, stamp, what + ":", ", ".join(marks))
+    else:
+        mine += 1
+        print("MINE", n, stamp, what + (": " + ", ".join(other + marks) if other or marks else ""))
+if later == 0: stop("no record in %s is dated at or after the note, so it may not be the live transcript" % T)
+print("RESULT: fail" if mine else "RESULT: pass"); sys.exit(1 if mine else 0)
+PY
+```
+
+`MINE` lines are the records that count as mine, each with its line number, its time (or
+`(no readable time)`), its kind, its marks, and each other value it carries, named by its field
+and the type of value (`origin human`, `isMeta is a string`), never by the value's text.
+`GENERATED` lines are the generated records it left out, with their marks. It lists no other
+record. Only
+`RESULT: pass` (exit 0) passes check 3. `RESULT: fail` (exit 1) is a message from me.
+`RESULT: cannot run` (exit 2: an input that isn't one, a transcript that is missing or can't be
+read, a line in it that isn't a JSON record, a blank line before the last included, or no record
+dated at or after the note, so it may not be the live transcript) fails the check too, and so does output with no `RESULT:` line.
 
 **Before asking me to close it.** Run the global removal procedure's step 2 checks on this
 worktree (the Git bullet "Remove a finished Orca worktree yourself…"), all of them; its "no

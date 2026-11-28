@@ -7,7 +7,7 @@ with a closing record that counts out of its note's WAITING ON, and so out of RE
 other skills have no behaviour changes apart from two cross-references in `dv:director-mode`;
 their version moves to `0.56.0` only because the suite is released as one plugin.
 
-Numbering: 0.56.0 follows 0.55.0 (skills PR 135, merged).
+Numbering: 0.56.0 follows 0.55.2 (skills PR 140, merged); open skills PR 136 also claims 0.56.0, so whichever merges second takes the next free version.
 
 Why: nothing said how an open decision on a ticket is closed once the question is settled, so an
 answered and acted-on question kept WAITING ON open, and the Director's check 1 under "End a

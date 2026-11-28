@@ -53,13 +53,15 @@ closeout could not reach `safe` and the worktree could not be removed (VIL-1264)
     `handoff found`, the archive block runs in the same turn; if it is refused or prints nothing,
     the archive is not confirmed, and the handoff is not moved or copied any other way. After
     anything else, Step 4 stops and archives nothing.
-  - "The archive is confirmed only when" now reads Step 4's result as the last line of the last
-    block it ran, names `handoff found` as not confirming, and splits the failure list by block.
+  - "The archive is confirmed only when" now reads Step 4's result as the last line it printed,
+    from either block, names `handoff found` as not confirming, and splits the failure list by
+    block.
   - "An inherited `HANDOFF.md`" speaks of both blocks and says that a failed proof stops Step 4 in
-    the read-only block, before anything moves, so this session's store handoff stays in the store.
-  - Step 3, "The note follows Step 4": case 1 reads Step 4's last line as the last line of the last
-    block it ran; case 2 adds `handoff found, not archived yet: …` with no archive-block result
-    after it.
+    the read-only block, before anything moves, so this session's store handoff stays in the store
+    (it is archived as always when the proof holds).
+  - Step 3, "The note follows Step 4": case 1 reads Step 4's last line as the last line it
+    printed, from either block; case 2 adds `handoff found, not archived yet: …` with no
+    archive-block result after it.
   - "With a Head", "The losses": an open losses item closes once Step 4's last line is one of its
     two success lines (it said "printed", which a later failing block could contradict).
 - **Tests.**
@@ -83,9 +85,12 @@ closeout could not reach `safe` and the worktree could not be removed (VIL-1264)
   merged into it, it was refused 2 of 2, so a headless closeout that has a handoff to archive still
   ends "not confirmed". Probes put the trigger in what only the archive block has (its archive
   section or the check after its loop), not in the `mv`, `cp` or `mkdir` text.
-- "No command writes a file" is about the block's own commands. For an inherited `HANDOFF.md`
-  the proof runs `git ls-remote` against origin, which over SSH or HTTPS can let ssh or a
-  credential helper write their own files, as the archive block's proof already can.
+- "No command writes a file" is about the block's own commands, not what git may do under them,
+  in either block. For an inherited `HANDOFF.md` the proof runs `git ls-remote` against origin,
+  which over SSH or HTTPS can let ssh or a credential helper write their own files; in a partial
+  clone, the proof's reads of origin's tip can fetch missing objects into `.git/objects`; and with
+  `core.fsmonitor` on, `git status` can start the fsmonitor daemon, which makes its socket in
+  `.git`.
 - A missing here-doc sentinel is not tested: bash and zsh both fall back to another temp directory
   when TMPDIR cannot be written, so a test cannot make one fail.
 - An unattended, supervised Orca worker was not live-checked.
@@ -94,10 +99,11 @@ closeout could not reach `safe` and the worktree could not be removed (VIL-1264)
 
 - `python3 tooling/evals/test_closeout_step4_archive.py`: OK (34 states plus the main checkout and
   outside a repo, bash and zsh). Pointed at main's closeout `SKILL.md` it stops (Step 4 has one
-  block); pointed at the branch's pre-merge text it fails 42 checks. It also fails on each of these
-  changes to the read-only block: an added `mv`, the proof's result ignored, the `left in place:`
-  line removed, a failed proof ignored, one word of the function changed, a `git fetch` in the
-  proof, and `handoff found` printed before a failure. Before the merge it failed on each of 11
+  block); pointed at the branch's pre-merge text it fails 26 checks, every one an inherited
+  `HANDOFF.md` check. It also fails on each of these changes to the read-only block: an added
+  `mv`, the proof's result ignored, the `left in place:` line removed, a failed proof ignored, one
+  word of the function changed, a `git fetch` in the proof, and `handoff found` printed before a
+  failure. Before the merge it failed on each of 11
   other changes (an `mv`, a redirect to a file, the found branch, the non-regular-entry check, the
   duplicate check removed or forced, plain `git status`, an exit 1, no output, the ambiguity check,
   a `_done` listing failure ignored).

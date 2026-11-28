@@ -39,7 +39,7 @@ finds a handoff. These checks run the fenced bash blocks the skill actually ship
      Not proven (an unstaged change, main no longer keeping it, an origin that cannot be read,
      origin's tip not fetched here) both blocks print ARCHIVE INCOMPLETE with the same reason; with
      this session's store file there too, the read-only block stops before anything moves, while
-     the archive block on its own moves the store file first
+     the archive block on its own moves the store file first (checked)
 
 Not covered: a here-doc whose sentinel is missing. bash and zsh both fall back to another
 temp directory when TMPDIR cannot be written, so a test can't make one fail.
@@ -605,6 +605,16 @@ def left_lines(stdout: str) -> list[str]:
     return [l for l in stdout.splitlines() if l.startswith(LEFT)]
 
 
+def reason_of(line: str) -> str:
+    """What an ARCHIVE INCOMPLETE line says failed, without the block's own closing words. The
+    read-only block's own check on this session's store slot reads as the archive block's check
+    that the store file is gone afterwards: where it fires, the store file stays in both."""
+    reason = re.sub(r" — (nothing archived; )?offer no removal until this is fixed$", "",
+                    line[len(INCOMPLETE):])
+    return reason.replace(" is in the store but was not read as this session's handoff",
+                          " is still in the store")
+
+
 def same_as_archive_block(shell: str, arch: str, fx: Fx, env: dict[str, str], label: str,
                           line: str, want: object, ro_left: list[str],
                           moves_first: bool = False) -> None:
@@ -613,14 +623,16 @@ def same_as_archive_block(shell: str, arch: str, fx: Fx, env: dict[str, str], la
     got = last_line(out)
     detail = f"read-only: {line!r}\n     archive block: rc={rc} {out!r} {err!r}"
     if line.startswith(INCOMPLETE):
-        reason = want[1] if isinstance(want, tuple) else line[len(INCOMPLETE):]
-        ok = got.startswith(INCOMPLETE) and reason in got
+        ok = got.startswith(INCOMPLETE) and reason_of(got) == reason_of(line)
     else:
         ok = got == line
     check(f"{label}: g. the archive block prints the same outcome", rc == 0 and ok, detail)
     check(f"{label}: i. the archive block prints the same left-in-place line",
           left_lines(out) == ro_left, detail)
-    if not moves_first:
+    if moves_first:
+        check(f"{label}: i. the archive block on its own moves this session's store file first",
+              bool(re.search(r"^archived: \S*/handoffs/feature\.md -> ", out, re.M)), detail)
+    else:
         check(f"{label}: g. the archive block archived nothing",
               not re.search(r"^archived( a copy of HANDOFF\.md)?: ", out, re.M), detail)
 

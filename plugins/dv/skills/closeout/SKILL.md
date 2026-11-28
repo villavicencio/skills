@@ -615,8 +615,8 @@ decides what comes next:
 
 - One of the two success lines, `(no handoff for this session — nothing to archive)` or
   `archive complete: this session's handoff is in <store>/_done` (`_done` already holds a handoff
-  archived under this branch's name, and nothing is left to archive): Step 4 is done. Don't run
-  the archive block.
+  archived under the name `/pickup` looks for, and nothing is left to archive): Step 4 is done.
+  Don't run the archive block.
 - `handoff found, not archived yet: <each file> — run Step 4's archive block next`: run the
   archive block, in the same turn. It makes every check again itself, and its last line is Step
   4's result. If the archive block is refused or prints nothing, Step 4 ends on the `handoff
@@ -1009,8 +1009,8 @@ LIST_END
 fi
 ```
 
-The archive is confirmed only when Step 4's last line in this turn, the last line of the last
-block it ran, is one of its two success lines: `archive complete: this session's handoff is in
+The archive is confirmed only when Step 4's last line in this turn, the last line it printed,
+is one of its two success lines: `archive complete: this session's handoff is in
 <store>/_done` or `(no handoff for this session — nothing to archive)`. Either block can print
 them: the read-only block when nothing needs archiving, the archive block after it archived. The
 `archived:` and `left in place:` lines alone do not confirm it, and neither does `handoff found,
@@ -1043,12 +1043,12 @@ yes covers every one, Step 2), skip this step and say the handoff was left where
 the default branch, so a new worktree checks out the default branch's copy, which names the
 default branch and the main checkout. That file is not this session's handoff, and removing the
 worktree loses nothing of it while the default branch holds the same bytes. This session's own
-handoff in the store is archived as always (the read-only block reports it as found, and the
-archive block's loop takes the store's entries first). Each block leaves such a file in place,
-untouched, and can end with one of its two success lines (`archive complete: …`, or `(no handoff
-for this session — nothing to archive)` when there was none to archive), only when the function
-`dv_inherited_handoff`, the same text in both blocks, proves all of this on reads made in this
-run: one regular file at the path `HANDOFF.md`, mode `100644`, with the same bytes
+handoff in the store is archived as always when the proof holds (the read-only block reports it
+as found, and the archive block's loop takes the store's entries first). Each block leaves such a
+file in place, untouched, and can end with one of its two success lines (`archive complete: …`,
+or `(no handoff for this session — nothing to archive)` when there was none to archive), only
+when the function `dv_inherited_handoff`, the same text in both blocks, proves all of this on
+reads made in this run: one regular file at the path `HANDOFF.md`, mode `100644`, with the same bytes
 (hashed with no filters) in the worktree, in a single plain index entry (stage 0, no
 assume-unchanged or skip-worktree flag), at HEAD and at the tip of origin's default branch, a
 commit already in this repository (a fetch, such as Step 1's, must have brought it). Origin
@@ -1194,7 +1194,7 @@ turn. Only the first case names a removal command:
 1. Step 2 said safe to delete, or said safe once you accept losing and my answer for those
    losses is given (my yes, the recheck matching, Step 5; or a standing yes that covers every
    one, Step 2, "A standing yes for the losses"), and Step 4's last line in this turn (the last
-   line of the last block it ran) is one of its two success lines: the Worktree line is Step 2's
+   line it printed) is one of its two success lines: the Worktree line is Step 2's
    verdict word for word, with nothing added to it (the Director's recheck compares it word for
    word; say who accepted which losses elsewhere in the note: for a standing yes, one `Standing
    yes for` line per loss, under the Not checked line), and CLEANUP names the removal command

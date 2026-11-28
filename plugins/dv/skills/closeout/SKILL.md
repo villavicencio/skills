@@ -1384,7 +1384,8 @@ else in either. With no ticket, or when either check fails, the subject is `clos
 The body is the item as "Forward" gives it, its keys on the first line, the CEO's 1% marked, an
 `Approved by:` field asked for where an approval is needed, quotes in excerpts, and it asks him to
 reply `Answer from the Head, VIL-N, Qk: <option>`. Each send takes a hop key of this session's own
-that no send has used: `VIL-N/<session ID>/Hk` (the session ID as `dv:director-mode` defines it, "A record on the ticket for each Qk"), with k above every k this session has sent under
+that no send has used: `VIL-N/<session ID>/Hk`, where `<session ID>` is the one `dv:director-mode`
+defines ("A record on the ticket for each Qk"), with k above every k this session has sent under
 (the `Mail:` lines of its saved copies, and this turn's sends), even for an item whose key is this
 session's, rather than its original key, which an earlier send may have used. Only the session
 whose ID is in a hop key mails under it, so two sessions never mail under one key. Nothing on the

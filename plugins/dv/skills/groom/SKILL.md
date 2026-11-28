@@ -617,9 +617,9 @@ Then, for the parts below, the result is either an edit-list item (step 7) or an
   forks-only mode with a Head, his ("From a worktree session", under "Forks-only mode"). This is
   the one statement of who settles a target; the other mentions here and in `dv:manager-mode`
   point to it. While the Head's answers are advisory (VIL-1193), a target the Head decides stays
-  pending, whatever he answers, and my yes relayed by him settles it no more than his own answer
-  does: that yes settles only keeping a 13 whole and creating a milestone. Do not
-  confirm one for me, and do not make up one for a check you propose. Bring it to the interview
+  pending, whatever he answers, even when he relays my yes: a relayed yes settles only keeping a
+  13 whole and creating a milestone. Do not
+  confirm a target for me, and do not make up one for a check you propose. Bring it to the interview
   with any measured figures beside it. Only when I decline to set it, or say I cannot yet, write it
   as "proposed, not confirmed" and list it under Needs you in the report.
 - **Comment evidence.** When a Scope step depends on evidence that sits in a comment, link to that

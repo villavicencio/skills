@@ -298,8 +298,8 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   comes from the clock at the send: run `date -u +%Y-%m-%dT%H:%MZ` just before it, with no other
   step between the read and the send, and write what it prints, never a time you wrote
   earlier or took from your written state. A SendMessage send is not a shell command, so the read
-  is its own shell call right before the SendMessage; for an `orca orchestration send`, the read
-  is in the same shell call as the send.
+  is its own shell call right before the SendMessage; for an `orca orchestration send`, the read,
+  the body file it goes into and the send are one shell call.
 - **Mail before a card, always** (with or without a Head). An open question card
   (AskUserQuestion) blocks this session's turn, Orca has no command to answer or dismiss one, and
   mail to and from the session queues behind it (`orca orchestration send` warns "Queued behind an
@@ -416,7 +416,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     fallback pickup (`dv:director-mode`, "A record on the ticket for each Qk"), not to me.
   - **Unanswered at the end.** When the ticket's other work is done, send the Director, for each
     question still without an answer that counts (a held kind and a forwarded one included),
-    `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as the Question's rule says>. Head advice (advisory only): <his option and note, with its message id, for a question you sent straight to him; none otherwise>.`,
+    `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as "The message" says>. Head advice (advisory only): <his option and note, with its message id, for a question you sent straight to him; none otherwise>.`,
     and wait for it as for a question. The key is the question's original one, and the advice line
     is advice only: the Director may decide within its own authority, and a Head-only choice stays
     pending. Its `Answer` is the Director's own decision, which may follow

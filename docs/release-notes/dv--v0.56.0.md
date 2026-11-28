@@ -23,15 +23,15 @@ None did harm there. Each would make a real question harder to trace or settle.
   format and a `Re-sent: yes` send, is a read of `date -u +%Y-%m-%dT%H:%MZ` made just before the
   send with no other step between them, never a time written earlier. A SendMessage send is not a
   shell command, so the read is its own shell call right before it; for an
-  `orca orchestration send`, it is in the same shell call as the send.
+  `orca orchestration send`, the read, the body file and the send are one shell call.
 - **`dv:closeout`, "With a Head", "Mail to him".** The hop key's `<session ID>` points to the same
   `dv:director-mode` definition. No new rule.
 - **`dv:groom`, step 3, "Targets".** The one statement of who settles a count target (today's
   rule, unchanged): David sets it, or in forks-only mode with a Head the Head does, and while the
-  Head's answers are advisory (VIL-1193) it stays pending whatever he answers. His relayed yes from
-  David settles only keeping a 13 whole and creating a milestone, not a target. The other mentions
-  in `dv:groom` (the list of what only David sets, under "Forks-only mode", and the fork list in "From a worktree
-  session") and in `dv:manager-mode` ("With a Head") now point to it.
+  Head's answers are advisory (VIL-1193) it stays pending whatever the Head answers. David's yes,
+  relayed by the Head, settles only keeping a 13 whole and creating a milestone, not a target. The other mentions
+  in `dv:groom` (the list of what only David sets, under "Forks-only mode", and the fork
+  list in "From a worktree session") and in `dv:manager-mode` ("With a Head") now point to it.
 
 ## Not in this release
 

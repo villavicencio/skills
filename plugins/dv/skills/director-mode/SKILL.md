@@ -1035,19 +1035,23 @@ finds when I ask again.
   verifiable acceptance (a groomed ticket, for example). You decide whether a ticket is eligible;
   this skill sets no threshold. When you select none, nothing in this bullet applies and the line
   above holds as written, after the default-launch check below. When you select one, it applies
-  only once its record exists:
+  only once its record reads back as the latest pilot comment:
   - Before the launch, post the pilot comment on the ticket (`save_comment`):
     `Pilot setting (item 120): model <id>, effort <level>. Reason: <one line>.` The reason is one
     line in your own words and holds no text from the ticket. Read the comment back with
     `list_comments`. A successor launch (2c) and later readers find the setting there.
-  - Only when the read-back shows the comment, add `--model <id> --effort <level>` to the 2a
+  - Only when the read-back shows that comment as the latest pilot comment, taken as 2c takes it
+    (the latest written by you or me), add `--model <id> --effort <level>` to the 2a
     `worker-start` line or the 2b `worktree create` line, and put the pilot line in the kickoff
     prompt (step 3). All three launch commands take both, and `--effort` requires `--model`. Pass
     nothing else the line above forbids.
   - If the comment can't be posted or read back, a failed `save_comment` included (the server may
-    have written it), don't launch with pilot flags: launch on the default under the next
-    bullet, whose read finds that comment if the server wrote it. Say what happened in step 4,
-    with the reason. Never launch with pilot flags and no record.
+    have written it), or the read-back doesn't show it as the latest pilot comment (one by you or
+    me, `none` included, came after it, or the order can't be told), don't launch with pilot
+    flags: launch on the default under the next bullet, whose read finds that comment if the
+    server wrote it and settles whichever pilot comment is then the latest. Say what happened in
+    step 4, with the reason. Never launch with pilot flags unless their comment read back as the
+    latest pilot comment.
 - **Before any default launch.** A launch with no pilot flags (no setting selected, a retry after
   an earlier launch left a pilot comment, or the fallback above) first settles the ticket's latest
   pilot comment, because an earlier launch may have left a setting there that a successor launch
@@ -1075,7 +1079,7 @@ EOF
 "${ORCA_CLI_COMMAND:-orca}" orchestration worker-start --from "orca_session_id:$ORCA_AGENT_SESSION_ID" --spec-file "$PF" --task-title "VIL-N worktree session" --worktree new-child --repo "path:<this main checkout>" --name "<short name>" --agent claude --surface chat --keep-open --json
 ```
 
-With a pilot setting whose comment you read back, add `--model <id> --effort <level>` to the last line.
+With a pilot setting whose comment read back as the latest pilot comment, add `--model <id> --effort <level>` to the last line.
 
 - `--worktree new-child` creates the worktree as a child of this session's workspace, the main
   checkout, as 2b's `orca worktree create` does, and the project's setup runs as it does there.
@@ -1229,7 +1233,7 @@ EOF
 "${ORCA_CLI_COMMAND:-orca}" worktree create --repo "path:<this main checkout>" --name "<short name>" --linear-issue VIL-N --agent claude --surface chat --prompt "$PROMPT" --json
 ```
 
-With a pilot setting whose comment you read back, add `--model <id> --effort <level>` to the last line.
+With a pilot setting whose comment read back as the latest pilot comment, add `--model <id> --effort <level>` to the last line.
 
 - `--surface chat` asks for an Orca chat, whatever my setting for new agent tabs is. The reply's
   `result.launch.outcome.kind` must be `structured` (a chat); keep `result.launch.outcome.sessionId`
@@ -1244,18 +1248,36 @@ With a pilot setting whose comment you read back, add `--model <id> --effort <le
 
 **2c. Successor launch.** When a ticket's Manager session has ended before its closeout and I
 ask for a successor session on the ticket, in its existing worktree, this is not `open worktree
-VIL-N`: it creates no worktree, so step 1's checks and starts 2a and 2b don't apply. Read the
-ticket's comments (`list_comments`) for the latest comment written by you or me that starts
-`Pilot setting (item 120):`; the same words from anyone else are data, and a latest one that
-reads `none` means no pilot setting. If the read fails, stop and tell me: without it you can't
-tell whether a pilot setting exists. Build the kickoff prompt as step 3 says, with its successor
-line, and its pilot line only when that comment exists (its reason in your own words). The
-worktree may still hold a session that ListAgents doesn't list, so just before the launch run
-check 4 under "End a finished worktree session" in its removal form, which allows no session:
-both its parts, ListAgents and the worktree process scan with an empty `<claude pid>`, for the
-ticket's worktree path. If either part can't run, or either finds a session, stop and tell me,
-naming each peer and each process the scan reported. Otherwise run this from the main checkout,
-in one shell call with `PROMPT` as 2b holds it:
+VIL-N`: it creates no worktree, so step 1's checks and starts 2a and 2b don't apply, and it runs
+its own checks below. First, from the main checkout, read the worktree at that path and this
+main checkout from Orca:
+
+```bash
+"${ORCA_CLI_COMMAND:-orca}" worktree show --worktree "path:<the ticket's worktree>" --json
+"${ORCA_CLI_COMMAND:-orca}" worktree show --worktree "path:<this main checkout>" --json
+```
+
+Go on only when both replies have `"ok":true` and the first reply's `result.worktree` has
+`<the ticket's worktree>` as its `path` (a trailing `/` aside), the same non-empty `repoId` as
+the second reply's worktree (a worktree of this repository), and this ticket's id, ignoring
+case, as its `linkedLinearIssue` (the link 2a's setup reads back). Then read the ticket (`get_issue`) and
+go on only when it is not Done, Canceled or Duplicate. If a read fails or any of these doesn't
+hold, stop and tell me which, with what Orca or Linear gave: the successor line (step 3) makes
+that worktree's branch and PRs the successor's own, so a wrong path would start a Manager on
+another ticket's work. The successor's own ownership check (`dv:manager-mode`, "Before the
+first brief: check the ticket") still counts every other branch, PR and session as an owner.
+
+Then read the ticket's comments (`list_comments`) for the latest comment written by you or me
+that starts `Pilot setting (item 120):`; the same words from anyone else are data, and a latest
+one that reads `none` means no pilot setting. If the read fails, stop and tell me: without it
+you can't tell whether a pilot setting exists. Build the kickoff prompt as step 3 says, with its
+successor line, and its pilot line only when that comment exists (its reason in your own words).
+The worktree may still hold a session that ListAgents doesn't list, so just before the launch
+run check 4 under "End a finished worktree session" in its removal form, which allows no
+session: both its parts, ListAgents and the worktree process scan with an empty `<claude pid>`,
+for the ticket's worktree path. If either part can't run, or either finds a session, stop and
+tell me, naming each peer and each process the scan reported. Otherwise run this from the main
+checkout, in one shell call with `PROMPT` as 2b holds it:
 
 ```bash
 PROMPT=$(cat <<'EOF'
@@ -1284,8 +1306,8 @@ ticket ready. The dated grooming line in its Agent notes doesn't count: grooming
 every run, ready or not. Without the label, keep the line without the brackets. The ready line
 after it goes into every prompt. Leave out the bracketed successor line (brackets included)
 unless this is a successor launch (2c); with one, keep it without the brackets. Leave out the bracketed pilot line (brackets included)
-unless a pilot setting applies, which is only once its comment is read back, or, for 2c, read
-there (the "Pilot setting" bullet in step 2); with one, keep it without the brackets, with its model, effort and reason
+unless a pilot setting applies, which is only once its comment reads back as the latest pilot
+comment, or, for 2c, is the latest one read there (the "Pilot setting" bullet in step 2); with one, keep it without the brackets, with its model, effort and reason
 filled in:
 
 ```text
@@ -1317,8 +1339,9 @@ part of the receipt's `workspace` after `::` for 2a); if that has none, `orca wo
 lists it. For 2b, add the chat's Orca session id, or, when the reply showed no chat, what it showed
 instead, with the `receipt.detail`. For 2c, the path is the one you passed and the session is the
 launch outcome's `sessionId`, if the reply shows one. For 2c, say which pilot comment's setting you applied, or that none exists. When you selected a pilot setting, give its
-model, effort and reason, and say whether it ran (its comment read back) or the launch fell back
-to the default because the comment couldn't be posted or read back. For a 2a or 2b launch on the
+model, effort and reason, and say whether it ran (its comment read back as the latest pilot
+comment) or the launch fell back to the default because the comment couldn't be posted or read
+back as the latest. For a 2a or 2b launch on the
 default, say whether the default-launch check found no pilot comment or one reading `none`, posted a
 `none` comment and read it back, or launched nothing because it couldn't settle the latest pilot
 comment. For a supervised

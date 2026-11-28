@@ -2,18 +2,21 @@
 
 Minor release. `dv:director-mode` can launch a ticket's Manager on a chosen model and effort under
 the Head of Skills' model-selection pilot (his item 120). A pilot setting applies only once its
-ticket comment is posted and read back. Before any launch on the default (no setting selected, a
-retry after an earlier launch, or the fallback when that comment can't be posted or read back),
-the Director reads the ticket's latest pilot comment; when it still names a model or the read
-can't settle it, the Director posts a `none` comment, reads it back, and launches only once that shows as the latest, and
-launches nothing if it can't. A successor launch takes the setting from the latest pilot comment, after
-running the removal form of the existing one-session check (ListAgents and the worktree process
-scan), and `dv:manager-mode` checks the running session against the setting. Every other launch
+ticket comment is posted and reads back as the latest pilot comment. Before any launch on the
+default (no setting selected, a retry after an earlier launch, or the fallback when that comment
+can't be posted or read back as the latest), the Director reads the ticket's latest pilot
+comment; when it still names a model or the read can't settle it, the Director posts a `none`
+comment, reads it back, and launches only once that shows as the latest, and launches nothing if
+it can't. A successor launch first checks with `orca worktree show` that the path is a worktree
+of this repository linked to the ticket, and that the ticket is not Done, Canceled or Duplicate;
+it takes the setting from the latest pilot comment, after running the removal form of the
+existing one-session check (ListAgents and the worktree process scan), and `dv:manager-mode`
+checks the running session against the setting. Every other launch
 passes no `--model` and no `--effort`, and Manager Mode expects Opus at high effort. The
 other fourteen skills have no changes; their version moves to `0.67.0` only because the suite is
 released as one plugin.
 
-Numbering: 0.67.0 follows 0.63.1 (skills PR 143, merged). The Director assigned it; 0.64.0 to
+Numbering: 0.67.0 follows 0.64.0 (skills PR 145, merged). The Director assigned it; 0.65.0 and
 0.66.0 are not used in this release.
 
 Why: the Director's launch procedure forbade `--model` and `--effort`, so a cheaper launch that
@@ -26,11 +29,14 @@ warned whenever a session was not Opus at high effort.
   `--setup` or `--branch`" line keeps its rule and names one exception, a pilot setting. A new
   "Pilot setting" bullet: when the Director selects a model and effort for a ticket's Manager, it
   first posts the setting as a ticket comment with a one-line reason and reads it back with
-  `list_comments`. Only then does it add `--model <id> --effort <level>` to the 2a `worker-start`
-  line or the 2b `worktree create` line and put the pilot line in the kickoff prompt. If the
-  comment can't be posted or read back, a failed write included, it launches with no pilot flags
-  and goes on to the default-launch check below. It says what happened in its reply, and never launches
-  with pilot flags and no record. The Director decides eligibility; the skill sets no threshold.
+  `list_comments`. Only when the read-back shows it as the latest pilot comment by the Director or
+  David does it add `--model <id> --effort <level>` to the 2a `worker-start` line or the 2b
+  `worktree create` line and put the pilot line in the kickoff prompt. If the comment can't be
+  posted or read back, a failed write included, or the read-back shows a later pilot comment by
+  the Director or David (`none` included) or can't tell the order, it launches with no pilot
+  flags and goes on to the default-launch check below, which settles the latest one. It says
+  what happened in its reply, and never launches with pilot flags unless their comment read back
+  as the latest pilot comment. The Director decides eligibility; the skill sets no threshold.
 - **`dv:director-mode`, "Open a worktree on request", step 2, "Before any default launch" (new
   bullet).** A launch with no pilot flags (no setting selected, a retry after an earlier launch
   left a pilot comment, or the fallback above) first reads the ticket's comments for the latest
@@ -43,8 +49,15 @@ warned whenever a session was not Opus at high effort.
   launch would otherwise still be the latest one when step 2c later launches a successor.
 - **`dv:director-mode`, step 2c (new), "Successor launch".** For a ticket whose worktree exists and
   whose earlier Manager session has ended, the Director launches a successor with `orca agent
-  launch` and the step 3 kickoff prompt (step 2c holds the full command). Just before the launch it
-  runs check 4 of "End a finished worktree session" in its removal form, which allows no session:
+  launch` and the step 3 kickoff prompt (step 2c holds the full command). First it reads the
+  worktree at the given path and the main checkout with `orca worktree show`, and goes on only
+  when the worktree's `path` is that path, its `repoId` is the main checkout's (a worktree of this
+  repository) and its `linkedLinearIssue` is the ticket (the link the 2a setup reads back); then
+  it reads the ticket and goes on only when it is not Done, Canceled or Duplicate. A failed read
+  or a mismatch stops it. Why: the successor line makes that worktree's branch and PRs the
+  successor's own work, so a wrong path would start a Manager on another ticket's work; the
+  successor's own ownership check still counts every other branch, PR and session. Just before
+  the launch it runs check 4 of "End a finished worktree session" in its removal form, which allows no session:
   ListAgents lists no peer named for the worktree, and the worktree process scan, run with an
   empty `<claude pid>`, prints `RESULT: pass`. It stops if either part can't run or finds a
   session, and if it can't read the ticket's comments. It adds `--model` and `--effort` from the
@@ -57,7 +70,7 @@ warned whenever a session was not Opus at high effort.
 - **`dv:director-mode`, steps 3 and 4.** The kickoff prompt gets a bracketed successor line, kept
   only for a 2c launch, and a bracketed
   `- Pilot setting (item 120): model <id>, effort <level>. Reason: <one line>.` line, kept only
-  when the setting's comment was read back. The reply names the setting and says whether it ran or
+  when the setting's comment read back as the latest pilot comment. The reply names the setting and says whether it ran or
   the launch fell back to the default. For a 2a or 2b launch on the default it says whether the default-launch
   check found no pilot comment or one reading `none`, posted a `none` comment and read it back, or
   launched nothing because it couldn't settle the latest pilot comment; it also covers a 2c launch.

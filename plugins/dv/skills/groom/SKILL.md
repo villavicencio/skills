@@ -314,18 +314,18 @@ it as its evidence, is checked with reads of your own, and that command is not r
 
 **Paths in your own reads.** Check each path that a read of your own takes from the ticket's text,
 its comments, or a ticket, PR, file or page they point to (together, "the text" below), before any
-read of it. A single read at a path you worked out yourself (not one the text gives) is allowed
-only once it passes every name rule, both link tests and the bare-repository test (the
-bare-repository test's own read aside, below). A URL of a file in a repo (a GitHub `blob`, `raw` or `contents` URL, or the like)
-counts as that file's path in that repo, and goes through the same rules and tests before the URL
-is opened; the tests run at the commit step 1 recorded, so open the URL only with its ref replaced
-by that commit's id, or the fact is "not checked: read failed". A file the text names only in words
-counts, as the path you would read ("the env example file" is `.env.example`): work that path out
-from the words alone, never from a listing (below), and hold it to the rules below. Take the path
-as "The path and the pattern" (under "Done means lines that already pass" below) takes a file
-test's `<path>`: without its quotes, with a leading `./` dropped, and relative to the top level of
-the repo the fact is about (step 1, "Repos"). The first rule that refuses it gives the reason, and
-the fact is not checked, with that reason:
+read of it. A single read at a path you worked out yourself (not one the text gives) is allowed only
+once it passes every name rule, both link tests and the bare-repository test (the bare-repository
+test's own read aside, below). A URL of a file in a repo (a GitHub `blob`, `raw` or `contents` URL,
+or the like) counts as that file's path in that repo, and goes through the same rules and tests
+before the URL is opened; the tests run at the commit step 1 recorded, so open the URL only with its
+ref replaced by that commit's id, or the fact is "not checked: read failed". A file the text names
+only in words counts, as the path you would read ("the env example file" is `.env.example`): work
+that path out from the words alone, never from a listing (below), and hold it to the rules below.
+Take the path as "The path and the pattern" (under "Done means lines that already pass" below) takes
+a file test's `<path>`: without its quotes, with a leading `./` dropped, and relative to the top
+level of the repo the fact is about (step 1, "Repos"). The first rule that refuses it gives the
+reason, and the fact is not checked, with that reason:
 
 - A path that starts with `/` or `~` is outside the repo: "not checked: path outside the repo", so
   whoever reads the report knows to check it by hand.
@@ -343,8 +343,8 @@ the fact is not checked, with that reason:
 **The link tests.** They and the bare-repository test are the only reads of the path before it
 passes, and they read modes, never contents; the working-tree link test may read a later part's
 mode through a link that an earlier part's line refuses, and nothing from it is used. Make both
-link tests, on each part of the path from the top (the first directory, then the first two parts, and so on, to
-the whole path). A path passes only when every part passes both:
+link tests, on each part of the path from the top (the first directory, then the first two parts,
+and so on, to the whole path). A path passes only when every part passes both:
 
 - **At the commit** step 1 recorded, one read per part, the read "Done means lines that already
   pass" makes ("Reads" item 1):

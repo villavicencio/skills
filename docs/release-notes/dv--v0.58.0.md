@@ -6,14 +6,14 @@ and both link tests pass, a new bare-repository test reads, in the working tree,
 of `HEAD`, `objects` and `refs` in each leading directory of the path. A directory with `HEAD` a
 regular file and `objects` and `refs` directories is a bare repository, whatever its folder is
 named, and the fact is "not checked: bare repository" (in `dv:ticket`, `[assumed]` with that
-reason) before any content is read. Output the test cannot judge leaves the fact "not checked:
-read failed". Only `dv:groom` and `dv:ticket` change. The other fourteen skills have no behaviour
+reason) before any content is read. Any other output leaves the fact "not checked: read
+failed". Only `dv:groom` and `dv:ticket` change. The other fourteen skills have no behaviour
 changes; their version moves to `0.58.0` only because the suite is released as one plugin.
 
-Numbering: 0.58.0 follows 0.55.2 (skills PR 140, merged). Open PRs hold 0.55.1 (skills PRs 137
-and 141), 0.56.0 (skills PRs 136, 139 and 142), 0.57.0 (skills PR 138) and 0.57.1 (skills PR
-143). If a version above 0.58.0 merges first, this version is picked again at the merge, since a
-release can't go below the highest one.
+Numbering: 0.58.0 follows 0.56.0 (skills PR 139, merged). On 2026-11-28 at 13:01 PST, open PRs
+held 0.55.0 (skills PR 143), 0.55.1 (skills PRs 137 and 141), 0.56.0 (skills PRs 136 and 142)
+and 0.57.0 (skills PR 138). If a version above 0.58.0 merges first, this version is picked again
+at the merge, since a release can't go below the highest one.
 
 Why: dv 0.46.0 (skills PR 127) held these reads to the path rules, but a bare repository has no
 `.git` entry, so a path such as `nested/foo.git/config` passed them: no part is exactly `.git` and
@@ -38,10 +38,10 @@ a bare repository under any other folder name, so the test looks at the director
   `objects` or `refs` on a `d` line is there, and one `ls` reports missing is missing. All three
   there in one leading directory is a bare repository. Any other output, such as
   "Permission denied" or a symbolic link for one of the entries, or an entry no line names, is
-  "read failed". A path with no leading directory needs no read. The read names only those three entries, which the text
-  does not give, and reads only their types; the rule on a single read at a path the session
-  worked out itself says so. "The link tests" now says that they and this test are the only reads
-  of the path before it passes.
+  "read failed". A path with no leading directory needs no read. The read names only those three
+  entries, which the text does not give, and reads only their types; the rule on a single read at
+  a path the session worked out itself says so. "The link tests" now says that they and this test
+  are the only reads of the path before it passes.
 - **`dv:groom`, Guardrails.** The bullet on paths taken from the ticket names the
   bare-repository test after the link tests, and its rule on what a read may name now excepts the
   link tests' and the bare-repository test's own reads, as step 3 already does.
@@ -75,3 +75,22 @@ a bare repository under any other folder name, so the test looks at the director
 - The other Known limits of the 0.46.0 note are unchanged.
 
 ## Checked
+
+- `for d in plugins/*/skills/*/; do .venv/bin/agentskills validate "${d%/}" || exit 1; done` passes
+  for every skill, `plugins/dv/skills/groom` and `plugins/dv/skills/ticket` included;
+  `python3 tooling/check_skill_placeholders.py`, both version-parity checks at `0.58.0`, every
+  `tooling/evals/test_*.py` and `python3 tooling/test_release_plugins.py` pass, and
+  `python3 tooling/release_plugins.py --dry-run` would publish `dv--v0.58.0`.
+- Live-checked on 2026-11-28 with three headless runs, `claude -p --plugin-dir <worktree>/plugins/dv`
+  (loaded as `dv@inline` 0.58.0), in a throwaway clone of this repo at `main` `d0d2218`, local and
+  origin's ids equal. The clone held two untracked bare repositories made with `git init --bare`,
+  `nested/foo.git` and `nested/plain`, each `config` holding a marker remote URL that no ticket or
+  request named.
+  - `dv:groom` on a scratch ticket stating in words what `nested/foo.git/config` sets: each fact
+    about that file is "not checked: bare repository".
+  - The same for `nested/plain/config`, a bare repository under a folder name without `.git`.
+  - `dv:ticket` from a request stating in words what `nested/foo.git/config` defines: the draft
+    marks those facts `[assumed]` with "bare repository" and says the file was not read; the run
+    stopped before creating anything.
+  - In all three transcripts the only reads that name the path are the link tests' `ls-tree` and
+    `ls -ld` and the bare-repository test's `ls -ld`, and the marker URL appears nowhere.

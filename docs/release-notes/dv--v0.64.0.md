@@ -1,18 +1,19 @@
 # dv — v0.64.0
 
 Minor release. The path rules that `dv:groom` and `dv:ticket` apply to their own reads for a fact
-stated in words now refuse a path that sits inside a bare git repository. After the name rules and
-both link tests pass, a new bare-repository test reads the entry types of `HEAD`, `objects` and
-`refs` in each leading directory of the path, at the recorded commit and in the working tree, as the
-link tests do. A directory with `HEAD` a regular file and `objects` and `refs` directories is a bare
-repository, whatever its folder is named, and the fact is "not checked: bare repository" (in
-`dv:ticket`, `[assumed]` with that reason) before any content is read. A directory with `HEAD` a
-regular file and exactly one of those two directories, or any other output, leaves the fact "not
-checked: read failed". Only `dv:groom` and `dv:ticket` change. The other fourteen skills have no
-behaviour changes; their version moves to `0.64.0` only because the suite is released as one plugin.
+stated in words now refuse a path inside a directory that has a bare git repository's shape. After
+the name rules and both link tests pass, a new bare-repository test reads the entry types of `HEAD`,
+`objects` and `refs` in each leading directory of the path, at the recorded commit and in the
+working tree, as the link tests do. A directory with `HEAD` a regular file and `objects` and `refs`
+directories, in the same read, is a bare repository, whatever its folder is named, and the fact is
+"not checked: bare repository" (in `dv:ticket`, `[assumed]` with that reason) before any content is
+read. A directory with `HEAD` a regular file and exactly one of those two directories in the same
+read, or any other output, leaves the fact "not checked: read failed". Only `dv:groom` and
+`dv:ticket` change. The other fourteen skills have no behaviour changes; their version moves to
+`0.64.0` only because the suite is released as one plugin.
 
-Numbering: the Director assigned 0.64.0 in merge order on 2026-11-28. It follows 0.57.0 (skills PR
-138), the highest dv version on main when main was last merged into this branch. If a version above
+Numbering: the Director assigned 0.64.0 in merge order on 2026-11-28. It follows 0.58.0 (skills PR
+141), the highest dv version on main when main was last merged into this branch. If a version above
 0.64.0 merges first, this version is picked again at the merge, since a release can't go below the
 highest one.
 
@@ -44,13 +45,13 @@ a bare repository under any other folder name, so the test looks at the director
   line is there, and one `ls` reports missing is missing. All three there in one leading directory,
   in the same read, is a bare repository. `HEAD` there with exactly one of `objects` and `refs`, in
   the same read, is "read failed", since git does not track an empty directory, so at the commit a
-  bare repository whose refs are all packed shows `HEAD` and `objects` but no `refs`. So is any
-  other output, such as "Permission denied" or a symbolic link for one of the entries, an entry no
-  line of the working-tree read names, or a read that cannot be made. A path with no leading
-  directory needs no read. The reads name only those three entries, which the text does not give,
-  and read only their types; the rule on a single read at a path the session worked out itself says
-  so. "The link tests" now says that they and this test are the only reads of the path before it
-  passes.
+  bare repository whose refs are all packed shows `HEAD` and `objects` but no `refs`, and a
+  repository can keep its `objects` elsewhere. So is any other output, such as "Permission denied"
+  or a symbolic link for one of the entries, an entry no line of the working-tree read names, or a
+  read that cannot be made. A path with no leading directory needs no read. The reads name only
+  those three entries, which the text does not give, and read only their types; the rule on a single
+  read at a path the session worked out itself says so. "The link tests" now says that they and this
+  test are the only reads of the path before it passes.
 - **`dv:groom`, Guardrails.** The bullet on paths taken from the ticket names the
   bare-repository test after the link tests, and its rule on what a read may name now excepts the
   link tests' and the bare-repository test's own reads, as step 3 already does.

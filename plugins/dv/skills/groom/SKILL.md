@@ -393,12 +393,12 @@ repository". Otherwise, a leading directory where, in the same read, `HEAD` is t
 file, as above) and exactly one of `objects` and `refs` is there leaves the fact "not checked:
 read failed": git does not track an empty directory, so at the commit a bare repository whose refs
 are all packed shows `HEAD` and `objects` but no `refs`, and a repository can keep its `objects`
-elsewhere. So does any other output, such as "Permission denied" or a line of any other type or
-mode (a symbolic link among them), an entry no line of the working-tree read names, or a read that
-cannot be made. A path passes this test only when, in both reads, each entry of every leading
-directory is there or missing, and in each leading directory `HEAD` is missing or `objects` and
-`refs` are both missing. Only a path that passes every name rule, both link tests and this test is
-read.
+elsewhere. Any other output, such as "Permission denied" or a line of any other type or mode (a
+symbolic link among them), an entry no line of the working-tree read names, or a read that cannot
+be made, also leaves the fact "not checked: read failed". A path passes this test only when, in
+each of the two reads, each entry of every leading directory is there or missing, and in each
+leading directory `HEAD` is missing or `objects` and `refs` are both missing. Only a path that
+passes every name rule, both link tests and this test is read.
 
 A path a name rule refuses is not read in any way, not even to see whether it exists, and one the
 link tests or the bare-repository test refuse has no contents read. Nothing about a refused path,

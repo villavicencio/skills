@@ -1,4 +1,4 @@
-# dv — v0.63.2
+# dv — v0.64.1
 
 Minor release. An open decision that `dv:manager-mode` writes on a ticket now has a form, and a
 closing form: a separate `Closed` comment that says who settled the decision, the answer, the
@@ -6,10 +6,10 @@ date, and the action carried out and how it was verified. `dv:closeout` leaves a
 with a closing record that counts out of its note's WAITING ON, and so out of REPLY NEEDED.
 `dv:director-mode` posts that record for a decision it settles after the session has ended, and
 confirms a closing record to a later session with a `Confirmed` line, so that session can close
-the decision too. The other skills have no behaviour changes; their version moves to `0.63.2`
+the decision too. The other skills have no behaviour changes; their version moves to `0.64.1`
 only because the suite is released as one plugin.
 
-Numbering: 0.63.2 follows 0.63.1 (skills PR 143, merged), which follows 0.63.0 (skills PR 144, merged); the Director assigned 0.63.2 to this PR.
+Numbering: 0.64.1 follows 0.64.0 (skills PR 145, merged); 0.64.1 was assigned to this PR after PR 145 took 0.64.0.
 
 Why: nothing said how an open decision on a ticket is closed once the question is settled, so an
 answered and acted-on question kept WAITING ON open, and the Director's check 1 under "End a
@@ -128,8 +128,8 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
 - **`dv:director-mode`, "End a finished worktree session", check 1.** An open decision the
   Director's reply to a copy confirmed is not reported as failed yet: the session writes a new
   copy without it, and the Director waits up to 10 minutes for that copy and checks it instead.
-- **`README.md`.** The plugin table names dv `0.63.2`.
-- **`dv:director-mode`, `scripts/head_wait.py`.** `VERSION` moves to `0.63.2` with plugin.json, as
+- **`README.md`.** The plugin table names dv `0.64.1`.
+- **`dv:director-mode`, `scripts/head_wait.py`.** `VERSION` moves to `0.64.1` with plugin.json, as
   `tooling/evals/test_head_wait.py` checks.
 
 ## Not in this release

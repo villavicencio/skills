@@ -1,15 +1,15 @@
 # dv — v0.58.0
 
 Minor release. The path rules that `dv:groom` and `dv:ticket` apply to their own reads for a fact
-stated in words now refuse a path that sits inside a bare git repository. After the name rules
-and both link tests pass, a new bare-repository test reads the entry types of `HEAD`, `objects`
-and `refs` in each leading directory of the path, at the recorded commit and in the working tree,
-as the link tests do. A directory with `HEAD` a
-regular file and `objects` and `refs` directories is a bare repository, whatever its folder is
-named, and the fact is "not checked: bare repository" (in `dv:ticket`, `[assumed]` with that
-reason) before any content is read. Any other output leaves the fact "not checked: read
-failed". Only `dv:groom` and `dv:ticket` change. The other fourteen skills have no behaviour
-changes; their version moves to `0.58.0` only because the suite is released as one plugin.
+stated in words now refuse a path that sits inside a bare git repository. After the name rules and
+both link tests pass, a new bare-repository test reads the entry types of `HEAD`, `objects` and
+`refs` in each leading directory of the path, at the recorded commit and in the working tree, as the
+link tests do. A directory with `HEAD` a regular file and `objects` and `refs` directories is a bare
+repository, whatever its folder is named, and the fact is "not checked: bare repository" (in
+`dv:ticket`, `[assumed]` with that reason) before any content is read. A directory with `HEAD` a
+regular file and exactly one of those two directories, or any other output, leaves the fact "not
+checked: read failed". Only `dv:groom` and `dv:ticket` change. The other fourteen skills have no
+behaviour changes; their version moves to `0.58.0` only because the suite is released as one plugin.
 
 Numbering: 0.58.0 follows 0.56.0 (skills PR 139, merged). On 2026-11-28 at 13:01 PST, open PRs
 held 0.55.0 (skills PR 143), 0.55.1 (skills PRs 137 and 141), 0.56.0 (skills PRs 136 and 142)
@@ -38,16 +38,19 @@ a bare repository under any other folder name, so the test looks at the director
   `git --no-replace-objects --no-lazy-fetch -C "<top level>" ls-tree <commit> -- 'docs/HEAD' 'docs/objects' 'docs/refs' 'docs/notes/HEAD' 'docs/notes/objects' 'docs/notes/refs'`
   and
   `ls -ld -- "<top level>"/'docs/HEAD' "<top level>"/'docs/objects' "<top level>"/'docs/refs' "<top level>"/'docs/notes/HEAD' "<top level>"/'docs/notes/objects' "<top level>"/'docs/notes/refs'`.
-  Each entry is judged by the line that names it, not by the exit status. At the commit, `HEAD` on
-  a `100644` or `100755` line and `objects` or `refs` on a `040000` line is there, and an entry no
+  Each entry is judged by the line that names it, not by the exit status. At the commit, `HEAD` on a
+  `100644` or `100755` line and `objects` or `refs` on a `040000` line is there, and an entry no
   line names is missing; in the working tree, `HEAD` on a `-` line and `objects` or `refs` on a `d`
   line is there, and one `ls` reports missing is missing. All three there in one leading directory,
-  in the same read, is a bare repository. Any other output, such as "Permission denied" or a
-  symbolic link for one of the entries, an entry no line of the working-tree read names, or a read
-  that cannot be made, is "read failed". A path with no leading directory needs no read. The reads
-  name only those three entries, which the text does not give, and read only their types; the rule
-  on a single read at a path the session worked out itself says so. "The link tests" now says that they and this test
-  are the only reads of the path before it passes.
+  in the same read, is a bare repository. `HEAD` there with exactly one of `objects` and `refs`, in
+  the same read, is "read failed", since git does not track an empty directory, so at the commit a
+  bare repository whose refs are all packed shows `HEAD` and `objects` but no `refs`. So is any
+  other output, such as "Permission denied" or a symbolic link for one of the entries, an entry no
+  line of the working-tree read names, or a read that cannot be made. A path with no leading
+  directory needs no read. The reads name only those three entries, which the text does not give,
+  and read only their types; the rule on a single read at a path the session worked out itself says
+  so. "The link tests" now says that they and this test are the only reads of the path before it
+  passes.
 - **`dv:groom`, Guardrails.** The bullet on paths taken from the ticket names the
   bare-repository test after the link tests, and its rule on what a read may name now excepts the
   link tests' and the bare-repository test's own reads, as step 3 already does.
@@ -64,9 +67,10 @@ a bare repository under any other folder name, so the test looks at the director
 ## Closed
 
 - The 0.46.0 Known limits line "An untracked file, a file inside a nested repository included, is
-  judged by its name alone" is closed for a bare repository's files: a path inside a directory
-  with a bare repository's shape, at the recorded commit or in the working tree, a bare
-  repository's `config` included, is no longer read.
+  judged by its name alone" is closed only for a path with a leading directory that, in the read at
+  the recorded commit or in the working tree, holds `HEAD` a regular file and also an `objects` or
+  `refs` directory: such a path is no longer read for a fact stated in words, whatever its folder is
+  named ("bare repository" when both directories are there, "read failed" when one is).
 
 ## Known limits
 

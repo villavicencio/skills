@@ -229,7 +229,8 @@ the ticket knows to check it by hand, or otherwise "unsafe path", "git metadata"
 path", "link" (a symbolic link, a hard link or a submodule, or a path under a symbolic link or a
 submodule), "bare repository" (a path with a leading directory that has a bare repository's shape),
 "read failed" (a link test or the bare-repository test that cannot be made, or that gives output the
-tests do not name) or "default-branch commit not verified". While you check a fact the request
+tests do not name, or that finds in one read a leading directory with `HEAD` and exactly one of
+`objects` and `refs`) or "default-branch commit not verified". While you check a fact the request
 states in words, no read of yours opens or names a file whose path has not passed every rule, both
 link tests and the bare-repository test, whoever chose the word or path, so no search of a directory
 or of the whole repo, no recursive `grep`, no `find`, no glob and no directory listing. The fact is

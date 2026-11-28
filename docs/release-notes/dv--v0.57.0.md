@@ -31,9 +31,11 @@ as a message from David, and the Director had to override the check by hand (VIL
   recheck passes against the note, and the transcript test prints `RESULT: pass`. The rule moved
   to the new paragraph below.
 - **`dv:director-mode`, "End a finished worktree session", new paragraph "The transcript test".**
-  Holds the rule and a fenced bash block (`python3 -I` with a heredoc) that applies it, taking
-  the worktree path, the session id and the note's timestamp. It finds the transcript where
-  Claude Code keeps it, as check 3 said before, and prints a `MINE` line for each record that
+  Holds the rule and a fenced bash block (`python3 -I` with a heredoc) that applies it. It takes
+  the worktree path, the session id and the note's timestamp, each written as it is on its own
+  line of a quoted here-document, so no character in them is expanded or run by the shell (a
+  value with a line break can't be given, and the check then can't run). It finds the transcript
+  where Claude Code keeps it, as check 3 said before, and prints a `MINE` line for each record that
   counts as David's and a `GENERATED` line for each it leaves out (line number, time and marks,
   never the record's text), then `RESULT: pass`, `RESULT: fail` or `RESULT: cannot run (…)`
   (exit 0, 1 or 2). Changes from the old rule:

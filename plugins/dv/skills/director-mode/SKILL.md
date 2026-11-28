@@ -1550,10 +1550,16 @@ on 2026-11-28.
 
 `<worktree path>` is the path the note's header names, `<session id>` is the id the `from`
 process's command line carries, and `<note timestamp>` is the UTC time in the saved copy's file
-name ("The note's header, time and sender").
+name ("The note's header, time and sender"). Write each value on its own line as it is, with no
+quotes or escapes: the quoted here-document passes it to the test unchanged, `$`, quotes and
+backticks included. If a value has a line break in it, don't run the block: the check can't run.
 
 ```bash
-W="<worktree path>"; S="<session id>"; NT="<note timestamp>"
+{ IFS= read -r W; IFS= read -r S; IFS= read -r NT; } <<'VALUES'
+<worktree path>
+<session id>
+<note timestamp>
+VALUES
 python3 -I - "$W" "$S" "$NT" <<'PY'
 import datetime, json, os, re, sys
 W, S, NT = sys.argv[1:4]

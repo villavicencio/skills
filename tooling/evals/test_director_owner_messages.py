@@ -34,7 +34,9 @@ stand-in HOME:
      is not UTF-8, and inputs that are not a timestamp, a session id or an absolute path
      (placeholders left in included)
   f. the transcript is found where Claude Code keeps it: every character of the worktree path
-     other than a letter or digit becomes `-`, a trailing slash ignored
+     other than a letter or digit becomes `-`, a trailing slash ignored; a path with `$`,
+     backticks, `$()`, quotes, a backslash, `;`, `*` and `!` reaches the test unchanged, and
+     nothing in it runs
 
 The block runs under bash, and under zsh when it is installed (Claude Code's Bash tool runs
 zsh). Every fixture is hand-written: no real transcript text, ids or paths. No run prints
@@ -421,6 +423,15 @@ def scenario(shell: str, block: str, home: Path) -> None:
     expect(f"{tag} f. the folder is -work-My-Tree-d-vil-0001-x",
            run(shell, block, home, good, worktree=odd, folder="-work-My-Tree-d-vil-0001-x"),
            "RESULT: pass", 0)
+    # A path with characters the shell would expand or run: passed through unchanged, nothing run.
+    active = "/work/a $HOME `touch tick-1` $(touch tick-2) \"q\" 'r' \\t;*!/vil-0002"
+    r = run(shell, block, home, good, worktree=active)  # found only if the path arrived unchanged
+    expect(f"{tag} f. a path with $, backticks, $(), quotes, a backslash, ; * and !", r,
+           "RESULT: pass", 0)
+    ran = [m for m in ("tick-1", "tick-2") if (home / m).exists()]
+    check(f"{tag} f. nothing in the path was run as a command", not ran, ", ".join(ran))
+    for m in ran:
+        (home / m).unlink()
     for wrong in ("-work-My Tree.d-vil-0001_x", "-work-My-Tree-d-vil-0001-x-", "work-My-Tree-d-vil-0001-x"):
         expect(f"{tag} f. a transcript in folder {wrong!r} is not found",
                run(shell, block, home, good, worktree=odd, folder=wrong), "RESULT: cannot run", 2)

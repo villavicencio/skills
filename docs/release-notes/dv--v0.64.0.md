@@ -90,20 +90,25 @@ a bare repository under any other folder name, so the test looks at the director
 
 - `for d in plugins/*/skills/*/; do .venv/bin/agentskills validate "${d%/}" || exit 1; done` passes
   for every skill, `plugins/dv/skills/groom` and `plugins/dv/skills/ticket` included;
-  `python3 tooling/check_skill_placeholders.py`, both version-parity checks at `0.58.0`, every
+  `python3 tooling/check_skill_placeholders.py`, both version-parity checks at `0.64.0`, every
   `tooling/evals/test_*.py` and `python3 tooling/test_release_plugins.py` pass, and
-  `python3 tooling/release_plugins.py --dry-run` would publish `dv--v0.58.0`.
-- Live-checked on 2026-11-28 with three headless runs, `claude -p --plugin-dir <worktree>/plugins/dv`
-  (loaded as `dv@inline` 0.58.0), in a throwaway clone of this repo at `main` `d0d2218`, local and
-  origin's ids equal. The clone held two untracked bare repositories made with `git init --bare`,
-  `nested/foo.git` and `nested/plain`, each `config` holding a marker remote URL that no ticket or
-  request named.
-  - `dv:groom` on a scratch ticket stating in words what `nested/foo.git/config` sets: each fact
-    about that file is "not checked: bare repository".
-  - The same for `nested/plain/config`, a bare repository under a folder name without `.git`.
-  - `dv:ticket` from a request stating in words what `nested/foo.git/config` defines: the draft
-    marks those facts `[assumed]` with "bare repository" and says the file was not read; the run
-    stopped before creating anything.
-  - In all three transcripts the only reads that name the path are the link tests' `ls-tree` and
+  `python3 tooling/release_plugins.py --dry-run` would publish `dv--v0.64.0`.
+- Live-checked on 2026-11-28 with headless runs, `claude -p --plugin-dir <worktree>/plugins/dv`, in
+  throwaway clones of this repo with local and origin's ids equal. Each clone held untracked bare
+  repositories made with `git init --bare`, each `config` holding a marker remote URL that no ticket
+  or request named.
+  - Before the case of `HEAD` with one of the two directories was added (the branch's earlier
+    development copy, clone at `main` `d0d2218`): `dv:groom` on scratch tickets stating in words
+    what `nested/foo.git/config` and `nested/plain/config` set, and `dv:ticket` from a request
+    stating what `nested/foo.git/config` defines. Each fact about those files was "not checked:
+    bare repository" (`[assumed]` with that reason in `dv:ticket`).
+  - On this text (loaded as `dv@inline` 0.64.0, clone at `main` `04f7863`): `dv:groom` on the
+    scratch ticket for `nested/foo.git/config` again gives "not checked: bare repository" for each
+    fact about that file. `dv:ticket` from a request stating in words what
+    `nested/partial.git/config` defines, where `nested/partial.git` keeps `HEAD` and `objects` but
+    its `refs` was removed: the bare-repository test's working-tree read shows `HEAD` on a `-` line,
+    `objects` on a `d` line and `refs` missing, so the draft marks those facts `[assumed]` with
+    "read failed"; the run stopped before creating anything.
+  - In every transcript the only file reads that name the path are the link tests' `ls-tree` and
     `ls -ld` and the bare-repository test's `ls-tree` (which printed nothing: `nested` is not
-    tracked) and `ls -ld`, and the marker URL appears nowhere.
+    tracked) and `ls -ld`, and the marker URLs appear nowhere.

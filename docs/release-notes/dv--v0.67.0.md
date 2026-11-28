@@ -70,7 +70,8 @@ warned whenever a session was not Opus at high effort.
 - **`dv:director-mode`, steps 3 and 4.** The kickoff prompt gets a bracketed successor line, kept
   only for a 2c launch, and a bracketed
   `- Pilot setting (item 120): model <id>, effort <level>. Reason: <one line>.` line, kept only
-  when the setting's comment read back as the latest pilot comment. The reply names the setting and says whether it ran or
+  when the setting's comment read back as the latest pilot comment, or, for 2c, when the latest
+  pilot comment step 2c reads names a setting. The reply names the setting and says whether it ran or
   the launch fell back to the default. For a 2a or 2b launch on the default it says whether the default-launch
   check found no pilot comment or one reading `none`, posted a `none` comment and read it back, or
   launched nothing because it couldn't settle the latest pilot comment; it also covers a 2c launch.

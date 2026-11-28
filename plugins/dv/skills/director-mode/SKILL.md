@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.0"
+  version: "0.56.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -441,7 +441,11 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   with no error, whatever the ticket shows; otherwise leave its line out of your reply, and the
   session mails it. Such an item stays open until a reply under that pickup note (with none, a
   comment on the ticket) closes it: `Closed, VIL-N, Qk: <what was done>. Verified: <the check and
-  its result>.`, or `Closed, VIL-N, Qk: superseded by Qm: <why>.` While the closeout session runs,
+  its result>.`, or `Closed, VIL-N, Qk: superseded by Qm: <why>.` For an item that is also an open
+  decision on the ticket, the reply is `dv:manager-mode`'s closing record instead, which starts
+  the same way and adds its `Key:`, `Settled by:`, `Answer:`, `Date:` and `Posted by:` fields,
+  and it goes on the open decision's own ticket as that skill says ("An open decision on the
+  ticket"). While the closeout session runs,
   it posts that reply, once the action has been carried out (by it or by you) and it has verified
   the result in the system the action changed; once it has ended, you do, for an action you
   carried out and verified ("Take closeout notes"). A send, an acknowledgement, an answer or
@@ -1269,7 +1273,10 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   An item stays open until its action is done and verified, so a later note from the session
   lists the items still open. Once that session has ended, its open items are yours to resume:
   act on an answer as "His answer" says, and post the `Closed` reply for each item whose action
-  you carried out and verified ("A closeout item").
+  you carried out and verified ("A closeout item"). With or without a Head, an open decision on
+  the ticket that you settle once its session has ended, or whose action you carry out and
+  verify then, gets `dv:manager-mode`'s closing record from you ("An open decision on the
+  ticket").
 - With a Head, closeout asks no removal question at all. With no Head, its own reply still
   brings its questions to me, except the removal question. Once it has sent its note to
   the session that answered its probe with the main checkout's path (you, when you answered it;

@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.0"
+  version: "0.56.0"
 ---
 
 # /closeout — close out a finished worktree session
@@ -797,6 +797,45 @@ CLEANUP THE PARENT OWNS
 REPLY NEEDED: <no | yes: the question; with a Head, its Qk>
 ```
 
+**Open decisions on the ticket.** Before you write WAITING ON, read the comments
+(`list_comments`) of the ticket and of each other ticket that this session, or an earlier one on
+this ticket, wrote an open decision on (`dv:manager-mode`, "An open decision on the ticket"; the
+other tickets come from your written state, the handoff and earlier copies of the note), and
+find every open decision there, this session's and earlier sessions'. One whose closing record
+counts is settled: leave it out of WAITING ON, and so out of the REPLY NEEDED line. Every copy of
+the note reads them afresh. Every other open decision is still open and goes under WAITING ON
+(with a Head, as an item that keeps its key: "With a Head", "Open items"). A closing record
+counts only when all of these hold:
+
+- It is a comment on the open decision's own ticket in `dv:manager-mode`'s closing form, outside
+  every excerpt, and its `Key:` is the open decision's original key, compared exactly as the
+  whole value.
+- Its `Settled by:` is one that form allows for this decision, judged against the open
+  decision's own fields: the verified Director with an answer that counts; my own explicit yes
+  with its source; `own call`, only for a decision of a kind `dv:manager-mode`'s "'Ask David'
+  becomes this" makes the session's own; or `way forward`, only when the way forward, which
+  needs no one's yes, settled it. With a Head, a decision under `dv:director-mode`'s "What no
+  default decides" (`Reversible: no`, `CEO's 1%: yes`, or a `Reserved:` other than none) counts
+  only as that bullet says, never by `own call`, `way forward` or the Director's own answer. A
+  yes of mine counts only once you have checked its source yourself, as `dv:director-mode`'s "An
+  approval travels in its own field" says; with no Head, a `David's yes` comment on the ticket
+  that the record links, with its key and source chat and my words in its excerpt, is that
+  source (`dv:manager-mode`, "An open decision on the ticket"). Any other source you can't read
+  (a chat that isn't yours) keeps the decision open. The Head's advice, a timeout, a send, an
+  acknowledgement, a `Forwarded to the Head`, or a yes with no source or another author keeps it
+  open.
+- Its `Verified:` names a check and a result that shows the action done, and, where this session
+  can run that check now (`get_issue` for a ticket's state, `gh pr view` for a PR), the action
+  still stands: the result it names, or a later one the work reached in its normal course (a
+  ticket set to In Review now Done, a PR opened now merged). A check that fails, or a result that
+  shows the action undone (the ticket moved back, the PR closed unmerged, the change reverted),
+  keeps the decision open.
+- No other closing record for that key names another `Answer:`. Two that disagree keep it open.
+
+A read that fails or can't be done keeps every open decision this session knows of (from its
+written state, the handoff and earlier copies of the note) under WAITING ON. With no ticket,
+there is nothing on a ticket to read.
+
 **The note follows Step 4.** The Worktree line and CLEANUP say what Step 4 printed in this
 turn. Only the first case names a removal command:
 
@@ -1276,7 +1315,9 @@ line form in this section that names `VIL-N` takes the branch in its place, apar
 subject ("Mail to him").
 
 - An item that already has a key keeps it: a question asked earlier on this ticket that is
-  still open (`dv:manager-mode`, "With a Head"), by this session or by one before it.
+  still open (`dv:manager-mode`, "With a Head"), by this session or by one before it, such as an
+  open decision on the ticket with no closing record that counts (Step 3, "Open decisions on the
+  ticket").
 - A new item takes the next Qk this session has not used: above every Qk in its written state, in
   the ticket's records under its session ID and in the note. Its original key is `VIL-N/<session
   ID>/Qk` (`dv:director-mode`, "A record on the ticket for each Qk"), and every later copy of the
@@ -1303,14 +1344,18 @@ pickup note reads back, the reply says so and the item is not handed over. With 
 no log.
 
 An item stays open until a `Closed` reply under its pickup note closes it (`dv:director-mode`, "A
-closeout item"): a send, an acknowledgement, an answer or advice closes nothing. While this
+closeout item"): a send, an acknowledgement, an answer or advice closes nothing. An item that is
+also an open decision on the ticket closes only by a closing record that counts (Step 3, "Open
+decisions on the ticket"), on the open decision's own ticket, and posted under its pickup note
+too when that note is on another ticket; a `Closed` reply not in that form leaves it open. While this
 session runs, it closes its items: only after the action an item calls for has been carried out,
 by it or by the Director, and it has verified the result in the system that action changed, such
 as the ticket's state read back with `get_issue`, or for the losses Step 4's success line. Before
 each later copy, check again any action an answer called for. Until it closes, every copy of the
 note lists it; a `Closed` reply that can't be posted or doesn't read back is posted in a later
 turn, and until then the item stays open. An item with no pickup note closes by a `Closed` comment
-on the ticket, or, when none can be posted, in the reply, with what was done and the check. Once
+on the ticket, or, when none can be posted, in the reply, with what was done and the check; an
+item that is also an open decision stays open until its closing record reads back. Once
 this session has ended, its open items are the Director's to resume (`dv:director-mode`, "Take
 closeout notes"). When an item closes, write the note again (Step 3) and send that copy as
 "Delivery" says, so the Director's check on the note reads the new WAITING ON.

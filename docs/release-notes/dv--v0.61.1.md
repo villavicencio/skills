@@ -1,6 +1,6 @@
-# dv — v0.59.0
+# dv — v0.61.1
 
-Minor release. `dv:closeout`'s Step 4 (the handoff archive) no longer refuses a finished
+Patch release. `dv:closeout`'s Step 4 (the handoff archive) no longer refuses a finished
 worktree only because it inherited the default branch's tracked `HANDOFF.md`. When that file names
 another branch or worktree, Step 4 now leaves it in place, untouched, and confirms the archive of
 this session's own handoff (or reports that there is none) only on proof, made on reads in that
@@ -9,10 +9,10 @@ it. Every case it cannot prove still ends in `ARCHIVE INCOMPLETE`, now with the 
 proof could not show. `dv:director-mode`'s closeout recheck makes the same proof again on its own
 reads, in a new runnable handoff check, instead of requiring a byte-identical copy in
 `handoffs/_done/` for that file. Only `dv:closeout` and `dv:director-mode` change. The other
-fourteen skills have no behaviour changes; their version moves to `0.59.0` only because the suite
+fourteen skills have no behaviour changes; their version moves to `0.61.1` only because the suite
 is released as one plugin (and `head_wait.py`'s `VERSION` with it).
 
-Numbering: 0.59.0 follows 0.58.0 (skills PR 141, merged).
+Numbering: 0.61.1 follows 0.61.0 (skills PR 137, merged).
 
 Why: in a repo that tracks `HANDOFF.md`, `/handoff` commits it only on the default branch, so a
 new worktree checks out the default branch's copy, which names the default branch and the main
@@ -136,7 +136,7 @@ branch byte for byte. Code Review's finished VIL-247 worktree was kept this way.
   shell: both blocks print a pass for the stale and absent `origin/HEAD` cases and for a detached
   `HEAD` on origin (the drift case too), the first pass case in 10 keeps the worktree, and the
   unreadable-origin and failed-`ls-remote` cases give the old reason.
-  Pointed at 0.58.0's closeout `SKILL.md`, it fails 96 checks; pointed at 0.58.0's director-mode
+  Pointed at 0.61.0's closeout `SKILL.md`, it fails 96 checks; pointed at 0.61.0's director-mode
   `SKILL.md`, it stops because there is no handoff check.
 - No live run on Code Review's kept VIL-247 worktree: that recheck belongs to its own Director
   after release.

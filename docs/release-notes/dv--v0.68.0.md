@@ -1,15 +1,17 @@
 # dv — v0.68.0
 
 Minor release. Wording only. `dv:manager-mode`'s "How to write a brief" has a new bullet, "Stop
-only what it owns". It tells a hired engineer how to stop its own background work on a shared
-host: stop a background task or shell with the harness's own stop (TaskStop in Claude Code), by
-the task id the harness returned; stop a subprocess only through a live handle bound to that
-process, which a PID number saved earlier is not, since the OS can reuse the number after the
-process exits; never stop a process by name or pattern, with `pkill`, `killall` or any other
-tool; and when it has neither a task id nor a live handle, leave the process running and report
-it, because being the same OS user does not make a process its own on a shared host. The other
-fifteen skills have no changes; their version moves to `0.68.0` only because the suite is
-released as one plugin.
+only what it owns", and its "No shell left behind" bullet is reworded to match. The new bullet
+tells a hired engineer how to stop its own background work on a shared host: stop a background
+task or shell with the harness's own stop (TaskStop in Claude Code), by the task id the harness
+returned; stop a subprocess only through a live handle bound to that process, which a PID number
+saved earlier is not, since the OS can reuse the number after the process exits; never stop a
+process by name or pattern, with `pkill`, `killall` or any other tool; and when it has neither a
+task id nor a live handle, leave the process running and report it, because being the same OS
+user does not make a process its own on a shared host. "No shell left behind" now points to the
+new bullet, and its final report says none is left running, or names each one the engineer had to
+leave running because it could not stop it that way. The other fifteen skills have no changes;
+their version moves to `0.68.0` only because the suite is released as one plugin.
 
 Numbering: 0.68.0 follows 0.61.0. The jump is deliberate; versions are assigned in merge order.
 
@@ -25,6 +27,11 @@ said to stop background shells but not how.
   is not a handle (the OS can reuse it after its process exits). The clause "being the same OS
   user does not make a process its own on a shared host" is deliberate: on hal every session is
   the same OS user, so being that user does not show a process is the engineer's own.
+- **`dv:manager-mode`, "No shell left behind".** The engineer stops each background shell it
+  started, as "Stop only what it owns" says, and its final report says none is left running or
+  names each one it had to leave running because it could not stop it that way. Before, the
+  bullet required stopping any background shell and reporting that none was left, which
+  contradicted leaving a process it could not show was its own.
 - **README.** The plugin table reads `0.68.0`.
 
 ## Checked

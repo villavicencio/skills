@@ -12,8 +12,8 @@ read, or any other output, leaves the fact "not checked: read failed". Only `dv:
 `dv:ticket` change. The other fourteen skills have no behaviour changes; their version moves to
 `0.64.0` only because the suite is released as one plugin.
 
-Numbering: the Director assigned 0.64.0 in merge order on 2026-11-28. It follows 0.58.0 (skills PR
-141), the highest dv version on main when main was last merged into this branch. If a version above
+Numbering: the Director assigned 0.64.0 in merge order on 2026-11-28. It follows 0.61.0 (skills PR
+137), the highest dv version on main when main was last merged into this branch. If a version above
 0.64.0 merges first, this version is picked again at the merge, since a release can't go below the
 highest one.
 

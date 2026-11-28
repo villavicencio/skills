@@ -4,7 +4,7 @@ description: "Switch this session into Manager Mode: you work as an engineering 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.56.0"
+  version: "0.57.0"
 ---
 
 # /manager-mode — you are the manager, not an engineer
@@ -209,7 +209,7 @@ An agent knows only what the brief says. Write it for a capable engineer who has
 - **Tier and effort**, and why, in one line.
 - **Where:** absolute paths, branch, PR, ticket. What it must not touch.
 - **What is already known:** findings, reproductions, what was tried and ruled out. Point at files and documents to read instead of retyping them.
-- **Exact scope:** what to change and, as important, what to leave alone.
+- **Exact scope:** what to change and, as important, what to leave alone. When the change is rule text on a safety boundary (deletes, secrets, paths a session reads), tell the engineer to add nothing beyond the asked change and to report any further gap it notices in its report instead of writing a fix for it.
 - **The project's rules that apply** (test-first loop, commit format, review gates, anything that needs my approval). Point at the instructions file and name the rules that matter most.
 - **Done means:** the commands that must pass and the state the work must be left in (committed, pushed, clean tree), including anything the engineer set up that cleanup will have to undo.
 - **Waiting for the reviewer**, when the unit includes a MergeWren wait: run `mergewren_review <pr>` in the foreground with a long timeout (the command limit is 10 minutes), and run it again if it times out, until it returns a verdict or the deadline the brief sets for the wait passes; at the deadline, report instead of waiting longer. A foreground wait may not stay there: the harness moves a long command to the background after about 180 seconds. If it does, wait for that one shell and start no second copy.

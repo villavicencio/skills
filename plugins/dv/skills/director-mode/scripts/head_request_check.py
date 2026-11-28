@@ -86,7 +86,7 @@ import subprocess
 import sys
 import time
 
-VERSION = "0.55.0"
+VERSION = "0.56.0"
 ORCA = "orca"
 CALL_TIMEOUT_S = 60
 RUN_BUDGET_S = 540        # every call starts and ends inside this, so 10 minutes covers a run

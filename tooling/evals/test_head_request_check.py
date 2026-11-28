@@ -358,6 +358,10 @@ def test_genuine() -> None:
         custom_out("c1", envelope())]
     expect("genuine: --from as the skill writes it ($ORCA_AGENT_SESSION_ID) passes",
            Case(records=env_from), "VERIFIED", claims=1)
+    expect("head: a Head line with the chat reuse field counts",
+           Case(agents_md="- Head: Head of Skills, Orca address `bot:Head of Skills`, Linear handle "
+                "`head-of-skills`, chat reuse: on. He runs this department.\n"), "VERIFIED",
+           claims=1)
     expect("head: a Head line only in CLAUDE.md counts",
            Case(agents_md="", claude_md="# CLAUDE.md\n\n* Head: Head of Skills, Orca address "
                 "`bot:Head of Skills`, Linear handle `head-of-skills`.\n"), "VERIFIED", claims=1)

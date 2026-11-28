@@ -1534,8 +1534,9 @@ changes the per-kind counts. Either one fails the check even when the entry coun
 Known limits: a change to the main checkout's copy that leaves the entry's kind as it was (a copy
 already different, edited again) changes neither, and the worktree's copy it would lose is the one
 the note already counts; and the per-kind counts are totals for each name, so changes to the main
-checkout's copies that move one entry from same to only here and another from only here to same
-leave every count and the fingerprint as they were, and the check passes.
+checkout's copies of two or more entries that offset each other (one entry moving from same to
+only here while another moves from only here to same, for one) leave every count and the
+fingerprint as they were, and the check passes.
 
 **Before asking me to close it.** Run the global removal procedure's step 2 checks on this
 worktree (the Git bullet "Remove a finished Orca worktree yourself…"), all of them; its "no

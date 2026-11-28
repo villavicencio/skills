@@ -7,7 +7,7 @@ checkout, only here, different, not examined) and its fingerprint. Before, they 
 that left out the per-kind counts. `dv:director-mode`'s closeout recheck, which compares the
 verdict line Step 2 gives with the note's Worktree line word for word, therefore now catches a
 change only to the main checkout's copy that moves a build-output entry between same, only here
-and different, unless changes to two entries moved them in opposite directions and left every
+and different, unless changes to two or more entries offset each other and left every per-kind
 count as it was (known limits, below). Only `dv:closeout` and
 `dv:director-mode` change. The other fourteen skills have no behaviour changes; their version
 moves to `0.55.1` only because the suite is released as one plugin (and `head_wait.py`'s
@@ -51,12 +51,14 @@ counts; the Director's did not, and its text said so ("is not caught here"). VIL
   different from the worktree's, edited to another different value) changes neither the per-kind
   counts nor the fingerprint, so neither recheck sees it. The worktree's copy that removal would
   lose is the one the note already counts as different (the test's case m covers this edit).
-- The per-kind counts are totals for each build-output name. If, after the note, the main
-  checkout's copies change so that one entry moves from same to only here while another moves
-  from only here to same (the main checkout loses `s.py` and gains a copy of `w.py` identical to
-  the worktree's), every count and the fingerprint read as before, the recheck passes, and
-  removal can delete the only copy of `s.py`. Neither recheck, closeout's own or the Director's,
-  catches this (seen in a scratch run).
+- The per-kind counts are totals for each build-output name, so changes to the main checkout's
+  copies of two or more entries can offset each other and leave every per-kind count and the
+  fingerprint as they were: one entry moving from same to only here while another moves from
+  only here to same, or three entries cycling from same to only here, only here to different and
+  different to same. The recheck then passes, and removal can delete the only copy of an entry
+  the note counted as the same. For example, the main checkout loses `s.py` and gains a copy of
+  `w.py` identical to the worktree's (seen in a scratch run). Neither recheck, closeout's own or
+  the Director's, catches this.
 
 A note written by an earlier dv names its build-output lines without the per-kind counts, so it
 does not match a recheck on this version word for word: the recheck fails closed and the worktree

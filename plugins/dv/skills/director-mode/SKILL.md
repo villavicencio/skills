@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.63.0"
+  version: "0.63.2"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -1274,9 +1274,9 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   brings its questions to me, except the removal question. Once it has sent its note to
   the session that answered its probe with the main checkout's path (you, when you answered it;
   the probe shows only that path, not that the session runs Director Mode) and its verdict is safe
-  to delete (or a standing yes of mine covers the losses I accepted before the note), it asks me
-  no removal question, because you remove a finished worktree after its session ends if your
-  checks pass. Its reply says only that the note went to that session, never that you will
+  to delete (or a standing yes of mine covers every listed loss, as the note's `Standing yes for`
+  lines quote it), it asks me no removal question, because you remove a finished worktree after
+  its session ends if your checks pass. Its reply says only that the note went to that session, never that you will
   remove the worktree, and names the removal command for me to run if no Director removes it
   (it writes the note after its handoff archive step, and where the
   verdict would otherwise be safe, an archive it could not confirm or has not run makes it

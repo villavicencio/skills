@@ -172,6 +172,11 @@ handoff, nothing noticed for 7 h 43 min, and the releases behind it waited (VIL-
     owner address as given.
   - `unclear_send` is renamed `earlier_send`.
 
+- **The merge handoff's mail stays on `--chat new`** (`dv:director-mode`, "Reuse a settled chat").
+  With 0.55.0's `chat reuse: on` in this repo, the route rule now says it covers only the
+  question and closeout mails to the Head; the `merge_ready` mail of the merge handoff always
+  uses `--chat new`, as `dv:manager-mode`, "The merge handoff", step 3 already says.
+
 ## Tests
 
 `tooling/evals/test_head_wait.py` gains `test_merge_handoff`, run by CI's harness-test step: a

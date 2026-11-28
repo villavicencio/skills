@@ -515,7 +515,9 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   closeout item" says). A question held there, or a
   failed or unclear send, goes to its pickup there, never to `Ask David` or `Held for David`.
 - **Reuse a settled chat,** only when the `Head:` line has `chat reuse: on`, and only for a mail
-  with a ticket (a closeout with no ticket always uses `--chat new`). This is the one copy of the
+  with a ticket (a closeout with no ticket always uses `--chat new`). It covers only the
+  question and closeout mails to him; the merge handoff's `merge_ready` mail always uses
+  `--chat new` (`dv:manager-mode`, "The merge handoff", step 3). This is the one copy of the
   route rule; `dv:manager-mode` and `dv:closeout` point here. Pick the route just before you post
   your record at `sending` (for a closeout item, which is mailed with no claim first, under "A
   closeout item" or `dv:closeout`'s "Mail to him", just before the send), and write it on the

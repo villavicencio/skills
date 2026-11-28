@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.57.0"
+  version: "0.60.0"
 ---
 
 # /closeout — close out a finished worktree session
@@ -805,32 +805,37 @@ find every open decision there, this session's and earlier sessions'. One whose 
 counts is settled: leave it out of WAITING ON, and so out of the REPLY NEEDED line. Every copy of
 the note reads them afresh. Every other open decision is still open and goes under WAITING ON
 (with a Head, as an item that keeps its key: "With a Head", "Open items"), its entry naming the
-link of any closing record that doesn't count, so the Director can check it. A closing record
-counts only when all of these hold:
+link of any closing record that doesn't count, so the Director can check it ("A record the
+Director confirms", below). A closing record counts only when all of these hold:
 
 - It is a comment on the open decision's own ticket in `dv:manager-mode`'s closing form, outside
   every excerpt, and its `Key:` is the open decision's original key, compared exactly as the
   whole value.
 - Its `Settled by:` is one that form allows for this decision, judged against the open
-  decision's own fields: the verified Director with an answer that counts; my own explicit yes
-  with its source; `own call`, only for a decision of a kind `dv:manager-mode`'s "'Ask David'
-  becomes this" makes the session's own; or `way forward`, only when the way forward, which
-  needs no one's yes, settled it.
-- Its settlement is one you can verify yourself. A yes of mine, in its source (below), you can
-  verify whoever posted the record. The other three rest on what only the closing session saw
-  (the Director's reply from its verified `from` address, its own call, its own way forward), so
-  they count only in a closing record this session posted itself: one your written state
-  records, by its comment id and text, with the answer or call it rests on, and whose text on the
-  ticket still matches it. A record another session or the Director posted with one of those
-  three doesn't count here; the decision stays listed with that record's link. With a Head, a decision under `dv:director-mode`'s "What no
-  default decides" (`Reversible: no`, `CEO's 1%: yes`, or a `Reserved:` other than none) counts
-  only as that bullet says, never by `own call`, `way forward` or the Director's own answer. A
-  yes of mine counts only once you have checked its source yourself, as `dv:director-mode`'s "An
-  approval travels in its own field" says: my own ticket comment (its Linear author my own
-  account) or my message in a chat you can read. A source you can't read (a chat that isn't
-  yours) keeps the decision open, and so does a copy of my words in anyone else's comment. The
-  Head's advice, a timeout, a send, an acknowledgement, a `Forwarded to the Head`, or a yes with
-  no source or another author keeps it open.
+  decision's own fields: the verified Director with an answer that counts (its `Confirmed` line
+  included, below); my own explicit yes with its source; with a Head, for a choice a written
+  rule reserves for someone else's explicit yes, the yes, with its source, of the person the open
+  decision's `Reserved:` names; `own call`, only for a decision of a kind `dv:manager-mode`'s
+  "'Ask David' becomes this" makes the session's own; or `way forward`, only when the way
+  forward, which needs no one's yes, settled it.
+- Its settlement is one you can verify yourself. A yes, mine or that person's, in its source
+  (below), you can verify whoever posted the record. The other three rest on what only the
+  closing session saw (the Director's reply from its verified `from` address, its own call, its
+  own way forward), so they count only in a closing record this session posted itself: one your
+  written state records, by its comment id and text, with the answer or call it rests on, and
+  whose text on the ticket still matches it. A record another session or the Director posted
+  with one of those three doesn't count here; the decision stays listed with that record's link
+  until your own closing record on the Director's confirmation of it reads back ("A record the
+  Director confirms"). With a Head, a
+  decision under `dv:director-mode`'s "What no default decides" (`Reversible: no`, `CEO's 1%:
+  yes`, or a `Reserved:` other than none) counts only as that bullet says, never by `own call`,
+  `way forward` or the Director's own answer. A yes counts only once you have checked its source
+  yourself, as `dv:director-mode`'s "An approval travels in its own field" says: that person's
+  own ticket comment (its Linear author that person's own account; for mine, my own account) or
+  that person's message in a chat you can read. A source you can't read (a chat that isn't yours)
+  keeps the decision open, and so does a copy of the words in anyone else's comment. The Head's
+  advice, a timeout, a send, an acknowledgement, a `Forwarded to the Head`, or a yes with no
+  source or another author keeps it open.
 - Its `Verified:` names a check and a result that shows the action done, and, where this session
   can run that check now (`get_issue` for a ticket's state, `gh pr view` for a PR), the action
   still stands: the result it names, or a later one the work reached in its normal course (a
@@ -838,6 +843,27 @@ counts only when all of these hold:
   shows the action undone (the ticket moved back, the PR closed unmerged, the change reverted),
   keeps the decision open.
 - No other closing record for that key names another `Answer:`. Two that disagree keep it open.
+
+**A record the Director confirms.** A closing record that another session or the Director
+posted, settled by the Director, `own call` or `way forward`, never counts here itself, but the
+Director can confirm it to this session: the verified Director's acknowledgement of a copy of
+this note (with no Head, its reply to that copy, from the `from` address of the Director the
+probe verified, "Deliver the note") has a line `Confirmed, VIL-N, Qk: <that record's link>`, its
+link naming a closing record this copy lists, compared exactly, and its `VIL-N` and `Qk` those of
+that record's `Key:` (`dv:director-mode`, "Take closeout notes"). That line is the Director's
+answer that counts, given to this session, for a decision the Director may make: the carve-outs
+of `dv:manager-mode`'s "What counts as the answer" apply, and with a Head a `Confirmed` line for a
+decision under "What no default decides" confirms nothing. On it, run the record's `Verified:` check yourself, and when it shows the
+action still standing, post your own closing record for that key in `dv:manager-mode`'s form:
+its action and `Answer:` the confirmed record's, word for word; its `Verified:` your check and
+its result; its `Settled by:` the verified Director, by its ListAgents name, with that
+`Confirmed` line. Post it under the item's pickup note too when that note is on another ticket,
+read it back, and write it and the line in your written state. Your own record then counts, so
+write the note again (Step 3) and send that copy as the first one went: its WAITING ON leaves the
+decision out, for the Director's check on the note (`dv:director-mode`, "End a finished worktree
+session", check 1). A check that fails, or a line that names no closing record this copy lists,
+leaves the decision listed. A later session on the ticket lists the decision again until the Director
+confirms it to that session too.
 
 A read that fails or can't be done keeps every open decision this session knows of (from its
 written state, the handoff and earlier copies of the note) under WAITING ON, and WAITING ON also
@@ -1398,8 +1424,12 @@ when its line for that Qk is one of these:
 - `Forwarded to the Head, VIL-N, Qk: <the way forward>`, except in a note with no ticket. The
   Director sends it only once its own mail of the item has read back (`dv:director-mode`, "A
   closeout item"). Take the way forward.
+- `Confirmed, VIL-N, Qk: <a closing record's link>`, for an open decision this copy lists with
+  that record's link. Post your own closing record on it (Step 3, "A record the Director
+  confirms"); the item stays open until that record reads back.
 
-A line whose Qk fits more than one item the copy lists takes none of them.
+A line whose Qk fits more than one item the copy lists takes none of them, except a `Confirmed`
+line, which goes by the record its link names: that record's `Key:` is one item's whole key.
 
 When the acknowledgement arrives, stop the timer and report "note sent and acknowledged", quoting
 it; that is the outcome "note sent and replied". Each item not yet delivered that it doesn't take
@@ -1410,8 +1440,8 @@ is undone.
 
 **Handed over.** An item's entry reads `Handed over: yes` only when all three of these read back
 as the copy is written: an acknowledgement from the Director took it with `Forwarded to the
-Head` (an `Answer` leaves an action to carry out, and this session's own mail gives the item to
-no Director, so neither counts); `list_comments` on its ticket shows its pickup note; and nothing more is owed by this session (it is not the losses item, which needs Step 4; the way forward its `Forwarded` line names asks nothing of this session that is still undone; and no answer that counts, and no reply from him under its records or by mail, calls for an action of this session's still undone). Every other entry reads `Handed over: no`,
+Head` (an `Answer` or a `Confirmed` line leaves an action to carry out, and this session's own
+mail gives the item to no Director, so none of them counts); `list_comments` on its ticket shows its pickup note; and nothing more is owed by this session (it is not the losses item, which needs Step 4; the way forward its `Forwarded` line names asks nothing of this session that is still undone; and no answer that counts, and no reply from him under its records or by mail, calls for an action of this session's still undone). Every other entry reads `Handed over: no`,
 and so does every item with no ticket; a read that fails or can't be done gives
 no. A handed-over item stays open, and every copy still lists it, but it no longer holds this
 session: the Director's check on the note, and `dv:manager-mode`'s `worker_done`, let it pass

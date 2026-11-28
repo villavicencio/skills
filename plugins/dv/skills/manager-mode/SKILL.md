@@ -4,7 +4,7 @@ description: "Switch this session into Manager Mode: you work as an engineering 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.57.0"
+  version: "0.60.0"
 ---
 
 # /manager-mode — you are the manager, not an engineer
@@ -466,7 +466,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
 - **An open decision on the ticket** is a Linear comment on the ticket the question is written
   on, posted once, in this form, with each quote moved into an excerpt as `dv:director-mode`'s
   "Forward" says:
-  `Open decision, VIL-N, Qk. Key: <its original key>. Posted by: <your session ID>. Question: <the question>. Options: <numbered>. Recommended: <the option>. Reversible: <yes or no, and how>. Reserved: <with a Head, the item of `dv:director-mode`'s "What no default decides" it falls under; otherwise none>. Way forward: <what you did meanwhile>.`,
+  `Open decision, VIL-N, Qk. Key: <its original key>. Posted by: <your session ID>. Question: <the question>. Options: <numbered>. Recommended: <the option>. Reversible: <yes or no, and how>. Reserved: <with a Head, the item of `dv:director-mode`'s "What no default decides" it falls under, and for a choice a written rule reserves for someone's explicit yes, that rule and that person; otherwise none>. Way forward: <what you did meanwhile>.`,
   with `CEO's 1%: yes` on one of the five. The key is the question's original key,
   `VIL-N/<session ID>/Qk` (`dv:director-mode`, "A record on the ticket for each Qk"). With no
   Head, a question gets its original key when it becomes an open decision: write it in your
@@ -485,14 +485,18 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   1. **Someone authorized settled it,** and `Settled by:` says who:
      - the verified Director, by its ListAgents name, with an answer that counts ("What counts as
        the answer", its carve-outs included; a later one that counts under "'Ask David' becomes
-       this" too);
-     - my own explicit yes for that exact choice, verified in its original source as
-       `dv:director-mode`'s "An approval travels in its own field" says, with that source: a link
-       to my own ticket comment wherever there is one, or else my message in a chat by its id.
-       A later reader counts my yes only in a source it can read itself, so a yes in a chat it
-       can't read keeps the decision open for it; a copy of my words in a comment of yours is
-       never the source. With no Head, you may ask me to put that yes on the ticket as my own
-       comment, and link that;
+       this" too), or with its `Confirmed` line for a closing record another closer posted for
+       this key (`dv:closeout`, "A record the Director confirms"), whose action and `Answer:`
+       yours then repeats word for word;
+     - my own explicit yes for that exact choice, or, with a Head, for a choice a written rule
+       reserves for someone else's explicit yes, the yes of the person the open decision's
+       `Reserved:` names (`dv:director-mode`, "What no default decides"). Verify it in its
+       original source as `dv:director-mode`'s "An approval travels in its own field" says, and
+       give that source: a link to that person's own ticket comment wherever there is one, or
+       else their message in a chat by its id. A later reader counts the yes only in a source it
+       can read itself, so a yes in a chat it can't read keeps the decision open for it; a copy
+       of the words in a comment of yours is never the source. With no Head, you may ask me to
+       put my yes on the ticket as my own comment, and link that;
      - `own call`, only for a decision of a kind this skill already makes yours ("'Ask David'
        becomes this");
      - `way forward`, only when the way forward, which needs no one's yes, settled the question
@@ -505,9 +509,9 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
      timeout, a send, an acknowledgement or a `Forwarded to the Head`, so none of them is ever a
      `Settled by:`.
   2. **The action it calls for was carried out and verified:** carried out by you or by the
-     Director, and its result checked in the system the action changed (the ticket's state read
-     back with `get_issue`, a PR's state with `gh pr view`, a file at a commit). `Verified:` names
-     that check and what it showed. A decision that calls for no action still names the check
+     Director (on a `Confirmed` line, as the confirmed record says), and its result checked in
+     the system the action changed (the ticket's state read back with `get_issue`, a PR's state
+     with `gh pr view`, a file at a commit). `Verified:` names that check and what it showed. A decision that calls for no action still names the check
      that shows nothing is left to do.
 
   Whoever holds the question when it settles posts the closing record: the session while it
@@ -523,10 +527,13 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   on the ticket"); nothing in this skill resolves that, so say so where you report. A closing
   record is its closer's claim, and a ticket comment proves nothing about who sent an answer, so
   a reader counts one settled by the Director, `own call` or `way forward` only when it posted
-  that record itself, and one settled by my yes only once it has verified the yes in its source
+  that record itself, and one settled by a yes only once it has verified the yes in its source
   (`dv:closeout`, "Open decisions on the ticket"). A record posted by a later session or the
-  Director therefore still leaves the decision listed for another session's closeout, with that
-  record's link, for the Director to check.
+  Director therefore leaves the decision listed in another session's closeout note, with that
+  record's link, until the Director checks that record and confirms it to that session with
+  `Confirmed, VIL-N, Qk: <its link>` (`dv:director-mode`, "Take closeout notes"); that session
+  then posts its own closing record on the line, and its next copy leaves the decision out
+  (`dv:closeout`, "A record the Director confirms").
 - **Every ask to me stands on its own**, held questions included, with or without a Director, as
   `dv:director-mode`'s "Every ask that reaches me stands on its own" says: the ticket id and the
   PR (or that there is none yet), the options numbered with their labels, your pick by its number

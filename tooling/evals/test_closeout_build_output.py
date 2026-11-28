@@ -43,9 +43,11 @@ main repo and a linked worktree made here:
      with other contents) changes the line the recheck compares, the whole build-output line as
      Step 1 printed it, through its per-kind counts, while that line's fingerprint stays the same;
      the line with its per-kind counts cut off would not change, so the case is not vacuous
-  q. the prose states the line the recheck compares as Step 1 prints it: every backticked
-     build-output line in SKILL.md outside code blocks is a whole Step 1 line, per-kind counts
-     and fingerprint included, there is at least one, and no "without the per-kind counts" remains
+  q. the prose states the line the recheck compares as Step 1 prints it: every backticked span
+     in SKILL.md outside code blocks that looks like a build-output line (its `(any depth):`
+     marker, its entry or directory count, or a fingerprint) is a whole Step 1 line, per-kind
+     counts and fingerprint included, there is at least one, and no "without the per-kind
+     counts" remains
 
 Step 1 also calls gh and git fetch. A gh shim that always fails keeps the run off the network
 (the block then lists "gh missing" among the checks that did not run, which these checks
@@ -286,10 +288,16 @@ def without_per_kind(line: str) -> str:
     return PER_KIND.sub(";", line)
 
 
+# A backticked span that looks like part of a build-output line: its marker, its counts or its
+# fingerprint. A top-level line ("1 entries: ...") and a bare `<name>/ (any depth)` are neither.
+EXAMPLE_HINT = re.compile(r"\(any depth\)\s*:|\bentr(y|ies) in \d|\d+ director(y|ies)\b|fingerprint")
+
+
 def prose_examples(md: str) -> list[str]:
-    """Every backticked build-output line in the SKILL.md prose, code blocks left out."""
+    """Every backticked span in the SKILL.md prose that looks like a build-output line, code
+    blocks left out."""
     prose = re.sub(r"^\s*```.*?^\s*```[ \t]*$", "", md, flags=re.S | re.M)
-    return re.findall(r"`([^`\n]*\(any depth\): [^`\n]*)`", prose)
+    return [s for s in re.findall(r"`([^`\n]+)`", prose) if EXAMPLE_HINT.search(s)]
 
 
 def delete(rel: str, where: str = "wt") -> Step:

@@ -1528,10 +1528,12 @@ recheck is only as good as closeout's inventory. The verdict line names each bui
 whole, as Step 1 printed it, so the word-for-word comparison covers its per-kind counts (same as
 the main checkout, only here, different, not examined) and its fingerprint (a hash over its
 entries' paths, file contents and symlink targets). A build-output file edited in place since the
-note changes the fingerprint, and a change only to the main checkout's copy of a build-output
-entry, which moves the entry between same, only here and different and leaves the fingerprint as
-it was, changes the per-kind counts. Either one fails the check even when the entry count is the
-same. Known limit: the per-kind counts are totals for each name, so changes to the main
+note changes the fingerprint, and a change only to the main checkout's copy that moves a
+build-output entry between same, only here and different, which leaves the fingerprint as it was,
+changes the per-kind counts. Either one fails the check even when the entry count is the same.
+Known limits: a change to the main checkout's copy that leaves the entry's kind as it was (a copy
+already different, edited again) changes neither, and the worktree's copy it would lose is the one
+the note already counts; and the per-kind counts are totals for each name, so changes to the main
 checkout's copies that move one entry from same to only here and another from only here to same
 leave every count and the fingerprint as they were, and the check passes.
 

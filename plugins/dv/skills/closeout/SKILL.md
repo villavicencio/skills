@@ -527,10 +527,12 @@ The verdict names every build-output line Step 1 printed, whole and word for wor
 its name, entry count, directory count, every per-kind count (same as the main checkout, only
 here, different, not examined) and its fingerprint, for example
 `__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d`.
-The per-kind counts are in it because a change only to the
-main checkout's copy of an entry moves that entry between same, only here and different and
-leaves the fingerprint as it was: a later recheck that compares this line word for word (Step 5's,
-and `dv:director-mode`'s against the note's Worktree line) sees that change only through them.
+The per-kind counts are in it because a change only to the main checkout's copy that moves an
+entry between same, only here and different leaves the fingerprint as it was: a later recheck
+that compares this line word for word (Step 5's, and `dv:director-mode`'s against the note's
+Worktree line) sees that move only through them. A change to the main checkout's copy that leaves
+the entry's kind as it was (a copy already different, edited again) shows in neither; the
+worktree's copy it would lose is the one this line already counts.
 The verdict also names the reflog-only commits with their count, list id and the commits as listed (all of them, or the
 first 50 when there are more). It is not "safe" until my answer for them is given: my yes, or a
 standing yes that covers every one ("A standing yes for the losses", below). Nothing in Steps 4

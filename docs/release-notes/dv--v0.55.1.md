@@ -6,8 +6,9 @@ printed it: its name, entry count, directory count, every per-kind count (same a
 checkout, only here, different, not examined) and its fingerprint. Before, they gave a short form
 that left out the per-kind counts. `dv:director-mode`'s closeout recheck, which compares the
 verdict line Step 2 gives with the note's Worktree line word for word, therefore now catches a
-change only to the main checkout's copy of a build-output entry, unless changes to two entries
-moved them in opposite directions and left every count as it was (a known limit, below). Only `dv:closeout` and
+change only to the main checkout's copy that moves a build-output entry between same, only here
+and different, unless changes to two entries moved them in opposite directions and left every
+count as it was (known limits, below). Only `dv:closeout` and
 `dv:director-mode` change. The other fourteen skills have no behaviour changes; their version
 moves to `0.55.1` only because the suite is released as one plugin (and `head_wait.py`'s
 `VERSION` with it).
@@ -17,8 +18,8 @@ closes a gap in an existing check and adds no feature. Skills PR 136, still open
 if it merges first, this release needs a number above it.
 
 Why: when only the main checkout's copy of a build-output entry changes or disappears after the
-note, the entry moves between same, only here and different, and the worktree's fingerprint does
-not change, because the fingerprint covers only the worktree's own entries. The old short form
+note, the entry can move between same, only here and different, and the worktree's fingerprint
+does not change, because the fingerprint covers only the worktree's own entries. The old short form
 then read the same in the note and in the recheck, so the Director's recheck passed, and removing
 the worktree could delete the only copy of an entry that the note had counted as the same as the
 main checkout's, with no fresh yes. `dv:closeout`'s own recheck already compared the per-kind
@@ -29,7 +30,8 @@ counts; the Director's did not, and its text said so ("is not caught here"). VIL
 - **`dv:closeout`, Step 2, "Safe once you accept losing".** The verdict names every build-output
   line whole and word for word as Step 1 printed it, per-kind counts included, with an example in
   Step 1's real format. The text says why the counts are there: a later word-for-word recheck sees
-  a change only to the main checkout's copy only through them.
+  a change only to the main checkout's copy that moves an entry between kinds only through them,
+  and that an edit that leaves the entry's kind as it was shows in neither.
 - **`dv:closeout`, Step 3, the note's `Worktree:` line format**, **Step 5's question and reply
   line**, and **"With a Head", "The losses"** (the item's `Accept losing …?` text) name each
   build-output line the same way: whole, as Step 1 printed it, per-kind counts and fingerprint
@@ -37,19 +39,24 @@ counts; the Director's did not, and its text said so ("is not caught here"). VIL
 - **`dv:director-mode`, "End a finished worktree session", "The closeout recheck".** The closing
   paragraph says the word-for-word comparison now covers each build-output line's per-kind counts
   and fingerprint: an in-place edit changes the fingerprint, and a change only to the main
-  checkout's copy changes the per-kind counts, so either fails the check. The sentence that named
-  the main-checkout case as not caught is gone, and the section names the known limit below.
+  checkout's copy that moves an entry between same, only here and different changes the per-kind
+  counts, so either fails the check. The sentence that named
+  the main-checkout case as not caught is gone, and the section names the known limits below.
 - The fingerprint keeps its meaning: it still covers only the worktree's own entries, so a change
   to the main checkout's copy alone changes no fingerprint.
 
-## Known limit
+## Known limits
 
-The per-kind counts are totals for each build-output name. If, after the note, the main
-checkout's copies change so that one entry moves from same to only here while another moves from
-only here to same (the main checkout loses `s.py` and gains a copy of `w.py` identical to the
-worktree's), every count and the fingerprint read as before, the recheck passes, and removal can
-delete the only copy of `s.py`. Neither recheck, closeout's own or the Director's, catches this
-(seen in a scratch run).
+- A change to the main checkout's copy that leaves the entry's kind as it was (a copy already
+  different from the worktree's, edited to another different value) changes neither the per-kind
+  counts nor the fingerprint, so neither recheck sees it. The worktree's copy that removal would
+  lose is the one the note already counts as different (the test's case m covers this edit).
+- The per-kind counts are totals for each build-output name. If, after the note, the main
+  checkout's copies change so that one entry moves from same to only here while another moves
+  from only here to same (the main checkout loses `s.py` and gains a copy of `w.py` identical to
+  the worktree's), every count and the fingerprint read as before, the recheck passes, and
+  removal can delete the only copy of `s.py`. Neither recheck, closeout's own or the Director's,
+  catches this (seen in a scratch run).
 
 A note written by an earlier dv names its build-output lines without the per-kind counts, so it
 does not match a recheck on this version word for word: the recheck fails closed and the worktree

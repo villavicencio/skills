@@ -10,7 +10,7 @@ with `pkill`, `killall` or any other tool; and when it cannot show that it owns 
 it running and report it. The other fifteen skills have no changes; their version moves to
 `0.68.0` only because the suite is released as one plugin.
 
-Numbering: 0.68.0 follows 0.58.0. The jump is deliberate; versions are assigned in merge order.
+Numbering: 0.68.0 follows 0.61.0. The jump is deliberate; versions are assigned in merge order.
 
 Why: on 2026-11-28 an engineer on hal, a shared host where parallel worktree sessions run the
 same tests as the same OS user, stopped its own stale test with a machine-wide process-name

@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.0"
+  version: "0.55.1"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -1525,11 +1525,15 @@ of these hold:
 
 If the block can't run, or anything differs, keep the worktree, do not ask me to close it, and tell me. The
 recheck is only as good as closeout's inventory. The verdict line names each build-output line
-with the fingerprint Step 1 printed for it (a hash over its entries' paths, file contents and
-symlink targets), so a build-output file edited in place since the note changes that line and
-fails the check even when every count is the same. That line leaves out the per-kind counts, so a
-change only to the main checkout's copy of a build-output entry, which moves the entry between
-same, only here and different and leaves the fingerprint as it was, is not caught here.
+whole, as Step 1 printed it, so the word-for-word comparison covers its per-kind counts (same as
+the main checkout, only here, different, not examined) and its fingerprint (a hash over its
+entries' paths, file contents and symlink targets). A build-output file edited in place since the
+note changes the fingerprint, and a change only to the main checkout's copy of a build-output
+entry, which moves the entry between same, only here and different and leaves the fingerprint as
+it was, changes the per-kind counts. Either one fails the check even when the entry count is the
+same. Known limit: the per-kind counts are totals for each name, so changes to the main
+checkout's copies that move one entry from same to only here and another from only here to same
+leave every count and the fingerprint as they were, and the check passes.
 
 **Before asking me to close it.** Run the global removal procedure's step 2 checks on this
 worktree (the Git bullet "Remove a finished Orca worktree yourself…"), all of them; its "no

@@ -39,6 +39,13 @@ main repo and a linked worktree made here:
   n. when hashing fails, in the batch or for one line after another line's succeeded, every
      fingerprint reads "unknown" and the check is listed as not run
   o. no run leaves a file or folder behind in TMPDIR
+  p. a change only to the main checkout's copy of a build-output entry (deleted, then put back
+     with other contents) changes the line the recheck compares, the whole build-output line as
+     Step 1 printed it, through its per-kind counts, while that line's fingerprint stays the same;
+     the line with its per-kind counts cut off would not change, so the case is not vacuous
+  q. the prose states the line the recheck compares as Step 1 prints it: every backticked
+     build-output line in SKILL.md outside code blocks is a whole Step 1 line, per-kind counts
+     and fingerprint included, there is at least one, and no "without the per-kind counts" remains
 
 Step 1 also calls gh and git fetch. A gh shim that always fails keeps the run off the network
 (the block then lists "gh missing" among the checks that did not run, which these checks
@@ -54,7 +61,8 @@ Stdlib only, no network.
     python3 tooling/evals/test_closeout_build_output.py [path/to/SKILL.md]
 
 Exits non-zero on any failure. The optional path lets you prove the test is load-bearing:
-point it at the pre-change SKILL.md and it fails.
+point it at the pre-change SKILL.md and it fails (the SKILL.md of dv 0.55.0, whose verdict
+left the per-kind counts out, fails q; p checks Step 1's output, which that change did not touch).
 """
 
 from __future__ import annotations
@@ -257,6 +265,37 @@ def fingerprints(sec: list[str]) -> dict[str, str]:
         if b and f:
             out[b.group(1)] = f.group(1)
     return out
+
+
+# A whole build-output line as Step 1 prints it, without its two-space indent.
+WHOLE_LINE = re.compile(
+    r"\S+/ \(any depth\): \d+ entr(y|ies) in \d+ director(y|ies): \d+ same as the main checkout, "
+    r"\d+ only here, \d+ different, \d+ not examined; fingerprint ([0-9a-f]{12}|unknown)")
+PER_KIND = re.compile(r": \d+ same as the main checkout, \d+ only here, \d+ different, "
+                      r"\d+ not examined;")
+
+
+def compared(sec: list[str]) -> dict[str, str]:
+    """Build-output name -> the line a recheck compares word for word: the whole line Step 1
+    printed (closeout Step 2's verdict, the note's Worktree line, Step 5's question)."""
+    return {b.group(1): l[2:] for l in sec if (b := BUILD_LINE.match(l))}
+
+
+def without_per_kind(line: str) -> str:
+    """The line with its per-kind counts cut off, as the verdict named it before dv 0.55.1."""
+    return PER_KIND.sub(";", line)
+
+
+def prose_examples(md: str) -> list[str]:
+    """Every backticked build-output line in the SKILL.md prose, code blocks left out."""
+    prose = re.sub(r"^\s*```.*?^\s*```[ \t]*$", "", md, flags=re.S | re.M)
+    return re.findall(r"`([^`\n]*\(any depth\): [^`\n]*)`", prose)
+
+
+def delete(rel: str, where: str = "wt") -> Step:
+    def step(main: Path, wt: Path) -> None:
+        ((wt if where == "wt" else main) / rel).unlink()
+    return step
 
 
 def edit(rel: str, content: str, where: str = "wt") -> Step:
@@ -501,9 +540,53 @@ def scenario(shell: str, awk_label: str, path_env: str, block: str) -> None:
                       f"{[f.get(line) for f in fps]}\n     {detail}")
 
 
+    # p. A change only to the main checkout's copy moves an entry between same, only here and
+    # different: the compared line changes through its per-kind counts, the fingerprint does not.
+    p_runs = run_steps(
+        shell, path_env, block,
+        {".venv/lib/s.py": "same\n"},
+        {".venv/lib/s.py": "same\n", ".venv/lib/w.py": "only here\n"},
+        steps=(("main checkout's copy deleted", delete(".venv/lib/s.py", where="main")),
+               ("main checkout's copy put back with other contents",
+                edit(".venv/lib/s.py", "main copy, changed\n", where="main"))),
+        label=f"{tag} p")
+    p_secs = [sec for sec, _ in p_runs]
+    p_detail = "\n     ".join(d for _, d in p_runs)
+    if any(sec is None for sec in p_secs):
+        failures.append(f"{tag} p: no 'Ignored entries' section in some run\n     {p_detail}")
+    else:
+        lines = [compared(sec).get(".venv/") for sec in p_secs]
+        kinds = [(1, 1, 0), (0, 2, 0), (0, 1, 1)]  # same, only here, different in each run
+        for line, (same, only, diff) in zip(lines, kinds):
+            check(f"{tag} p. the .venv/ line is a whole Step 1 line with {same} same, "
+                  f"{only} only here, {diff} different",
+                  line is not None and WHOLE_LINE.fullmatch(line) is not None and
+                  line.startswith(f".venv/ (any depth): 2 entries in 1 directory: {same} same as "
+                                  f"the main checkout, {only} only here, {diff} different, 0 not "
+                                  "examined; fingerprint "), f"{lines}\n     {p_detail}")
+        check(f"{tag} p. a change only to the main checkout's copy changes the compared line",
+              None not in lines and len(set(lines)) == len(lines), f"{lines}\n     {p_detail}")
+        fps = [fingerprints(sec).get(".venv/") for sec in p_secs]
+        check(f"{tag} p. a change only to the main checkout's copy keeps the fingerprint",
+              all(fp and re.fullmatch(r"[0-9a-f]{12}", fp) for fp in fps) and len(set(fps)) == 1,
+              f"{fps}\n     {p_detail}")
+        check(f"{tag} p. without its per-kind counts the line would not change (not vacuous)",
+              None not in lines and len({without_per_kind(l) for l in lines}) == 1,
+              f"{lines}\n     {p_detail}")
+
+
 def main() -> int:
     skill = Path(sys.argv[1]) if len(sys.argv) > 1 else SKILL_MD
-    block = step1_bash(skill.read_text())
+    md = skill.read_text()
+    block = step1_bash(md)
+    # q. The prose names each build-output line whole, as Step 1 prints it.
+    examples = prose_examples(md)
+    check("q. SKILL.md gives at least one backticked build-output line", bool(examples))
+    for ex in examples:
+        check("q. a backticked build-output line in SKILL.md is a whole Step 1 line, per-kind "
+              "counts and fingerprint included", WHOLE_LINE.fullmatch(ex) is not None, ex)
+    check('q. SKILL.md no longer leaves out "the per-kind counts"',
+          "without the per-kind counts" not in md)
     if "=== Ignored entries" not in block:
         print("FAILED: the Step 1 block no longer prints the 'Ignored entries' listing")
         return 1

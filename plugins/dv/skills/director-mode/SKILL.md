@@ -1318,8 +1318,8 @@ lists it. For 2b, add the chat's Orca session id, or, when the reply showed no c
 instead, with the `receipt.detail`. For 2c, the path is the one you passed and the session is the
 launch outcome's `sessionId`, if the reply shows one. For 2c, say which pilot comment's setting you applied, or that none exists. When you selected a pilot setting, give its
 model, effort and reason, and say whether it ran (its comment read back) or the launch fell back
-to the default because the comment couldn't be posted or read back. For a launch on the default,
-say whether the default-launch check found no pilot comment or one reading `none`, posted a
+to the default because the comment couldn't be posted or read back. For a 2a or 2b launch on the
+default, say whether the default-launch check found no pilot comment or one reading `none`, posted a
 `none` comment and read it back, or launched nothing because it couldn't settle the latest pilot
 comment. For a supervised
 start, add the dispatch and, when the setup

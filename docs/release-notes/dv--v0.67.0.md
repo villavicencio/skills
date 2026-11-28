@@ -4,8 +4,8 @@ Minor release. `dv:director-mode` can launch a ticket's Manager on a chosen mode
 the Head of Skills' model-selection pilot (his item 120). A pilot setting applies only once its
 ticket comment is posted and read back. Before any launch on the default (no setting selected, a
 retry after an earlier launch, or the fallback when that comment can't be posted or read back),
-the Director reads the ticket's latest pilot comment; when it still names a model, the Director
-posts a `none` comment, reads it back, and launches only once that shows as the latest, and
+the Director reads the ticket's latest pilot comment; when it still names a model or the read
+can't settle it, the Director posts a `none` comment, reads it back, and launches only once that shows as the latest, and
 launches nothing if it can't. A successor launch takes the setting from the latest pilot comment, after
 running the removal form of the existing one-session check (ListAgents and the worktree process
 scan), and `dv:manager-mode` checks the running session against the setting. Every other launch
@@ -28,8 +28,8 @@ warned whenever a session was not Opus at high effort.
   first posts the setting as a ticket comment with a one-line reason and reads it back with
   `list_comments`. Only then does it add `--model <id> --effort <level>` to the 2a `worker-start`
   line or the 2b `worktree create` line and put the pilot line in the kickoff prompt. If the
-  comment can't be posted or read back, a failed write included, it launches no pilot flags and
-  goes on to the default-launch check below. It says what happened in its reply, and never launches
+  comment can't be posted or read back, a failed write included, it launches with no pilot flags
+  and goes on to the default-launch check below. It says what happened in its reply, and never launches
   with pilot flags and no record. The Director decides eligibility; the skill sets no threshold.
 - **`dv:director-mode`, "Open a worktree on request", step 2, "Before any default launch" (new
   bullet).** A launch with no pilot flags (no setting selected, a retry after an earlier launch
@@ -58,7 +58,7 @@ warned whenever a session was not Opus at high effort.
   only for a 2c launch, and a bracketed
   `- Pilot setting (item 120): model <id>, effort <level>. Reason: <one line>.` line, kept only
   when the setting's comment was read back. The reply names the setting and says whether it ran or
-  the launch fell back to the default. For a launch on the default it says whether the default-launch
+  the launch fell back to the default. For a 2a or 2b launch on the default it says whether the default-launch
   check found no pilot comment or one reading `none`, posted a `none` comment and read it back, or
   launched nothing because it couldn't settle the latest pilot comment; it also covers a 2c launch.
 - **`dv:manager-mode`, "Expected setting".** When the kickoff prompt carries that pilot line, the

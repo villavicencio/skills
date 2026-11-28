@@ -59,7 +59,7 @@ read the permissive way:
 ## Checked
 
 - `grep -c "as that part says" plugins/dv/skills/ticket/SKILL.md` prints `0`.
-- `.venv/bin/agentskills validate` passes for every skill, `plugins/dv/skills/groom` and
+- `for d in plugins/*/skills/*/; do .venv/bin/agentskills validate "${d%/}" || exit 1; done` passes for every skill, `plugins/dv/skills/groom` and
   `plugins/dv/skills/ticket` included, and both version-parity checks pass at `0.55.2`.
 
 Not live-checked: the change is wording only, and no headless `dv:groom` or `dv:ticket` run was

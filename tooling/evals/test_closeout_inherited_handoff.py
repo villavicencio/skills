@@ -25,20 +25,26 @@ worktree made here, the worktree's ticket work merged into main and pushed:
   4. keep: an unstaged change, a staged change, HANDOFF.md gone from main, a different file on
      main (other bytes, a symlink, mode 100755), main's tip on origin not fetched here, a symlink
      in the worktree, the owner-execute bit, a conflicted index, a skip-worktree flag, no index
-     entry, an origin that cannot be read, and a failed ls-files, hash-object or ls-remote each
-     end Step 4 in ARCHIVE INCOMPLETE with the reason and leave the file untouched, and the
+     entry, an origin that cannot be read, origin making another branch without the file its
+     default while main keeps it (with origin/HEAD here stale, still naming main, and with no
+     origin/HEAD here), a detached HEAD on origin, and a failed ls-files, hash-object or ls-remote
+     each end Step 4 in ARCHIVE INCOMPLETE with the reason and leave the file untouched, and the
      handoff check prints `HANDOFF: KEEP:` with the same reason on the same tree
   5. the other checks still apply: an untracked file elsewhere still stops Step 4 with
      `uncommitted changes` and moves nothing, and a symlinked _done still fails both
   6. drift after closeout: after Step 4 and the handoff check both passed, a change to the file,
-     the index, its mode or main's copy, origin's tip moving past what is fetched here, or an
-     origin that can no longer be read makes the handoff check KEEP and a Step 4 rerun ARCHIVE
+     the index, its mode or main's copy, origin's tip moving past what is fetched here, an origin
+     that can no longer be read, or origin making another branch without the file its default
+     (origin/HEAD here still naming main) makes the handoff check KEEP and a Step 4 rerun ARCHIVE
      INCOMPLETE; an unrelated commit on main, fetched, keeps the proof, and the check's pass line
      names the new tip it read itself
   7. no HANDOFF.md in the worktree passes the handoff check
   8. the function both blocks run, dv_inherited_handoff, is the same text in both skills, and the
      recheck's other bullets are still there
   9. no run leaves a file behind in TMPDIR
+ 10. the proof follows the default branch origin names, not the local origin/HEAD: with
+     origin/HEAD here naming a branch that has no HANDOFF.md, or with no origin/HEAD here, while
+     origin's default is main, which keeps the file, both blocks pass and name main
 
 The blocks run under bash, and under zsh when it is installed. A git shim makes one chosen
 subcommand fail for the failed-read cases. Every repo is made in a temp dir created and removed
@@ -223,6 +229,23 @@ class Fx:
         git(self.env, self.main, "push", "-q", "origin", "main")
         git(self.env, self.wt, "fetch", "-q", "origin")
 
+    def branch_push(self, branch: str, change: Callable[[Path], None], msg: str) -> None:
+        """Push a new branch, made from main in a separate clone, and fetch it in the worktree."""
+        other = self.root / f"other-{branch}"
+        git(self.env, self.root, "clone", "-q", str(self.origin), str(other))
+        git(self.env, other, "checkout", "-q", "-b", branch)
+        change(other)
+        git(self.env, other, "add", "-A")
+        git(self.env, other, "commit", "-q", "-m", msg)
+        git(self.env, other, "push", "-q", "origin", branch)
+        git(self.env, self.wt, "fetch", "-q", "origin")
+
+    def origin_head(self) -> str:
+        """What the local origin/HEAD names here, or "" when there is none."""
+        p = subprocess.run(["git", "symbolic-ref", "-q", "refs/remotes/origin/HEAD"],
+                           cwd=self.wt, env=self.env, capture_output=True, text=True)
+        return p.stdout.strip() if p.returncode == 0 else ""
+
 
 def last(stdout: str) -> str:
     lines = [l for l in stdout.splitlines() if l.strip()]
@@ -316,7 +339,46 @@ def unrelated_main_commit(fx: Fx) -> None:
     fx.main_push(lambda d: write(d / "unrelated.txt", "x\n"), "an unrelated commit")
 
 
+def default_moves_stale(fx: Fx) -> None:
+    """Origin makes trunk, which has no HANDOFF.md, its default; main there still keeps the file,
+    and origin/HEAD here still names origin/main (a fetch does not update it)."""
+    fx.branch_push("trunk", lambda d: (d / "HANDOFF.md").unlink(), "trunk drops HANDOFF.md")
+    git(fx.env, fx.origin, "symbolic-ref", "HEAD", "refs/heads/trunk")
+    git(fx.env, fx.wt, "fetch", "-q", "origin")
+    check("fixture: origin/HEAD here is stale, still naming origin/main",
+          fx.origin_head() == "refs/remotes/origin/main", fx.origin_head())
+
+
+def default_moves_absent(fx: Fx) -> None:
+    """As default_moves_stale, with no origin/HEAD here; the local main still exists."""
+    default_moves_stale(fx)
+    git(fx.env, fx.wt, "remote", "set-head", "origin", "-d")
+    check("fixture: there is no origin/HEAD here", fx.origin_head() == "", fx.origin_head())
+    check("fixture: the local main is still there", git(fx.env, fx.wt, "rev-parse", "-q",
+          "--verify", "refs/heads/main").strip() != "")
+
+
+def origin_head_detached(fx: Fx) -> None:
+    tip = git(fx.env, fx.origin, "rev-parse", "refs/heads/main").strip()
+    git(fx.env, fx.origin, "update-ref", "--no-deref", "HEAD", tip)
+
+
+def local_head_names_other(fx: Fx) -> None:
+    """origin/HEAD here names old, a branch on origin with no HANDOFF.md; origin's default stays main."""
+    fx.branch_push("old", lambda d: (d / "HANDOFF.md").unlink(), "old drops HANDOFF.md")
+    git(fx.env, fx.wt, "remote", "set-head", "origin", "old")
+    check("fixture: origin/HEAD here names origin/old",
+          fx.origin_head() == "refs/remotes/origin/old", fx.origin_head())
+
+
+def local_head_absent(fx: Fx) -> None:
+    git(fx.env, fx.wt, "remote", "set-head", "origin", "-d")
+    check("fixture: there is no origin/HEAD here", fx.origin_head() == "", fx.origin_head())
+
+
 Mut = Callable[[Fx], None]
+
+ASK_FAILED = "asking origin for its default branch and that branch's tip failed"
 
 # name, mutation, the reason both blocks give, shim (git subcommand to fail) or None
 KEEP_CASES: list[tuple[str, Mut, str, str | None]] = [
@@ -331,10 +393,16 @@ KEEP_CASES: list[tuple[str, Mut, str, str | None]] = [
     ("conflicted index", conflicted, "the index has more than one entry for it", None),
     ("skip-worktree flag", skip_worktree, "carries the tag S, not H", None),
     ("no index entry", untracked, "the index has no entry for it", None),
-    ("origin unreadable", origin_unreadable, "asking origin for the tip of main failed", None),
+    ("origin unreadable", origin_unreadable, ASK_FAILED, None),
+    ("origin's default moved, origin/HEAD here stale", default_moves_stale,
+     "trunk at origin's tip", None),
+    ("origin's default moved, no origin/HEAD here", default_moves_absent,
+     "trunk at origin's tip", None),
+    ("origin's HEAD detached", origin_head_detached,
+     "origin's answer does not name one default branch with one tip", None),
     ("failed ls-files", lambda fx: None, "reading the index failed", "ls-files"),
     ("failed hash-object", lambda fx: None, "hashing it failed", "hash-object"),
-    ("failed ls-remote", lambda fx: None, "asking origin for the tip of main failed", "ls-remote"),
+    ("failed ls-remote", lambda fx: None, ASK_FAILED, "ls-remote"),
 ]
 
 DRIFT_CASES: list[tuple[str, Mut, str]] = [
@@ -345,7 +413,8 @@ DRIFT_CASES: list[tuple[str, Mut, str]] = [
     ("main's copy changed after closeout", main_changes, "holds a different HANDOFF.md"),
     ("main's copy removed after closeout", main_deletes, "has no HANDOFF.md"),
     ("origin moved past what is fetched", origin_unfetched, "is not in this repository yet"),
-    ("origin unreadable after closeout", origin_unreadable, "asking origin for the tip of main failed"),
+    ("origin unreadable after closeout", origin_unreadable, ASK_FAILED),
+    ("origin's default moved after closeout", default_moves_stale, "trunk at origin's tip"),
 ]
 
 
@@ -554,6 +623,24 @@ def scenarios(shell: str, step4: str, recheck_tpl: str, base_path: str, shim_pat
     check(f"{tag} 7. no HANDOFF.md passes the handoff check",
           last(out) == "HANDOFF: pass: the worktree has no HANDOFF.md", detail(rc, out, err))
     tmp_clean(fx, "7")
+
+    # 10. The proof follows the default branch origin names, not the local origin/HEAD.
+    for name, mut in (("origin/HEAD here names a branch without the file", local_head_names_other),
+                      ("no origin/HEAD here", local_head_absent)):
+        fx, rb = fresh()
+        mut(fx)
+        tip = git(fx.env, fx.wt, "rev-parse", "refs/remotes/origin/main").strip()
+        rc, out, err = step(fx)
+        d = detail(rc, out, err)
+        check(f"{tag} 10 {name}. Step 4 ends archive complete",
+              last(out) == f"archive complete: this session's handoff is in {fx.store}/_done", d)
+        check(f"{tag} 10 {name}. Step 4 leaves the file in place, naming origin's default",
+              "left in place: " in out and f"HEAD and main at origin's tip {tip}" in out, d)
+        rc, out, err = recheck(fx, rb)
+        check(f"{tag} 10 {name}. the handoff check passes, naming origin's default",
+              last(out).startswith("HANDOFF: pass: ")
+              and last(out).endswith(f"main at origin's tip {tip}"), detail(rc, out, err))
+        tmp_clean(fx, f"10 {name}")
 
 
 GIT_SHIM = """#!/bin/sh

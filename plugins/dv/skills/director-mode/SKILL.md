@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.57.0"
+  version: "0.59.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -1538,11 +1538,14 @@ same, only here and different and leaves the fingerprint as it was, is not caugh
 
 **The handoff check.** Run it from the main checkout, with `<worktree path>` the path the note's
 header names. It reads the worktree, its index, HEAD and origin now, and takes nothing from the
-note or from closeout's run, so a `HANDOFF.md` that closeout left in place passes only while
-every part of that proof still holds: a change since then to the file, its mode, the index, HEAD's
-copy or the default branch's copy at origin's tip, a tip not yet fetched here, or an origin that
-can't be read fails it, even when the note said safe. The function `dv_inherited_handoff` is
-closeout's Step 4 function word for word.
+note or from closeout's run, so a `HANDOFF.md` that closeout left in place passes only when every
+part of that proof holds on these reads. Origin names its default branch and that branch's tip
+itself, in one answer to `git ls-remote --symref origin HEAD`; the local `origin/HEAD` and local
+branches are not read. So a change since then to the file, its mode, the index or HEAD's copy, a
+different file or none at the tip origin now names for its default branch (also when origin has
+since made another branch its default), that tip not yet fetched here, or an origin that can't be
+read or doesn't name one default branch with one tip fails it, even when the note said safe. The
+function `dv_inherited_handoff` is closeout's Step 4 function word for word.
 
 ```bash
 W="<worktree path>"
@@ -1609,13 +1612,10 @@ dv_inherited_handoff() {
   if ! IHH=$(git -C "$TOP" ls-tree HEAD -- HANDOFF.md); then IHWHY="reading HEAD's tree failed"; return; fi
   if [ -z "$IHH" ]; then IHWHY="HEAD has no HANDOFF.md (it is only staged)"; return; fi
   if [ "$IHH" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="the index entry differs from HEAD's (a staged change)"; return; fi
-  IHD=$(git -C "$TOP" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@')
-  [ -z "$IHD" ] && git -C "$TOP" rev-parse -q --verify refs/heads/main >/dev/null && IHD=main
-  [ -z "$IHD" ] && git -C "$TOP" rev-parse -q --verify refs/heads/master >/dev/null && IHD=master
-  if [ -z "$IHD" ]; then IHWHY="the default branch is unknown"; return; fi
-  if ! IHR=$(git -C "$TOP" ls-remote origin "refs/heads/$IHD"); then IHWHY="asking origin for the tip of $IHD failed (git ls-remote)"; return; fi
-  IHT=$(printf '%s\n' "$IHR" | awk -F '\t' -v r="refs/heads/$IHD" '$(2) == r { n++; s = $(1) } END { if (n == 1) print s }')
-  if [ -z "$IHT" ]; then IHWHY="origin has no single refs/heads/$IHD"; return; fi
+  if ! IHR=$(git -C "$TOP" ls-remote --symref origin HEAD); then IHWHY="asking origin for its default branch and that branch's tip failed (git ls-remote --symref origin HEAD)"; return; fi
+  IHA=$(printf '%s\n' "$IHR" | awk -F '\t' '$(2) != "HEAD" { next } $(1) ~ /^ref: / { n++; d = substr($(1), 6); next } { t++; s = $(1) } END { if (n == 1 && t == 1 && d ~ /^refs\/heads\/./) print s " " substr(d, 12) }')
+  if [ -z "$IHA" ]; then IHWHY="origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD)"; return; fi
+  IHT=${IHA%% *}; IHD=${IHA#* }
   if ! git -C "$TOP" cat-file -e "$IHT^{commit}" 2>/dev/null; then IHWHY="origin's tip of $IHD ($IHT) is not in this repository yet (fetch, then check again)"; return; fi
   if ! IHO=$(git -C "$TOP" ls-tree "$IHT" -- HANDOFF.md); then IHWHY="reading the tree of $IHD failed"; return; fi
   if [ -z "$IHO" ]; then IHWHY="$IHD at origin's tip $IHT has no HANDOFF.md"; return; fi

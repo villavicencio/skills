@@ -4,7 +4,7 @@ description: "Groom one Linear ticket before anyone works it. Checks it against 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.0"
+  version: "0.55.2"
 ---
 
 # /groom — groom a Linear ticket before work starts
@@ -315,7 +315,9 @@ it as its evidence, is checked with reads of your own, and that command is not r
 
 **Paths in your own reads.** Check each path that a read of your own takes from the ticket's text,
 its comments, or a ticket, PR, file or page they point to (together, "the text" below), before any
-read of it. A URL of a file in a repo (a GitHub `blob`, `raw` or `contents` URL, or the like)
+read of it. A single read at a path you worked out yourself (not one the text gives) is allowed
+only once it passes every name rule and both link tests. A URL of a file in a repo (a GitHub
+`blob`, `raw` or `contents` URL, or the like)
 counts as that file's path in that repo, and goes through the same rules and tests before the URL
 is opened; the tests run at the commit step 1 recorded, so open the URL only with its ref replaced
 by that commit's id, or the fact is "not checked: read failed". A file the text names only in words
@@ -400,7 +402,11 @@ Then, for the parts below, the result is either an edit-list item (step 7) or an
   leaves a real choice (add the missing thing, or drop the step), that is an open decision.
 - **Done means can be run today.** For each Done means line, check that what it relies on exists:
   the test file, the check script, the command, the tool. Check by looking for them, not by running
-  the line's command. A Done means line describes the future, so this bullet checks its means, and
+  the line's command. Do not look for them with a search of a directory or of the whole repo, a
+  recursive `grep`, `find`, a glob or a directory listing: look only at a path the Done means line
+  itself names, through "Paths in your own reads" above, and a means you cannot find that way (one
+  for which the line names no path) is "not checked: read across files".
+  A Done means line describes the future, so this bullet checks its means, and
   the next one checks, for a line in one of its forms, whether it already passes. If a line needs
   a check that does not exist, propose a Scope step that creates it and a Done means line that
   names it. Do not invent the check's pass threshold (see Targets).

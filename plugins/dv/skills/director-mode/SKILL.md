@@ -1580,11 +1580,18 @@ of these hold:
 
 If the block can't run, or anything differs, keep the worktree, do not ask me to close it, and tell me. The
 recheck is only as good as closeout's inventory. The verdict line names each build-output line
-with the fingerprint Step 1 printed for it (a hash over its entries' paths, file contents and
-symlink targets), so a build-output file edited in place since the note changes that line and
-fails the check even when every count is the same. That line leaves out the per-kind counts, so a
-change only to the main checkout's copy of a build-output entry, which moves the entry between
-same, only here and different and leaves the fingerprint as it was, is not caught here.
+whole, as Step 1 printed it, so the word-for-word comparison covers its per-kind counts (same as
+the main checkout, only here, different, not examined) and its fingerprint (a hash over its
+entries' paths, file contents and symlink targets). A build-output file edited in place since the
+note changes the fingerprint, and a change only to the main checkout's copy that moves a
+build-output entry between same, only here and different, which leaves the fingerprint as it was,
+changes the per-kind counts. Either one fails the check even when the entry count is the same.
+Known limits: a change to the main checkout's copy that leaves the entry's kind as it was (a copy
+already different, edited again) changes neither, and the worktree's copy it would lose is the one
+the note already counts; and the per-kind counts are totals for each name, so changes to the main
+checkout's copies of two or more entries that offset each other (one entry moving from same to
+only here while another moves from only here to same, for one) leave every count and the
+fingerprint as they were, and the check passes.
 
 **Before asking me to close it.** Run the global removal procedure's step 2 checks on this
 worktree (the Git bullet "Remove a finished Orca worktree yourself…"), all of them; its "no

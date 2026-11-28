@@ -1,4 +1,4 @@
-# dv — v0.66.0
+# dv — v0.65.0
 
 Minor release. `dv:closeout`'s Step 4 (the handoff archive) now runs a read-only block first. No
 command in it writes a file. It finds this session's handoff by the archive block's own rules,
@@ -7,10 +7,10 @@ way. When nothing needs archiving it prints one of the two success lines, and St
 without the archive block. Only when it finds a handoff does it print `handoff found, not archived
 yet: <each file> — run Step 4's archive block next`, and the archive block, unchanged, runs after
 it. Only `dv:closeout` changes. The other fifteen skills have no behaviour changes; their version
-moves to `0.66.0` only because the suite is released as one plugin (and `head_wait.py`'s `VERSION`
-with it).
+moves to `0.65.0` only because the suite is released as one plugin (and the `VERSION` in
+`head_wait.py` and `head_request_check.py` with it).
 
-Numbering: the Director assigned 0.66.0 on 2026-11-28. It follows 0.64.1 (skills PR 142), the
+Numbering: the Director assigned 0.65.0 on 2026-11-28. It follows 0.64.2 (skills PR 136), the
 highest dv version on main when main was merged into this branch.
 
 Why: Step 4 was one bash block holding the `mv` and `cp`. Claude Code 2.1.332 refused that block
@@ -110,8 +110,8 @@ closeout could not reach `safe` and the worktree could not be removed (VIL-1264)
 - `python3 tooling/evals/test_closeout_inherited_handoff.py`: OK (bash, zsh).
 - Every other `tooling/evals/test_*.py`, `tooling/test_release_plugins.py`,
   `python3 tooling/check_skill_placeholders.py`, `agentskills validate` on every skill and both
-  version-parity checks at `0.66.0`: OK. `python3 tooling/release_plugins.py --dry-run` would
-  publish `dv--v0.66.0`.
+  version-parity checks at `0.65.0`: OK. `python3 tooling/release_plugins.py --dry-run` would
+  publish `dv--v0.65.0`.
 - Live, on hal with Claude Code 2.1.332, `claude -p --plugin-dir <worktree>/plugins/dv --add-dir
   <worktree>/plugins/dv --permission-mode bypassPermissions` in throwaway clones, the prompt
   asking for Step 4's read-only block alone:

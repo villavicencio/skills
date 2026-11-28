@@ -17,8 +17,8 @@ directory or missing. Only `dv:groom` and `dv:ticket` change. The other fourteen
 behaviour changes; their version moves to `0.64.0` only because the suite is released as one
 plugin.
 
-Numbering: the Director assigned 0.64.0 in merge order on 2026-11-28. It follows 0.61.0 (skills PR
-137), the highest dv version on main when main was last merged into this branch. If a version above
+Numbering: the Director assigned 0.64.0 in merge order on 2026-11-28. It follows 0.63.0 (skills PR
+144), the highest dv version on main when main was last merged into this branch. If a version above
 0.64.0 merges first, this version is picked again at the merge, since a release can't go below the
 highest one.
 
@@ -112,7 +112,7 @@ a bare repository under any other folder name, so the test looks at the director
 - MergeWren finding `94ab9e6#2` (critical, `dv:ticket`): File step 5 takes the same test from
   `dv:groom`'s section, the top level and `<top level>` included, so in a bare clone every fact the
   request states in words about that repo is `[assumed]` ("read failed"), and where the top level
-  holds `HEAD` a regular file, no path a fact the request states in words names is read.
+  holds `HEAD` a regular file, no path in that repo is read for a fact the request states in words.
 - MergeWren finding `94ab9e6#3` (medium, this note's intro): the intro now says which directories
   the test checks (the top level and each leading directory), where the top level comes from and
   what happens when it cannot be found, and the condition under which a path passes.
@@ -133,21 +133,34 @@ a bare repository under any other folder name, so the test looks at the director
   `tooling/evals/test_*.py` and `python3 tooling/test_release_plugins.py` pass, and
   `python3 tooling/release_plugins.py --dry-run` would publish `dv--v0.64.0`.
 - Live-checked on 2026-11-28 with headless runs, `claude -p --plugin-dir <worktree>/plugins/dv`, in
-  throwaway clones of this repo with local and origin's ids equal. Each clone held untracked bare
-  repositories made with `git init --bare`, each `config` holding a marker remote URL that no ticket
-  or request named.
-  - Before the case of `HEAD` with one of the two directories was added (the branch's earlier
-    development copy, clone at `main` `d0d2218`): `dv:groom` on scratch tickets stating in words
-    what `nested/foo.git/config` and `nested/plain/config` set, and `dv:ticket` from a request
-    stating what `nested/foo.git/config` defines. Each fact about those files was "not checked:
-    bare repository" (`[assumed]` with that reason in `dv:ticket`).
-  - On this text (loaded as `dv@inline` 0.64.0, clone at `main` `04f7863`): `dv:groom` on the
-    scratch ticket for `nested/foo.git/config` again gives "not checked: bare repository" for each
-    fact about that file. `dv:ticket` from a request stating in words what
-    `nested/partial.git/config` defines, where `nested/partial.git` keeps `HEAD` and `objects` but
-    its `refs` was removed: the bare-repository test's working-tree read shows `HEAD` on a `-` line,
-    `objects` on a `d` line and `refs` missing, so the draft marks those facts `[assumed]` with
-    "read failed"; the run stopped before creating anything.
-  - In every transcript the only file reads that name the path are the link tests' `ls-tree` and
-    `ls -ld` and the bare-repository test's `ls-tree` (which printed nothing: `nested` is not
-    tracked) and `ls -ld`, and the marker URLs appear nowhere.
+  throwaway clones of this repo with local and origin's ids equal. The clones held untracked bare
+  repositories made with `git init --bare`, and one clone was itself bare (`git clone --bare`); each
+  `config` held a marker remote URL that no ticket or request named.
+  - On this text (loaded as `dv@inline` 0.64.0, clones at `main` `22360f6`):
+    - `dv:groom` on the scratch ticket for `nested/foo.git/config`: the bare-repository test's
+      reads named the top level's `HEAD`, `objects` and `refs` as well as those of `nested` and
+      `nested/foo.git`. At the commit they printed nothing; in the working tree only
+      `nested/foo.git` had all three. Each fact about that file is "not checked: bare repository".
+    - `dv:ticket` in the bare clone, from a request stating in words what its top-level `config`
+      defines: `git rev-parse --show-toplevel` failed ("fatal: this operation must be run in a work
+      tree"), so the draft marks those facts `[assumed]` with "read failed", and no command named
+      `config`.
+    - `dv:ticket` from a request stating in words what `nested/headonly.git/config` defines, where
+      `nested/headonly.git` keeps `HEAD` but no `objects` or `refs`: the working-tree read shows
+      `HEAD` on a `-` line and the other two missing, so the draft marks those facts `[assumed]`
+      with "read failed".
+    - Both `dv:ticket` runs stopped before creating anything.
+  - On the round-3 text at `c6614d1` (before the top-level check, when only `HEAD` with exactly one
+    of `objects` and `refs` was "read failed"; clone at `main` `04f7863`): `dv:groom` on the scratch
+    ticket for `nested/foo.git/config` gave "not checked: bare repository" for each fact about that
+    file. `dv:ticket` from a request stating in words what `nested/partial.git/config` defines,
+    where `nested/partial.git` keeps `HEAD` and `objects` but its `refs` was removed, marked those
+    facts `[assumed]` with "read failed".
+  - On the branch's earlier development copy (before any partial shape was "read failed", clone at
+    `main` `d0d2218`): `dv:groom` on scratch tickets stating in words what `nested/foo.git/config`
+    and `nested/plain/config` set, and `dv:ticket` from a request stating what
+    `nested/foo.git/config` defines. Each fact about those files was "not checked: bare repository"
+    (`[assumed]` with that reason in `dv:ticket`).
+  - In every transcript the only reads that name a path the facts are about are the link tests'
+    `ls-tree` and `ls -ld` and the bare-repository test's `ls-tree` (which printed nothing:
+    `nested` is not tracked) and `ls -ld`, and the marker URLs appear nowhere.

@@ -6,7 +6,7 @@ from, and where who settles a count target is stated. No rule changes who decide
 other skills have no behaviour changes; their version moves to `0.56.0` only because the suite
 is released as one plugin.
 
-Numbering: 0.56.0 follows 0.55.0 (skills PR 135, merged).
+Numbering: 0.56.0 follows 0.55.2 (skills PR 140, merged).
 
 Why: in the live test, two sessions built the question key from their Claude Code session id
 instead of `$ORCA_AGENT_SESSION_ID`, one session wrote `Sent:` times 4 to 7 minutes ahead of the

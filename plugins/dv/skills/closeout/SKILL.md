@@ -1377,7 +1377,7 @@ ticket; pick the route as it says just before each send, run its `orca` commands
 path, and treat a check that can't run as a failed one (`--chat new`). Step 2 there keeps every
 send of an item off each chat an earlier mail of the item is known to have gone to: the item's
 `Mail:` routes in this session's saved copies and the routes on any record for the item's
-original, the Director's included. The subject holds none of the item's text: only the ticket id, the item's Qk and the words
+original, the Director's included, each route matched only as the exact chat id. The subject holds none of the item's text: only the ticket id, the item's Qk and the words
 `closeout item`. Before the send, check that the whole ticket id is ASCII letters, one hyphen and
 ASCII digits, in that order, and the whole Qk is `Q` followed only by ASCII digits, with nothing
 else in either. With no ticket, or when either check fails, the subject is `closeout item`.

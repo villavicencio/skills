@@ -507,15 +507,16 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   your record at `sending` (for a closeout item, which is mailed with no claim first, under "A
   closeout item" or `dv:closeout`'s "Mail to him", just before the send), and write it on the
   record's `Chat:` line. Picking never waits: when a check can't run now, the route is
-  `--chat new`, and the work goes on.
+  `--chat new`, and the work goes on. Every id in these steps (a chat id, a message id, a route)
+  matches only as the whole value, compared exactly, never as part of a longer string.
   1. **The candidate** is the chat on the `Answered in:` line of the Head record for this ticket
      posted last (`list_comments`, by creation time) whose `Answered in:` names a chat, whoever
-     posted it, and whose `Chat:` line is `new` or names that same chat. A sender fills that line
+     posted it, and whose `Chat:` value is `new` or exactly that chat id. A sender fills that line
      only from his answer (step 4), so that chat carried an earlier question for this ticket, and
      his answer to it was delivered: that is what makes the chat settled (the question itself
      settles only as "His answer" says). No such record: `--chat new`.
   2. **No question open in it, and no earlier mail of this one:** no Head record on the ticket
-     names that chat on its `Chat:` line with `Answered in: none`, whatever its status, and you
+     has that chat id as its `Chat:` value with `Answered in: none`, whatever its status, and you
      send it nothing else in this turn. Nor may the chat be on any route you know of for this
      question's original key, since an earlier mail of it may have landed there:
      - the `Chat:` or `Answered in:` line of any record for the original, whoever posted it;
@@ -535,16 +536,24 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
      steps.
   3. **The chat's own state,** read when you pick the route, in the turn of the send. A read that
      fails, a result you can't parse or any check below that fails means `--chat new`:
-     - `orca bot chats --bot "<his name>" --json` lists the chat exactly once, with `home`, `self`
-       and `closed` all false (a closed chat is listed only with `--all`), and its `lastAsked`
-       shows a subject that starts with this ticket's id and a space, after any `Re: ` prefixes
-       (`Subject: VIL-N ` or `Subject: Re: VIL-N `), so the last thing it was asked was mail
-       about this ticket.
-     - It is not one of the chats David asked him to close:
-       `grep -c -F -- "<the chat id>" "$HOME/.orca/bots/<his Linear handle>/scripts/review_chat_tabs.py"`
-       prints `0`. Judge by that output: `grep` exits 1 when it prints `0`, and that is a pass. An
-       error message, or a file that can't be read, fails this check, so the send goes to
-       `--chat new` (the opt-in's prerequisite, on the `Head:` line).
+     - `orca bot chats --bot "<his name>" --json` has exactly one chat whose `id` is the chat id,
+       with `home`, `self` and `closed` all false (a closed chat is listed only with `--all`),
+       and in its `lastAsked` the text right after the first `Subject: ` starts with this
+       ticket's whole id and a space, after any `Re: ` prefixes (`Subject: VIL-N ` or
+       `Subject: Re: VIL-N `; `VIL-12 ` does not match `VIL-1219`), so the last thing it was
+       asked was mail about this ticket.
+     - It is not one of the chats David asked him to close. With `<file>` for
+       `"$HOME/.orca/bots/<his Linear handle>/scripts/review_chat_tabs.py"`, both of these print
+       `0`; any other output, an error message or a file that can't be read fails this check,
+       so the send goes to `--chat new` (the opt-in's prerequisite, on the `Head:` line):
+       - The list's shape:
+         `awk '/^IDS = """$/{f=1;next} f&&/^"""/{c=1;exit} f&&!(/^[0-9a-f-]+$/&&length($(0))==36){bad++} END{print (f&&c?bad+0:"malformed")}' <file>`
+         prints `0` only when a line is exactly `IDS = """`, a later line starts with `"""`,
+         and every line between them is one bare 36-character chat id. An indented id, a
+         trailing space, a Windows line ending or a blank line makes it print something else.
+       - Membership: `grep -c -x -F -- "<the chat id>" <file>`. `-x` matches whole lines only, so
+         a line counts only when it is exactly the chat id, never an id inside a longer string or
+         a comment. Judge by the output: `grep` exits 1 when it prints `0`, and that is a pass.
      - `orca agent show "orca_session_id:<the chat id>" --json` shows exactly one place, with
        `kind` `chat` and `state` `done`: not working, and open in one place.
      - `orca orchestration inbox --terminal "orca_session_id:<the chat id>" --limit 100 --json`
@@ -552,9 +561,9 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
      - `orca bot item list --bot "<his name>" --chat <the chat id> --json` shows no open item. An
        item there means the chat is held for another purpose or waits on an approval.
   4. **His answer fills `Answered in:`.** His answer to a mail comes from
-     `orca_session_id:<the chat's id>` (its `from`; the id is what follows `orca_session_id:`)
-     with `payload.requestId` equal to that send's message id (`orca orchestration check --json`
-     reads it). When it arrives, the sender writes that chat id
+     `orca_session_id:<the chat's id>` (its `from`; the id is the text after `orca_session_id:`
+     up to the first space or the end, since Orca can add ` on <host>`) with `payload.requestId`
+     exactly equal to that send's message id (`orca orchestration check --json` reads it). When it arrives, the sender writes that chat id
      on its own record's `Answered in:` line, as bookkeeping with no mention, as in step 2 of "A
      record on the ticket for each Qk". A mail whose `payload.requestId` is not that message id
      fills nothing.

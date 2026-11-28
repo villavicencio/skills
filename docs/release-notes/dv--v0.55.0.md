@@ -33,9 +33,9 @@ a new one for each follow-up question.
   route is picked before the record is claimed at `sending` (for a closeout item, just before the
   send), and it never waits: a check that can't run means `--chat new`.
   - The candidate is the chat on the `Answered in:` line of the newest Head record for the ticket
-    that has one (and whose `Chat:` line is `new` or names the same chat). Only his answer fills that line, so the chat carried an earlier question for
+    that has one (and whose `Chat:` value is `new` or exactly that chat id). Only his answer fills that line, so the chat carried an earlier question for
     this ticket and its answer was delivered (settled).
-  - No record on the ticket may name that chat on its `Chat:` line with `Answered in: none`
+  - No record on the ticket may have that chat id as its `Chat:` value with `Answered in: none`
     (a question still open there), and one turn sends a chat at most one mail. Nor may the chat
     be on any route the sender knows of for the question's original key: the `Chat:` or
     `Answered in:` line of any record for the original (whoever posted it), the item's `Mail:`
@@ -43,11 +43,14 @@ a new one for each follow-up question.
     for the Director, the notes it received and the saved copies it read), and its own earlier
     mails, whose routes it now writes in its written state beside their hop keys.
   - The chat's own state, read in the turn of the send: `orca bot chats --bot <name> --json`
-    lists it once, not Home, not the sender's own chat, not closed, and its `lastAsked` subject
+    has exactly one chat whose `id` is the chat id, not Home, not the sender's own chat, not
+    closed, and its `lastAsked` subject
     starts with the ticket's id and a space (after any `Re: `), so it was last asked about this
-    ticket; its id is not in the Head's closing list
-    (`scripts/review_chat_tabs.py` in his bot folder; a file that can't be read fails the check,
-    so that send goes to `--chat new`);
+    ticket; its id is not one of the `IDS` lines of the Head's closing list
+    (`scripts/review_chat_tabs.py` in his bot folder), matched as a whole line with
+    `grep -c -x -F`, so an id inside a longer string or a comment doesn't count. An `awk` shape
+    check first confirms that the `IDS` block holds only bare ids, one per line; a file that
+    can't be read or is malformed fails the check, so that send goes to `--chat new`;
     `orca agent show` shows it open in exactly one place, a chat in state `done`; its inbox has no unhandled mail;
     and `orca bot item list --chat <id>` shows no open item.
   - His answer comes from `orca_session_id:<chat id>` with `payload.requestId` equal to the
@@ -56,6 +59,7 @@ a new one for each follow-up question.
     again by any route. A closeout item's later send under a new hop key picks its route afresh,
     and the route exclusion above keeps it off every chat it knows an earlier mail of the item
     went to.
+  - Every id (chat id, message id, route) matches only as the whole value, compared exactly.
   - Reuse moves no approval: an `Approved by:` field counts only for the exact choice it names.
 - **`dv:director-mode`, "A record on the ticket for each Qk".** With `chat reuse: on`, the record
   has a second line, `Chat: <new, the reused chat's id, or none>. Answered in: <the chat id his

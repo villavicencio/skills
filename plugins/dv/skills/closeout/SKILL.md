@@ -870,8 +870,10 @@ read it back, and write it and the line in your written state. Your own record t
 write the note again (Step 3) and send that copy to the same Director as the first one went (a
 later copy is a new note, not a resend: "Deliver the note", step 5): its WAITING ON leaves the
 decision out, for the Director's check on the note (`dv:director-mode`, "End a finished worktree
-session", check 1). A check that fails, or a line that names no closing record this copy lists,
-leaves the decision listed (with a Head, the line then takes nothing: "The acknowledgement"). A later session on the ticket lists the decision again until the Director
+session", check 1). When the check fails, or the line names no closing record this copy lists,
+the decision stays listed: write the note again all the same, its entry saying the line was not
+used and why, and send that copy the same way, so the Director's check reads why (with a Head,
+the line takes nothing, and the item is mailed: "The acknowledgement"). A later session on the ticket lists the decision again until the Director
 confirms it to that session too.
 
 A read that fails or can't be done keeps every open decision this session knows of (from its

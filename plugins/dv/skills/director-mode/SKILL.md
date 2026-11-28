@@ -1456,7 +1456,9 @@ carries no session id or more than one, ends nothing.
    writes a new copy for it, so wait up to 10 minutes for that copy and check it instead. The
    same goes for an open decision your reply to that same copy confirmed with a `Confirmed` line
    ("Take closeout notes"): the session posts its own closing record on it and writes a new copy
-   without it, so wait up to 10 minutes for that copy and check it instead.
+   without it, so wait up to 10 minutes for that copy and check it instead. A new copy that still
+   lists it says why the session didn't use the line; the decision is then an item like any other,
+   and the check fails on it.
 2. **Idle after the note.** Your reply to the note went with `notify_when_idle: true`, so the
    session takes a turn to read it and the notice comes when that turn ends. The check holds
    when a `[Cross-session idle notice]` for that session arrives after the note's timestamp. A

@@ -82,9 +82,9 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
   writes and sends a new copy of the note that leaves the decision out (a new note, not a
   resend, with or without a Head). The line confirms only a record that meets every other
   condition for a closing record to count, its `Settled by:` included, so with a Head it confirms
-  nothing for an item under "What no default decides". With a Head, a `Confirmed` line whose
-  record's check fails on the session's rerun takes nothing, and the item is mailed to the Head
-  as any item no line took. With no Head, the note's message asks for any `Confirmed` line after
+  nothing for an item under "What no default decides". When the session's rerun of the check
+  fails, the decision stays listed and the session still sends a new copy saying why; with a
+  Head, that line takes nothing, and the item is mailed to the Head as any item no line took. With no Head, the note's message asks for any `Confirmed` line after
   the one-line receipt.
 - **`dv:closeout`, "With a Head".** An item that is also an open decision keeps its key and closes
   only by a closing record that counts; a `Closed` reply not in that form, or a close in the

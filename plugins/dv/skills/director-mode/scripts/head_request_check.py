@@ -20,9 +20,12 @@ check that fails:
              orchestration inbox --terminal orca_session_id:<own id> --limit 500 --json`),
              addressed to this session and from an `orca_session_id:<chat id>`. Only the id is taken from the Director: the sender,
              subject and body come from Orca's record, never from the text shown in the chat.
-  3. form    the subject is exactly the request line, and the body is that line alone:
-             `open worktree VIL-N for <owner>/<name>, request VIL-N/<chat id>/R<k>`, naming this
-             repository and, in the request id, the chat the message came from.
+  3. form    the subject is exactly the request line,
+             `open worktree VIL-N for <owner>/<name>, request VIL-N/<chat id>/R<k>`, for one
+             ticket of team VIL (no other team key), naming this repository and, in the request
+             id, the chat the message came from. The body is that line alone, compared exactly:
+             no space or blank line around it, and at most one trailing newline, the end of a
+             one-line body file (Orca keeps a body file's text as it is).
   4. chat    `orca bot chats --bot "<name>" --all --json` lists that chat as one of the Head's.
              The sender field a send carries is set by the caller, so it only names the chat to
              check; another department's Head's chat is not listed and fails here.
@@ -30,13 +33,17 @@ check that fails:
              assistant turns). The transcript's record of each command the chat's agent ran
              (Codex's `item_completed` event for a `CommandExecution`: the command line as run,
              its status, exit code and own output, whichever tool call ran it) must show exactly
-             one command line that is `orca orchestration send` and nothing else (no other
-             command, separator, pipe, redirection, heredoc, substitution or variable, and no
-             flag but --to, --from, --type, --subject, --body-file or --body and --json), with --to
-             this session's address, --subject the request line, --json, a body, and --from the
-             sending chat if given; it completed with exit code 0, and its own output is exactly
-             one Orca result, ok, whose messageId is this message's id, with no other message
-             id. Orca issues the id, so only the send that made this message has it in its own
+             one command line that is the form's send and nothing else: the CLI as
+             `${ORCA_CLI_COMMAND:-orca}` or `orca`, then `orchestration send` and each of --to,
+             --from, --type, --subject, --body-file and --json once, in any order, with no other
+             flag (--body included), command, separator, pipe, redirection, heredoc, comment,
+             substitution or variable. --to is this session's address, --from the sending chat
+             (`orca_session_id:<chat id>` or `orca_session_id:$ORCA_AGENT_SESSION_ID`), --type
+             `handoff`, --subject the request line, and --body-file a plain path the shell
+             doesn't expand: letters, digits, spaces and `._/+@%,:=-`, not starting with `-` or
+             `=`. It completed with exit code 0, and its own output is exactly one Orca result,
+             ok, whose messageId is this message's id, with no other message id. Orca issues
+             the id, so only the send that made this message has it in its own
              output; the body is the one Orca recorded for that message (check 3). Message
              records are never read, so inbound mail, a quote in a reply or in the Head's own
              text proves nothing, and neither does a command that only prints or quotes a send,
@@ -105,7 +112,7 @@ RE_MSG_ANY = re.compile(r"msg_[0-9a-f]+")
 RE_SENDER = re.compile(r"orca_session_id:(" + UUID + r")")
 RE_SLUG = r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}"
 RE_REQUEST = re.compile(
-    r"open worktree (?P<ticket>[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,6})"
+    r"open worktree (?P<ticket>VIL-[1-9][0-9]{0,6})"
     r" for (?P<repo>" + RE_SLUG + r"/" + RE_SLUG + r")"
     r", request (?P<rid>(?P=ticket)/(?P<chat>" + UUID + r")/R(?P<k>[1-9][0-9]{0,3}))")
 RE_HEAD_LINE = re.compile(r"^\s*(?:[-*+]\s+|[0-9]{1,3}[.)]\s+)?Head:(?P<rest>.*)$")
@@ -266,8 +273,9 @@ def read_form(mail: dict, repo: str) -> dict:
     if not m:
         raise Stop("NOT VERIFIED", "form: the subject is not `open worktree VIL-N for "
                    "<owner>/<name>, request VIL-N/<chat id>/R<k>`")
-    if body.strip() != subject:
-        raise Stop("NOT VERIFIED", "form: the body is not the request line alone")
+    if body not in (subject, subject + "\n"):
+        raise Stop("NOT VERIFIED", "form: the body is not the request line alone (at most one "
+                   "trailing newline)")
     if m.group("repo").lower() != repo.lower():
         raise Stop("NOT VERIFIED", f"form: the request names {m.group('repo')}, not this "
                    f"repository ({repo})")
@@ -367,18 +375,27 @@ def command_line(item: dict) -> str | None:
     return None
 
 
-VALUE_FLAGS = ("--to", "--from", "--type", "--subject", "--body-file", "--body")
+VALUE_FLAGS = ("--to", "--from", "--type", "--subject", "--body-file")
+SEND_FLAGS = frozenset(VALUE_FLAGS + ("--json",))  # the form's flags: each one, once
 ORCA_EXES = ("orca", "${ORCA_CLI_COMMAND:-orca}")
 FROM_ENV = "orca_session_id:$ORCA_AGENT_SESSION_ID"
+# A --body-file path the shell takes as written: only these characters, so no glob, brace,
+# tilde, quote or expansion character, and no `-` (stdin, or a flag) or `=` (zsh expands it)
+# first.
+RE_BODY_FILE = re.compile(r"[A-Za-z0-9._/+@%,:][A-Za-z0-9 ._/+@%,:=-]{0,1023}")
 
 
 def send_flags(cmd: str) -> dict | None:
     """The flags of a command that is one `orca orchestration send` and nothing else: no other
-    command, separator, pipe, redirection, heredoc or substitution. None for anything else."""
+    command, separator, pipe, redirection, heredoc, comment or substitution. None for anything
+    else."""
     if "\n" in cmd or "\r" in cmd:
         return None
     lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
+    # shlex would drop a `#` and the rest of the line, even inside a word where the shell keeps
+    # it and runs what follows; with no comment character a `#` stays in its token and fails.
+    lex.commenters = ""
     try:
         tokens = list(lex)
     except ValueError:
@@ -404,12 +421,14 @@ def send_flags(cmd: str) -> dict | None:
 
 
 def is_request_send(flags: dict, own: str, chat: str, line: str) -> bool:
-    frm = flags.get("--from")
-    return (flags.get("--to") == f"orca_session_id:{own}" and flags.get("--subject") == line
-            and flags.get("--json") is True
-            and ("--body-file" in flags or flags.get("--body") == line)
-            and frm in (None, f"orca_session_id:{chat}", FROM_ENV)
-            and re.fullmatch(r"[a-z_]{1,30}", flags.get("--type", "handoff")) is not None)
+    """The send is the form's: every flag of it once and no other, each with the form's value."""
+    return (set(flags) == SEND_FLAGS
+            and flags["--to"] == f"orca_session_id:{own}"
+            and flags["--from"] in (f"orca_session_id:{chat}", FROM_ENV)
+            and flags["--type"] == "handoff"
+            and flags["--subject"] == line
+            and flags["--json"] is True
+            and RE_BODY_FILE.fullmatch(flags["--body-file"]) is not None)
 
 
 def send_result(item: dict, msg: str) -> str | None:

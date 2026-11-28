@@ -132,9 +132,12 @@ What it does, in order:
    `Bootstrapped-by: dv:new-project` and `Project: <name>`. A rerun takes an existing checkout
    as its own only when every ref except the stash and notes reaches one root commit, that
    commit has both lines, and any section named in AGENTS.md and any `origin` match this run.
-   A rerun also needs AGENTS.md's Head (bot and handle) to be the one this run names, or none
-   on both sides. Anything else stops the run, since the bootstrap commit is written once:
-   change its `Head:` line on a branch, or rerun with the Head it names.
+   A rerun also needs each `Head:` line in AGENTS.md to name one Head in full (a backticked
+   `bot:` address and a backticked Linear handle), and that Head (bot and handle) to be the one
+   this run names, or no `Head:` line when the run names none. Anything else stops the run,
+   since the bootstrap commit is written once. A `Head:` line without both (a malformed or
+   half-edited one) never counts as no Head: fix that line in AGENTS.md on a branch. Otherwise
+   change the `Head:` line on a branch, or rerun with the Head it names.
 2. **GitHub.** `gh repo create <owner>/<name> --private`. Once the create returns success, the
    script writes a receipt into the checkout's git config (`dv-new-project.created`). Then
    `gh repo view` checks that GitHub answered with this repository (name and URL) and that it

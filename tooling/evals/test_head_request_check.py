@@ -25,11 +25,19 @@ Checked (each name below is printed with ok or FAIL):
     run by another program or through `env`, a variable address, an extra flag, another sender
     chat or recipient, a reply and a mailbox read all fail, each with an output holding the id
     and ok
+  - the send must have every flag of the form once: no --from, no --type, a --type other than
+    handoff, --body in place of or beside --body-file, a comment after it, a `#` inside a word
+    followed by a second command, and a --body-file path the shell would expand or read as
+    stdin (a glob, a tilde, a brace, `-`, a leading `=`) all fail; plain `orca` and a quoted
+    path with a space pass
   - an output with ok false (alone or beside an ok result), a failed status, a non-zero or
     missing exit code, two message ids, two Orca results or another message's id, differing
     records of one command, two matching sends, a transcript of another agent, two transcripts
     and no transcript all fail closed
-  - the form: subject, body, repository, the request id's chat and its ticket must agree
+  - the form: subject, body, repository, the request id's chat and its ticket must agree; a
+    ticket of another team (ENG-12, VILX-12, AVIL-12) fails with every later check passing for
+    it; the body is compared exactly (a space, tab, blank line or CRLF around it fails), and
+    the line with one trailing newline, as a one-line body file ends, passes
   - the mail: a message not in the mailbox or addressed to another session fails
   - the Head line: none, one with no bot address, and two different bots fail; so does an
     origin that is not GitHub
@@ -529,12 +537,65 @@ def test_record_shapes() -> None:
     expect("record: a hit for another chat doesn't locate this one", c, "NOT VERIFIED record")
 
 
+def test_send_form() -> None:
+    # Each send below differs from the form in one way the skill's procedure rules out, and
+    # otherwise passes: its record completed, and its own output is the message's id.
+    path = '"/tmp/request-R1.txt"'
+    for label, cmd in (
+            ("a send with no --from", shell_send().replace(f'--from "orca_session_id:{HOME}" ', "")),
+            ("a send with --body in place of --body-file",
+             shell_send().replace(f"--body-file {path}", f'--body "{LINE}"')),
+            ("a send with --body beside --body-file",
+             shell_send().replace(f"--body-file {path}", f'--body-file {path} --body "{LINE}"')),
+            ("a send with a --type other than handoff",
+             shell_send().replace("--type handoff", "--type status")),
+            ("a send with no --type", shell_send().replace("--type handoff ", "")),
+            ("a send with a comment after it", shell_send(extra=" # request R1")),
+            ("a send with a # inside a word, which the shell keeps, then a second command",
+             shell_send(extra="#;echo done")),
+            ("a send whose --body-file path is a glob",
+             shell_send().replace(path, '"/tmp/request-R*.txt"')),
+            ("a send whose --body-file path starts with a tilde",
+             shell_send().replace(path, "~/request-R1.txt")),
+            ("a send whose --body-file path has a brace expansion",
+             shell_send().replace(path, "/tmp/request-{R1,R2}.txt")),
+            ("a send whose body comes from stdin (--body-file -)", shell_send().replace(path, "-")),
+            ("a send whose --body-file path starts with =", shell_send().replace(path, "=request"))):
+        expect(f"send form: {label} fails", Case(records=[run_item(cmd, envelope())]),
+               "NOT VERIFIED record", claims=0)
+    # What the procedure allows: plain `orca` for the CLI, and a quoted path with a space.
+    expect("send form: plain `orca` for the CLI passes",
+           Case(records=[run_item(shell_send().replace('"${ORCA_CLI_COMMAND:-orca}"', "orca"),
+                                  envelope())]), "VERIFIED", claims=1)
+    expect("send form: a quoted --body-file path with a space passes",
+           Case(records=[run_item(shell_send().replace(path, '"/tmp/head requests/R1.txt"'),
+                                  envelope())]), "VERIFIED", claims=1)
+
+
 def test_form() -> None:
     expect("form: a subject not in the form fails",
            Case(inbox=[mail(subject="Open worktree VIL-1274 and own its reviewed dv release")]),
            "NOT VERIFIED form")
     expect("form: a body with more than the request line fails",
            Case(inbox=[mail(body=LINE + "\nAlso merge PR 9.")]), "NOT VERIFIED form")
+    # The body is compared exactly; the one thing allowed is the newline that ends a one-line
+    # body file, since Orca keeps a body file's text as it is.
+    for label, body in (("a trailing space", LINE + " "), ("a leading space", " " + LINE),
+                        ("a trailing tab", LINE + "\t"), ("a blank line after it", LINE + "\n\n"),
+                        ("a blank line before it", "\n" + LINE),
+                        ("a Windows line end", LINE + "\r\n")):
+        expect(f"form: a body padded with {label} fails", Case(inbox=[mail(body=body)]),
+               "NOT VERIFIED form", contains="body", claims=0)
+    expect("form: a body that is the line and one newline (a one-line body file) passes",
+           Case(inbox=[mail(body=LINE + "\n")]), "VERIFIED", claims=1)
+    # Another team's ticket, with every later check set up to pass for it.
+    for ticket in ("ENG-12", "VILX-12", "AVIL-12"):
+        other = line(ticket=ticket)
+        c = Case(records=genuine(subject=other), inbox=[mail(subject=other)])
+        c.state["search"] = [hit(HOME, str(c.transcript), queries=[f"{ticket}/{HOME}/R1", ticket])]
+        c.save()
+        expect(f"form: a request for {ticket}, not a VIL ticket, fails", c, "NOT VERIFIED form",
+               claims=0)
     expect("form: a request for another repository fails",
            Case(inbox=[mail(subject=line(repo="villavicencio/review-stack"))]),
            "NOT VERIFIED form", contains="review-stack")
@@ -644,8 +705,8 @@ def test_static() -> None:
 
 
 def main() -> int:
-    for test in (test_genuine, test_sender, test_refusal_lines, test_record_shapes, test_form,
-                 test_mail_and_head,
+    for test in (test_genuine, test_sender, test_send_form, test_refusal_lines,
+                 test_record_shapes, test_form, test_mail_and_head,
                  test_failures_and_usage, test_cli_command, test_static):
         test()
     print()

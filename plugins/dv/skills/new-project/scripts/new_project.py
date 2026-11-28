@@ -24,8 +24,9 @@ Steps, in order:
 What counts as this project's (one rule per target, used by the check and by the write):
   checkout  a real folder whose refs, except the stash and notes, reach one root commit,
             carrying the lines `Bootstrapped-by: dv:new-project` and `Project: <name>`, with
-            no other section in AGENTS.md and no other origin; its AGENTS.md names the Head
-            this run names (bot and handle), or none when the run names none.
+            no other section in AGENTS.md and no other origin; each Head: line in its AGENTS.md
+            names one Head in full (a backticked bot address and Linear handle), and that is
+            the Head this run names (bot and handle), or there is none when the run names none.
   github    PRIVATE, and holding that root commit, or empty while the checkout holds the
             receipt that this tool's create of <owner>/<name> succeeded.
   orca      exactly one entry at the checkout path, kind git, for this repository or with no
@@ -74,8 +75,8 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 HEAD_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,62}[A-Za-z0-9._-])?")
 HANDLE_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 HEAD_LINE_RE = re.compile(r"^\s*(?:[-*+]\s+|[0-9]{1,3}[.)]\s+)?Head:(.*)$", re.M)
-HEAD_BOT_RE = re.compile(r"`bot:([^`]+)`")
-HEAD_HANDLE_RE = re.compile(r"Linear handle `([^`]+)`")
+HEAD_BOT_RE = re.compile(r"`bot:([^`]*)`")
+HEAD_HANDLE_RE = re.compile(r"Linear handle `([^`]*)`")
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_STOP = 0, 1, 2, 3
 
 DONE, TODO, STOP = "done", "todo", "stop"
@@ -195,18 +196,31 @@ def check_checkout(c: Ctx) -> tuple[str, str]:
     m = re.search(r"section of the scriptorium vault is `([^`]+)`", agents_text)
     if m and m.group(1) != c.section:
         return STOP, f"{p}/AGENTS.md names section `{m.group(1)}`, not `{c.section}`"
-    # The Head the checkout has (bot and handle, from every Head: line) must be this run's,
-    # or none on both sides: the bootstrap commit is written once.
-    have = {(b, (HEAD_HANDLE_RE.findall(rest) or [None])[0])
-            for rest in HEAD_LINE_RE.findall(agents_text) for b in HEAD_BOT_RE.findall(rest)}
+    # Every Head: line must name one Head in full, one bot address and one Linear handle, each
+    # as --head and --head-handle accept it. A line that doesn't is a hand edit to fix in
+    # AGENTS.md, never "no Head", and no rerun flag can match it.
+    have = set()
+    for rest in HEAD_LINE_RE.findall(agents_text):
+        bots, handles = HEAD_BOT_RE.findall(rest), HEAD_HANDLE_RE.findall(rest)
+        if len(bots) != 1 or len(handles) != 1 or not HEAD_RE.fullmatch(bots[0]) \
+                or not HANDLE_RE.fullmatch(handles[0]):
+            return STOP, (f"{p}/AGENTS.md has a Head: line that doesn't name one `bot:<name>` "
+                          f"address and one Linear handle `<handle>` ({('Head:' + rest)[:160]!r}); "
+                          "the bootstrap commit is written once, so fix that line in AGENTS.md "
+                          "on a branch, then rerun")
+        have.add((bots[0], handles[0]))
+    # The Head the checkout has (bot and handle) must be this run's, or none on both sides.
     want = {(c.head, c.head_handle)} if c.head else set()
     if have != want:
         def named(heads: set) -> str:
             return ", ".join(f"`bot:{b}` (handle `{h}`)" for b, h in sorted(heads, key=str)) \
                 or "no Head"
-        how = (f"rerun with --head {next(iter(have))[0]!r} --head-handle {next(iter(have))[1]!r}"
-               if len(have) == 1 and not c.head else
-               "change its Head: line on a branch, or rerun with the Head it names")
+        if len(have) > 1:  # no rerun can name two Heads
+            how = "keep one Head on its Head: lines, on a branch"
+        elif have and not c.head:
+            how = f"rerun with --head {next(iter(have))[0]!r} --head-handle {next(iter(have))[1]!r}"
+        else:
+            how = "change its Head: line on a branch, or rerun with the Head it names"
         return STOP, (f"{p}/AGENTS.md names {named(have)}, but this run names {named(want)}; the "
                       f"bootstrap commit is written once, so {how}")
     origin = git(p, "config", "--get", "remote.origin.url", check=False)

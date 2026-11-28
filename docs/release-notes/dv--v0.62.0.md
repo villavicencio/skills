@@ -19,11 +19,17 @@ record instead (the ticket's Q1).
 
 - **`dv:director-mode`, "Open a worktree on request", "A request from the Head".**
   - The request's form: a new send (never a reply) from one of the Head's own chats to the
-    Director's address, whose subject and body are one line,
-    `open worktree VIL-N for <owner>/<name>, request VIL-N/<chat id>/R<k>`. Each request gets a new
-    id, and the Head names it in his own reply text in that chat so the check's search finds
-    the chat. He runs the send as a command line of its own, with literal values; which tool
-    call runs it doesn't matter. The block is also his procedure for asking.
+    Director's address, whose subject is one line,
+    `open worktree VIL-N for <owner>/<name>, request VIL-N/<chat id>/R<k>`, for a ticket of team
+    `VIL` only, and whose body is that line alone, compared exactly (no space or blank line
+    around it; the one newline that ends a one-line body file is allowed). Each request gets a
+    new id, and the Head names it in his own reply text in that chat so the check's search finds
+    the chat. He runs the send as a command line of its own: every flag of the form once, in
+    any order, and no other (`--body` included), with `--type handoff` and `--from` naming the
+    sending chat; literal values, except the CLI as `"${ORCA_CLI_COMMAND:-orca}"` or plain `orca`
+    and `$ORCA_AGENT_SESSION_ID` in `--from`; a `--body-file` path of letters, digits, spaces and
+    `._/+@%,:=-` that doesn't start with `-` or `=`; and no comment on the line. Which tool call
+    runs it doesn't matter. The block is also his procedure for asking.
   - **"Announce yourself to the worktree sessions":** with a Head, the Director also sends him
     one `Director announcement, <owner>/<name>` line with its `orca_session_id:` address when the
     mode turns on, so a Head has an address for his first request.
@@ -33,10 +39,10 @@ record instead (the ticket's Q1).
     list the sending chat as his; and that chat's own transcript, located by `orca search`, where
     Codex's record of each command the chat ran (the command line as run, its exit code and its
     own output, whichever tool call ran it) must show exactly one command line that was that send
-    alone (one `orca orchestration send` to the Director with the request line and the form's
-    flags, with no other command, pipe, redirection, heredoc or variable on the line), completed
-    with exit code 0, its own output one Orca result with this message's id. The sender field a send carries
-    proves nothing; an inbound message, a quoted command (an echo, or a send inside a longer
+    alone (one `orca orchestration send` to the Director with the request line and every flag of
+    the form, with no other flag, command, pipe, redirection, heredoc, comment or variable on the
+    line), completed with exit code 0, its own output one Orca result with this message's id.
+    The sender field a send carries proves nothing; an inbound message, a quoted command (an echo, or a send inside a longer
     command), a quote in the Head's reply text and a search hit never prove who sent a request. Then it claims the request id once, in
     `<git-common-dir>/head-requests/`. It sends nothing. First line: `VERIFIED`, `CHECK ONLY`
     (with `--check-only`, which claims nothing), `REPLAYED`, `NOT VERIFIED <check>`,
@@ -73,20 +79,29 @@ record instead (the ticket's Q1).
   inbound turn or in the Head's own text, a tool call with no command record, an echo that
   prints an ok result with the id, a send
   chained, piped, fed by a heredoc or a substitution, run by another program or through `env`,
-  a variable address, an extra flag, a reply, a send to another session, a read of the
+  a variable address, an extra flag, a send without `--from` or `--type`, a `--type` other
+  than `handoff`, `--body` in place of or beside `--body-file`, a comment, a `#` inside a word
+  before a second command, a `--body-file` path the shell would expand or read as stdin, a
+  reply, a send to another session, a read of the
   Director's mailbox, an output with ok false, a failed status, a non-zero or missing exit code,
   two ids or two results, differing records of one command, two matching sends,
-  another agent's transcript, two or no transcripts, each form mismatch, a message not in the
-  mailbox, and no or two Heads all fail; replays and `--check-only` claim nothing new; the
+  another agent's transcript, two or no transcripts, each form mismatch (another team's ticket
+  and a body padded with a space, tab, blank line or CRLF included), a message not in the
+  mailbox, and no or two Heads all fail; a body that is the line and one newline, plain `orca`
+  and a quoted `--body-file` path with a space pass; replays and `--check-only` claim nothing
+  new; the
   check runs the CLI `ORCA_CLI_COMMAND` names, a path with spaces included, and `orca` from PATH
   when it is unset or empty), run by CI's validate job.
 - **`dv:new-project`:** `--head <bot name> --head-handle <handle>`, given together and only when
   the user names the repository's Head, add a line to the bootstrap AGENTS.md that starts
   ``- Head: <name>, Orca address `bot:<name>`, Linear handle `<handle>`.`` and points to
   `dv:director-mode`; without them it has no `Head:` line. Empty values, and values with a
-  trailing newline, are refused. A rerun's Head (bot and handle, or none) must be the checkout's, or it stops at the
-  checkout. `tooling/evals/test_new_project.py` covers
-  both, and checks that `dv:director-mode`'s script reads the line.
+  trailing newline, are refused. A rerun's Head (bot and handle, or none) must be the
+  checkout's, or it stops at the checkout. Each `Head:` line in the checkout's AGENTS.md must
+  name one Head in full, a backticked `bot:` address and a backticked Linear handle: a line
+  without both (a malformed or half-edited one) stops a rerun and says to fix that line on a
+  branch, and is never read as no Head. `tooling/evals/test_new_project.py` covers
+  these, and checks that `dv:director-mode`'s script reads the line.
 
 ## Changed
 

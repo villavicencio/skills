@@ -4,7 +4,7 @@ description: "Groom one Linear ticket before anyone works it. Checks it against 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.64.1"
+  version: "0.71.0"
 ---
 
 # /groom — groom a Linear ticket before work starts
@@ -668,7 +668,10 @@ Then, for the parts below, the result is either an edit-list item (step 7) or an
   the interview with that as one of the options.
 - **Current rules.** For each rule the ticket relies on or changes, read the instruction files
   that apply as they stand today: the global instructions the session has, and the target repo's
-  `AGENTS.md` or `CLAUDE.md` (follow a pointer to another file). Where they conflict with the
+  `AGENTS.md` and `CLAUDE.md`, each read by its fixed path at the repo's top level and never found
+  with a listing of the top level or of any directory (follow a pointer to another file). Each of
+  those two paths, and each path a pointer in either file names, goes through "Paths in your own
+  reads" above before it is read. Where the instruction files conflict with the
   ticket or with each other, look for when each changed (`git log -1 --format=%ci -- <file>` in a
   repo you can read) against the ticket's creation date. A conflict is an open decision: do not
   quietly prefer the ticket or one of the files. If you cannot tell when a rule changed, say so.

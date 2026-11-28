@@ -1,0 +1,77 @@
+# dv — v0.58.0
+
+Minor release. The path rules that `dv:groom` and `dv:ticket` apply to their own reads for a fact
+stated in words now refuse a path that sits inside a bare git repository. After the name rules
+and both link tests pass, a new bare-repository test reads, in the working tree, the entry types
+of `HEAD`, `objects` and `refs` in each leading directory of the path. A directory with `HEAD` a
+regular file and `objects` and `refs` directories is a bare repository, whatever its folder is
+named, and the fact is "not checked: bare repository" (in `dv:ticket`, `[assumed]` with that
+reason) before any content is read. Output the test cannot judge leaves the fact "not checked:
+read failed". Only `dv:groom` and `dv:ticket` change. The other fourteen skills have no behaviour
+changes; their version moves to `0.58.0` only because the suite is released as one plugin.
+
+Numbering: 0.58.0 follows 0.55.2 (skills PR 140, merged). Open PRs hold 0.55.1 (skills PRs 137
+and 141), 0.56.0 (skills PRs 136, 139 and 142), 0.57.0 (skills PR 138) and 0.57.1 (skills PR
+143). If a version above 0.58.0 merges first, this version is picked again at the merge, since a
+release can't go below the highest one.
+
+Why: dv 0.46.0 (skills PR 127) held these reads to the path rules, but a bare repository has no
+`.git` entry, so a path such as `nested/foo.git/config` passed them: no part is exactly `.git` and
+`config` matches no secret name. A bare repository's `config` can hold a remote URL with a
+credential, so ticket text could still point a session at one (VIL-1252). A name rule would miss
+a bare repository under any other folder name, so the test looks at the directory's shape.
+
+## Changed
+
+- **`dv:groom`, step 3, "Paths in your own reads".** A fourth refusal after the link tests: a path
+  with a leading directory that has a bare repository's shape is "not checked: bare repository".
+  The rule on a single read at a path the session worked out itself, the refusal of a read across
+  files and what stays allowed now name the bare-repository test beside the name rules and both
+  link tests. The closing sentence no longer says nothing checks whether a path sits inside a
+  nested repository: a file in the working tree of a nested repository that is not bare is still
+  read when its path passes, since that repository's `.git` is refused as git metadata but nothing
+  else checks for one.
+- **`dv:groom`, step 3, new "The bare-repository test".** It checks each leading directory (each
+  part but the whole path) in one read of entry types, written out for `docs/notes/a.md`:
+  `ls -ld -- "<top level>"/'docs/HEAD' "<top level>"/'docs/objects' "<top level>"/'docs/refs' "<top level>"/'docs/notes/HEAD' "<top level>"/'docs/notes/objects' "<top level>"/'docs/notes/refs'`.
+  Each entry is judged by the line that names it, not by the exit status: `HEAD` on a `-` line and
+  `objects` or `refs` on a `d` line is there, and one `ls` reports missing is missing. All three
+  there in one leading directory is a bare repository. Any other output, such as
+  "Permission denied" or a symbolic link for one of the entries, or an entry no line names, is
+  "read failed". A path with no leading directory needs no read. The read names only those three entries, which the text
+  does not give, and reads only their types; the rule on a single read at a path the session
+  worked out itself says so. "The link tests" now says that they and this test are the only reads
+  of the path before it passes.
+- **`dv:groom`, Guardrails.** The bullet on paths taken from the ticket names the
+  bare-repository test after the link tests, and its rule on what a read may name now excepts the
+  link tests' and the bare-repository test's own reads, as step 3 already does.
+- **`dv:ticket`, File step 5.** It applies `dv:groom`'s "The path and the pattern", then the link
+  tests and then the bare-repository test, which runs in the working tree with the read and the
+  judging that `dv:groom`'s "The bare-repository test" gives. A refused path leaves the fact
+  `[assumed]` with "bare repository", and "read failed" covers that test too. The same sentences
+  as in `dv:groom` name the test, and the closing sentence is narrowed the same way. Its
+  Guardrails bullet on paths names the test too and excepts the two tests' own reads.
+- **README**: the `dv:groom` and `dv:ticket` entries describe the test and say that the files of
+  a nested repository that is not bare are still read, and the plugin table reads `0.58.0`.
+
+## Closed
+
+- The 0.46.0 Known limits line "An untracked file, a file inside a nested repository included, is
+  judged by its name alone" is closed for a bare repository's files: a path inside a directory
+  with a bare repository's shape in the working tree, a bare repository's `config` included, is no
+  longer read.
+
+## Known limits
+
+- An untracked file, and a file in the working tree of a nested repository that is not bare, is
+  still judged by its name, the link tests and the bare-repository test, not by whether it sits in
+  a nested repository. That repository's `.git` is refused as git metadata, but nothing checks
+  whether a path sits inside its working tree.
+- The test looks for the shape `git init --bare` makes. git also takes as a repository a
+  directory with a `HEAD` and a `commondir` file that names another directory holding `objects`
+  and `refs` (a linked worktree's private directory). The test does not catch that shape. Such a
+  directory normally sits under a `.git` part or inside a bare repository, both refused, and holds
+  no `config` of its own.
+- The other Known limits of the 0.46.0 note are unchanged.
+
+## Checked

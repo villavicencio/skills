@@ -480,11 +480,11 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
        this" too);
      - my own explicit yes for that exact choice, verified in its original source as
        `dv:director-mode`'s "An approval travels in its own field" says, with that source: a link
-       to my own ticket comment wherever there is one, since a later reader may not be able to
-       read the chat a yes came in. With no Head, a yes I gave in a chat a later reader can't
-       read gets a ticket comment of yours first, `David's yes, VIL-N, Qk. Key: <the original
-       key>. Source: <the chat and the message id>.`, then my words as an excerpt ("Forward"),
-       and the source is that comment's link;
+       to my own ticket comment wherever there is one, or else my message in a chat by its id.
+       A later reader counts my yes only in a source it can read itself, so a yes in a chat it
+       can't read keeps the decision open for it; a copy of my words in a comment of yours is
+       never the source. With no Head, you may ask me to put that yes on the ticket as my own
+       comment, and link that;
      - `own call`, only for a decision of a kind this skill already makes yours ("'Ask David'
        becomes this");
      - `way forward`, only when the way forward, which needs no one's yes, settled the question

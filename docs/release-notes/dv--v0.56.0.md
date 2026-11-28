@@ -37,9 +37,8 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
     one's yes and settled it) and the action was carried out and verified in the system it
     changed. With a Head, an item under `dv:director-mode`'s "What no default decides"
     (`Reversible: no`, `CEO's 1%: yes`, or a `Reserved:` other than none) settles only as that
-    bullet says. With no Head, a yes David gave in a chat a later reader can't read is first put
-    on the ticket by the closer as a `David's yes, VIL-N, Qk` comment (key, source chat and
-    message id, his words as an excerpt), and the record links it. The Head's advice (advisory until VIL-1193 ships), a timeout, a send, an
+    bullet says. A yes of David's is linked by its source: his own ticket comment, or his message
+    in a chat by its id; a copy of his words in someone else's comment is never the source. The Head's advice (advisory until VIL-1193 ships), a timeout, a send, an
     acknowledgement and a `Forwarded to the Head` never settle it.
   - Whoever holds the question when it settles posts it: the session, a later session after a
     handoff, or, once the session has ended, the Director for a decision it settled or whose
@@ -56,7 +55,8 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
   item that keeps its key). A closing record counts only when it is in the form, on the open
   decision's own ticket, outside every excerpt, with the exact original key; its `Settled by:` is
   one the form allows for that decision, judged against the open decision's own fields (a yes of
-  David's checked in a source closeout can read); and, where closeout can run its `Verified:`
+  David's counts only in his own ticket comment or his message in a chat closeout can read
+  itself); and, where closeout can run its `Verified:`
   check now, the action still stands (the result it names or a later one reached in the normal
   course, such as In Review now Done; not undone); and no other closing record for the key names
   another answer. A read that fails keeps every known open decision listed.
@@ -70,6 +70,7 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
   it. Without these lines, the Director's short `Closed` reply would close the closeout item but
   not the open decision, a later closeout note would list it again, and with no Head nothing
   would tell the Director to close one.
+- **`README.md`.** The plugin table names dv `0.56.0`.
 - **`dv:director-mode`, `scripts/head_wait.py`.** `VERSION` moves to `0.56.0` with plugin.json, as
   `tooling/evals/test_head_wait.py` checks.
 
@@ -83,9 +84,9 @@ finished worktree session" failed on it. Seen in the VIL-1191 closeout note (ski
   form, key, `Settled by:` and, where it can, its `Verified:` check.
 - A way out of two closing records that disagree: they keep the decision open, and nothing in
   these skills resolves it.
-- With a Head, a yes of David's whose source a later reader can't read (a chat that isn't its
-  own) keeps the decision open for that reader; the closer links his own ticket comment wherever
-  there is one.
+- A yes of David's whose source a later reader can't read (a chat that isn't its own) keeps the
+  decision open for that reader. The closer links his own ticket comment wherever there is one;
+  with no Head, it may ask him to put his yes on the ticket.
 
 ## Checked
 

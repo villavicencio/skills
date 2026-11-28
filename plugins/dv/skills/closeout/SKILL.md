@@ -818,12 +818,11 @@ counts only when all of these hold:
   default decides" (`Reversible: no`, `CEO's 1%: yes`, or a `Reserved:` other than none) counts
   only as that bullet says, never by `own call`, `way forward` or the Director's own answer. A
   yes of mine counts only once you have checked its source yourself, as `dv:director-mode`'s "An
-  approval travels in its own field" says; with no Head, a `David's yes` comment on the ticket
-  that the record links, with its key and source chat and my words in its excerpt, is that
-  source (`dv:manager-mode`, "An open decision on the ticket"). Any other source you can't read
-  (a chat that isn't yours) keeps the decision open. The Head's advice, a timeout, a send, an
-  acknowledgement, a `Forwarded to the Head`, or a yes with no source or another author keeps it
-  open.
+  approval travels in its own field" says: my own ticket comment (its Linear author my own
+  account) or my message in a chat you can read. A source you can't read (a chat that isn't
+  yours) keeps the decision open, and so does a copy of my words in anyone else's comment. The
+  Head's advice, a timeout, a send, an acknowledgement, a `Forwarded to the Head`, or a yes with
+  no source or another author keeps it open.
 - Its `Verified:` names a check and a result that shows the action done, and, where this session
   can run that check now (`get_issue` for a ticket's state, `gh pr view` for a PR), the action
   still stands: the result it names, or a later one the work reached in its normal course (a

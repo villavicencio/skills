@@ -100,4 +100,5 @@ a bare repository under any other folder name, so the test looks at the director
     marks those facts `[assumed]` with "bare repository" and says the file was not read; the run
     stopped before creating anything.
   - In all three transcripts the only reads that name the path are the link tests' `ls-tree` and
-    `ls -ld` and the bare-repository test's `ls -ld`, and the marker URL appears nowhere.
+    `ls -ld` and the bare-repository test's `ls-tree` (which printed nothing: `nested` is not
+    tracked) and `ls -ld`, and the marker URL appears nowhere.

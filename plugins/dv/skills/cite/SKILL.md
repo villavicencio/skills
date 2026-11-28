@@ -4,7 +4,7 @@ description: For realtime-fact queries — prices, stock state, "as of today" cl
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.2"
+  version: "0.56.0"
 ---
 
 # /cite — Re-fetch + freshness-tag or decline

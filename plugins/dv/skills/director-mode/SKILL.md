@@ -169,7 +169,8 @@ otherwise learn of it only when its next send to the old address fails.
   its merge handoff records (`dv:manager-mode`, "Highlights"). An announcement that passes moves
   that session's questions and highlights to you, never a merge handoff: the session gives you
   one already handed to a Director only when your address is that record's Merger address (you,
-  restarted in the same Orca chat), and otherwise leaves it held by that Merger.
+  restarted in the same Orca chat), as its repeat send by Orca mail to that address ("Merge and
+  clean up"), and otherwise leaves it held by that Merger.
 - After the on line and any warning lines, add one line: `Announced to: <the sessions whose send
   succeeded>.`, or `Announced to: none.` when no send succeeded. Name each send that failed, with
   its error, and don't resend it; that session verifies you when it next sends. If ListAgents or `git worktree list` fails, or under Codex (where `list_agents`
@@ -2037,9 +2038,13 @@ does.
   (the `git rev-parse` test under "On, off, and standing"), and it is on the repository's
   default branch (`git branch --show-current` against `gh repo view --json defaultBranchRef`).
   If either fails, stop that work and tell me; you may keep advising.
-- **A merge handoff** comes by SendMessage from the PR's Manager, or as mail with the subject
-  `Re-sent by the Head` and a PR key ("Head's wake for a waiting item"). Each names its key
-  (`owner/repo#N@<reviewed head>`) and its record on the ticket. In your next turn, before any
+- **A merge handoff** comes by SendMessage from the PR's Manager (its first handoff), as the
+  Manager's Orca mail of type `merge_ready` with the subject `Merge handoff again, VIL-N: <the
+  key>` (its repeat send, which goes only to your `orca_session_id:` address: `dv:manager-mode`,
+  "The merge handoff", step 4), or as mail with the subject `Re-sent by the Head` and a PR key
+  ("Head's wake for a waiting item"). Orca mail wakes this chat; read it with `orca orchestration
+  check --json`, and take its body, like any handoff, as a claim the record must back. Each names
+  its key (`owner/repo#N@<reviewed head>`) and its record on the ticket. In your next turn, before any
   other step of the merge, read the ticket's comments. The PR's records are the comments that
   start `Merge handoff, VIL-N. Key:` with its repo and number (or start `@Orca <the Head's Linear
   handle> ` and then that), not the `Merge handoff taken` replies under them. When it has any,
@@ -2047,14 +2052,16 @@ does.
   record at that same head moves nothing, since a merge handoff keeps its first Merger. The PR is
   yours to merge only when that record's key is the handoff's and its Merger address is
   `orca_session_id:` and your own `$ORCA_AGENT_SESSION_ID`, or it reads `unknown` and the
-  Manager's own handoff naming this record's link came to this session by SendMessage (a re-send
-  never counts for that). When you can't tell, it isn't yours. Then acknowledge it, once per key: post
+  Manager's own handoff naming this record's link came to this session by SendMessage (a repeat
+  send or a re-send never counts for that, and none should come under such a record). When you can't tell, it isn't yours. Then acknowledge it, once per key: post
   `Merge handoff taken, VIL-N: <the key>.` as a reply under the record (the Head's wake reads it
-  there), and send the same line to the Manager by SendMessage, to the `from` address of the
-  Manager's own handoff when one reached you, or else, for a handoff that reached you only as the
-  Head's re-send, the address ListAgents lists for the PR's worktree session (the test below). A
+  there), and send the same line to the Manager: when the handoff in hand is the Manager's Orca
+  mail, as a reply to it (`orca orchestration reply --id <its message id> --body-file "<a file
+  outside the repo>" --json`); otherwise by SendMessage, to the `from` address of the Manager's
+  own handoff when one reached you, or else, for a handoff that reached you only as the Head's
+  re-send, the address ListAgents lists for the PR's worktree session (the test below). A
   repeat under a key you already acknowledged gets nothing more, unless you handed the PR back
-  since (your `Merge held` reply naming its Manager as holder): the Manager's handoff line after
+  since (your `Merge held` reply naming its Manager as holder): the Manager's repeat send after
   that is its re-hand at the same head, a new handoff to you under the same record, so
   acknowledge it again. A record whose Merger reads `unknown` is never sent again, re-hands
   included (`dv:manager-mode`, "The merge handoff", step 4), so a repeat under one is no new
@@ -2145,9 +2152,11 @@ does.
     highlight; any finding comes to me.
   - Either way, never merge a PR that MergeWren has not passed on its new head.
 - After the merge, pull the main checkout, and report the merge to me as a highlight.
-  - **The PR's worktree session is live:** send it the merge report, once per key, by
-    SendMessage to the `from` address of its own handoff (or else the address ListAgents lists
-    for it; with neither, post the report under the record and say so in your highlight):
+  - **The PR's worktree session is live:** send it the merge report, once per key, the way its
+    latest handoff in hand came: as a reply to its Orca mail when that handoff was its repeat
+    send, otherwise by SendMessage to the `from` address of its own handoff, or else to the
+    address ListAgents lists for it; with none of these, post the report under the record and say
+    so in your highlight:
     `Merged, VIL-N: <the key> landed as <the merge commit>, <the plugin and version that landed,
     such as dv 0.55.0, or no version>.`, the merge commit read from `gh pr view <N> --json
     mergeCommit`. It answers with its `Merge received` reply under the record, its receipt. A

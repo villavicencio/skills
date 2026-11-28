@@ -55,7 +55,11 @@ Checked (each name below is printed with ok or FAIL):
   `orca_session_id:<owner session>` (a ListAgents name, a `from` address, a bare id) refused at
   arm and held at the re-send, each with zero sends, a question key's alias owner still arming,
   and no fallback to a ListAgents name or `from` address left in either skill for a record whose
-  Merger reads `unknown`. The fake gh answers `pr view` from the fake's state.
+  Merger reads `unknown`; and (Q3 round 3, a sentence check over prose) every dv:manager-mode
+  sentence that sends a merge handoff again naming the repeat send or `orca_session_id:` and no
+  SendMessage, `from` address, uds socket or ListAgents name outside a never or no, the exact
+  repeat command in step 4, and dv:director-mode taking that mail's type and subject as a
+  handoff. The fake gh answers `pr view` from the fake's state.
 
 Stdlib only, no network.
 
@@ -71,6 +75,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -3089,6 +3094,92 @@ def test_merge_handoff() -> None:
     check("merge handoff (Q3 round 2): both skills say a record whose Merger reads unknown is "
           "never sent again, and no fallback to a ListAgents name or `from` address is left",
           rule in flat["director-mode"] and rule in flat["manager-mode"] and not left, str(left))
+    repeat_sends_checks(flat)
+
+
+# Q3 round 3: the Manager's repeat of a merge handoff (after a failed send, an announcement, a
+# later verification, a re-hand after a hand-back) goes only by Orca mail to the record's Merger
+# session ID. A SendMessage `from` address is a uds socket that can vanish after the check.
+REPEAT_CMD = ('orca orchestration send --to "orca_session_id:<the record\'s Merger session ID>" '
+              '--type merge_ready --subject "Merge handoff again, VIL-N: <the key>" '
+              '--body-file "<a file outside the repo>" --json')
+REPEAT_RULE = ("Never make a repeat send by SendMessage, to a `from` address or uds socket, or "
+               "to a ListAgents name")
+REPEAT_WORD = re.compile(r"\b(again|repeat|re-?hand|re-?sen[dt]|retr(?:y|ied|ies)|once more)",
+                         re.IGNORECASE)
+NEGATION = re.compile(r"\b(never|nothing|no)\b", re.IGNORECASE)
+NON_DURABLE = re.compile(r"SendMessage|FROM_ADDR|\bfrom[- ]address|\buds\b|ListAgents (name|lists)")
+NEVER_SCOPE = re.compile(r"\bnever\b[^;:.]*?(?=;|:|\.|\bbut\b|$)", re.IGNORECASE)
+SECTION = ("**The merge handoff.**", "## Questions go to the Director first")
+
+
+def prose_sentences(flat: str) -> list:
+    """`flat` (whitespace already collapsed) as sentences, each backtick span replaced by a token:
+    ORCA_SESSION_ADDR for one naming `orca_session_id:`, FROM_ADDR for `from`, CODE otherwise,
+    so a period inside a quoted line splits nothing."""
+    def token(m: re.Match) -> str:
+        body = m.group(1)
+        if "orca_session_id:" in body:
+            return "ORCA_SESSION_ADDR"
+        return "FROM_ADDR" if body == "from" else "CODE"
+    prose = re.sub(r"`([^`]*)`", token, flat)
+    return re.split(r"(?<=[.!?])\s+(?=[-A-Z*(\"0-9])", prose)
+
+
+def repeat_send_problems(flat: str) -> list:
+    """A sentence sends a merge handoff again when it has a repeat word that no never, nothing
+    or no governs (one of the three words before it) and it names a handoff or sits in the
+    "The merge handoff" section. Each such sentence must name the repeat send or
+    `orca_session_id:`, and may name SendMessage, a `from` address, a uds socket or a ListAgents
+    name only inside a never's scope (up to the next ; : . or but) or right after a never, no or
+    not (one of the three words before it)."""
+    a, b = flat.index(SECTION[0]), flat.index(SECTION[1])
+    section = set(prose_sentences(flat[a:b]))
+    problems = []
+    for s in prose_sentences(flat):
+        if "handoff" not in s and s not in section:
+            continue
+        live = [m for m in REPEAT_WORD.finditer(s)
+                if not NEGATION.search(" ".join(s[:m.start()].split()[-3:]))]
+        if not live:
+            continue  # "never sent again", "no repeat send": a rule, not a send
+        if "ORCA_SESSION_ADDR" not in s and "repeat send" not in s:
+            problems.append("no orca_session_id: or repeat send: " + s[:220])
+        scopes = [m.span() for m in NEVER_SCOPE.finditer(s)]
+        loose = [m.group(0) for m in NON_DURABLE.finditer(s)
+                 if not any(x <= m.start() < y for x, y in scopes)
+                 and not re.search(r"(?i)\b(never|no|not)\b", " ".join(s[:m.start()].split()[-3:]))]
+        if loose:
+            problems.append(f"a non-durable address ({', '.join(loose)}): " + s[:220])
+    return problems
+
+
+def repeat_sends_checks(flat: dict) -> None:
+    manager, director = flat["manager-mode"], flat["director-mode"]
+    problems = repeat_send_problems(manager)
+    check("merge handoff (Q3 round 3): every dv:manager-mode sentence that sends a merge handoff "
+          "again names the repeat send or orca_session_id:, never SendMessage, a `from` address, "
+          "a uds socket or a ListAgents name", not problems, "\n     ".join(problems))
+    check("merge handoff (Q3 round 3): dv:manager-mode step 4 gives the repeat send as Orca mail "
+          "to orca_session_id:<the record's Merger>, --type merge_ready, --body-file, and rules "
+          "out SendMessage, `from` addresses, uds sockets and ListAgents names for it",
+          REPEAT_CMD in manager and REPEAT_RULE in manager
+          and "is never retried, and nothing else is tried in its place" in manager,
+          "command or rule missing")
+    subject = re.search(r'--subject "([^"<]*)', REPEAT_CMD).group(1)
+    wants = ("`merge_ready`", f"`{subject}<the key>`", "orca orchestration check --json",
+             "orca orchestration reply --id <its message id>", "its repeat send, which goes only to "
+             "your `orca_session_id:` address")
+    missing = [w for w in wants if w not in director]
+    check("merge handoff (Q3 round 3): dv:director-mode takes the Manager's repeat send (Orca "
+          "mail, the same type and subject) as a handoff, reads it with orca orchestration check "
+          "and acknowledges it with orca orchestration reply", not missing, str(missing))
+    gone = ("and sent, as step 2 is, to the `from` address",
+            'its handoff line again ("The merge handoff", step 2',
+            "the Manager's handoff line after that is its re-hand")
+    left = [f"{name}: {g}" for g in gone for name, text in flat.items() if g in text]
+    check("merge handoff (Q3 round 3): no re-send to the verified Director's `from` address is "
+          "left in either skill", not left, str(left))
 
 
 def main() -> int:

@@ -1529,8 +1529,8 @@ entries' paths, file contents and symlink targets) and its kinds hash (a hash ov
 paths and kinds). A build-output file edited in place since the note changes the fingerprint, and
 a change only to the main checkout's copy that moves a build-output entry between same, only here
 and different, which leaves the fingerprint as it was, changes the kinds hash, and the per-kind
-counts too unless another entry's move the other way offsets it. Either one fails the check even
-when the entry count is the same. Known limit: a change to the main checkout's copy that leaves the
+counts too unless another entry's move the other way offsets it. Each of these fails the check
+even when the entry count is the same. Known limit: a change to the main checkout's copy that leaves the
 entry's kind as it was (a copy already different, edited again) changes none of them, and the
 worktree's copy it would lose is the one the note already counts.
 

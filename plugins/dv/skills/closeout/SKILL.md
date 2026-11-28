@@ -149,8 +149,9 @@ else
       # unopenable bare repos). Checking only those candidates avoids a process per directory.
       # Each one is listed as a nested repo, except an initialized submodule's (those have
       # their own checks below); one git already listed is listed once.
-      # Each build-output line ends with a fingerprint: the first 12 hex digits of a hash over the
-      # line's entries, one line each in the order git lists them (sorted by path, byte by byte):
+      # Each build-output line ends with a fingerprint, then a kinds hash (below). The fingerprint
+      # is the first 12 hex digits of a hash over the line's entries, one line each in the order
+      # git lists them (sorted by path, byte by byte):
       # the entry's path with the hash of its regular file's contents or of its symlink's target
       # (as readlink prints it, into a temp file; the link is never followed), or with neither for
       # an entry not examined. One xargs run of git hash-object --no-filters hashes them all. A

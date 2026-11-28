@@ -34,7 +34,7 @@ main repo and a linked worktree made here:
      edited in place (same size, every count unchanged), a symlink pointed elsewhere (also to a
      target that differs only by a tab against "?"), a file renamed in its directory, a file with
      a newline in its name edited or renamed to the same name with "?", or a long, repetitive
-     newline name renamed, changes that line's fingerprint and nothing else; a change to the main checkout's copy alone changes no
+     newline name renamed, changes that line's fingerprint and none of its counts; a change to the main checkout's copy alone changes no
      fingerprint
   n. when hashing fails, in the batch or for a hash after another one succeeded, every
      fingerprint and kinds hash reads "unknown" and the check is listed as not run

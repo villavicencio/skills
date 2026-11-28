@@ -36,6 +36,9 @@ Checked (the ticket's Done means, plus the partial-run and memory-folder cases):
     the run; `git stash -u` and `git notes` don't)
   - a write that fails halfway (the bootstrap commit, the Orca read-back, the memory rename or
     link, made to fail through a wrapper) leaves a state the next run finishes
+  - --head and --head-handle write one Head: line that dv:director-mode's check reads; without
+    them AGENTS.md has none; one without the other, or a malformed value, is a usage error; a
+    rerun naming another Head, or adding one to a checkout made without it, stops at the checkout
 
 Stdlib only, no network. Needs git.
 
@@ -48,6 +51,7 @@ point it at a copy of the script with that guard removed and the check fails.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -1029,6 +1033,55 @@ def test_memory_move_failures() -> None:
         expect_stop("move: the section's memory/ holds a .DS_Store", sb)
 
 
+HEAD, HANDLE = "Head of Skills", "head-of-skills"
+
+
+def head_lines(text: str) -> list[str]:
+    return [l for l in text.splitlines()
+            if re.match(r"^\s*(?:[-*+]\s+|[0-9]{1,3}[.)]\s+)?Head:", l)]
+
+
+def test_head_line() -> None:
+    sb, td = sandbox()
+    with td:
+        ok_run(sb, "head: full run with --head", "--head", HEAD, "--head-handle", HANDLE)
+        lines = head_lines((sb.checkout / "AGENTS.md").read_text())
+        check("head: AGENTS.md has one Head: line naming the bot address and the handle",
+              len(lines) == 1 and lines[0].startswith(
+                  f"- Head: {HEAD}, Orca address `bot:{HEAD}`, Linear handle `{HANDLE}`."), str(lines))
+        hrc = REPO_ROOT / "plugins/dv/skills/director-mode/scripts/head_request_check.py"
+        spec = importlib.util.spec_from_file_location("head_request_check", hrc)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        check("head: dv:director-mode's check reads that line as the Head",
+              mod.read_head(str(sb.checkout)) == HEAD)
+        p, calls, _ = sb.run(NAME, "--section", SECTION, "--head", HEAD, "--head-handle", HANDLE)
+        check("head: a rerun with the same --head exits 0 with no create call",
+              p.returncode == 0 and not creates(calls), p.stderr[-800:])
+        expect_stop("head: a rerun naming another Head", sb, NAME, "--section", SECTION, "--head",
+                    "Head of Review", "--head-handle", "head-of-review", step="checkout",
+                    says="bot:Head of Review")
+    sb, td = sandbox()
+    with td:
+        ok_run(sb, "head: full run without --head")
+        check("head: without --head, AGENTS.md has no Head: line",
+              head_lines((sb.checkout / "AGENTS.md").read_text()) == [])
+        expect_stop("head: a rerun adding --head to a checkout made without it", sb, NAME,
+                    "--section", SECTION, "--head", HEAD, "--head-handle", HANDLE,
+                    step="checkout", says="no Head")
+    for label, extra in (("--head without --head-handle", ("--head", HEAD)),
+                         ("--head-handle without --head", ("--head-handle", HANDLE)),
+                         ("a --head with a backtick", ("--head", "Head`x", "--head-handle", HANDLE)),
+                         ("an upper-case --head-handle", ("--head", HEAD, "--head-handle", "Head"))):
+        sb, td = sandbox()
+        with td:
+            before = sb.snapshot()
+            p, calls, _ = sb.run(NAME, "--section", SECTION, *extra)
+            check(f"head: {label} is a usage error, exit 2, nothing run",
+                  p.returncode == 2 and calls == [] and sb.snapshot() == before,
+                  f"exit {p.returncode}: {p.stderr[-400:]}")
+
+
 def main() -> int:
     if not SCRIPT.is_file():
         print(f"FAILED: {SCRIPT} not found")
@@ -1040,7 +1093,7 @@ def main() -> int:
               test_collision_orca, test_check_cannot_run, test_collision_section, test_collision_shared_slug, test_memory_guard,
               test_section_scaffold_and_memory_move, test_checkout_ownership, test_github_ownership,
               test_orca_ownership, test_section_ownership, test_harness_ownership,
-              test_memory_move_failures):
+              test_memory_move_failures, test_head_line):
         print(f"--- {t.__name__}")
         t()
     if failures:

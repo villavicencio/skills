@@ -2,11 +2,14 @@
 """dv:new-project, the local half: checkout, private GitHub repository, Orca, vault section.
 
     python3 new_project.py <name> --section <section> [--owner <login>] [--description <text>]
-                           [--linear-project <name>] [--dry-run] [--json]
+                           [--linear-project <name>] [--head <bot name> --head-handle <handle>]
+                           [--dry-run] [--json]
 
 Steps, in order:
   1. checkout  ~/Projects/<name>, one bootstrap commit (AGENTS.md, CLAUDE.md, README.md,
-               .gitignore, docs/discovery.md). AGENTS.md has the `## Vault` section.
+               .gitignore, docs/discovery.md). AGENTS.md has the `## Vault` section, and a
+               `Head:` line naming the department's Head and its Orca `bot:` address when
+               --head is given (none without it).
   2. github    <owner>/<name>, created with --private; once the create succeeds, a receipt
                goes into the checkout's git config. Nothing is pushed until the read-back shows
                this repository (name, URL) as PRIVATE, and only the bootstrap commit is pushed.
@@ -21,7 +24,8 @@ Steps, in order:
 What counts as this project's (one rule per target, used by the check and by the write):
   checkout  a real folder whose refs, except the stash and notes, reach one root commit,
             carrying the lines `Bootstrapped-by: dv:new-project` and `Project: <name>`, with
-            no other section in AGENTS.md and no other origin.
+            no other section in AGENTS.md and no other origin; with --head, its AGENTS.md has
+            that Head's line.
   github    PRIVATE, and holding that root commit, or empty while the checkout holds the
             receipt that this tool's create of <owner>/<name> succeeded.
   orca      exactly one entry at the checkout path, kind git, for this repository or with no
@@ -65,6 +69,11 @@ from pathlib import Path
 MARKER = "Bootstrapped-by: dv:new-project"
 BRANCH = "main"
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+# A Head is an Orca bot: its name is the `bot:` address, its folder name the Linear handle.
+HEAD_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,62}[A-Za-z0-9._-])?$")
+HANDLE_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+HEAD_LINE_RE = re.compile(r"^\s*(?:[-*+]\s+|[0-9]{1,3}[.)]\s+)?Head:(.*)$", re.M)
+HEAD_BOT_RE = re.compile(r"`bot:([^`]+)`")
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_STOP = 0, 1, 2, 3
 
 DONE, TODO, STOP = "done", "todo", "stop"
@@ -128,6 +137,8 @@ class Ctx:
         self.section = a.section
         self.description = a.description or ""
         self.linear_project = a.linear_project or a.name
+        self.head = a.head
+        self.head_handle = a.head_handle
         self.dry_run = a.dry_run
         self.home = Path.home()
         self.projects = self.home / "Projects"
@@ -144,7 +155,7 @@ class Ctx:
         self.github_view: dict | None = None
         self.report: dict = {
             "name": a.name, "path": str(self.checkout), "section": a.section,
-            "linear_project": self.linear_project, "dry_run": a.dry_run,
+            "linear_project": self.linear_project, "head": a.head, "dry_run": a.dry_run,
         }
 
     @property
@@ -157,7 +168,8 @@ class Ctx:
 def check_checkout(c: Ctx) -> tuple[str, str]:
     p = c.checkout
     if not os.path.lexists(p):
-        return TODO, f"create {p} with the bootstrap commit"
+        head = f" (Head: {c.head})" if c.head else ""
+        return TODO, f"create {p} with the bootstrap commit{head}"
     if p.is_symlink() or not p.is_dir():
         return STOP, f"{p} exists and is not a folder this tool made"
     if not (p / ".git").exists():
@@ -177,10 +189,17 @@ def check_checkout(c: Ctx) -> tuple[str, str]:
     if MARKER not in lines or f"Project: {c.name}" not in lines:
         return STOP, f"{p} is a git repository that dv:new-project did not make for {c.name} (root {root[:7]})"
     agents = p / "AGENTS.md"
-    m = re.search(r"section of the scriptorium vault is `([^`]+)`",
-                  agents.read_text() if agents.is_file() else "")
+    agents_text = agents.read_text() if agents.is_file() else ""
+    m = re.search(r"section of the scriptorium vault is `([^`]+)`", agents_text)
     if m and m.group(1) != c.section:
         return STOP, f"{p}/AGENTS.md names section `{m.group(1)}`, not `{c.section}`"
+    if c.head:
+        bots = {b for rest in HEAD_LINE_RE.findall(agents_text) for b in HEAD_BOT_RE.findall(rest)}
+        if bots != {c.head}:
+            named = ", ".join(f"`bot:{b}`" for b in sorted(bots)) or "no Head"
+            return STOP, (f"{p}/AGENTS.md names {named}, not `bot:{c.head}`; the bootstrap commit "
+                          "is written once, so change its Head: line on a branch, or rerun without "
+                          "--head")
     origin = git(p, "config", "--get", "remote.origin.url", check=False)
     if origin.returncode == 0 and c.owner and \
             canonical_remote(origin.stdout) != f"github.com/{c.full}".lower():
@@ -441,6 +460,15 @@ def check_memory(c: Ctx, checkout_state: str) -> tuple[str, str]:
 
 # ---------------------------------------------------------------- writes
 
+def head_line(c: Ctx) -> str:
+    """The department Head's line for AGENTS.md, in the form dv:director-mode reads, or nothing."""
+    if not c.head:
+        return ""
+    return (f"- Head: {c.head}, Orca address `bot:{c.head}`, Linear handle `{c.head_handle}`. "
+            "The department's Head; `dv:director-mode` (\"The Head and the CEO's 1%\") says what "
+            "goes to this Head and what this Head may ask the Director for.\n")
+
+
 def bootstrap_files(c: Ctx) -> dict[str, str]:
     what = c.description or "What this project is: write it in the first session."
     today = datetime.date.today().isoformat()
@@ -457,7 +485,7 @@ AGENTS.md is the canonical instructions file; CLAUDE.md imports it. Edit this fi
   then this repository has no reviewer: dotfiles `docs/agents/code-review.md` says what may merge.
 - Issue tracking: Linear project `{c.linear_project}` (team VIL).
 - Discovery notes: `docs/discovery.md`.
-
+{head_line(c)}
 ## Vault
 This project's section of the scriptorium vault is `{c.section}` (`~/Obsidian/scriptorium/{c.section}/`).
 Its harness memory lives in `{c.section}/memory/`. The vault's rules: dotfiles
@@ -625,6 +653,8 @@ def parse(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--owner", help="GitHub owner (default: the account gh is logged in as)")
     ap.add_argument("--description", help="one line for README.md, AGENTS.md and GitHub")
     ap.add_argument("--linear-project", help="Linear project named in AGENTS.md (default: <name>)")
+    ap.add_argument("--head", help="the department Head's Orca bot name, for AGENTS.md's Head: line")
+    ap.add_argument("--head-handle", help="that Head's Linear handle (its bot folder's name)")
     ap.add_argument("--dry-run", action="store_true", help="print every action in order, write nothing")
     ap.add_argument("--json", action="store_true", help="print the final report as JSON on stdout")
     a = ap.parse_args(argv)
@@ -633,6 +663,12 @@ def parse(argv: list[str]) -> argparse.Namespace:
             ap.error(f"{label} {v!r}: use letters, digits, '.', '_' and '-', starting with a letter or digit")
     if a.section == "david":
         ap.error("--section david is David's own section, not a project's")
+    if bool(a.head) != bool(a.head_handle):
+        ap.error("--head and --head-handle go together: a Head: line names both")
+    if a.head and not HEAD_RE.match(a.head):
+        ap.error(f"--head {a.head!r}: an Orca bot name, letters, digits, spaces, '.', '_' and '-'")
+    if a.head_handle and not HANDLE_RE.match(a.head_handle):
+        ap.error(f"--head-handle {a.head_handle!r}: lowercase letters, digits, '.', '_' and '-'")
     return a
 
 

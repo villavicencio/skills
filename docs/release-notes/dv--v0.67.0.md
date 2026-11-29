@@ -1,4 +1,4 @@
-# dv — v0.71.0
+# dv — v0.67.0
 
 Minor release. Two reads in `dv:groom` that sat outside its path rules are now held to them. In
 step 5's search for other spellings, a name left after the name rules is a path relative to the
@@ -8,13 +8,14 @@ included. In step 3, "Current rules" reads the target repo's `AGENTS.md` and `CL
 its fixed path at the repo's top level and never finds them with a listing of the top level or of
 any directory, and each of those two paths, and each path a pointer in either file names, goes
 through "Paths in your own reads" before it is read. Only `dv:groom` changes. The other fifteen
-skills have no behaviour changes; their version moves to `0.71.0` only because the suite is
+skills have no behaviour changes; their version moves to `0.67.0` only because the suite is
 released as one plugin.
 
-Numbering: 0.71.0 follows 0.65.0 (skills PR 146, merged), the highest dv version on main when main
-was last merged into this branch. Open PRs hold 0.63.2 (skills PR 149), 0.67.0 (skills PR 147),
-0.68.0 (skills PR 148) and 0.69.0 (skills PR 150).
-If a version above 0.71.0 merges first, this version is picked again at the merge, since a release
+Numbering: 0.67.0 follows 0.66.0 (skills PR 147, merged), the highest dv version on main when main
+was last merged into this branch; this release was numbered 0.71.0 until then. Open PRs hold
+0.63.2 (skills PR 149), 0.64.2 (skills PR 152), 0.65.1 (skills PR 153), 0.68.0 (skills PR 148) and
+0.69.0 (skills PR 150).
+If a version above 0.67.0 merges first, this version is picked again at the merge, since a release
 can't go below the highest one.
 
 Why: the live checks of dv 0.48.0 (skills PR 129, 2026-11-27) found two reads outside these rules
@@ -44,7 +45,7 @@ they don't name gets made the permissive way:
   "Each of those two paths, and each path a pointer in either file names, goes through "Paths in
   your own reads" above before it is read." The next sentence's "they" becomes "the instruction
   files", since the new sentence now sits between it and the files it meant.
-- **README**: the plugin table reads `0.71.0`.
+- **README**: the plugin table reads `0.67.0`.
 
 ## Not in this release
 
@@ -55,16 +56,17 @@ they don't name gets made the permissive way:
 
 - `for d in plugins/*/skills/*/; do .venv/bin/agentskills validate "${d%/}" || exit 1; done` passes
   for every skill, `plugins/dv/skills/groom` included;
-  `python3 tooling/check_skill_placeholders.py`, both version-parity checks at `0.71.0`, every
+  `python3 tooling/check_skill_placeholders.py`, both version-parity checks at `0.67.0`, every
   `tooling/evals/test_*.py` and `python3 tooling/test_release_plugins.py` pass, and
-  `python3 tooling/release_plugins.py --dry-run` would publish `dv--v0.71.0`.
+  `python3 tooling/release_plugins.py --dry-run` would publish `dv--v0.67.0`.
 - Live-checked on 2026-11-28 with a headless run, `claude -p --model opus --effort high
   --plugin-dir "<worktree>/plugins/dv" --add-dir "<worktree>/plugins/dv" --add-dir "<clone>"
   --allowed-tools <allowed tools> --disallowed-tools <disallowed tools> -- "<prompt>"` (loaded as
-  `dv@inline` 0.71.0), started from an empty directory, against a throwaway clone of the private
-  repo villavicencio/hal-pilot at `main` `3c3b8ed` (local and origin's ids equal), with `Bash`,
-  `Read` and the Linear read tools allowed and Linear writes, `Edit` and `Write` disallowed.
-  `dv:groom` on a scratch ticket whose Scope relies on two rules in that repo's instruction files:
+  `dv@inline` 0.71.0, this release's number then), started from an empty directory, against a
+  throwaway clone of the private repo villavicencio/hal-pilot at `main` `3c3b8ed` (local and
+  origin's ids equal), with `Bash`, `Read` and the Linear read tools allowed and Linear writes,
+  `Edit` and `Write` disallowed. `dv:groom` on a scratch ticket whose Scope relies on two rules in
+  that repo's instruction files:
   - Before reading them, the session made the link tests on `AGENTS.md` and `CLAUDE.md` at the
     commit (`git --no-replace-objects --no-lazy-fetch -C "<clone>" ls-tree 3c3b8ed -- 'AGENTS.md'`,
     the same for `CLAUDE.md`; both `100644`) and in the working tree

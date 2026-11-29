@@ -8,8 +8,8 @@ Orca receipt now reaches the block byte for byte, and nothing in it is expanded 
 moves to `0.67.1` only because the suite is released as one plugin (and the `VERSION` in
 `head_wait.py` and `head_request_check.py` with it).
 
-Numbering: 0.67.1 follows 0.67.0 (skills PR 151), which merges first; the highest dv version on
-main when this branch was brought up to date with it was 0.66.0 (skills PR 147).
+Numbering: 0.67.1 follows 0.67.0 (skills PR 151), which is the highest dv version on main when
+this branch was brought up to date with it.
 
 Why: the blocks took their inputs as `W="<worktree path>"`, so a value holding `$`, a backtick,
 `$(…)` or a quote was expanded or run by the shell, in the main checkout, before the block checked

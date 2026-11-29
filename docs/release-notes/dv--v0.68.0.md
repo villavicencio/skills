@@ -22,11 +22,16 @@ party's account or runtime. VIL-1317.
 - **`dv:manager-mode`, "Running the team", new bullet "Collect a retro from every engineer you
   hire".** An engineer that finished without a retro is asked for it by message. The Manager acts
   on each lesson in the same turn: the next brief, this skill (through "Maintaining this text"),
-  the repo's docs, or a spin-off ticket under "Decisions and escalation", "Spin-offs". It then
+  the repo's docs, or a spin-off ticket under "Decisions and escalation", "Spin-offs" (a spin-off
+  of the session's own ticket; any other lesson that needs work is a question, asked as "Questions
+  go to the Director first" says). It then
   sends the Director an ordinary highlight, "Highlight, VIL-N: retro", with the lessons it acted
-  on and where each went, "no reply needed", and records the `msg_id` its send returned as its
-  hop's receipt (delivery, not reading). With no verified Director the highlight is held with the
-  others. Only the Manager's hop is a rule here: the Director-to-Head and Head-to-CEO hops, their
+  on and where each went, "no reply needed", and, when it sends it, records the `msg_id` its
+  send returned as its hop's receipt (delivery, not reading). With no verified Director it goes as
+  "Highlights" says for any highlight (held while the probe waits or no Director is verified, then
+  sent in one message); under Codex nothing is sent or held, and a Director that is never verified
+  never gets it, so in either case the lessons go in the Manager's written state, for the closeout
+  note, and in its report. Only the Manager's hop is a rule here: the Director-to-Head and Head-to-CEO hops, their
   receipts and the live relay check belong to VIL-1319, and `dv:director-mode` is unchanged.
 - **`dv:manager-mode`, "How to write a brief", new bullet "Cross-runtime Orca work".** For work
   across more than one Orca runtime, account or paired host, the brief's first step has the
@@ -34,7 +39,7 @@ party's account or runtime. VIL-1317.
   engineer's own account, runtime and saved environments only. The brief names every party's
   account, runtime, saved environment and live ids; the Manager takes the other parties' facts
   from the sources that show them (ListAgents, `orca bot chats`, `orca orchestration check
-  --json`, the `Head:` line) and marks what it has not checked unverified; the engineer checks
+  --json`, the `Head:` line when there is one) and marks what it has not checked unverified; the engineer checks
   what it can from its own side and reports what it could not.
 - **`dv:manager-mode`, "Highlights".** The retro is added to the moments as one plain bullet: it is
   an ordinary highlight, one or two lines, no reply needed.

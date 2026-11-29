@@ -30,8 +30,8 @@ party's account or runtime. VIL-1317.
   send returned as its hop's receipt (delivery, not reading). With no verified Director it goes as
   "Highlights" says for any highlight (held while the probe waits or no Director is verified, then
   sent in one message); under Codex nothing is sent or held, and a Director that is never verified
-  never gets it, so in either case the lessons go in the Manager's written state, for the closeout
-  note, and in its report. Only the Manager's hop is a rule here: the Director-to-Head and Head-to-CEO hops, their
+  never gets it, so in either case the lessons go in the Manager's written state and in its
+  report. Only the Manager's hop is a rule here: the Director-to-Head and Head-to-CEO hops, their
   receipts and the live relay check belong to VIL-1319, and `dv:director-mode` is unchanged.
 - **`dv:manager-mode`, "How to write a brief", new bullet "Cross-runtime Orca work".** For work
   across more than one Orca runtime, account or paired host, the brief's first step has the

@@ -4,7 +4,7 @@ description: Rename and colorize tmux windows with a glyph and curated palette. 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.65.1"
+  version: "0.66.1"
 ---
 
 # tmux-window-namer

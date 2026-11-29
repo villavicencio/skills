@@ -221,9 +221,16 @@ class Sandbox:
         for s in ("gh", "orca"):
             (self.bin / s).chmod(0o755)
         self.gitconfig = root / "gitconfig"
+        # No automatic maintenance: after a commit, push or fetch, git starts
+        # `git maintenance run --auto --detach`, whose child holds .git/objects/maintenance.lock
+        # after the command returns. Under load it was still there when a case's first snapshot
+        # ran and gone by the second, so "nothing written" failed with no write by the script
+        # (VIL-1294), or the snapshot read a lock that had just vanished (VIL-1231).
         self.gitconfig.write_text(
             "[user]\n\tname = Test\n\temail = test@example.invalid\n"
             "[init]\n\tdefaultBranch = main\n"
+            "[maintenance]\n\tauto = false\n"
+            "[gc]\n\tauto = 0\n"
             f'[url "file://{self.remotes}/"]\n\tinsteadOf = https://github.com/\n')
         self.write_state({"login": LOGIN, "repos": {}, "orca": []})
         self.log.write_text("")

@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.67.0"
+  version: "0.67.1"
 ---
 
 # /closeout — close out a finished worktree session
@@ -106,15 +106,51 @@ else
   if git remote | grep -q -x origin; then git fetch --quiet origin 2>/dev/null || FETCH=FAILED; else FETCH=no-origin; fi
   echo "fetch from origin: $FETCH"
   [ "$FETCH" = ok ] || FAILS="$FAILS- fetch from origin ($FETCH): remote state is the last fetched copy$NL"
-  DEFAULT=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@')
-  [ -z "$DEFAULT" ] && git rev-parse -q --verify refs/heads/main >/dev/null && DEFAULT=main
-  [ -z "$DEFAULT" ] && git rev-parse -q --verify refs/heads/master >/dev/null && DEFAULT=master
+  # The default branch and its tip are the ones origin names itself, in one answer to git
+  # ls-remote --symref origin HEAD, read with the awk program of Step 4's dv_inherited_handoff,
+  # word for word. The local guess (the local origin/HEAD, which a fetch need not update, else a
+  # local main, else a local master) checks the branch. Each of these is listed as a check that
+  # did not run: no remote named origin, an answer that can't be read or names no single branch
+  # (the comparisons below then use the local guess), and a local guess that differs from
+  # origin's answer (they use origin's). With no local guess, origin's answer stands alone. When
+  # origin names the branch, the comparisons are at the tip it names, never at a local branch of
+  # that name: origin/<branch> when that ref is at the tip, else the tip itself, which is listed;
+  # a tip not in this repository yet is listed too, and then nothing is compared.
+  GUESS=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@'); GFROM="the local origin/HEAD"
+  if [ -z "$GUESS" ]; then
+    GFROM="a local branch, with no origin/HEAD here"
+    if git rev-parse -q --verify refs/heads/main >/dev/null; then GUESS=main
+    elif git rev-parse -q --verify refs/heads/master >/dev/null; then GUESS=master; fi
+  fi
+  if [ -n "$GUESS" ]; then GUSE="compared against the local guess, $GUESS"; else GUSE="and there is no local guess to compare against"; fi
+  ODEF=""; ODT=""
+  if [ "$FETCH" = no-origin ]; then
+    FAILS="$FAILS- origin's default branch is unknown (there is no origin): $GUSE$NL"
+  elif ! ODR=$(git ls-remote --symref origin HEAD); then
+    FAILS="$FAILS- asking origin for its default branch failed (git ls-remote --symref origin HEAD): $GUSE$NL"
+  else
+    ODA=$(printf '%s\n' "$ODR" | awk -F '\t' '$(2) != "HEAD" { next } $(1) ~ /^ref: / { n++; d = substr($(1), 6); next } { t++; s = $(1) } END { if (n == 1 && t == 1 && d ~ /^refs\/heads\/./) print s " " substr(d, 12) }')
+    if [ -n "$ODA" ]; then ODT=${ODA%% *}; ODEF=${ODA#* }
+    else FAILS="$FAILS- origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD): $GUSE$NL"; fi
+  fi
+  if [ -n "$ODEF" ] && [ -n "$GUESS" ] && [ "$ODEF" != "$GUESS" ]; then
+    FAILS="$FAILS- origin names $ODEF as its default branch, but the local guess, from $GFROM, is $GUESS: Step 1 uses origin's $ODEF (git remote set-head origin --auto brings the local origin/HEAD up to date)$NL"
+  fi
+  DEFAULT=${ODEF:-$GUESS}
   BASE=""
-  if [ -n "$DEFAULT" ]; then
+  if [ -n "$ODEF" ]; then
+    if ! git cat-file -e "$ODT^{commit}" 2>/dev/null; then
+      FAILS="$FAILS- origin's tip of $ODEF ($ODT) is not in this repository yet (fetch it, or check origin's fetch refspec): unmerged commits cannot be checked$NL"
+    elif [ "$(git rev-parse -q --verify "refs/remotes/origin/$ODEF")" = "$ODT" ]; then BASE="origin/$ODEF"
+    else
+      BASE=$ODT
+      FAILS="$FAILS- origin/$ODEF here is missing or not at origin's tip of $ODEF ($ODT): compared against that tip$NL"
+    fi
+  elif [ -n "$DEFAULT" ]; then
     if git rev-parse -q --verify "refs/remotes/origin/$DEFAULT" >/dev/null; then BASE="origin/$DEFAULT"; else BASE="$DEFAULT"; fi
   fi
-  echo "default branch: ${DEFAULT:-UNKNOWN}; comparing against: ${BASE:-NOTHING}"
-  [ -n "$BASE" ] || FAILS="$FAILS- no default branch found: unmerged commits cannot be checked$NL"
+  echo "default branch: ${DEFAULT:-UNKNOWN} (origin names: ${ODEF:-unknown}; local guess: ${GUESS:-none}); comparing against: ${BASE:-NOTHING}"
+  [ -n "$BASE" ] || [ -n "$ODEF" ] || FAILS="$FAILS- no default branch found: unmerged commits cannot be checked$NL"
 
   # One status call, every entry listed on its own line (-uall stops git collapsing a directory).
   if STATUS=$(git status --porcelain --ignored --untracked-files=all); then
@@ -1057,11 +1093,20 @@ in this run; the local `origin/HEAD`, which a fetch need not update, and local b
 read. So the proof is about the branch origin named as its default at that read, and says
 nothing about the branch after it. A block that leaves the file in place prints a `left in
 place:` line naming the blob, that branch and its tip. That this branch's work is merged is Step 2's check, which Step 4 needs
-before it runs: no commit here that is not on the default branch as Step 1 names it, from the
-local `origin/HEAD` or else a local `main` or `master`, compared as `origin/<name>` when that
-remote-tracking ref exists and as the local branch otherwise. That branch can differ from the one
-origin names as its default now (after origin makes another branch its default, say), and Step 2
-does not check that they are the same; that gap is tracked in VIL-1302. Anything else keeps the
+before it runs: no commit here that is not on the default branch as Step 1 names it, at the tip
+origin reports for it. Step 1 takes that branch and its tip from origin too, in its own answer to
+`git ls-remote --symref origin HEAD`, read with this function's `awk` program word for word, and
+checks the branch against the local guess (the local `origin/HEAD`, else a local `main`, else a
+local `master`). It compares against `origin/<name>` when that remote-tracking ref is at that tip,
+and against the tip itself otherwise; it never uses a local branch of that name. No remote named
+`origin`, an answer that can't be read or names no single branch, a local guess that differs from
+it (after origin makes another branch its default, say, while the local `origin/HEAD` still names
+the old one), an `origin/<name>` that is missing or not at the tip, or a tip not in this
+repository yet (then nothing is compared) is listed under "Checks that did not run", so the
+verdict is `not confirmed safe` and Step 4 does not run. With no local guess at all, Step 1 uses
+origin's answer alone. Only when origin's answer can't be used does Step 1 compare against the
+local guess, as `origin/<name>` when that ref exists and as the local branch otherwise, with the
+verdict already not confirmed safe. Anything else keeps the
 refusal: a staged or unstaged change, a file that branch at that tip lacks or holds with other
 bytes, mode or type, the owner-execute bit set in the worktree, a conflicted, flagged or missing
 index entry, an answer from origin that does not name one default branch with one tip (a

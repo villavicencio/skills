@@ -1,15 +1,15 @@
-# dv — v0.65.1
+# dv — v0.67.1
 
 Patch release. Four of `dv:director-mode`'s bash blocks now read the values the Director fills in
 with `IFS= read -r` from a quoted here-document, as its transcript test already does, instead of
 taking them as double-quoted shell assignments. A value pasted from a closeout note's header or an
 Orca receipt now reaches the block byte for byte, and nothing in it is expanded or run. Only
 `dv:director-mode` changes. The other fifteen skills have no behaviour changes; their version
-moves to `0.65.1` only because the suite is released as one plugin (and the `VERSION` in
+moves to `0.67.1` only because the suite is released as one plugin (and the `VERSION` in
 `head_wait.py` and `head_request_check.py` with it).
 
-Numbering: 0.65.1 follows 0.65.0 (skills PR 146, merged), the highest dv version on main and the
-latest release when this branch was brought up to date with main.
+Numbering: 0.67.1 follows 0.67.0 (skills PR 151), which merges first; the highest dv version on
+main when this branch was brought up to date with it was 0.66.0 (skills PR 147).
 
 Why: the blocks took their inputs as `W="<worktree path>"`, so a value holding `$`, a backtick,
 `$(…)` or a quote was expanded or run by the shell, in the main checkout, before the block checked

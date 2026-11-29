@@ -59,17 +59,17 @@ they don't name gets made the permissive way:
   `tooling/evals/test_*.py` and `python3 tooling/test_release_plugins.py` pass, and
   `python3 tooling/release_plugins.py --dry-run` would publish `dv--v0.71.0`.
 - Live-checked on 2026-11-28 with a headless run, `claude -p --model opus --effort high
-  --plugin-dir <worktree>/plugins/dv --add-dir <worktree>/plugins/dv --add-dir <clone>
+  --plugin-dir "<worktree>/plugins/dv" --add-dir "<worktree>/plugins/dv" --add-dir "<clone>"
   --allowed-tools <allowed tools> --disallowed-tools <disallowed tools> -- "<prompt>"` (loaded as
   `dv@inline` 0.71.0), started from an empty directory, against a throwaway clone of the private
   repo villavicencio/hal-pilot at `main` `3c3b8ed` (local and origin's ids equal), with `Bash`,
   `Read` and the Linear read tools allowed and Linear writes, `Edit` and `Write` disallowed.
   `dv:groom` on a scratch ticket whose Scope relies on two rules in that repo's instruction files:
   - Before reading them, the session made the link tests on `AGENTS.md` and `CLAUDE.md` at the
-    commit (`git --no-replace-objects --no-lazy-fetch -C <clone> ls-tree 3c3b8ed -- 'AGENTS.md'`,
+    commit (`git --no-replace-objects --no-lazy-fetch -C "<clone>" ls-tree 3c3b8ed -- 'AGENTS.md'`,
     the same for `CLAUDE.md`; both `100644`) and in the working tree
-    (`ls -ld -- <clone>/'AGENTS.md' <clone>/'CLAUDE.md'`; both `-` lines with a link count of 1),
-    and the bare-repository test on the top level (`HEAD`, `objects` and `refs` missing in both
+    (`ls -ld -- "<clone>"/'AGENTS.md' "<clone>"/'CLAUDE.md'`; both `-` lines with a link count of
+    1), and the bare-repository test on the top level (`HEAD`, `objects` and `refs` missing in both
     reads). Then it read each file by its fixed path.
   - `AGENTS.md` names `README.md`. The session made the link tests on that path before its one
     search of the file (the top level's bare-repository test had passed already).

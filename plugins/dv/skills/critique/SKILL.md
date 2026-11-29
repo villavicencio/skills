@@ -4,7 +4,7 @@ description: Stress-test a plan before implementing it by running three parallel
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.66.1"
+  version: "0.67.1"
 ---
 
 # /critique — Multi-Agent Plan Critique

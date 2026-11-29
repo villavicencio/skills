@@ -225,7 +225,8 @@ class Sandbox:
         # `git maintenance run --auto --detach`, whose child holds .git/objects/maintenance.lock
         # after the command returns. Under load it was still there when a case's first snapshot
         # ran and gone by the second, so "nothing written" failed with no write by the script
-        # (VIL-1294), or the snapshot read a lock that had just vanished (VIL-1231).
+        # (VIL-1294), or the snapshot read a lock that had just vanished (VIL-1231). So
+        # maintenance.auto is false, and gc.auto is 0 for a git that runs `gc --auto` instead.
         self.gitconfig.write_text(
             "[user]\n\tname = Test\n\temail = test@example.invalid\n"
             "[init]\n\tdefaultBranch = main\n"

@@ -38,10 +38,11 @@ and no line of the SKILL.md assigns a placeholder in double quotes (`^[A-Z_]+="<
 
 Every value is hand-written: no real paths or ids. Stdlib only, no network.
 
-    python3 tooling/evals/test_director_block_inputs.py [path/to/SKILL.md]
+    python3 tooling/evals/test_director_block_inputs.py
 
-Exits non-zero on any failure. The optional path lets you prove the test is load-bearing: point
-it at a copy where any one block is put back to its double-quoted assignment and it fails.
+Exits non-zero on any failure. It takes one optional argument, the path of another SKILL.md to
+test in place of the shipped one, which lets you prove the test is load-bearing: point it at a
+copy where any one block is put back to its double-quoted assignment and it fails.
 """
 
 from __future__ import annotations

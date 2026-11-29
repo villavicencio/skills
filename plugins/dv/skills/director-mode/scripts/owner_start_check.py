@@ -53,7 +53,7 @@ The first line starts with the outcome:
   REPLAYED <n>/<event id>            the answer was claimed before: start nothing
   NOT VERIFIED <check>: <why>        a check failed: start nothing
   UNREADABLE <check>: <why>          a read failed: start nothing
-  After any of these, a `request: <VIL-N> owner approval <n>/<event id>` line once the form
+  After any outcome but REFUSED, a `request: <VIL-N> owner approval <n>/<event id>` line once the form
   passed, and a `bot: <name>` line once the bot check passed, give the receipt what to name.
   REFUSED <why>                      a bad or unknown argument: nothing was read
 Exit codes: 0 VERIFIED or CHECK ONLY, 1 NOT VERIFIED or UNREADABLE, 2 REFUSED, 3 REPLAYED.

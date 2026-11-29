@@ -174,7 +174,8 @@ otherwise learn of it only when its next send to the old address fails.
 - Each session that gets the announcement probes you (`dv:manager-mode`, "Highlights"). Answer
   each probe as the next section says.
 - **With a Head** ("The Head and the CEO's 1%"), also tell him once, from the main checkout, so
-  he has your address for a start request ("A request from the Head"), even before any other
+  he has your address for a start request ("A request from the Head") or a notice of an
+  owner-approved start ("An owner-approved start"), even before any other
   mail of yours reaches him. With a body file outside the repo:
   `"${ORCA_CLI_COMMAND:-orca}" orchestration send --to "bot:<the Head>" --type status --subject "Director announcement, <owner>/<name>" --body-file "<file>" --json`,
   the body one line: `Director announcement, <owner>/<name>: Director Mode is on in this session, orca_session_id:<your ORCA_AGENT_SESSION_ID>, the home session in <main checkout path>. No reply needed.`

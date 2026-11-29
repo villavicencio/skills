@@ -51,7 +51,7 @@ e2399 answering e2397). VIL-1321.
   lines, once those checks passed, for the receipt to name.
   It sends nothing and changes nothing in Orca.
 - **Tests:** `tooling/evals/test_owner_start_check.py`, with a fake `orca` serving items in the
-  record shapes read from real items on hal (99 checks).
+  record shapes read from real items on hal (100 checks).
 
 ## Changed
 
@@ -63,8 +63,9 @@ e2399 answering e2397). VIL-1321.
 - **`dv:director-mode`, "The Head and the CEO's 1%", "A start request from him":** a notice of an
   owner-approved start that the Head mails is not his request; only David's answer, checked, can
   start that one.
-- **`dv:director-mode`, "The roles", "Relay highlights to me" and "Recommend which worktree
-  sessions to start next":** each names the new route beside the Head's request.
+- **`dv:director-mode`, "The roles", "Relay highlights to me", "Announce yourself to the worktree
+  sessions" and "Recommend which worktree sessions to start next":** each names the new route
+  beside the Head's request.
 - **README** and **plugin.json:** the version.
 
 ## Unchanged

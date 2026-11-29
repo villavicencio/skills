@@ -59,7 +59,8 @@ ran. The transcript test was fixed the same way in skills PR 144. VIL-1303.
 
 - New `tooling/evals/test_director_block_inputs.py` cuts each of the four blocks' input part from
   the shipped `SKILL.md` (the first line and, when it opens a here-document, through its end),
-  fills the placeholders, adds a probe that prints each variable, and runs it under bash and zsh:
+  fills the placeholders, adds a probe that prints each variable, and runs it under bash, which
+  it requires (it fails with no bash on PATH), and under zsh when it is installed:
   hostile values (a leading space, a tab, `$HOME`, `${HOME}`, a backtick command and a `$()`
   command that would each make a file, `$(( ))`, both quote kinds, backslashes with one at the
   very end, `;`, `*`, `!` and `~`), command values with no quote or backslash, plain values, and

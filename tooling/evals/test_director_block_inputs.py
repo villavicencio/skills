@@ -15,8 +15,8 @@ anything. Each now reads them with `IFS= read -r` from a quoted here-document, a
 test does. These checks cut each block's input part from the shipped SKILL.md, never a copy: the
 block's first line and, when that line opens a here-document, every line through the line that
 ends it. They fill the placeholders, add a probe that prints each variable (NUL-terminated), and
-run that under bash, and under zsh when it is installed (Claude Code's Bash tool runs zsh), in an
-empty directory with a stand-in HOME:
+run that under bash, which is required (with no bash on PATH the test fails), and under zsh when
+it is installed (Claude Code's Bash tool runs zsh), in an empty directory with a stand-in HOME:
 
   a. hostile values, a different one for each placeholder, holding a leading space, a tab, two
      spaces in a row, $HOME and ${HOME}, a backtick command and a $() command that would each
@@ -194,7 +194,10 @@ def main() -> int:
             check(f"the {name} names {ph} once", n == 1, f"found {n}")
             check(f"the {name} reads {ph} in its input part", ph in part, part.rstrip())
         blocks.append((name, block, spec))
-    shells = [s for s in (shutil.which("bash"), shutil.which("zsh")) if s]
+    bash, zsh = shutil.which("bash"), shutil.which("zsh")
+    if not bash:
+        raise SystemExit("FAILED: no bash on PATH, so no block's input part could run")
+    shells = [bash] + ([zsh] if zsh else [])
     root = Path(tempfile.mkdtemp(prefix="director-inputs-")).resolve()
     try:
         for shell in shells:

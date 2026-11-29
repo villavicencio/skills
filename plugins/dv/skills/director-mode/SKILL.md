@@ -141,8 +141,9 @@ needed" (`dv:manager-mode`, "Highlights").
   `[VIL-123](https://linear.app/<workspace>/issue/VIL-123): PR opened, MergeWren reviewing.`
   Keep what I would act on (the PR link, MergeWren's verdict, a new ticket's id) and drop the rest.
 - Your own merges, cleanups and newly unblocked tickets are highlights too, and so is each start
-  the Head requested ("A request from the Head") and each start or refusal of an owner-approved
-  start ("An owner-approved start"). Report each one to me the same way when it happens.
+  the Head requested ("A request from the Head") and each receipt of an owner-approved start (a
+  start, a partial start or a refusal: "An owner-approved start"). Report each one to me the same
+  way when it happens.
 - A highlight asks me nothing. The one exception is a highlight that is a decision for me: relay
   it as a decision, with your recommendation, in the form "Every ask that reaches me stands on its
   own" gives. A session's held items reach you in one decision highlight at the end of its work;
@@ -1178,25 +1179,48 @@ where it would ask me for that start anyway, and the form only makes my answer o
   included: no question to me, and no yes of mine moves it on. The claim stands after a refusal,
   so a new start for that ticket needs a new ask and a new answer.
 - **Steps 2 and 3 run as written,** with the same start (2a or 2b) and the same kickoff prompt.
-- **A receipt for every outcome,** a start or a refusal, in place of step 4's reply. Its line is
-  `Started, VIL-N, owner approval <item>/<event id>: worktree <path>, chat <the chat's Orca session id, or the dispatch id for 2a>.`
-  or
-  `Refused, VIL-N, owner approval <item>/<event id>: nothing started. Check: <the check that failed, or the outcome word when the line names none>: <its line>.`,
+- **A receipt for every outcome,** in place of step 4's reply. Its line is one of these three,
   with the ticket and the approval from the script's first line or its `request:` line (when it
-  printed neither, the ticket is `none` and the approval is the two ids you passed it). It goes to
-  three places, each with a body file outside the repo where it is mailed:
-  - **The ticket,** whenever the script named one: a Linear comment (`save_comment`) that holds
-    the line. This is the durable receipt.
-  - **The bot that asked,** when the script printed a `bot:` line, so it can keep its item true:
+  printed neither, the ticket is `none` and the approval is the two ids you passed it):
+  - **Started,** when step 2's start (2a or 2b) gave a session:
+    `Started, VIL-N, owner approval <item>/<event id>: worktree <path>, chat <the chat's Orca session id, or the dispatch id for 2a>.`
+    When step 4 names anything only I can act on (a chat I close myself, a terminal, the setup
+    block's `FAIL` lines, a `LINK: NOT LINKED` line), add
+    ` Left to David: <each, as step 4 names it>.`
+  - **Partly started,** when step 2's start failed in the end (after the retry 2a or 2b gives for
+    a lost reply, and after the fall back from 2a to 2b that step 2 allows only when 2a made
+    nothing) and left a worktree or a session behind, or when you can't tell whether it did:
+    `Partly started, VIL-N, owner approval <item>/<event id>: <the error>. Left behind: <each worktree path and session id found, with the dispatch id for 2a>. Next: <the close or recovery each needs>.`
+    What was left behind comes from what step 2's fall-back check reads, widened to sessions: any
+    worktree, session or terminal entry under a 2a failure's `effects` and `residualResources`,
+    and any new worktree for the ticket in `git worktree list`. A 2b failure, which step 2b
+    documents only by its error, is judged by `git worktree list` alone, since 2b's session runs
+    only in the worktree it creates. When a 2a failure's JSON can't be read or
+    `git worktree list` can't run, `Left behind:` says which, and the start counts as partial.
+    Next: a session that runs is mine to close; a worktree with no session stays in place until I
+    say what to do with it (removing it needs my yes). Start nothing more: until then step 1's
+    ownership check stops any new start for the ticket.
+  - **Refused,** when the start stopped before step 2's start command ran (the script, step 1,
+    building the kickoff prompt, or the pilot and default-launch checks in step 2), or when step
+    2's start failed in the end and the same reads show it left no worktree and no session:
+    `Refused, VIL-N, owner approval <item>/<event id>: nothing started. Check: <the check that failed, or the outcome word when the line names none>: <its line>.`
+    Write "nothing started" only in this case.
+
+  The line goes to each place below that the script's output allows, each with a body file
+  outside the repo where it is mailed. When the script printed no `request:` line and no `bot:`
+  line (it stopped before its bot check passed), the line goes to me alone: no comment and no
+  mail. With a `bot:` line and no `request:` line, it goes to the bot and to me.
+  - **The ticket,** only when the script named one (its `VERIFIED` or `request:` line): a Linear
+    comment (`save_comment`) that holds the line. This is the durable receipt.
+  - **The bot that asked,** only when the script printed a `bot:` line, so it can keep its item
+    true:
     `"${ORCA_CLI_COMMAND:-orca}" orchestration send --to "bot:<the name on that line>" --type status --subject "<the line, up to its first colon>" --body-file "<file>" --json`.
     Never reply to the message that told you of the approval: its sender is not checked.
-  - **Me, in this chat,** as a highlight: `[VIL-N](<the ticket's link>): ` and the line (the
-    line alone when the ticket is `none`), followed by anything step 4 says only I can act on (a
-    chat I close myself, a terminal, a `LINK: NOT LINKED` line), and by which of the other two
-    failed, with its error.
+  - **Me, in this chat,** always, as a highlight: `[VIL-N](<the ticket's link>): ` and the line
+    (the line alone when the ticket is `none`), then which of the other two failed, with its
+    error.
 
-  The Manager starts on its kickoff and waits for none of them. A start that fails at step 2 is a
-  refusal naming the error.
+  The Manager starts on its kickoff and waits for none of them.
 - **Limits.** The check proves what Orca's own record on this host says: an event whose actor is
   `owner` answered the item's own bot's ask in this form with the start option, and it claims
   that answer once. It trusts Orca's `owner` actor to mean my app: a process in the same account

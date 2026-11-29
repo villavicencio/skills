@@ -32,12 +32,22 @@ e2399 answering e2397). VIL-1321.
     whoever sent it.
   - **No new reason to ask David:** a bot puts a start to him in this form only where it would
     ask him for that start anyway.
-  - **The check, before step 1:** `scripts/owner_start_check.py --item <n> --answer <event id>`.
-    Steps 1 to 3 then run as for David's own command, except that every failure stops the start
-    with no question to David, and a receipt takes step 4's place.
-  - **A receipt for every start or refusal:** a Linear comment on the ticket (the durable
-    receipt), a status mail to the bot that asked, by its `bot:` address from Orca's record (never
-    a reply to the notice), and a highlight to David.
+  - **The check, before step 1,** run from the main checkout:
+    `python3 -I plugins/dv/skills/director-mode/scripts/owner_start_check.py --item <n> --answer "<event id>"`.
+    Steps 1 to 3 then run as for David's own command, except that a failure in step 1 stops the
+    start with no question to David, and a receipt takes step 4's place.
+  - **A receipt for every outcome,** one of three lines: `Started` (with what step 4 leaves to
+    David); `Partly started`, when step 2's start failed in the end (after its retries and the 2a
+    to 2b fall back) and left a worktree or session behind, or when that can't be told, naming
+    what was left and the close or recovery it needs; and `Refused … nothing started`, written
+    only when the start stopped before step 2's start command ran, or when the reads step 2's
+    fall-back check makes (a 2a failure's `effects` and `residualResources`, and
+    `git worktree list`) show it left no worktree and no session. The line goes
+    to a Linear comment on the ticket (the durable receipt) only when the script named the ticket
+    (`VERIFIED` or a `request:` line), to a status mail to the bot that asked, by its `bot:`
+    address from Orca's record (never a reply to the notice), only when the script printed a
+    `bot:` line, and always to David as a highlight. A run that stops before the script's bot
+    check passed prints neither line, so its receipt goes to David alone.
 - **`scripts/owner_start_check.py`.** It reads `origin`, `orca bot item show <n>` (every page of
   events: Orca gives at most 50 a page, with `nextCursor`, and the pages must end at the item's
   `lastEventId`) and `orca bot list`. It passes only when the item's bot is one this host lists;

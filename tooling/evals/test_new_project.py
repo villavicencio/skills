@@ -36,6 +36,14 @@ Checked (the ticket's Done means, plus the partial-run and memory-folder cases):
     the run; `git stash -u` and `git notes` don't)
   - a write that fails halfway (the bootstrap commit, the Orca read-back, the memory rename or
     link, made to fail through a wrapper) leaves a state the next run finishes
+  - --head and --head-handle write one Head: line that dv:director-mode's check reads; without
+    them AGENTS.md has none; one without the other, or a malformed value (a trailing newline
+    included) or an empty one, is a usage error; a rerun whose Head (bot and handle, or none) differs from the
+    checkout's stops at the checkout; a hand-edited Head: line that doesn't name one bot
+    address and one Linear handle (malformed, bot without handle, handle without bot, an empty
+    handle) stops a rerun with or without --head, says to fix the line, and never suggests
+    `--head-handle None`; a valid differing Head stops with a rerun that names it in full, and
+    two different Heads stop without one
 
 Stdlib only, no network. Needs git.
 
@@ -48,6 +56,7 @@ point it at a copy of the script with that guard removed and the check fails.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -323,9 +332,10 @@ def ok_run(sb: Sandbox, label: str, *extra: str) -> dict:
 
 
 def expect_stop(label: str, sb: Sandbox, *args: str, code: int = 3, step: str = "",
-                says: str = "") -> None:
+                says: str = "", lacks: str = "") -> None:
     """The run exits `code` with nothing written and no create call; with `step`, that step is
-    among the ones that stopped, and with `says`, its STOP line contains that text."""
+    among the ones that stopped, with `says`, its STOP line contains that text, and with
+    `lacks`, no STOP line of that step contains that text."""
     before = sb.snapshot()
     p, calls, report = sb.run(*(args or (NAME, "--section", SECTION)))
     check(f"{label}: exits {code}", p.returncode == code, f"exit {p.returncode}\n{p.stderr[-1500:]}")
@@ -337,6 +347,9 @@ def expect_stop(label: str, sb: Sandbox, *args: str, code: int = 3, step: str = 
         if says:
             check(f"{label}: the {step} STOP line says {says!r}",
                   any(says in s.get("detail", "") for s in hit), str(hit))
+        if lacks:
+            check(f"{label}: the {step} STOP line doesn't say {lacks!r}",
+                  not any(lacks in s.get("detail", "") for s in hit), str(hit))
 
 
 # ---------------------------------------------------------------- cases
@@ -1029,6 +1042,97 @@ def test_memory_move_failures() -> None:
         expect_stop("move: the section's memory/ holds a .DS_Store", sb)
 
 
+HEAD, HANDLE = "Head of Skills", "head-of-skills"
+
+
+def head_lines(text: str) -> list[str]:
+    return [l for l in text.splitlines()
+            if re.match(r"^\s*(?:[-*+]\s+|[0-9]{1,3}[.)]\s+)?Head:", l)]
+
+
+def test_head_line() -> None:
+    sb, td = sandbox()
+    with td:
+        ok_run(sb, "head: full run with --head", "--head", HEAD, "--head-handle", HANDLE)
+        lines = head_lines((sb.checkout / "AGENTS.md").read_text())
+        check("head: AGENTS.md has one Head: line naming the bot address and the handle",
+              len(lines) == 1 and lines[0].startswith(
+                  f"- Head: {HEAD}, Orca address `bot:{HEAD}`, Linear handle `{HANDLE}`."), str(lines))
+        hrc = REPO_ROOT / "plugins/dv/skills/director-mode/scripts/head_request_check.py"
+        spec = importlib.util.spec_from_file_location("head_request_check", hrc)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        check("head: dv:director-mode's check reads that line as the Head",
+              mod.read_head(str(sb.checkout)) == HEAD)
+        p, calls, _ = sb.run(NAME, "--section", SECTION, "--head", HEAD, "--head-handle", HANDLE)
+        check("head: a rerun with the same --head exits 0 with no create call",
+              p.returncode == 0 and not creates(calls), p.stderr[-800:])
+        expect_stop("head: a rerun naming another Head", sb, NAME, "--section", SECTION, "--head",
+                    "Head of Review", "--head-handle", "head-of-review", step="checkout",
+                    says="bot:Head of Review")
+        expect_stop("head: a rerun with the same Head but another handle", sb, NAME, "--section",
+                    SECTION, "--head", HEAD, "--head-handle", "head-of-other", step="checkout",
+                    says="head-of-other")
+        expect_stop("head: a rerun without --head on a checkout that has a Head", sb, NAME,
+                    "--section", SECTION, step="checkout", says="rerun with --head")
+        # Hand edits to AGENTS.md's Head: line (in the working tree, which the check reads).
+        agents = sb.checkout / "AGENTS.md"
+        original = agents.read_text()
+        good = head_lines(original)[0]
+        review = "- Head: Head of Review, Orca address `bot:Head of Review`, Linear handle `head-of-review`."
+        with_head = ("--head", HEAD, "--head-handle", HANDLE)
+        for label, bad in (
+                ("a malformed Head: line (its address not in backticks)",
+                 good.replace(f"`bot:{HEAD}`", f"bot:{HEAD}")),
+                ("a Head: line with a bot address and no Linear handle",
+                 f"- Head: {HEAD}, Orca address `bot:{HEAD}`."),
+                ("a Head: line with a Linear handle and no bot address",
+                 f"- Head: {HEAD}, Linear handle `{HANDLE}`."),
+                ("a Head: line with an empty Linear handle", good.replace(f"`{HANDLE}`", "``"))):
+            agents.write_text(original.replace(good, bad))
+            for how, args in (("without --head", ()), ("with the --head it had", with_head)):
+                expect_stop(f"head: {label}, rerun {how}", sb, NAME, "--section", SECTION, *args,
+                            step="checkout", says="fix that line in AGENTS.md", lacks="None")
+        agents.write_text(original.replace(good, review))
+        expect_stop("head: a valid differing Head: line, rerun with the --head it had", sb, NAME,
+                    "--section", SECTION, *with_head, step="checkout", says="bot:Head of Review")
+        expect_stop("head: a valid differing Head: line, rerun without --head", sb, NAME,
+                    "--section", SECTION, step="checkout",
+                    says="rerun with --head 'Head of Review' --head-handle 'head-of-review'")
+        agents.write_text(original.replace(good, good + "\n" + review))
+        expect_stop("head: two valid Head: lines naming different Heads", sb, NAME, "--section",
+                    SECTION, *with_head, step="checkout", says="keep one Head",
+                    lacks="rerun with")
+        agents.write_text(original)
+        p, calls, _ = sb.run(NAME, "--section", SECTION, *with_head)
+        check("head: with the Head: line restored, the rerun exits 0 with no create call",
+              p.returncode == 0 and not creates(calls), p.stderr[-800:])
+    sb, td = sandbox()
+    with td:
+        ok_run(sb, "head: full run without --head")
+        check("head: without --head, AGENTS.md has no Head: line",
+              head_lines((sb.checkout / "AGENTS.md").read_text()) == [])
+        expect_stop("head: a rerun adding --head to a checkout made without it", sb, NAME,
+                    "--section", SECTION, "--head", HEAD, "--head-handle", HANDLE,
+                    step="checkout", says="no Head")
+    for label, extra in (("--head without --head-handle", ("--head", HEAD)),
+                         ("--head-handle without --head", ("--head-handle", HANDLE)),
+                         ("a --head with a backtick", ("--head", "Head`x", "--head-handle", HANDLE)),
+                         ("an upper-case --head-handle", ("--head", HEAD, "--head-handle", "Head")),
+                         ("a --head ending in a newline", ("--head", HEAD + "\n", "--head-handle", HANDLE)),
+                         ("a --head-handle ending in a newline", ("--head", HEAD, "--head-handle", HANDLE + "\n")),
+                         ("an empty --head and --head-handle", ("--head", "", "--head-handle", "")),
+                         ("an empty --head", ("--head", "", "--head-handle", HANDLE)),
+                         ("an empty --head-handle", ("--head", HEAD, "--head-handle", ""))):
+        sb, td = sandbox()
+        with td:
+            before = sb.snapshot()
+            p, calls, _ = sb.run(NAME, "--section", SECTION, *extra)
+            check(f"head: {label} is a usage error, exit 2, nothing run",
+                  p.returncode == 2 and calls == [] and sb.snapshot() == before,
+                  f"exit {p.returncode}: {p.stderr[-400:]}")
+
+
 def main() -> int:
     if not SCRIPT.is_file():
         print(f"FAILED: {SCRIPT} not found")
@@ -1040,7 +1144,7 @@ def main() -> int:
               test_collision_orca, test_check_cannot_run, test_collision_section, test_collision_shared_slug, test_memory_guard,
               test_section_scaffold_and_memory_move, test_checkout_ownership, test_github_ownership,
               test_orca_ownership, test_section_ownership, test_harness_ownership,
-              test_memory_move_failures):
+              test_memory_move_failures, test_head_line):
         print(f"--- {t.__name__}")
         t()
     if failures:

@@ -1,4 +1,4 @@
-# dv — v0.67.0
+# dv — v0.66.0
 
 Minor release. `dv:director-mode` can launch a ticket's Manager on a chosen model and effort under
 the Head of Skills' model-selection pilot (his item 120). A pilot setting applies only once its
@@ -13,11 +13,11 @@ it takes the setting from the latest pilot comment, after running the removal fo
 existing one-session check (ListAgents and the worktree process scan), and `dv:manager-mode`
 checks the running session against the setting. Every other launch
 passes no `--model` and no `--effort`, and Manager Mode expects Opus at high effort. The
-other fourteen skills have no changes; their version moves to `0.67.0` only because the suite is
+other fourteen skills have no changes; their version moves to `0.66.0` only because the suite is
 released as one plugin.
 
-Numbering: 0.67.0 follows 0.64.1 (skills PR 142, merged). The Director assigned it; 0.65.0 and
-0.66.0 are not used in this release.
+Numbering: 0.66.0 follows 0.65.0 (skills PR 146, merged), the highest dv version on main when main
+was merged into this branch. No version is skipped.
 
 Why: the Director's launch procedure forbade `--model` and `--effort`, so a cheaper launch that
 fits a ticket with settled scope and verifiable acceptance could not happen, and Manager Mode
@@ -84,7 +84,7 @@ warned whenever a session was not Opus at high effort.
   lookup counts the session's worktree, its current branch and the PRs whose head is that branch as
   its own work; every other branch, PR or session still counts as an owner. "An agent can be lost
   outright" says the same for what a lost session left.
-- **README.** The plugin table reads `0.67.0`. The `dv:director-mode` and `dv:manager-mode` entries
+- **README.** The plugin table reads `0.66.0`. The `dv:director-mode` and `dv:manager-mode` entries
   describe the pilot setting.
 
 ## Not in this release

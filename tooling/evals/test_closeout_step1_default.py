@@ -2,16 +2,19 @@
 """Runs dv:closeout's Step 1 block where origin's default branch and the local guess part ways
 (VIL-1302).
 
-Step 1 used to take the default branch from the local origin/HEAD, else a local main or master.
-A fetch need not update origin/HEAD, so after origin made another branch its default, Step 1
-still compared against the old one: Step 2 could call the ticket's work merged while origin's
-default lacks it, and the Director's recheck, which reruns Step 1, could remove a worktree that
-is not safe to delete. Step 1 now takes the default branch from origin's own answer to
-`git ls-remote --symref origin HEAD`, read with Step 4's dv_inherited_handoff awk program, and
-lists a check that did not run when that answer can't be read, names no single branch, or
-differs from the local guess. These checks run the fenced bash block the skill ships under
-"### Step 1", never a copy, against a scratch origin, main checkout and linked worktree made
-here, with the worktree's ticket work squash-merged into main and pushed:
+Step 1 used to take the default branch from the local origin/HEAD, else a local main or master. A
+fetch need not update origin/HEAD, so after origin made another branch its default, Step 1 still
+compared against the old one: Step 2 could call the ticket's work merged while origin's default
+lacks it, and the Director's recheck, which reruns Step 1, could remove a worktree that is not
+safe to delete. Step 1 now takes the default branch from origin's own answer to `git ls-remote
+--symref origin HEAD`, read with Step 4's dv_inherited_handoff awk program, and lists a check
+that did not run when that answer can't be read, names no single branch, or differs from the
+local guess. When origin names the branch, Step 1 compares at the tip origin reports for it,
+never at a local branch of that name, and lists a check that did not run when that tip is not in
+the repository yet or origin/<branch> is missing or elsewhere. These checks run the fenced bash
+block the skill ships under "### Step 1", never a copy, against a scratch origin, main checkout
+and linked worktree made here, with the worktree's ticket work squash-merged into main and
+pushed:
 
   1. agree: origin's default is main and the local origin/HEAD names main, or there is no
      origin/HEAD here and there is a local main: Step 1 names main, every check ran, and the
@@ -42,6 +45,15 @@ here, with the worktree's ticket work squash-merged into main and pushed:
      for word, in both of closeout's Step 4 blocks (the read-only block and the archive block),
      so the two parses cannot drift apart
   8. every run of the block exits 0 and leaves nothing in TMPDIR
+  9. the comparison is at the tip origin reports, with no local guess: a stale origin/trunk that
+     still holds the ticket's merge (left by a fetch refspec that leaves trunk out) and a stale
+     local trunk with no origin/trunk here are each listed as "missing or not at origin's tip",
+     and the ticket's commit is listed as not on that tip; with origin/HEAD agreeing, origin's
+     tip of main not yet fetched here (the refspec leaves main out, the ticket branch has no
+     upstream and followRemoteHEAD is "never", since a fetch otherwise brings the branch's
+     upstream or origin's HEAD too) is listed as "not in this repository yet" and nothing is
+     compared. Each is the only line listed, and the verdict is
+     "not confirmed safe"
 
 The verdict is Step 2's rule, applied to the sections Step 1 prints for this fixture: "not
 confirmed safe" when "Checks that did not run" lists anything; otherwise "safe to delete" only
@@ -51,7 +63,10 @@ no stash or submodule section is printed; anything else is "not safe to delete".
 
 Step 1 calls gh: a gh shim answers `gh repo view` with a stand-in repo and `gh pr list` with
 the ticket's merged PR into main (its head is the worktree's HEAD), so the normal case can reach
-"every check ran". A git shim makes `git ls-remote --symref` fail for one case. Git 2.48 and
+"every check ran". A git shim makes `git ls-remote --symref` fail for two cases. Closeout and the
+Director's recheck each run on a fresh copy of the fixture with the case's change made again, so
+a fetch one run makes (the main-checkout upstream check fetches a missing tip) does not change
+the state the other one sees. Git 2.48 and
 later create a missing origin/HEAD on fetch (remote.origin.followRemoteHEAD defaults to
 "create"), so every case that needs no origin/HEAD here sets it to "never". Every repo is made
 in a temp dir created and removed here. The block runs under bash, and under zsh when it is
@@ -98,7 +113,17 @@ SET_HEAD = "(git remote set-head origin --auto brings the local origin/HEAD up t
 
 def differs(origin: str, source: str, guess: str) -> str:
     return (f"- origin names {origin} as its default branch, but the local guess, from {source}, "
-            f"is {guess}: compared against {origin} {SET_HEAD}")
+            f"is {guess}: Step 1 uses origin's {origin} {SET_HEAD}")
+
+
+def stale_ref(branch: str, tip: str) -> str:
+    return (f"- origin/{branch} here is missing or not at origin's tip of {branch} ({tip}): "
+            "compared against that tip")
+
+
+def not_fetched(branch: str, tip: str) -> str:
+    return (f"- origin's tip of {branch} ({tip}) is not in this repository yet (fetch it, or "
+            "check origin's fetch refspec): unmerged commits cannot be checked")
 
 
 FROM_HEAD = "the local origin/HEAD"
@@ -387,11 +412,76 @@ def origin_head_dangling(fx: Fx) -> None:
     git(fx.env, fx.origin, "symbolic-ref", "HEAD", "refs/heads/no-such-branch")
 
 
+def narrow_refspec(fx: Fx) -> None:
+    """A fetch refspec that leaves every branch out, so a fetch brings nothing new."""
+    git(fx.env, fx.wt, "config", "remote.origin.fetch",
+        "+refs/heads/keep/*:refs/remotes/origin/keep/*")
+
+
+def trunk_no_guess(fx: Fx) -> str:
+    """No local guess; origin's default is trunk at the init commit, which lacks the ticket's
+    merge; the refspec leaves trunk out. Returns main's tip, which holds the merge."""
+    merged = git(fx.env, fx.wt, "rev-parse", "origin/main").strip()
+    git(fx.env, fx.main, "checkout", "-q", "-b", "home", "--track", "origin/main")
+    git(fx.env, fx.main, "branch", "-q", "-D", "main")
+    keep_no_origin_head(fx)
+    narrow_refspec(fx)
+    git(fx.env, fx.main, "push", "-q", "origin", f"{fx.init_sha()}:refs/heads/trunk")
+    git(fx.env, fx.origin, "symbolic-ref", "HEAD", "refs/heads/trunk")
+    check("fixture: no origin/HEAD, local main or local master here",
+          fx.origin_head() == "" and not fx.has_ref("refs/heads/main")
+          and not fx.has_ref("refs/heads/master"))
+    return merged
+
+
+def stale_origin_ref_no_guess(fx: Fx) -> None:
+    """origin/trunk here still holds the ticket's merge, while origin's trunk is at init."""
+    merged = trunk_no_guess(fx)
+    git(fx.env, fx.wt, "update-ref", "refs/remotes/origin/trunk", merged)
+    check("fixture: origin/trunk here holds the merge, origin's trunk does not",
+          fx.has_ref("refs/remotes/origin/trunk:work.txt")
+          and git(fx.env, fx.origin, "rev-parse", "refs/heads/trunk").strip() == fx.init_sha())
+
+
+def stale_local_branch_no_guess(fx: Fx) -> None:
+    """A local trunk holds the ticket's merge; there is no origin/trunk here."""
+    merged = trunk_no_guess(fx)
+    git(fx.env, fx.wt, "branch", "-q", "trunk", merged)
+    check("fixture: a local trunk with the merge, and no origin/trunk here",
+          fx.has_ref("refs/heads/trunk:work.txt") and not fx.has_ref("refs/remotes/origin/trunk"))
+
+
+def tip_not_fetched(fx: Fx) -> None:
+    """Origin's main moves on from another clone; the refspec leaves main out, so Step 1's fetch
+    does not bring the new tip. origin/HEAD here names main, as origin does. A plain fetch also
+    fetches the current branch's upstream into FETCH_HEAD (the ticket branch tracks main), and
+    Git 2.48 and later can fetch origin's HEAD, so the branch's upstream is unset and
+    remote.origin.followRemoteHEAD is "never"."""
+    narrow_refspec(fx)
+    git(fx.env, fx.wt, "branch", "-q", "--unset-upstream")
+    git(fx.env, fx.wt, "config", "remote.origin.followRemoteHEAD", "never")
+    other = fx.root / "other"
+    git(fx.env, fx.root, "clone", "-q", str(fx.origin), str(other))
+    write(other / "later.txt", "later\n")
+    git(fx.env, other, "add", "later.txt")
+    git(fx.env, other, "commit", "-q", "-m", "a later commit")
+    git(fx.env, other, "push", "-q", "origin", "main")
+    tip = git(fx.env, fx.origin, "rev-parse", "refs/heads/main").strip()
+    check("fixture: origin's new tip of main is not here, and origin/HEAD here names main",
+          not fx.has_ref(f"{tip}^{{commit}}")
+          and fx.origin_head() == "refs/remotes/origin/main")
+
+
+def origin_tip(branch: str) -> Callable[[Fx], str]:
+    return lambda fx: git(fx.env, fx.origin, "rev-parse", f"refs/heads/{branch}").strip()
+
+
 Mut = Callable[[Fx], None]
 
-# name, mutation, the default branch Step 1 names, the checks that did not run (exact list, or None to
-# require only `must` among them), lines that must be among them, verdict, run the shim
-CASES: list[tuple[str, Mut, str, list[str] | None, list[str], str, bool]] = [
+# name, mutation, the default branch Step 1 names, the checks that did not run (an exact list, a
+# function of the fixture giving one, or None to require only `must` among them), lines that must
+# be among them, verdict, run the shim
+CASES: list[tuple[str, Mut, str, object, list[str], str, bool]] = [
     ("1 agree, origin/HEAD here names main", agree, "main",
      [EVERY_CHECK_RAN], [], SAFE, False),
     ("1 agree, no origin/HEAD here, a local main", agree_no_origin_head, "main",
@@ -418,6 +508,12 @@ CASES: list[tuple[str, Mut, str, list[str] | None, list[str], str, bool]] = [
      [NO_SINGLE], [], NOT_CONFIRMED, False),
     ("6 origin's HEAD names a branch it does not have", origin_head_dangling, "main",
      [NO_SINGLE], [], NOT_CONFIRMED, False),
+    ("9 stale origin/trunk, no local guess", stale_origin_ref_no_guess, "trunk",
+     lambda fx: [stale_ref("trunk", origin_tip("trunk")(fx))], [], NOT_CONFIRMED, False),
+    ("9 stale local trunk, no origin/trunk, no local guess", stale_local_branch_no_guess, "trunk",
+     lambda fx: [stale_ref("trunk", origin_tip("trunk")(fx))], [], NOT_CONFIRMED, False),
+    ("9 origin's tip of main not fetched here", tip_not_fetched, "main",
+     lambda fx: [not_fetched("main", origin_tip("main")(fx))], [], NOT_CONFIRMED, False),
 ]
 
 
@@ -442,61 +538,68 @@ def scenarios(shell: str, step1: str, handoff_tpl: str, base_path: str, shim_pat
 
 
     for name, mut, dline, exact, must, want, shim in CASES:
-        fx = fresh()
-        mut(fx)
-        rc, out, err = run(fx, f"{name} (closeout)", step1, fx.wt, shim)
-        d = detail(rc, out, err)
-        fails = fails_of(out)
-        check(f"{tag} {name}: Step 1 names {dline} as the default branch",
-              re.match(rf"default branch: {re.escape(dline)}[ ;]", default_line(out)) is not None,
-              f"{default_line(out)!r} {d}")
-        if exact is not None:
-            check(f"{tag} {name}: the checks that did not run are exactly {exact}",
-                  fails == exact, f"{fails!r} {d}")
-        for line in must:
-            check(f"{tag} {name}: the checks that did not run include {line!r}",
-                  fails is not None and line in fails, f"{fails!r} {d}")
-        check(f"{tag} {name}: closeout's verdict is {want}", verdict(out) == want,
-              f"{verdict(out)} {d}")
+        outs: dict[str, str] = {}
+        for who in ("closeout", "recheck"):
+            fx = fresh()
+            mut(fx)
+            want_fails = exact(fx) if callable(exact) else exact
+            if who == "closeout":
+                rc, out, err = run(fx, f"{name} (closeout)", step1, fx.wt, shim)
+            else:
+                # The Director's recheck: closeout's Step 1 block in a subshell from the main
+                # checkout, its verdict decided by Step 2. It keeps the worktree unless the
+                # verdict is safe.
+                recheck = f'( cd "{fx.wt}" || exit 1\n' + step1 + ")\n"
+                rc, out, err = run(fx, f"{name} (recheck)", recheck, fx.main, shim)
+                check(f"{tag} {name}: the recheck's worktree line is the worktree's path",
+                      f"worktree: {fx.wt}" in out.splitlines(), detail(rc, out, err))
+            outs[who] = out
+            d = detail(rc, out, err)
+            fails = fails_of(out)
+            check(f"{tag} {name} ({who}): Step 1 names {dline} as the default branch",
+                  re.match(rf"default branch: {re.escape(dline)}[ ;]", default_line(out)) is not None,
+                  f"{default_line(out)!r} {d}")
+            if want_fails is not None:
+                check(f"{tag} {name} ({who}): the checks that did not run are exactly {want_fails}",
+                      fails == want_fails, f"{fails!r} {d}")
+            for line in must:
+                check(f"{tag} {name} ({who}): the checks that did not run include {line!r}",
+                      fails is not None and line in fails, f"{fails!r} {d}")
+            check(f"{tag} {name} ({who}): the verdict is {want}"
+                  + (", so the Director keeps the worktree" if who == "recheck" and want != SAFE
+                     else ""), verdict(out) == want, f"{verdict(out)} {d}")
 
-        # The Director's recheck: closeout's Step 1 block in a subshell from the main checkout,
-        # its verdict decided by Step 2. It keeps the worktree unless the verdict is safe.
-        recheck = f'( cd "{fx.wt}" || exit 1\n' + step1 + ")\n"
-        rc, rout, err = run(fx, f"{name} (recheck)", recheck, fx.main, shim)
-        rd = detail(rc, rout, err)
-        check(f"{tag} {name}: the recheck's worktree line is the worktree's path",
-              f"worktree: {fx.wt}" in rout.splitlines(), rd)
-        check(f"{tag} {name}: the recheck names the same default branch",
-              default_line(rout) == default_line(out), f"{default_line(out)!r} {rd}")
-        check(f"{tag} {name}: the recheck's verdict is {want}"
-              + (", so the Director keeps the worktree" if want != SAFE else ""),
-              verdict(rout) == want, f"{verdict(rout)} {rd}")
-        check(f"{tag} {name}: the recheck lists the same checks that did not run",
-              fails_of(rout) == fails, f"{fails!r} vs {fails_of(rout)!r}")
-
-        if name.startswith("3 "):
-            short = git(fx.env, fx.wt, "rev-parse", "--short", "HEAD").strip()
-            secs = sections(out)
-            listed = secs.get("=== Commits here that are not on origin/trunk ===")
-            check(f"{tag} {name}: Step 1 compares against origin/trunk and lists the ticket's "
-                  "commit", listed is not None
-                  and any(l.startswith(f"  {short} the ticket's work [") for l in listed),
-                  f"{listed!r} {d}")
-            # The Director's handoff check passes on trunk, which keeps the same HANDOFF.md:
-            # without Step 1's check nothing else here would keep the worktree.
-            tip = git(fx.env, fx.wt, "rev-parse", "origin/trunk").strip()
-            rc, hout, err = fx.run(shell, handoff_tpl.replace("<worktree path>", str(fx.wt)),
-                                   fx.main)
-            last = ([l for l in hout.splitlines() if l.strip()] or [""])[-1]
-            check(f"{tag} {name}: the Director's handoff check passes on trunk",
-                  last.startswith("HANDOFF: pass: no archived copy matches it, and it is "
-                                  "inherited: ") and last.endswith(f"trunk at origin's tip {tip}"),
-                  detail(rc, hout, err))
-
-        if name.startswith(("1 agree, no", "2 ", "4 origin's default moved to trunk, no",
-                            "5 ls-remote --symref fails, no")):
-            check(f"{tag} {name}: Step 1's fetch made no origin/HEAD here",
-                  fx.origin_head() == "", fx.origin_head())
+            if name.startswith("9 origin's tip"):
+                check(f"{tag} {name} ({who}): nothing is compared",
+                      default_line(out).endswith("comparing against: NOTHING")
+                      and not any(k.startswith("=== Commits here that are not on ")
+                                  for k in sections(out)), d)
+            if name.startswith(("3 ", "9 stale")):
+                short = git(fx.env, fx.wt, "rev-parse", "--short", "HEAD").strip()
+                base = "origin/trunk" if name.startswith("3 ") else origin_tip("trunk")(fx)
+                listed = sections(out).get(f"=== Commits here that are not on {base} ===")
+                check(f"{tag} {name} ({who}): Step 1 compares against {base} and lists the "
+                      "ticket's commit", listed is not None
+                      and any(l.startswith(f"  {short} the ticket's work [") for l in listed),
+                      f"{listed!r} {d}")
+            if name.startswith("3 ") and who == "closeout":
+                # The Director's handoff check passes on trunk, which keeps the same HANDOFF.md:
+                # without Step 1's check nothing else here would keep the worktree.
+                tip = git(fx.env, fx.wt, "rev-parse", "origin/trunk").strip()
+                rc, hout, err = fx.run(shell, handoff_tpl.replace("<worktree path>", str(fx.wt)),
+                                       fx.main)
+                last = ([l for l in hout.splitlines() if l.strip()] or [""])[-1]
+                check(f"{tag} {name}: the Director's handoff check passes on trunk",
+                      last.startswith("HANDOFF: pass: no archived copy matches it, and it is "
+                                      "inherited: ") and last.endswith(f"trunk at origin's tip {tip}"),
+                      detail(rc, hout, err))
+            if name.startswith(("1 agree, no", "2 ", "4 origin's default moved to trunk, no",
+                                "5 ls-remote --symref fails, no", "9 stale")):
+                check(f"{tag} {name} ({who}): Step 1's fetch made no origin/HEAD here",
+                      fx.origin_head() == "", fx.origin_head())
+        check(f"{tag} {name}: closeout and the recheck name the same default branch",
+              default_line(outs["recheck"]) == default_line(outs["closeout"]),
+              f"{default_line(outs['closeout'])!r} vs {default_line(outs['recheck'])!r}")
 
 
 def main() -> int:

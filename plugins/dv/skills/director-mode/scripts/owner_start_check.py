@@ -15,9 +15,10 @@ fails:
 
   1. repo    this repository's GitHub owner/name, from `origin` (a git command that fails here
              is `UNREADABLE repo`).
-  2. item    the item on this host, `orca bot item show <n> --json`, and every further page of
-             its events (`--after <nextCursor>` until a page has no nextCursor; Orca gives at
-             most 50 events a page). Every page must name the same item, each nextCursor must
+  2. item    the item on this host, `orca bot item show <n> --json`, and its further pages of
+             events (`--after <nextCursor>` until a page has no nextCursor; Orca gives at most
+             50 events a page), up to 100 pages in all (5,000 events): an item with more is
+             UNREADABLE. Each page read must name the same item, each nextCursor must
              be that page's last event, the event ids must rise with no repeat, and the last
              event must be the item's lastEventId; otherwise the record is UNREADABLE.
   3. bot     `orca bot list --json` lists the item's owner bot on this host, by its id, with the
@@ -229,7 +230,8 @@ def event_number(eid) -> int | None:
 
 
 def read_item(n: str) -> tuple:
-    """The item and all its events, from every page of `orca bot item show`, or Stop."""
+    """The item and its events, from up to MAX_PAGES (100) pages of `orca bot item show`
+    (5,000 events), or Stop: an item with more pages is UNREADABLE."""
     item, events, after = None, [], None
     for _ in range(MAX_PAGES):
         res = orca("item", ["bot", "item", "show", n] + (["--after", after] if after else []))

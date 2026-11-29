@@ -56,8 +56,8 @@ e2399 answering e2397). VIL-1321.
     check passed prints neither line, so its receipt goes to David alone.
 - **`scripts/owner_start_check.py`.** It reads `origin`, `orca bot item show <n>` (up to 100
   pages of events, which is 5,000 events: Orca gives at most 50 a page, with `nextCursor`, and
-  the pages must end at the item's `lastEventId`; a larger item reads as `UNREADABLE item`, so
-  the bot asks David again on a new item) and `orca bot list`. It passes only when the item's bot is one this host lists;
+  the pages must end at the item's `lastEventId`; a larger item reads as `UNREADABLE item`) and
+  `orca bot list`. It passes only when the item's bot is one this host lists;
   the event is a comment whose actor is exactly `{kind: owner, device}`; it answers an earlier ask
   on the same item written by the item's own bot; the ask is in the form, for one `VIL` ticket
   and this repository; the answer's text is the start option exactly; and no other owner event
@@ -94,7 +94,9 @@ e2399 answering e2397). VIL-1321.
 ## Known limits
 
 - The check reads up to 100 pages of an item's events (5,000 events). A larger item reads as
-  `UNREADABLE item`, so the bot asks David again on a new item.
+  `UNREADABLE item` before the bot check, so the script prints no `bot:` line and the refusal
+  reaches David alone, with no ticket comment and no bot mail. A new ask, on a new item, comes
+  from David, or from the bot once he asks it for one.
 - The check trusts Orca's `owner` actor to mean an answer made in David's app. A process in the
   same account that writes Orca's own store could forge one; the check stops a relayed or quoted
   approval, a bot's own words and a forged notice, not that.

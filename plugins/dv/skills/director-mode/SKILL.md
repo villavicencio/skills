@@ -1161,8 +1161,10 @@ where it would ask me for that start anyway, and the form only makes my answer o
   commands, `"${ORCA_CLI_COMMAND:-orca}"`. It reads `origin`, Orca's own record of the item on
   this host (`orca bot item show`, up to 100 pages of its events, which is 5,000 events at Orca's
   50 a page) and `orca bot list`, never the text you were shown. A larger item reads as
-  `UNREADABLE item`, so the bot asks me again on a new item. It passes only when the item's bot is one this host lists; the event is a
-  comment whose actor is `owner`, Orca's record of an answer I made in its app (a bot's event, a
+  `UNREADABLE item`. That stop comes before the bot check, so the script prints no `bot:` line
+  and its refusal reaches me alone (no ticket comment, no bot mail, as the receipt below says); a
+  new ask, on a new item, comes from me, or from the bot once I ask it for one. It passes only
+  when the item's bot is one this host lists; the event is a comment whose actor is `owner`, Orca's record of an answer I made in its app (a bot's event, a
   bot's comment that relays or quotes my answer, and a plain comment of mine are not); it answers
   an earlier ask on the same item that the item's own bot wrote; that ask is in the form above,
   for one `VIL` ticket and this repository; my answer is the start option exactly (the decline,

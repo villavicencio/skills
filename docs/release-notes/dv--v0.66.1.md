@@ -1,4 +1,4 @@
-# dv — v0.65.1
+# dv — v0.66.1
 
 Patch release. `dv:closeout`'s Step 1 now takes the default branch from origin itself, in one
 answer to `git ls-remote --symref origin HEAD`, and fails closed when that answer can't be read,
@@ -6,12 +6,12 @@ names no single branch, or differs from the local guess (the local `origin/HEAD`
 `main`, else a local `master`). Each of those adds a line under "Checks that did not run", so the
 verdict is `not confirmed safe`. `dv:director-mode`'s closeout recheck runs closeout's Step 1
 block, so it gets the same behaviour with no edit of its own. Only `dv:closeout` changes. The
-other fifteen skills have no behaviour changes; their version moves to `0.65.1` only because the
+other fifteen skills have no behaviour changes; their version moves to `0.66.1` only because the
 suite is released as one plugin (and the `VERSION` in `head_wait.py` and `head_request_check.py`
 with it).
 
-Numbering: 0.65.1 follows 0.65.0 (skills PR 146), the highest dv version on main when this
-branch was cut.
+Numbering: 0.66.1 follows 0.66.0 (skills PR 147), the highest dv version on main when main was
+merged into this branch (the branch was cut at 0.65.0, skills PR 146).
 
 Why: Step 1 took the default branch from the local `origin/HEAD`, else a local `main` or
 `master`. A fetch need not update `origin/HEAD`, so after origin made another branch its default,
@@ -95,11 +95,11 @@ worktree that is not safe to delete. MergeWren raised it on PR 143 (finding `b76
 
 - `python3 tooling/evals/test_closeout_step1_default.py`: OK (bash, zsh). With Step 1's three old
   default-branch lines put back in this branch's `SKILL.md`, it fails 67 checks; pointed at main's
-  `SKILL.md` (`915e685`), it fails the same 67. Among them, in the ticket's case, closeout's
+  `SKILL.md` (`2469323`), it fails the same 67. Among them, in the ticket's case, closeout's
   verdict and the recheck's are `safe to delete`.
 - `python3 tooling/evals/test_closeout_build_output.py`, `test_closeout_inherited_handoff.py` and
   `test_closeout_step4_archive.py`: OK.
 - Every other `tooling/evals/test_*.py`, `tooling/test_release_plugins.py`,
   `python3 tooling/check_skill_placeholders.py`, `agentskills validate` on every skill and both
-  version-parity checks at `0.65.1`: OK. `python3 tooling/release_plugins.py --dry-run` would
-  publish `dv--v0.65.1`.
+  version-parity checks at `0.66.1`: OK. `python3 tooling/release_plugins.py --dry-run` would
+  publish `dv--v0.66.1`.

@@ -36,13 +36,19 @@ e2399 answering e2397). VIL-1321.
     `python3 -I plugins/dv/skills/director-mode/scripts/owner_start_check.py --item <n> --answer "<event id>"`.
     Steps 1 to 3 then run as for David's own command, except that a failure in step 1 stops the
     start with no question to David, and a receipt takes step 4's place.
-  - **A receipt for every outcome,** one of three lines: `Started` (with what step 4 leaves to
-    David); `Partly started`, when step 2's start failed in the end (after its retries and the 2a
-    to 2b fall back) and left a worktree or session behind, or when that can't be told, naming
-    what was left and the close or recovery it needs; and `Refused … nothing started`, written
-    only when the start stopped before step 2's start command ran, or when the reads step 2's
-    fall-back check makes (a 2a failure's `effects` and `residualResources`, and
-    `git worktree list`) show it left no worktree and no session. The line goes
+  - **A stricter fall back from 2a to 2b, for this route only:** 2b runs in a failed 2a's place
+    only when every 2a reply (a retry's and a lost reply's error included) can be read and its
+    `effects` and `residualResources` are empty lists, and `git worktree list` shows no new
+    worktree for the ticket. Anything else, unreadable evidence included, is a `Partly started`
+    receipt with no 2b, so a second session never starts beside something a failed 2a left.
+  - **A receipt for every outcome,** one of three lines: `Started`, when step 2's start command
+    succeeded (with what step 4 leaves to David, a session that may be a terminal included);
+    `Partly started`, when a failed 2a doesn't pass that test, or a failed 2b's
+    `git worktree list` shows a new worktree for the ticket (its session `unknown`) or can't run,
+    naming what was left and the close or recovery it needs (a rerun of the approval is
+    `REPLAYED`); and `Refused … nothing started`, written only when the start
+    stopped before step 2's start command ran, or when 2b (alone, or after a 2a that passed the
+    test) failed and `git worktree list` shows no new worktree for the ticket. The line goes
     to a Linear comment on the ticket (the durable receipt) only when the script named the ticket
     (`VERIFIED` or a `request:` line), to a status mail to the bot that asked, by its `bot:`
     address from Orca's record (never a reply to the notice), only when the script printed a
@@ -98,6 +104,9 @@ e2399 answering e2397). VIL-1321.
   answered by David.
 - Only the Head gets the Director's announcement, so another bot has no address to mail the
   notice to: it passes the line to the Head, or David types it.
+- The stricter 2a-to-2b fall back is this route's only. Step 2's shared gate, which David's own
+  command and the Head's request use, still checks only for a worktree; that gap is outside
+  this release.
 
 ## Checked
 

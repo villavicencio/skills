@@ -1178,32 +1178,50 @@ where it would ask me for that start anyway, and the form only makes my answer o
 - **Step 1 runs as written, but any failure stops the start,** the ticket-state check's
   included: no question to me, and no yes of mine moves it on. The claim stands after a refusal,
   so a new start for that ticket needs a new ask and a new answer.
-- **Steps 2 and 3 run as written,** with the same start (2a or 2b) and the same kickoff prompt.
+- **Steps 2 and 3 run as written,** with the same start (2a or 2b) and the same kickoff prompt,
+  except for step 2's fall back from a failed 2a to 2b. For this route, 2b runs in a failed 2a's
+  place only when all of these hold: every 2a reply you got (the first and any retry's, a lost
+  reply's error included) can be read, and in each, `effects` and `residualResources` are lists
+  and both are empty (an entry of any kind, such as `worktree`, `terminal` or `setup`, counts as
+  something 2a left); and `git worktree list` runs and shows no new worktree for the ticket.
+  Anything else, a reply that can't be read or a list that can't run included, ends the start
+  with no 2b, as `Partly started` (below). The retry after a lost reply that 2a and 2b give
+  (`--retry-request`, `--retry-launch`) runs before this test, as those steps say.
 - **A receipt for every outcome,** in place of step 4's reply. Its line is one of these three,
   with the ticket and the approval from the script's first line or its `request:` line (when it
   printed neither, the ticket is `none` and the approval is the two ids you passed it):
-  - **Started,** when step 2's start (2a or 2b) gave a session:
-    `Started, VIL-N, owner approval <item>/<event id>: worktree <path>, chat <the chat's Orca session id, or the dispatch id for 2a>.`
-    When step 4 names anything only I can act on (a chat I close myself, a terminal, the setup
-    block's `FAIL` lines, a `LINK: NOT LINKED` line), add
-    ` Left to David: <each, as step 4 names it>.`
-  - **Partly started,** when step 2's start failed in the end (after the retry 2a or 2b gives for
-    a lost reply, and after the fall back from 2a to 2b that step 2 allows only when 2a made
-    nothing) and left a worktree or a session behind, or when you can't tell whether it did:
-    `Partly started, VIL-N, owner approval <item>/<event id>: <the error>. Left behind: <each worktree path and session id found, with the dispatch id for 2a>. Next: <the close or recovery each needs>.`
-    What was left behind comes from what step 2's fall-back check reads, widened to sessions: any
-    worktree, session or terminal entry under a 2a failure's `effects` and `residualResources`,
-    and any new worktree for the ticket in `git worktree list`. A 2b failure, which step 2b
-    documents only by its error, is judged by `git worktree list` alone, since 2b's session runs
-    only in the worktree it creates. When a 2a failure's JSON can't be read or
-    `git worktree list` can't run, `Left behind:` says which, and the start counts as partial.
-    Next: a session that runs is mine to close; a worktree with no session stays in place until I
-    say what to do with it (removing it needs my yes). Start nothing more: until then step 1's
-    ownership check stops any new start for the ticket.
+  - **Started,** when step 2's start command succeeded (2a's receipt `"ok":true`, or 2b's reply
+    with no error):
+    `Started, VIL-N, owner approval <item>/<event id>: worktree <path>, chat <the chat's Orca session id, the dispatch id for 2a, or what 2b's reply showed instead of a chat>.`
+    When step 4 names anything only I can act on (a chat I close myself, a terminal or a session
+    that may be one, with its `receipt.detail`, the setup block's `FAIL` lines, a
+    `LINK: NOT LINKED` line), add ` Left to David: <each, as step 4 names it>.`
+  - **Partly started,** when step 2's start failed in the end and left a worktree or a session
+    behind, or when you can't tell whether it did: a failed 2a that doesn't pass the fall-back
+    test above (so no 2b ran), or a failed 2b whose `git worktree list` shows a new worktree for
+    the ticket or can't run:
+    `Partly started, VIL-N, owner approval <item>/<event id>: <the error>. Left behind: <each worktree path, entry and session found, with the dispatch id for 2a>. Next: <the close or recovery each needs>.`
+    What was left behind comes from the same reads as that test: for 2a, each entry under each
+    reply's `effects` and `residualResources` as Orca gives it (a `worktree` path, a `terminal`
+    id, a `setup` terminal), and any new worktree for the ticket in `git worktree list`; for 2b,
+    which step 2b documents only by its error, `git worktree list` alone, since 2b's session runs
+    only in the worktree it creates. That list can't show the session itself, so a 2b worktree's
+    session is `unknown`. When a reply can't be read or `git worktree list` can't run,
+    `Left behind:` says which. `<the error>` is `2a: <its error>; 2b: <its error>` when 2b ran in
+    a failed 2a's place.
+    Next: a session that runs or may run (`unknown` included) is mine to check and close; a
+    worktree with no session stays in place until I say what to do with it (removing it needs my
+    yes); and when the reads couldn't tell, I check the ticket's worktrees and sessions myself.
+    Start nothing more. This approval can't start it again (its claim makes a rerun
+    `REPLAYED`); a new start needs a new ask and answer, and its step 1 ownership check finds
+    whatever was left.
   - **Refused,** when the start stopped before step 2's start command ran (the script, step 1,
-    building the kickoff prompt, or the pilot and default-launch checks in step 2), or when step
-    2's start failed in the end and the same reads show it left no worktree and no session:
+    building the kickoff prompt, or the pilot and default-launch checks in step 2), or when 2b,
+    run alone or in a failed 2a's place after that 2a passed the fall-back test, failed and
+    `git worktree list` runs and shows no new worktree for the ticket:
     `Refused, VIL-N, owner approval <item>/<event id>: nothing started. Check: <the check that failed, or the outcome word when the line names none>: <its line>.`
+    For a failed 2b, the check is `2b` and its line the error, after
+    `2a: <its error>, dispatch <its dispatch id, or none>; ` when 2b ran in a failed 2a's place.
     Write "nothing started" only in this case.
 
   The line goes to each place below that the script's output allows, each with a body file

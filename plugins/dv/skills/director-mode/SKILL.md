@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.67.1"
+  version: "0.67.2"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -1232,10 +1232,18 @@ With a pilot setting whose comment read back as the latest pilot comment, add `-
 - Finish the setup with one block, from the main checkout, with the receipt's `dispatchId` and
   the ticket's id. It links the ticket to the worktree, as 2b's `--linear-issue` does, and reads
   the link back; makes sure Orca keeps the chat open after `worker_done`; and writes the kickoff
-  record only when every part held:
+  record only when every part held. `<dispatch id>` is the receipt's `dispatchId` and
+  `<ticket id>` is the ticket's id. Write each value on its own line as it is, with no quotes or
+  escapes: the quoted here-document passes it to the block unchanged, `$`, quotes and backticks
+  included. If a value has a line break in it, don't run the block: the chat takes the manual
+  close and the worktree runs without its ticket link; say both in step 4, with the line break as
+  the reason.
 
 ```bash
-D="<dispatch id>"; T="<ticket id>"
+{ IFS= read -r D; IFS= read -r T; } <<'VALUES'
+<dispatch id>
+<ticket id>
+VALUES
 GCD=$(git rev-parse --path-format=absolute --git-common-dir) || { echo "LINK: NOT LINKED: not in a git checkout, so nothing ran"; echo "RESULT: setup incomplete: no record written; the chat takes the manual close"; exit 1; }
 RD="$GCD/orca-supervised"
 python3 -I - "$D" "$T" "$RD" "${ORCA_CLI_COMMAND:-orca}" "${ORCA_AGENT_SESSION_ID:-}" <<'PY'
@@ -1737,10 +1745,17 @@ carries no session id or more than one, ends nothing.
 is in the worktree: that shell would count as another process. `<worktree path>` is the path the
 note's header names; `<claude pid>` is the session's `claude` process, or empty after I close it.
 `lsof` prints real paths, so the scan matches the worktree path and its real path (`pwd -P`),
-ignoring case.
+ignoring case. Write each value on its own line as it is, with no quotes or escapes: the quoted
+here-document passes it to the scan unchanged, `$`, quotes and backticks included. An empty
+`<claude pid>` is an empty line. If a value has a line break in it, don't run the scan: the check
+can't run, which fails it.
 
 ```bash
-W="<worktree path>"; T="<claude pid>"; U=$(id -u)
+{ IFS= read -r W; IFS= read -r T; } <<'VALUES'
+<worktree path>
+<claude pid>
+VALUES
+U=$(id -u)
 R=$(cd "$W" && pwd -P) && A=$(ps -axo pid=,ppid=,uid=,stat=) && L=$(lsof -n -P -w -a -u "$U" -Fpn) &&
   B=$(ps -axo pid=,ppid=,uid=,stat=) && [ -n "$A" ] && [ -n "$L" ] && [ -n "$B" ] ||
   { echo "RESULT: cannot run (the directory, ps or lsof failed)"; exit 1; }
@@ -1824,10 +1839,15 @@ branches are not read. So a change since then to the file, its mode, the index o
 different file or none at the tip origin now names for its default branch (also when origin has
 since made another branch its default), that tip not yet fetched here, or an origin that can't be
 read or doesn't name one default branch with one tip fails it, even when the note said safe. The
-function `dv_inherited_handoff` is closeout's Step 4 function word for word.
+function `dv_inherited_handoff` is closeout's Step 4 function word for word. Write
+`<worktree path>` on its own line as it is, with no quotes or escapes: the quoted here-document
+passes it to the check unchanged, `$`, quotes and backticks included. If the path has a line break
+in it, don't run the block: with no `HANDOFF: pass` line, the recheck fails.
 
 ```bash
-W="<worktree path>"
+{ IFS= read -r W; } <<'VALUES'
+<worktree path>
+VALUES
 TOP=""; GA=""; B=""; SLUG=""; WHY=""; NONE=""; MATCH=""
 if ! TOP=$(git -C "$W" rev-parse --show-toplevel) || [ -z "$TOP" ]; then WHY="git could not read the worktree's top"
 elif ! RW=$(cd "$W" >/dev/null 2>&1 && pwd -P) || ! RT=$(cd "$TOP" >/dev/null 2>&1 && pwd -P) || [ "$RW" != "$RT" ]; then WHY="$W is not the worktree's top"
@@ -2072,10 +2092,17 @@ Run this only from the main checkout, for a supervised session under "A supervis
 above, in the turn its checks 1, 2 and 3 pass. `<worktree path>` is the path the note's header
 names, `<claude pid>` is the session's `claude` process (from the note's `from` address), and
 `<note timestamp>` is the UTC time in the saved copy's file name, `YYYYMMDDTHHMMSSZ` ("The note's
-header, time and sender").
+header, time and sender"). Write each value on its own line as it is, with no quotes or escapes:
+the quoted here-document passes it to the block unchanged, `$`, quotes and backticks included. If
+a value has a line break in it, don't run the block: nothing is released; go on as for
+`RESULT: refused: …` (exit 3, below), giving the line break as the reason.
 
 ```bash
-W="<worktree path>"; CP="<claude pid>"; NT="<note timestamp>"
+{ IFS= read -r W; IFS= read -r CP; IFS= read -r NT; } <<'VALUES'
+<worktree path>
+<claude pid>
+<note timestamp>
+VALUES
 GCD=$(git rev-parse --path-format=absolute --git-common-dir) || { echo "RESULT: refused: not in a git checkout"; exit 3; }
 RD="$GCD/orca-supervised"
 python3 -I - "$W" "$CP" "$NT" "$RD" "${ORCA_CLI_COMMAND:-orca}" <<'PY'

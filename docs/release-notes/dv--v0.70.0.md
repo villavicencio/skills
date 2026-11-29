@@ -4,8 +4,9 @@ Minor release. `dv:director-mode` gains a third way to start a ticket's worktree
 own answer on an Orca bot's item, to an ask in a fixed form that names one ticket and this repo,
 checked from Orca's own record of the item and claimed once. Only `dv:director-mode` changes.
 The other fifteen skills have no behaviour changes; their version moves to `0.70.0` only because
-the suite is released as one plugin (and the `VERSION` in `head_wait.py` and
-`head_request_check.py` with it).
+the suite is released as one plugin (and the `VERSION` in
+`plugins/dv/skills/director-mode/scripts/head_wait.py` and
+`plugins/dv/skills/director-mode/scripts/head_request_check.py` with it).
 
 Numbering: 0.70.0 follows 0.68.0, the highest dv version on main when this branch was cut. Open
 PR 150 claims 0.69.0, so this release skips it.
@@ -54,7 +55,7 @@ e2399 answering e2397). VIL-1321.
     address from Orca's record (never a reply to the notice), only when the script printed a
     `bot:` line, and always to David as a highlight. A run that stops before the script's bot
     check passed prints neither line, so its receipt goes to David alone.
-- **`scripts/owner_start_check.py`.** It reads `origin`, `orca bot item show <n>` (up to 100
+- **`plugins/dv/skills/director-mode/scripts/owner_start_check.py`.** It reads `origin`, `orca bot item show <n>` (up to 100
   pages of events, which is 5,000 events: Orca gives at most 50 a page, with `nextCursor`, and
   the pages must end at the item's `lastEventId`; a larger item reads as `UNREADABLE item`) and
   `orca bot list`. It passes only when the item's bot is one this host lists;
@@ -88,7 +89,8 @@ e2399 answering e2397). VIL-1321.
 ## Unchanged
 
 - David's own `open worktree VIL-N` in the Director's chat and its checks.
-- "A request from the Head" and `head_request_check.py` (only its `VERSION` moves).
+- "A request from the Head" and `plugins/dv/skills/director-mode/scripts/head_request_check.py`
+  (only its `VERSION` moves).
 - `dv:manager-mode`, `dv:closeout`, `dv:groom` and every other skill's text.
 
 ## Known limits

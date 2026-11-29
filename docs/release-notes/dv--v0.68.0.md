@@ -23,16 +23,11 @@ party's account or runtime. VIL-1317.
   hire".** An engineer that finished without a retro is asked for it by message. The Manager acts
   on each lesson in the same turn: the next brief, this skill (through "Maintaining this text"),
   the repo's docs, or a spin-off ticket under "Decisions and escalation", "Spin-offs". It then
-  sends the Director one message, "Retro, VIL-N:", that is not a highlight (highlights ask for no
-  reply). It asks for a one-line reply: the id of the message the Director sent on to the Head, or
-  "no Head". The Manager records its own send's `msg_id` (delivery, not reading) and the
-  Director's forward id; the Head-to-CEO hop is the Head's and is not chased. With a Head and no
-  Director that can be verified, the retro goes straight to the Head (`orca orchestration send`
-  with `--body-file`) and its message id is the receipt; with neither, the lessons go in the
-  Manager's report. With no reply, the Manager asks once more; a hop still open then goes in the
-  report and in the closeout note's `NOTICED, NOT FILED` items, and blocks nothing. `dv:director-mode` is
-  unchanged here: its side (relaying the retro and replying) is VIL-1319, so until that ships the
-  Director may not reply.
+  sends the Director an ordinary highlight, "Highlight, VIL-N: retro", with the lessons it acted
+  on and where each went, "no reply needed", and records the `msg_id` its send returned as its
+  hop's receipt (delivery, not reading). With no verified Director the highlight is held with the
+  others. Only the Manager's hop is a rule here: the Director-to-Head and Head-to-CEO hops, their
+  receipts and the live relay check belong to VIL-1319, and `dv:director-mode` is unchanged.
 - **`dv:manager-mode`, "How to write a brief", new bullet "Cross-runtime Orca work".** For work
   across more than one Orca runtime, account or paired host, the brief's first step has the
   engineer run `id`, `orca status --json` and `orca environment list --json`, which show the
@@ -41,6 +36,8 @@ party's account or runtime. VIL-1317.
   from the sources that show them (ListAgents, `orca bot chats`, `orca orchestration check
   --json`, the `Head:` line) and marks what it has not checked unverified; the engineer checks
   what it can from its own side and reports what it could not.
+- **`dv:manager-mode`, "Highlights".** The retro is added to the moments as one plain bullet: it is
+  an ordinary highlight, one or two lines, no reply needed.
 - **`dv:manager-mode`, "Maintaining this text":** last reviewed 2026-11-29.
 - **README** and **plugin.json:** the version.
 
@@ -48,14 +45,12 @@ party's account or runtime. VIL-1317.
 
 - `dv:director-mode` and every other skill's text.
 - The tier and effort tables.
-- `dv:manager-mode`, "Highlights": unchanged from 0.67.2.
 - The other Report format items. A separate slot for gaps noticed and not fixed is VIL-1296.
 
 ## Known limits
 
-- The hop receipts rely on the Director answering with the id of what it sent on. Until
-  VIL-1319 gives `dv:director-mode` its side, the Manager can only ask, and records an open hop
-  as open.
+- Only the Manager's own send has a receipt. Whether the Director passes the retro on, and the
+  later hops and their receipts, are VIL-1319's.
 - A paired Orca message's sender label proves nothing, and the three local commands cannot
   establish another party's account, runtime or live ids; those come from the sources named
   above, and what the Manager has not checked is marked unverified in the brief.
@@ -63,8 +58,7 @@ party's account or runtime. VIL-1317.
 ## Checked
 
 - `grep -n -i "retro" plugins/dv/skills/manager-mode/SKILL.md` prints the Report format item,
-  the "Collect a retro" bullet and its Retro message rule; "Highlights" is byte for byte as on
-  0.67.2.
+  the "Collect a retro" bullet with its highlight rule, and the new Highlights moment.
 - `orca environment list --json` exists on hal's Orca (it lists the saved environment
   `hal-director`), and `orca agent-context --json` lists the `environment` commands.
 - `agentskills validate`, the placeholder check, the version-parity checks and the release dry-run

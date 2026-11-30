@@ -1,56 +1,111 @@
 #!/usr/bin/env python3
-"""dv:director-mode, "Open a worktree on request", step 2b's plain-setup start: runs a new
-worktree's own setup script (`scripts.setup` in its `orca.yaml`) as a plain process, with no
-terminal and no model, and saves the result, so the Director starts the Manager chat only once
-setup passed and Orca leaves no Setup tab.
+"""dv:director-mode, "Open a worktree on request", step 2b's plain-setup start: creates a ticket's
+worktree with Orca's setup skipped, runs the worktree's own setup script (`scripts.setup` in its
+`orca.yaml`) as a plain process, with no terminal and no model, saves the result, and starts the
+Manager chat only once setup passed, so Orca leaves no Setup tab.
 
     python3 -I plain_setup.py gate --repo <main checkout>
+    python3 -I plain_setup.py start --repo <main checkout> --name <short name> --ticket <VIL-N>
+                                    --prompt-file <file> [--model <id> --effort <level>]
+    python3 -I plain_setup.py resume --worktree <worktree> --ticket <VIL-N> --prompt-file <file>
+                                     [--model <id> --effort <level>] [--retry-launch <operationId>]
     python3 -I plain_setup.py run --worktree <worktree> [--timeout <seconds>]
+
+Every orca call runs the Orca CLI the skill's commands run, `"${ORCA_CLI_COMMAND:-orca}"`: the one
+executable ORCA_CLI_COMMAND names, or `orca` from PATH when it is unset or empty.
 
 gate  reads the repository's AGENTS.md and CLAUDE.md (in the directory --repo names) for lines
       that start `Worktree setup:`, after any list marker (`-`, `*`, `+`, `1.` or `1)`). Its
-      first line is `PLAIN SETUP: on` only when there is at least one such line and every one
+      first line starts `PLAIN SETUP: on` only when there is at least one such line and every one
       says `plain process` right after the colon (then the end of the line, a space or one of
       `.,;:(`). Any other first line starts with `PLAIN SETUP: off` and says why: no such line,
       another value, or a file it couldn't read. Off means Orca's own setup, step 2b as
       written. Exit 0 for on, 1 for off.
 
+start runs the whole start, in this order, and stops at the first step that fails:
+      1. checks that change nothing, in this order: --name is lowercase letters, digits and
+         hyphens; --ticket is one ticket id; --model and --effort come together, each one word;
+         the prompt file holds a prompt (not empty, no NUL); the Orca CLI can be found; --repo is
+         a main checkout; its gate is on. A failure here prints `START: NOT STARTED <check>:
+         <why>; nothing was created`.
+      2. `orca worktree create --repo path:<repo> --name <name> --linear-issue <ticket>
+         --setup skip --json`, with no agent. It keeps the worktree's path and any terminal
+         handle the reply names (Orca 1.4.277's reply names none).
+      3. the setup, as `run` below, in the new worktree (at most 300 s). A setup that did not
+         pass prints the `resume` command that retries it, and starts no Manager.
+      4. only on `SETUP: ok`: `orca agent launch --agent claude --worktree path:<path> --surface
+         chat --prompt <the prompt file's text> [--model --effort] --json`, read at
+         `result.outcome` (kind, sessionId, handle, tabId) and `result.receipt.detail`.
+      5. the default shell. It closes the terminal Orca opened in the new worktree with
+         `orca terminal close --terminal <handle> --tab --json` only when all of these hold:
+         (a) setup passed and the launch's kind is `structured`; (b) the handle is the one this
+         run's `worktree create` reply named, it differs from the launch's handle and tab, and
+         `orca terminal list --worktree path:<path> --json`, read whole, lists it as the only
+         terminal there (the chat itself in that list means (b) can never hold); (c) the close
+         reply names that handle with `ptyKilled` true. Otherwise it leaves the shell open and
+         says which guard failed. A close that was sent but not confirmed says so.
+      Its last line starts `START:`: `START: started worktree <path>, chat <session id>` (or, for
+      another launch kind, `..., not a chat (<kind>): <detail>`); `START: PARTLY STARTED
+      worktree <path>, <no session or session unknown>: <why>`; `START: NOT STARTED <check>:
+      <why>`. Exit 0 started, 1 partly started, 2 not started.
+
+resume is the retry in a worktree `start` made, after a setup that did not pass. It checks, with
+      no change: the inputs as `start` does; the worktree is a checkout's top level whose main
+      checkout's gate is on; `orca worktree show` gives that path, this ticket as its Linear link
+      and the main checkout's repoId; and `orca agent list --worktree path:<path> --json` lists no
+      agent. Then setup (`run`, at most 300 s), and only on `SETUP: ok` the launch and the
+      default shell as `start`'s steps 4 and 5. Guard (b) never holds here: this run made no
+      `worktree create` reply. With --retry-launch <operationId> (after a lost launch reply) it
+      skips the agent list and the setup, needs the worktree's saved result to be a passing one,
+      and passes --retry-launch to the launch. Same last line and exit codes as `start`; NOT
+      STARTED means it changed nothing.
+
 run   runs the setup the way Orca's own setup runner does (Orca 1.4.277): it takes
       `scripts.setup` from <worktree>/orca.yaml, writes it to a runner file after the two lines
       Orca puts first (`#!/usr/bin/env bash`, `set -e`), with any CRLF line ends made LF, and
       runs `bash <runner>` with the worktree as its directory and no input. The environment is
-      this process's own, less the calling session's Orca session identity (names that start
-      ORCA_AGENT_SESSION or ORCA_STRUCTURED_SESSION), plus the variables Orca gives a setup
-      script: ORCA_ROOT_PATH (the main checkout), ORCA_WORKTREE_PATH (the worktree),
-      ORCA_WORKSPACE_NAME (the worktree folder's name) and their CONDUCTOR_ / GHOSTX_ copies.
-      It does not set ORCA_WORKSPACE_ID or ORCA_WORKTREE_ID, and it runs no script set in
-      Orca's repo settings (only orca.yaml's).
-      The script reads only the form a hand-written orca.yaml uses for it: a top-level
+      this process's own, less the variables whose names start ORCA_AGENT_SESSION or
+      ORCA_STRUCTURED_SESSION, plus the seven Orca gives a setup script: ORCA_ROOT_PATH (the main
+      checkout), ORCA_WORKTREE_PATH (the worktree), ORCA_WORKSPACE_NAME (the worktree folder's
+      name), CONDUCTOR_ROOT_PATH, CONDUCTOR_WORKSPACE_PATH, CONDUCTOR_WORKSPACE_NAME (copies of
+      those three) and GHOSTX_ROOT_PATH (the main checkout; Orca sets no other GHOSTX_ variable).
+      It does not set ORCA_WORKSPACE_ID or ORCA_WORKTREE_ID, and it runs no script set in Orca's
+      repo settings (only orca.yaml's).
+      It reads only the form a hand-written orca.yaml uses for the script: a top-level
       `scripts:` key, and under it `setup: |` or `setup: |-` followed by the script's lines,
       indented further. Any other form of `scripts` or `setup` (a plain or quoted scalar, `>`,
-      a flow mapping, tabs in the indentation, a script that starts with `#!`) is NOT RUN: the
-      script never guesses at what Orca would run. No orca.yaml, no `scripts.setup`, or an empty
-      one means nothing to run, as for Orca.
-      Each run is one attempt in `<git dir>/dv-setup/` (the worktree's own git directory, which
-      git doesn't track and `git worktree remove` deletes): `attempt-<n>.log` (the script's
-      output and errors together) and `result.json`, the latest attempt's result (schema 1:
-      ok, exitCode, signal, timedOut, times, paths, the script's sha256), replaced whole only
-      once the attempt ended. A lock in that directory lets one run at a time.
+      an indentation indicator, a flow mapping, a line indented with a tab, a script that starts
+      with `#!`) is NOT RUN: the script never guesses at what Orca would run. No orca.yaml, no
+      `scripts.setup`, or an empty one means nothing to run, as for Orca.
+      Each run that gets past its checks is one attempt in `<git dir>/dv-setup/` (the worktree's
+      own git directory, which git doesn't track and `git worktree remove` deletes):
+      `attempt-<n>.log` (the script's output and errors together) and `result.json`, the latest
+      attempt's result (schema 1: ok, exitCode, signal, timedOut, times, paths, the script's
+      sha256, and a note naming a failure that came before the script ran), replaced whole once
+      the attempt ended. A lock in that directory lets one run at a time.
 
 The first line of `run` starts with the outcome:
   SETUP: ok                      the script exited 0, or there was nothing to run
-  SETUP: FAILED <why>            it exited nonzero, was killed or timed out, its result
-                                 couldn't be saved, or this script failed unforeseen
-  SETUP: NOT RUN <why>           nothing ran: not a worktree's top level, an orca.yaml it can't
-                                 read, a run already in progress, a bad argument
-The next lines name the result and the log, and after a failure the log's last 20 lines and,
-as `rerun setup only:`, the command that runs the same setup again in the same worktree (the
-Director's retry is its whole set-up-then-launch block, not this line).
-Exit codes: 0 ok, 1 FAILED, 2 NOT RUN.
+  SETUP: FAILED <why>            an attempt failed: a nonzero exit, a kill by a signal, a
+                                 timeout, a runner it couldn't write or start (its result and log
+                                 name the cause), a result it couldn't save; or this script
+                                 failed in a way it didn't foresee, perhaps before an attempt
+                                 began (the next lines say which files exist)
+  SETUP: NOT RUN <why>           nothing ran and no attempt was saved: not a worktree's top level,
+                                 an orca.yaml it can't read, a run already in progress, a bad
+                                 argument
+The next lines say which files exist: `result:` and `log:` when they were written, or that no
+log or result was written. After a FAILED attempt come the log's last 20 lines and, as `rerun
+setup only:`, the command that runs the same setup again in the same worktree (the Director's
+retry is `resume`, not this line). Exit codes: 0 ok, 1 FAILED, 2 NOT RUN.
 
-The default timeout, 540 s, keeps a run inside a 10-minute tool timeout. On timeout the script
-stops the setup's whole process group (it starts the setup in a new session of its own), with
-SIGTERM and then, after 10 s, SIGKILL.
+The default timeout, 540 s, keeps a `run` inside a 10-minute tool timeout. `start` and `resume`
+give setup at most 300 s (--timeout, 1 to 300) and each orca call 45 s; a start makes at most four
+orca calls and a resume four (three with --retry-launch), so setup and the orca calls together
+take under 10 minutes. On timeout the script stops the
+setup's whole process group (it starts the setup in a new session of its own): SIGTERM to the
+group, 3 s of grace, then SIGKILL to the group whether or not its leader has exited (the leader is
+reaped only after that, so the group's id can't be reused in between).
 
 Stdlib only, Python 3.9+.
 """
@@ -65,28 +120,43 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
 import time
 
 DEFAULT_TIMEOUT = 540
-KILL_GRACE = 10
+STEP_SETUP_TIMEOUT = 300
+ORCA_TIMEOUT = 45
+KILL_GRACE = 3
 TAIL_LINES = 20
 RESULT_DIR = "dv-setup"
 DROPPED_ENV_PREFIXES = ("ORCA_AGENT_SESSION", "ORCA_STRUCTURED_SESSION")
+ORCA = "orca"
 
 GATE_LINE = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?Worktree setup:(.*)$")
 GATE_ON = re.compile(r"^\s*plain process(?:$|[\s.,;:(])")
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+TICKET = re.compile(r"[A-Z][A-Z0-9]*-[0-9]+")
+WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}")
+
+# Which attempt files exist, for the catch-all in main().
+STATE = {"log": None, "result": None}
 
 
 class NotRun(Exception):
     pass
 
 
+def out(*parts) -> None:
+    print(*parts, flush=True)
+
+
 # ---------------------------------------------------------------- gate
 
-def gate(repo: str) -> int:
+def gate_status(repo: str):
+    """(on, line): line is the gate's first line."""
     values, reasons = [], []
     for name in ("AGENTS.md", "CLAUDE.md"):
         path = os.path.join(repo, name)
@@ -103,18 +173,20 @@ def gate(repo: str) -> int:
             if m:
                 values.append((name, m.group(1)))
     if reasons:
-        print("PLAIN SETUP: off (%s)" % "; ".join(reasons))
-        return 1
+        return False, "PLAIN SETUP: off (%s)" % "; ".join(reasons)
     if not values:
-        print("PLAIN SETUP: off (no `Worktree setup:` line in AGENTS.md or CLAUDE.md)")
-        return 1
+        return False, "PLAIN SETUP: off (no `Worktree setup:` line in AGENTS.md or CLAUDE.md)"
     other = [(n, v.strip()) for n, v in values if not GATE_ON.match(v)]
     if other:
-        print("PLAIN SETUP: off (a `Worktree setup:` line in %s says %r, not `plain process`)"
-              % (other[0][0], other[0][1][:80]))
-        return 1
-    print("PLAIN SETUP: on (%s)" % ", ".join(sorted({n for n, _ in values})))
-    return 0
+        return False, ("PLAIN SETUP: off (a `Worktree setup:` line in %s says %r, not `plain process`)"
+                       % (other[0][0], other[0][1][:80]))
+    return True, "PLAIN SETUP: on (%s)" % ", ".join(sorted({n for n, _ in values}))
+
+
+def gate(repo: str) -> int:
+    on, line = gate_status(repo)
+    out(line)
+    return 0 if on else 1
 
 
 # ---------------------------------------------------------------- orca.yaml
@@ -186,17 +258,17 @@ def read_setup_script(text: str):
     if not nonblank:
         return None
     ind = indent_of(nonblank[0])
-    out = []
+    lines_out = []
     for line in body:
         if line.strip() == "":
-            out.append("")
+            lines_out.append("")
         elif indent_of(line) < ind:
             raise NotRun("orca.yaml: a line of scripts.setup is indented less than its first line")
         else:
-            out.append(line[ind:])
-    while out and out[-1] == "":
-        out.pop()
-    script = "\n".join(out) + "\n"
+            lines_out.append(line[ind:])
+    while lines_out and lines_out[-1] == "":
+        lines_out.pop()
+    script = "\n".join(lines_out) + "\n"
     if not script.strip():
         return None
     if script.lstrip().startswith("#!"):
@@ -255,20 +327,27 @@ def write_json_atomic(path: str, data: dict) -> None:
 
 
 def stop_group(proc) -> None:
-    for sig, wait in ((signal.SIGTERM, KILL_GRACE), (signal.SIGKILL, KILL_GRACE)):
-        try:
-            os.killpg(proc.pid, sig)
-        except ProcessLookupError:
-            return
-        try:
-            proc.wait(timeout=wait)
-            return
-        except subprocess.TimeoutExpired:
-            continue
+    """SIGTERM to the group, a grace, then SIGKILL to the group even if the leader exited.
+
+    The leader is not reaped before the SIGKILL (no wait or poll on it), so its pid, which is
+    the group's id, can't be reused by another process in between."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    time.sleep(KILL_GRACE)
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
 
 
-def run(worktree_arg: str, timeout: int, me: str) -> int:
-    again = "python3 -I %s run --worktree %s" % (shlex.quote(me), shlex.quote(worktree_arg))
+def worktree_paths(worktree_arg: str):
+    """(worktree, git dir, main checkout) for a checkout's top level, or NotRun."""
     if not os.path.isdir(worktree_arg):
         raise NotRun("no such directory: %s" % worktree_arg)
     worktree = os.path.realpath(worktree_arg)
@@ -280,37 +359,50 @@ def run(worktree_arg: str, timeout: int, me: str) -> int:
     if os.path.basename(common.rstrip("/")) != ".git":
         raise NotRun("can't tell the main checkout: the git common directory %s is not a .git "
                      "directory" % common)
-    root = os.path.dirname(common.rstrip("/"))
+    return worktree, git_dir, os.path.realpath(os.path.dirname(common.rstrip("/")))
 
-    yaml_path = os.path.join(worktree, "orca.yaml")
+
+def run(worktree_arg: str, timeout: int, me: str) -> int:
+    """One setup attempt. Prints the SETUP lines; returns 0 ok, 1 FAILED, 2 NOT RUN."""
+    STATE["log"] = STATE["result"] = None
     try:
-        with open(yaml_path, "rb") as fh:
-            raw = fh.read()
-    except FileNotFoundError:
-        raw = None
-    except OSError as e:
-        raise NotRun("orca.yaml can't be read: %s" % e)
-    if raw is None:
-        script = None
-    else:
+        worktree, git_dir, root = worktree_paths(worktree_arg)
+        yaml_path = os.path.join(worktree, "orca.yaml")
         try:
-            script = read_setup_script(raw.decode("utf-8"))
-        except UnicodeDecodeError:
-            raise NotRun("orca.yaml is not UTF-8")
+            with open(yaml_path, "rb") as fh:
+                raw = fh.read()
+        except FileNotFoundError:
+            raw = None
+        except OSError as e:
+            raise NotRun("orca.yaml can't be read: %s" % e)
+        script = None
+        if raw is not None:
+            try:
+                script = read_setup_script(raw.decode("utf-8"))
+            except UnicodeDecodeError:
+                raise NotRun("orca.yaml is not UTF-8")
+        rdir = os.path.join(git_dir, RESULT_DIR)
+        try:
+            os.makedirs(rdir, exist_ok=True)
+            lock = open(os.path.join(rdir, "lock"), "a")
+        except OSError as e:
+            raise NotRun("can't use %s: %s" % (rdir, e))
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise NotRun("another setup run holds %s" % os.path.join(rdir, "lock"))
+        n = 1 + sum(1 for f in os.listdir(rdir) if re.fullmatch(r"attempt-\d+\.log", f))
+        log_path = os.path.join(rdir, "attempt-%d.log" % n)
+        try:
+            log = open(log_path, "xb")
+        except OSError as e:
+            raise NotRun("can't create %s: %s" % (log_path, e))
+    except NotRun as e:
+        out("SETUP: NOT RUN %s" % e)
+        out("nothing ran; no log or result was written for this run")
+        return 2
+    STATE["log"] = log_path
 
-    rdir = os.path.join(git_dir, RESULT_DIR)
-    try:
-        os.makedirs(rdir, exist_ok=True)
-        lock = open(os.path.join(rdir, "lock"), "a")
-    except OSError as e:
-        raise NotRun("can't use %s: %s" % (rdir, e))
-    try:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        raise NotRun("another setup run holds %s" % os.path.join(rdir, "lock"))
-
-    n = 1 + sum(1 for f in os.listdir(rdir) if re.fullmatch(r"attempt-\d+\.log", f))
-    log_path = os.path.join(rdir, "attempt-%d.log" % n)
     runner = os.path.join(rdir, "setup-runner.sh")
     result_path = os.path.join(rdir, "result.json")
     result = {"schema": 1, "worktree": worktree, "root": root, "attempt": n,
@@ -320,21 +412,31 @@ def run(worktree_arg: str, timeout: int, me: str) -> int:
               "seconds": None, "timeoutSeconds": timeout, "exitCode": None, "signal": None,
               "timedOut": False, "ok": False, "note": None}
     t0 = time.monotonic()
-    try:
-        with open(log_path, "xb") as log:
-            if script is None:
-                result.update(ok=True, exitCode=0,
-                              note="nothing to run: no orca.yaml" if raw is None
-                              else "nothing to run: orca.yaml has no scripts.setup")
-                log.write(("%s\n" % result["note"]).encode())
-            else:
+    with log:
+        if script is None:
+            result.update(ok=True, exitCode=0,
+                          note="nothing to run: no orca.yaml" if raw is None
+                          else "nothing to run: orca.yaml has no scripts.setup")
+            log.write(("%s\n" % result["note"]).encode())
+        else:
+            stage = "writing the runner %s" % runner
+            try:
                 with open(runner, "w", encoding="utf-8") as fh:
                     fh.write("#!/usr/bin/env bash\nset -e\n" + script)
                 os.chmod(runner, 0o755)
                 result["runner"] = runner
+                stage = "starting bash"
                 proc = subprocess.Popen(["bash", runner], cwd=worktree, env=setup_env(root, worktree),
                                         stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                         start_new_session=True)
+            except Exception as e:  # recorded below as this attempt's failure
+                result["note"] = "%s failed: %s" % (stage, e)
+                try:
+                    log.write(("%s\n" % result["note"]).encode())
+                except OSError:
+                    pass
+            else:
+                stage = "waiting for the setup"
                 try:
                     rc = proc.wait(timeout=timeout)
                 except subprocess.TimeoutExpired:
@@ -346,36 +448,308 @@ def run(worktree_arg: str, timeout: int, me: str) -> int:
                 else:
                     result["exitCode"] = rc
                 result["ok"] = rc == 0 and not result["timedOut"]
-    except FileExistsError:
-        raise NotRun("%s already exists; another run made it" % log_path)
     result["finishedAt"] = now()
     result["seconds"] = round(time.monotonic() - t0, 1)
     try:
         write_json_atomic(result_path, result)
+        STATE["result"] = result_path
     except OSError as e:
-        print("SETUP: FAILED the result can't be saved: %s" % e)
-        print("log:", log_path)
+        out("SETUP: FAILED the result can't be saved: %s" % e)
+        out("no result was written; log: %s" % log_path)
         return 1
     if result["ok"]:
-        print("SETUP: ok" + (" (%s)" % result["note"] if result["note"] else ""))
-        print("result:", result_path)
-        print("log:", log_path)
+        out("SETUP: ok" + (" (%s)" % result["note"] if result["note"] else ""))
+        out("result:", result_path)
+        out("log:", log_path)
         return 0
-    if result["timedOut"]:
+    if result["note"]:
+        why = result["note"]
+    elif result["timedOut"]:
         why = "timed out after %d s" % timeout
     elif result["signal"] is not None:
         why = "killed by signal %d" % result["signal"]
     else:
         why = "exit %s" % result["exitCode"]
-    print("SETUP: FAILED %s" % why)
-    print("result:", result_path)
-    print("log:", log_path)
-    print("last lines of the log:")
+    out("SETUP: FAILED %s" % why)
+    out("result:", result_path)
+    out("log:", log_path)
+    out("last lines of the log:")
     for line in tail(log_path):
-        print("  " + line)
-    print("rerun setup only:", again)
+        out("  " + line)
+    out("rerun setup only: python3 -I %s run --worktree %s" % (shlex.quote(me), shlex.quote(worktree)))
     return 1
 
+
+# ---------------------------------------------------------------- start and resume
+
+def orca_cli() -> str:
+    return os.environ.get("ORCA_CLI_COMMAND") or ORCA
+
+
+def orca_json(args):
+    """(result dict, None) on an ok reply, or (None, why, parsed reply or None)."""
+    cmd = [orca_cli()] + args + ["--json"]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=ORCA_TIMEOUT,
+                           stdin=subprocess.DEVNULL)
+    except Exception as e:
+        return None, "%s %s: %s" % (orca_cli(), " ".join(args[:2]), e), None
+    try:
+        d = json.loads(p.stdout)
+    except Exception:
+        return None, "%s %s exited %d with no JSON: %s" % (
+            orca_cli(), " ".join(args[:2]), p.returncode, (p.stderr or p.stdout).strip()[:300]), None
+    if p.returncode != 0 or not isinstance(d, dict) or d.get("ok") is not True \
+            or not isinstance(d.get("result"), dict):
+        err = d.get("error", d) if isinstance(d, dict) else d
+        return None, "%s %s failed (exit %d): %s" % (
+            orca_cli(), " ".join(args[:2]), p.returncode, json.dumps(err)[:400]), d
+    return d["result"], None, d
+
+
+def find_key(obj, key):
+    """The first string value under `key` anywhere in obj, or None."""
+    if isinstance(obj, dict):
+        v = obj.get(key)
+        if isinstance(v, str) and v:
+            return v
+        for x in obj.values():
+            r = find_key(x, key)
+            if r:
+                return r
+    elif isinstance(obj, list):
+        for x in obj:
+            r = find_key(x, key)
+            if r:
+                return r
+    return None
+
+
+def check_inputs(a, need_name: bool):
+    """The prompt's text, or NotRun naming the check."""
+    if need_name and not NAME.fullmatch(a.name or ""):
+        raise NotRun("name: %r is not lowercase letters, digits and hyphens" % a.name)
+    if not TICKET.fullmatch(a.ticket or ""):
+        raise NotRun("ticket: %r is not one ticket id such as VIL-123" % a.ticket)
+    if bool(a.model) != bool(a.effort):
+        raise NotRun("model: --model and --effort go together")
+    for flag, v in (("model", a.model), ("effort", a.effort)):
+        if v and not WORD.fullmatch(v):
+            raise NotRun("%s: %r is not one word of letters, digits and ._:-" % (flag, v))
+    try:
+        with open(a.prompt_file, "rb") as fh:
+            raw = fh.read()
+    except OSError as e:
+        raise NotRun("prompt: the prompt file can't be read: %s" % e)
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise NotRun("prompt: the prompt file is not UTF-8")
+    if "\0" in text or not text.strip():
+        raise NotRun("prompt: the prompt file is empty or holds a NUL")
+    cli = orca_cli()
+    if not (os.path.sep in cli and os.access(cli, os.X_OK)) and not shutil.which(cli):
+        raise NotRun("orca: the Orca CLI %r can't be found" % cli)
+    return text.rstrip("\n")
+
+
+def check_gate(main: str):
+    on, line = gate_status(main)
+    if not on:
+        raise NotRun("gate: %s" % line)
+    return line
+
+
+def close_default_shell(path, kind, create_terminal, no_create_reason, launch_handle, launch_tab):
+    """Guards (a)-(c); returns the SHELL line's text."""
+    if kind != "structured":
+        return "left open: guard (a): the launch is %r, not a structured chat" % kind
+    if not create_terminal:
+        return "left open: guard (b): %s" % no_create_reason
+    if not launch_handle or not launch_tab:
+        return "left open: guard (b): the launch reply gives no handle or tab to tell the chat apart"
+    if create_terminal in (launch_handle, launch_tab):
+        return "left open: guard (b): the create reply's terminal %s is the chat's handle or tab" % create_terminal
+    res, err, _ = orca_json(["terminal", "list", "--worktree", "path:" + path])
+    if err:
+        return "left open: guard (b): %s" % err
+    terms = res.get("terminals")
+    omitted = (res.get("hostScope") or {}).get("omittedHostIds")
+    if not isinstance(terms, list) or res.get("truncated") is not False \
+            or res.get("totalCount") != len(terms) or omitted:
+        return "left open: guard (b): the terminal list is not whole (%s)" % json.dumps(
+            {k: res.get(k) for k in ("truncated", "totalCount", "hostScope")})[:200]
+    if any(isinstance(t, dict) and (t.get("handle") in (launch_handle, launch_tab)
+                                    or t.get("tabId") in (launch_handle, launch_tab)) for t in terms):
+        return "left open: guard (b) can never hold: the Manager chat shows in the terminal list"
+    handles = [t.get("handle") if isinstance(t, dict) else None for t in terms]
+    if handles != [create_terminal]:
+        return "left open: guard (b): the terminal list shows %r, not %s alone" % (handles, create_terminal)
+    res, err, _ = orca_json(["terminal", "close", "--terminal", create_terminal, "--tab"])
+    if err:
+        return "close not confirmed: guard (c): %s; the shell may still be open" % err
+    close = res.get("close") if isinstance(res.get("close"), dict) else {}
+    if close.get("handle") == create_terminal and close.get("ptyKilled") is True:
+        return "closed %s: Orca opened it with the worktree, this run closed it" % create_terminal
+    return ("close not confirmed: guard (c): the reply gives handle %r, ptyKilled %r; the shell may "
+            "or may not be closed (`orca terminal list --worktree path:%s` shows it)"
+            % (close.get("handle"), close.get("ptyKilled"), path))
+
+
+def launch_and_shell(a, path, prompt, me, create_terminal, no_create_reason):
+    args = ["agent", "launch", "--agent", "claude", "--worktree", "path:" + path,
+            "--surface", "chat", "--prompt", prompt]
+    if a.model:
+        args += ["--model", a.model, "--effort", a.effort]
+    if getattr(a, "retry_launch", None):
+        args += ["--retry-launch", a.retry_launch]
+    res, err, reply = orca_json(args)
+    if err:
+        out("LAUNCH: FAILED %s" % err)
+        op = find_key(reply, "operationId")
+        if op:
+            again = ["python3", "-I", me, "resume", "--worktree", path, "--ticket", a.ticket,
+                     "--prompt-file", a.prompt_file]
+            if a.model:
+                again += ["--model", a.model, "--effort", a.effort]
+            out("relaunch after a lost reply: " + " ".join(shlex.quote(x) for x in again + ["--retry-launch", op]))
+        out("SHELL: left open: guard (a): no launch")
+        out("START: PARTLY STARTED worktree %s, session unknown: the launch failed" % path)
+        return 1
+    outcome = res.get("outcome") if isinstance(res.get("outcome"), dict) else {}
+    kind, sid = outcome.get("kind"), outcome.get("sessionId")
+    handle, tab = outcome.get("handle"), outcome.get("tabId")
+    detail = (res.get("receipt") or {}).get("detail") if isinstance(res.get("receipt"), dict) else None
+    out("LAUNCH: kind %s, session %s, handle %s, tab %s" % (kind, sid, handle, tab))
+    out("receipt: %s" % detail)
+    out("SHELL: " + close_default_shell(path, kind, create_terminal, no_create_reason, handle, tab))
+    if kind == "structured":
+        out("START: started worktree %s, chat %s" % (path, sid))
+    else:
+        out("START: started worktree %s, not a chat (%s): %s" % (path, kind, detail))
+    return 0
+
+
+def setup_step(a, path, me):
+    """Runs setup; on a failure prints the recovery and returns the exit code, else None."""
+    code = run(path, a.timeout, me)
+    if code == 0:
+        return None
+    again = ["python3", "-I", me, "resume", "--worktree", path, "--ticket", a.ticket,
+             "--prompt-file", a.prompt_file]
+    if a.model:
+        again += ["--model", a.model, "--effort", a.effort]
+    out("retry once the cause is fixed: " + " ".join(shlex.quote(x) for x in again))
+    out("SHELL: left open: guard (a): setup did not pass")
+    out("START: PARTLY STARTED worktree %s, no session: setup did not pass" % path)
+    return 1
+
+
+def start(a, me) -> int:
+    try:
+        prompt = check_inputs(a, need_name=True)
+        if not os.path.isdir(a.repo):
+            raise NotRun("repo: no such directory: %s" % a.repo)
+        try:
+            main_path, _, root = worktree_paths(a.repo)
+        except NotRun as e:
+            raise NotRun("repo: %s" % e)
+        if main_path != root:
+            raise NotRun("repo: %s is a linked worktree, not the main checkout %s" % (main_path, root))
+        out(check_gate(main_path))
+    except NotRun as e:
+        out("START: NOT STARTED %s; nothing was created" % e)
+        return 2
+    res, err, _ = orca_json(["worktree", "create", "--repo", "path:" + main_path, "--name", a.name,
+                             "--linear-issue", a.ticket, "--setup", "skip"])
+    if err:
+        out("CREATE: FAILED %s" % err)
+        left = []
+        try:
+            for line in git(["worktree", "list", "--porcelain"], main_path).splitlines():
+                base = os.path.basename(line[9:]) if line.startswith("worktree ") else ""
+                if base == a.name or re.fullmatch(re.escape(a.name) + r"-[0-9]+", base):
+                    left.append(line[9:])
+        except (NotRun, subprocess.TimeoutExpired) as e:
+            out("START: PARTLY STARTED unknown: the create failed and git worktree list can't run (%s)" % e)
+            return 1
+        if left:
+            out("START: PARTLY STARTED worktree %s, session unknown: the create failed" % ", ".join(left))
+            return 1
+        out("START: NOT STARTED create: the create failed; git worktree list shows no worktree named %s" % a.name)
+        return 2
+    wt = res.get("worktree") if isinstance(res.get("worktree"), dict) else {}
+    path = wt.get("path")
+    if not isinstance(path, str) or not os.path.isdir(path):
+        out("CREATE: the reply names no worktree path that exists: %r" % path)
+        out("START: PARTLY STARTED unknown: check git worktree list for %s" % a.name)
+        return 1
+    term = res.get("terminal") if isinstance(res.get("terminal"), dict) else {}
+    create_terminal = term.get("handle") or res.get("terminalHandle")
+    if not isinstance(create_terminal, str):
+        create_terminal = None
+    out("CREATE: ok, worktree %s" % path)
+    out("create reply's terminal: %s" % (create_terminal or "none named"))
+    code = setup_step(a, path, me)
+    if code is not None:
+        return code
+    return launch_and_shell(a, path, prompt, me, create_terminal,
+                            "worktree create's reply named no terminal handle")
+
+
+def resume(a, me) -> int:
+    try:
+        prompt = check_inputs(a, need_name=False)
+        try:
+            path, git_dir, main_path = worktree_paths(a.worktree)
+        except NotRun as e:
+            raise NotRun("worktree: %s" % e)
+        out(check_gate(main_path))
+        res, err, _ = orca_json(["worktree", "show", "--worktree", "path:" + path])
+        if err:
+            raise NotRun("worktree: %s" % err)
+        wt = res.get("worktree") if isinstance(res.get("worktree"), dict) else {}
+        if os.path.realpath(str(wt.get("path") or "")) != path:
+            raise NotRun("worktree: Orca gives the path %r, not %s" % (wt.get("path"), path))
+        if str(wt.get("linkedLinearIssue") or "").upper() != a.ticket.upper():
+            raise NotRun("worktree: its Linear link is %r, not %s" % (wt.get("linkedLinearIssue"), a.ticket))
+        res2, err, _ = orca_json(["worktree", "show", "--worktree", "path:" + main_path])
+        if err:
+            raise NotRun("worktree: %s" % err)
+        repo_id = (res2.get("worktree") or {}).get("repoId") if isinstance(res2.get("worktree"), dict) else None
+        if not repo_id or wt.get("repoId") != repo_id:
+            raise NotRun("worktree: its repoId %r is not the main checkout's %r" % (wt.get("repoId"), repo_id))
+        if a.retry_launch:
+            if not WORD.fullmatch(a.retry_launch):
+                raise NotRun("retry-launch: %r is not one operation id" % a.retry_launch)
+            try:
+                with open(os.path.join(git_dir, RESULT_DIR, "result.json"), encoding="utf-8") as fh:
+                    saved = json.load(fh)
+            except (OSError, ValueError) as e:
+                raise NotRun("setup: no saved setup result to relaunch on: %s" % e)
+            if saved.get("ok") is not True:
+                raise NotRun("setup: the saved setup result did not pass")
+        else:
+            res3, err, _ = orca_json(["agent", "list", "--worktree", "path:" + path])
+            if err:
+                raise NotRun("agents: %s" % err)
+            agents = res3.get("agents")
+            if not isinstance(agents, list):
+                raise NotRun("agents: the agent list gives no agents list")
+            if agents:
+                raise NotRun("agents: Orca lists %d agent(s) in the worktree: %s" % (len(agents), ", ".join(
+                    str(x.get("orcaSessionId") if isinstance(x, dict) else x) for x in agents)))
+    except NotRun as e:
+        out("START: NOT STARTED %s; nothing was changed" % e)
+        return 2
+    if not a.retry_launch:
+        code = setup_step(a, path, me)
+        if code is not None:
+            return code
+    return launch_and_shell(a, path, prompt, me, None, "this run made no worktree create reply")
+
+
+# ---------------------------------------------------------------- main
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="plain_setup.py", description=__doc__.split("\n\n")[0])
@@ -385,31 +759,64 @@ def main(argv=None) -> int:
     r = sub.add_parser("run")
     r.add_argument("--worktree", required=True)
     r.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
+    s = sub.add_parser("start")
+    s.add_argument("--repo", required=True)
+    s.add_argument("--name", required=True)
+    s.add_argument("--ticket", required=True)
+    s.add_argument("--prompt-file", required=True)
+    s.add_argument("--model")
+    s.add_argument("--effort")
+    s.add_argument("--timeout", type=int, default=STEP_SETUP_TIMEOUT)
+    u = sub.add_parser("resume")
+    u.add_argument("--worktree", required=True)
+    u.add_argument("--ticket", required=True)
+    u.add_argument("--prompt-file", required=True)
+    u.add_argument("--model")
+    u.add_argument("--effort")
+    u.add_argument("--retry-launch")
+    u.add_argument("--timeout", type=int, default=STEP_SETUP_TIMEOUT)
     try:
         a = ap.parse_args(argv)
     except SystemExit as e:
         if e.code == 0:
             raise
-        print("SETUP: NOT RUN bad arguments")
+        out("SETUP: NOT RUN bad arguments")
+        out("nothing ran; no log or result was written for this run")
         return 2
     if a.cmd == "gate":
         return gate(a.repo)
-    if a.cmd != "run":
-        print("SETUP: NOT RUN no command: use gate or run")
+    if a.cmd not in ("run", "start", "resume"):
+        out("SETUP: NOT RUN no command: use gate, start, resume or run")
         return 2
-    if a.timeout < 1:
-        print("SETUP: NOT RUN --timeout must be at least 1")
+    if a.cmd == "run" and a.timeout < 1:
+        out("SETUP: NOT RUN --timeout must be at least 1")
+        out("nothing ran; no log or result was written for this run")
         return 2
+    if a.cmd != "run" and not 1 <= a.timeout <= STEP_SETUP_TIMEOUT:
+        out("START: NOT STARTED timeout: --timeout must be from 1 to %d; nothing was created or changed"
+            % STEP_SETUP_TIMEOUT)
+        return 2
+    me = os.path.abspath(__file__)
     try:
-        return run(a.worktree, a.timeout, os.path.abspath(__file__))
-    except NotRun as e:
-        print("SETUP: NOT RUN %s" % e)
-        return 2
-    except subprocess.TimeoutExpired as e:
-        print("SETUP: NOT RUN a git call took too long: %s" % e)
-        return 2
-    except Exception as e:  # anything unforeseen still ends with a first line
-        print("SETUP: FAILED the script failed: %r" % (e,))
+        if a.cmd == "run":
+            return run(a.worktree, a.timeout, me)
+        if a.cmd == "start":
+            return start(a, me)
+        return resume(a, me)
+    except Exception as e:  # anything unforeseen still says what exists
+        if a.cmd == "run":
+            out("SETUP: FAILED this script failed unforeseen: %r" % (e,))
+        else:
+            out("this script failed unforeseen: %r" % (e,))
+        if STATE["log"]:
+            out("log: %s" % STATE["log"])
+        if STATE["result"]:
+            out("result: %s" % STATE["result"])
+        if not STATE["log"] and not STATE["result"]:
+            out("no log or result was written for this run")
+        if a.cmd != "run":
+            out("START: PARTLY STARTED unknown: this script failed unforeseen; check git worktree list "
+                "and orca agent list for the ticket")
         return 1
 
 

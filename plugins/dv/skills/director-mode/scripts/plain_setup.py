@@ -51,8 +51,13 @@ start runs the whole start, in this order, and stops at the first step that fail
          reply or re-list that doesn't confirm it is reported as not confirmed. An unforeseen
          failure in that step is "left open" before the close was sent and "not confirmed"
          after.
-      Every exit path prints exactly one `START:` line, as the last line, except a run that is
-      interrupted (KeyboardInterrupt, or a signal that kills the script):
+      Every exit path prints exactly one `START:` line, as the last line, except a run that
+      SIGTERM, SIGINT or SIGHUP ends outside the setup's span (from just before its runner is
+      written until the signal handlers are put back right after the wait), or a SIGKILL at any
+      time. Within that span those three are only noted: during the wait they stop the setup's
+      group, and any of them fails the attempt, so the run ends as a setup that did not pass.
+      Every `START:` line but
+      `NOT STARTED` comes after exactly one `SHELL:` line:
         START: started worktree <path>, chat <session id>
         START: started worktree <path>, not a chat (<kind>): <detail>
         START: PARTLY STARTED worktree <path>, no session: <why>
@@ -62,7 +67,9 @@ start runs the whole start, in this order, and stops at the first step that fail
       An argument error (--help included: start and resume have none) is `START: NOT STARTED
       arguments: ...`. Exit 0 started, 1 partly started or unforeseen, 2 not started. The
       `SHELL:` line says `closed <handle>: ...`, `left open: <why>` or `close not confirmed:
-      <why>`.
+      <why>`; where no shell was recorded (a failed or unanswered create that left, or may have
+      left, a worktree, or a failure before the launch) it is `left open`, since this run closed
+      none.
 
 resume is the retry in a worktree `start` made, after a setup that did not pass. It checks, with
       no change: the inputs as `start` does; the worktree is a checkout's top level whose main
@@ -80,11 +87,17 @@ run   runs the setup the way Orca's own setup runner does (Orca 1.4.277): it tak
       `scripts.setup` from <worktree>/orca.yaml, writes it to a runner file after the two lines
       Orca puts first (`#!/usr/bin/env bash`, `set -e`), with any CRLF line ends made LF, and
       runs `bash <runner>` with the worktree as its directory and no input. The environment is
-      this process's own, less the variables whose names start ORCA_AGENT_SESSION or
-      ORCA_STRUCTURED_SESSION, plus the seven Orca gives a setup script: ORCA_ROOT_PATH (the main
-      checkout), ORCA_WORKTREE_PATH (the worktree), ORCA_WORKSPACE_NAME (the worktree folder's
-      name), CONDUCTOR_ROOT_PATH, CONDUCTOR_WORKSPACE_PATH, CONDUCTOR_WORKSPACE_NAME (copies of
-      those three) and GHOSTX_ROOT_PATH (the main checkout; Orca sets no other GHOSTX_ variable).
+      this process's own, less every variable that names the calling session or terminal: every
+      ORCA_ variable except the seven an Orca terminal also has with this host's values
+      (KEPT_ORCA_ENV: ORCA_APP_VERSION, ORCA_VERSION, ORCA_CLI_BIN_DIR, ORCA_CLI_COMMAND,
+      ORCA_USER_DATA, ORCA_USER_DATA_PATH, ORCA_CLAUDE_PROFILE_POINTER), so ORCA_AGENT_SESSION_*,
+      ORCA_STRUCTURED_SESSION, ORCA_TERMINAL_HANDLE, ORCA_CHAT_SCRATCH_DIR, ORCA_PAIRING_CODE and
+      the rest go, and the calling Claude Code session's own (CLAUDE_CODE_*, CLAUDECODE,
+      CLAUDE_PID, CLAUDE_EFFORT, CLAUDE_AGENT_SDK_VERSION, AI_AGENT). Then it adds the seven
+      Orca gives a setup script: ORCA_ROOT_PATH (the main checkout), ORCA_WORKTREE_PATH (the
+      worktree), ORCA_WORKSPACE_NAME (the worktree folder's name), CONDUCTOR_ROOT_PATH,
+      CONDUCTOR_WORKSPACE_PATH, CONDUCTOR_WORKSPACE_NAME (copies of those three) and
+      GHOSTX_ROOT_PATH (the main checkout; Orca sets no other GHOSTX_ variable).
       It does not set ORCA_WORKSPACE_ID or ORCA_WORKTREE_ID, and it runs no script set in Orca's
       repo settings (only orca.yaml's).
       It reads only the form a hand-written orca.yaml uses for the script: a top-level
@@ -97,18 +110,28 @@ run   runs the setup the way Orca's own setup runner does (Orca 1.4.277): it tak
       own git directory, which git doesn't track and `git worktree remove` deletes):
       `attempt-<n>.log` (the script's output and errors together) and `result.json`, the latest
       attempt's result (schema 1: ok, exitCode, signal, timedOut, times, paths, the script's
-      sha256, and a note naming a failure that came before the script ran), replaced whole once
-      the attempt ended. A lock in that directory lets one run at a time.
+      sha256, and a note naming a failure that came before the script ran or what stopped it),
+      replaced whole once the attempt ended. A lock in that directory lets one run at a time. The
+      setup inherits the lock's file, so the lock is held while this script or any setup process
+      still has it open: a background child that an exited setup left running, or a setup still
+      running after a SIGKILL to this script, keeps it held.
 
 The first line of `run` starts with the outcome:
   SETUP: ok                      the script exited 0, or there was nothing to run
   SETUP: FAILED <why>            an attempt failed: a nonzero exit, a kill by a signal, a
                                  timeout, a runner it couldn't write or start (its result and log
-                                 name the cause), a result it couldn't save; or this script
-                                 failed in a way it didn't foresee, perhaps before an attempt
-                                 began (the next lines say which files exist)
+                                 name the cause), `interrupted by <SIGTERM, SIGINT or SIGHUP>`
+                                 to this script (during the wait it stops the setup's group
+                                 first; one noted after the setup ended says `after the setup
+                                 ended`), an unforeseen failure while the setup ran (it stops
+                                 the group first while its leader still runs), a result it
+                                 couldn't save; or this script
+                                 failed in a way it didn't foresee,
+                                 perhaps before an attempt began (the next lines say which
+                                 files exist)
   SETUP: NOT RUN <why>           nothing ran and no attempt was saved: not a worktree's top level,
-                                 an orca.yaml it can't read, a run already in progress, a bad
+                                 an orca.yaml it can't read, a run already in progress or a
+                                 process an earlier setup left running (the lock is held), a bad
                                  argument
 The next lines say which files exist: `result:` and `log:` when they were written, or that no
 log or result was written. After a FAILED attempt come the log's last 20 lines and, as `rerun
@@ -125,6 +148,13 @@ setup's whole process group (it starts the setup in a new session of its own): S
 group, 3 s of grace, then SIGKILL to the group whether or not its leader has exited (the leader is
 reaped only after that, so the group's id can't be reused in between). A group with nothing left to
 signal (ESRCH, or EPERM as macOS answers for one left with only the unreaped leader) is skipped.
+It stops the group the same way when SIGTERM, SIGINT or SIGHUP comes to this script during the
+wait, and when it fails unforeseen while waiting and the leader still runs (an exception that
+isn't an Exception, such as SystemExit, is then raised on, with no SETUP line and no result
+saved). From just before the runner write until the handlers are put back right after the wait,
+those signals are only noted, and any of them fails the attempt. The setup
+inherits the lock's file, so a later run or resume finds the lock held while any setup process
+still has it open, after a SIGKILL to this script too.
 
 Stdlib only, Python 3.9+.
 """
@@ -152,7 +182,19 @@ FIRST_LIST_READS = 3
 KILL_GRACE = 3
 TAIL_LINES = 20
 RESULT_DIR = "dv-setup"
-DROPPED_ENV_PREFIXES = ("ORCA_AGENT_SESSION", "ORCA_STRUCTURED_SESSION")
+# Setup keeps only these of the caller's ORCA_* variables: an Orca terminal has them too (an `env`
+# in a new Orca terminal on hal, Orca 1.4.277), and their values are this host's, not a session's.
+# Every other ORCA_* variable names the calling session, chat, terminal, tab, pane, worktree or
+# connection (ORCA_AGENT_SESSION_ID, ORCA_TERMINAL_HANDLE, ORCA_CHAT_SCRATCH_DIR, ORCA_PAIRING_CODE,
+# ORCA_ENVIRONMENT, ORCA_WORKSPACE_ID, ...), so setup gets none of them.
+KEPT_ORCA_ENV = ("ORCA_APP_VERSION", "ORCA_VERSION", "ORCA_CLI_BIN_DIR", "ORCA_CLI_COMMAND",
+                 "ORCA_USER_DATA", "ORCA_USER_DATA_PATH", "ORCA_CLAUDE_PROFILE_POINTER")
+# The calling Claude Code session's own variables, which no Orca terminal has.
+DROPPED_ENV_PREFIXES = ("CLAUDE_CODE_",)
+DROPPED_ENV_NAMES = ("CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_AGENT_SDK_VERSION", "AI_AGENT")
+# The signals that end this script while a setup runs: the setup's group is stopped first.
+ENDING_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+POLL = 0.2
 ORCA = "orca"
 
 GATE_LINE = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?Worktree setup:(.*)$")
@@ -165,6 +207,8 @@ WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}")
 STATE = {"log": None, "result": None}
 # How far a start or resume got, for the catch-all in main().
 STAGE = {"stage": "checks", "path": None, "session": None}
+# The first ending signal that came while a setup ran.
+ENDING = {"sig": None}
 
 
 class NotRun(Exception):
@@ -326,8 +370,14 @@ def tail(path: str, n: int = TAIL_LINES):
     return lines[-n:]
 
 
+def kept_in_setup(name: str) -> bool:
+    if name.startswith("ORCA_"):
+        return name in KEPT_ORCA_ENV
+    return not (name.startswith(DROPPED_ENV_PREFIXES) or name in DROPPED_ENV_NAMES)
+
+
 def setup_env(root: str, worktree: str) -> dict:
-    env = {k: v for k, v in os.environ.items() if not k.startswith(DROPPED_ENV_PREFIXES)}
+    env = {k: v for k, v in os.environ.items() if kept_in_setup(k)}
     name = os.path.basename(worktree.rstrip("/"))
     env.update({
         "ORCA_ROOT_PATH": root,
@@ -369,6 +419,29 @@ def stop_group(proc) -> None:
         proc.wait(timeout=10)
     except subprocess.TimeoutExpired:
         pass
+
+
+def note_ending_signal(sig, frame) -> None:
+    if ENDING["sig"] is None:
+        ENDING["sig"] = sig
+
+
+def wait_setup(proc, timeout: int):
+    """(the leader's return code, timed out, the ending signal or None).
+
+    On a timeout, or an ending signal to this script, it stops the setup's group (stop_group)
+    before it returns, so the lock is still held while it does."""
+    deadline = time.monotonic() + timeout
+    while True:
+        left = deadline - time.monotonic()
+        if ENDING["sig"] is not None or left <= 0:
+            timed_out = ENDING["sig"] is None
+            stop_group(proc)
+            return proc.returncode, timed_out, ENDING["sig"]
+        try:
+            return proc.wait(timeout=min(POLL, left)), False, ENDING["sig"]
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def worktree_paths(worktree_arg: str):
@@ -415,7 +488,8 @@ def run(worktree_arg: str, timeout: int, me: str) -> int:
         try:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise NotRun("another setup run holds %s" % os.path.join(rdir, "lock"))
+            raise NotRun("another setup run holds %s, or a process an earlier setup started still has it "
+                         "open" % os.path.join(rdir, "lock"))
         n = 1 + sum(1 for f in os.listdir(rdir) if re.fullmatch(r"attempt-\d+\.log", f))
         log_path = os.path.join(rdir, "attempt-%d.log" % n)
         try:
@@ -444,35 +518,59 @@ def run(worktree_arg: str, timeout: int, me: str) -> int:
                           else "nothing to run: orca.yaml has no scripts.setup")
             log.write(("%s\n" % result["note"]).encode())
         else:
-            stage = "writing the runner %s" % runner
+            # From here until the handlers are put back, SIGTERM, SIGINT and SIGHUP only note the
+            # signal: during the wait, wait_setup then stops the setup's group while the lock is
+            # held, and any such signal fails the attempt, so no Manager is launched after it. The
+            # setup inherits the lock's file (pass_fds), so the lock stays held while any setup
+            # process still has it open, after this script ends too.
+            ENDING["sig"] = None
+            before = {s: signal.signal(s, note_ending_signal) for s in ENDING_SIGNALS}
             try:
-                with open(runner, "w", encoding="utf-8") as fh:
-                    fh.write("#!/usr/bin/env bash\nset -e\n" + script)
-                os.chmod(runner, 0o755)
-                result["runner"] = runner
-                stage = "starting bash"
-                proc = subprocess.Popen(["bash", runner], cwd=worktree, env=setup_env(root, worktree),
-                                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                        start_new_session=True)
-            except Exception as e:  # recorded below as this attempt's failure
-                result["note"] = "%s failed: %s" % (stage, e)
+                stage = "writing the runner %s" % runner
                 try:
-                    log.write(("%s\n" % result["note"]).encode())
-                except OSError:
-                    pass
-            else:
-                stage = "waiting for the setup"
-                try:
-                    rc = proc.wait(timeout=timeout)
-                except subprocess.TimeoutExpired:
-                    result["timedOut"] = True
-                    stop_group(proc)
-                    rc = proc.returncode
-                if rc is not None and rc < 0:
-                    result["signal"] = -rc
+                    with open(runner, "w", encoding="utf-8") as fh:
+                        fh.write("#!/usr/bin/env bash\nset -e\n" + script)
+                    os.chmod(runner, 0o755)
+                    result["runner"] = runner
+                    stage = "starting bash"
+                    proc = subprocess.Popen(["bash", runner], cwd=worktree, env=setup_env(root, worktree),
+                                            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                            start_new_session=True, pass_fds=(lock.fileno(),))
+                except Exception as e:  # recorded below as this attempt's failure
+                    result["note"] = "%s failed: %s" % (stage, e)
+                    try:
+                        log.write(("%s\n" % result["note"]).encode())
+                    except OSError:
+                        pass
                 else:
-                    result["exitCode"] = rc
-                result["ok"] = rc == 0 and not result["timedOut"]
+                    try:
+                        rc, result["timedOut"], stopped_by = wait_setup(proc, timeout)
+                    except BaseException as e:
+                        # Never leave the setup running once this script stops waiting for it. Its
+                        # leader isn't reaped yet when returncode is None, so its group id is still its own.
+                        if proc.returncode is None:
+                            stop_group(proc)
+                        if not isinstance(e, Exception):
+                            raise
+                        rc, stopped_by = proc.returncode, None
+                        result["note"] = ("this script failed unforeseen while the setup ran: %r; it stopped "
+                                          "the setup's process group" % (e,))
+                    if stopped_by is not None:
+                        result["note"] = ("interrupted by %s: this script stopped the setup's process group "
+                                          "before it ended" % signal.Signals(stopped_by).name)
+                    if rc is not None and rc < 0:
+                        result["signal"] = -rc
+                    else:
+                        result["exitCode"] = rc
+                    result["ok"] = rc == 0 and not result["timedOut"] and result["note"] is None
+            finally:
+                noted = ENDING["sig"]
+                for s, handler in before.items():
+                    signal.signal(s, handler)
+            if noted is not None and result["note"] is None:
+                # It came after the setup ended, before the handlers were put back.
+                result["note"] = "interrupted by %s after the setup ended" % signal.Signals(noted).name
+                result["ok"] = False
     result["finishedAt"] = now()
     result["seconds"] = round(time.monotonic() - t0, 1)
     try:
@@ -797,12 +895,15 @@ def start(a, me) -> int:
                 if base == a.name or re.fullmatch(re.escape(a.name) + r"-[0-9]+", base):
                     left.append(line[9:])
         except NotRun as e:
+            out("SHELL: left open: %s" % NO_SHELL_CLOSED)
             out("START: PARTLY STARTED unknown: the create failed and git worktree list can't run (%s)" % e)
             return 1
         if left:
+            out("SHELL: left open: %s" % NO_SHELL_CLOSED)
             out("START: PARTLY STARTED worktree %s, session unknown: the create failed" % ", ".join(left))
             return 1
         if timed_out:
+            out("SHELL: left open: %s" % NO_SHELL_CLOSED)
             out("START: PARTLY STARTED unknown: the create got no reply, and git worktree list shows no "
                 "worktree named %s yet; Orca may still make it, so check it again before starting anything" % a.name)
             return 1
@@ -813,6 +914,7 @@ def start(a, me) -> int:
     path = wt.get("path")
     if not isinstance(path, str) or not os.path.isdir(path):
         out("CREATE: the reply names no worktree path that exists: %r" % path)
+        out("SHELL: left open: %s" % NO_SHELL_CLOSED)
         out("START: PARTLY STARTED unknown: check git worktree list for %s" % a.name)
         return 1
     STAGE.update(stage="created", path=path)
@@ -883,6 +985,10 @@ def resume(a, me) -> int:
                             "no shell was recorded right after a worktree create in this run")
 
 
+NO_SHELL_CLOSED = ("no shell was recorded, so this run closed none; Orca's default shell may be open in any "
+                   "worktree the create made")
+
+
 def unforeseen(cmd: str, e: Exception) -> None:
     """The last line for an exception `start` or `resume` didn't foresee, true to how far it got."""
     out("this script failed unforeseen: %r" % (e,))
@@ -894,11 +1000,14 @@ def unforeseen(cmd: str, e: Exception) -> None:
     if stage == "checks":
         out("START: NOT STARTED unforeseen: %r; nothing was %s" % (e, "created" if cmd == "start" else "changed"))
     elif stage == "create":
+        out("SHELL: left open: %s" % NO_SHELL_CLOSED)
         out("START: PARTLY STARTED unknown: this script failed after the create was sent; check git worktree "
             "list and orca agent list for the ticket")
     elif stage == "created":
+        out("SHELL: left open: this script failed before the launch, so it closed no shell")
         out("START: PARTLY STARTED worktree %s, no session: this script failed before the launch" % path)
     elif stage == "launch":
+        out("SHELL: left open: this script failed during the launch, so it closed no shell")
         out("START: PARTLY STARTED worktree %s, session unknown: this script failed during the launch" % path)
     else:
         out("SHELL: close not confirmed: this script failed after the launch; the shell may still be open")

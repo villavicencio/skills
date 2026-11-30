@@ -42,6 +42,23 @@ Checked (each name below is printed with ok or FAIL):
   - nothing to run (no orca.yaml, or none under scripts) is `SETUP: ok`, with the reason
   - NOT RUN, exit 2, nothing run: an orca.yaml it can't read, a subdirectory, a directory that
     isn't a checkout, a path that doesn't exist, a held lock, a bad --timeout and bad arguments
+  - env: setup gets no ORCA_ variable but the seven an Orca terminal has with the host's values
+    (KEPT_ORCA_ENV) and the seven setup ones, none of the caller's session, chat, terminal, tab,
+    pane, worktree or connection variables, and none of the Claude Code session's own; the
+    caller's other variables are kept
+  - interrupted: SIGTERM, SIGINT and SIGHUP to `run` while setup runs stop the setup's group
+    (leader and child gone), the attempt is FAILED with the signal in its note, a second run
+    meanwhile is NOT RUN (the lock is held while the group is stopped), and the lock is free
+    afterwards; an exception while it waits stops the group and is FAILED with a saved result; a
+    SystemExit stops the group, then is raised on (no SETUP line, no result saved); a signal noted
+    after the setup ended still fails the attempt; SIGTERM, SIGINT and SIGHUP to `start` in setup
+    are PARTLY STARTED, no session, with no launch; a resume while another setup runs in the
+    worktree is NOT RUN with no second attempt and no launch
+  - the lock stays with the setup's processes: a background child left running by a setup whose
+    leader exited, and a setup still running after a SIGKILL to the script, keep it held (a run
+    meanwhile is NOT RUN), and it is free once they end
+  - every START: line but NOT STARTED comes after exactly one SHELL: line (none for NOT STARTED),
+    checked in every start and resume case
   - start: create (--setup skip, the ticket link, no agent or model), the shell recorded from
     the first terminal list, setup, then a claude chat launch, in that order, with the prompt
     passed unchanged and --model/--effort on the launch only; after a structured launch the
@@ -93,6 +110,7 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -412,6 +430,206 @@ def test_failures_after_the_log_opens():
         r.close()
 
 
+def test_setup_env():
+    """Setup gets no variable that names the calling session or terminal."""
+    dropped = ["ORCA_AGENT_SESSION_ID", "ORCA_AGENT_SESSION_SPAWN_TOKEN", "ORCA_STRUCTURED_SESSION",
+               "ORCA_TERMINAL_HANDLE", "ORCA_TAB_ID", "ORCA_PANE_KEY", "ORCA_AGENT_PANE", "ORCA_WORKSPACE_ID",
+               "ORCA_WORKTREE_ID", "ORCA_CHAT_SCRATCH_DIR", "ORCA_PAIRING_CODE", "ORCA_REMOTE_PAIRING",
+               "ORCA_ENVIRONMENT", "ORCA_ORCAD_MANAGED_ACTIVATION_ROOT", "ORCA_AGENT_HOOK_TOKEN",
+               "ORCA_SOME_LATER_ID", "CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_AGENT_SDK_VERSION",
+               "AI_AGENT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_MESSAGING_TOKEN"]
+    kept = ["ORCA_APP_VERSION", "ORCA_VERSION", "ORCA_CLI_BIN_DIR", "ORCA_CLI_COMMAND", "ORCA_USER_DATA",
+            "ORCA_USER_DATA_PATH", "ORCA_CLAUDE_PROFILE_POINTER", "KEEP_ME", "ATUIN_SESSION", "SSH_CONNECTION"]
+    setup = ["ORCA_ROOT_PATH", "ORCA_WORKTREE_PATH", "ORCA_WORKSPACE_NAME", "CONDUCTOR_ROOT_PATH",
+             "CONDUCTOR_WORKSPACE_PATH", "CONDUCTOR_WORKSPACE_NAME", "GHOSTX_ROOT_PATH"]
+    r = Repo()
+    try:
+        r.yaml('env | cut -d= -f1 | LC_ALL=C sort > "$ORCA_WORKTREE_PATH/env.names"')
+        rc, out, _ = run_script("run", "--worktree", str(r.wt), env={k: "x" for k in dropped + kept})
+        got = set((r.wt / "env.names").read_text().split())
+        check("env: the caller's session, chat, terminal and connection variables are dropped",
+              rc == 0 and not got & set(dropped), repr(sorted(got & set(dropped))))
+        check("env: the host's Orca variables and the caller's others are kept", set(kept) <= got,
+              repr(sorted(set(kept) - got)))
+        check("env: the seven setup variables are set", set(setup) <= got, repr(sorted(set(setup) - got)))
+        check("env: no ORCA_ variable but the kept and the setup ones",
+              {k for k in got if k.startswith("ORCA_")} <= set(PS.KEPT_ORCA_ENV) | set(setup),
+              repr(sorted(k for k in got if k.startswith("ORCA_"))))
+    finally:
+        r.close()
+
+
+HOLD = ('echo $$ > "$ORCA_WORKTREE_PATH/leader.pid"\n'
+        'sleep 60 &\n'
+        'echo $! > "$ORCA_WORKTREE_PATH/child.pid"\n'
+        'wait')
+
+
+def background(*args, env=None):
+    e = dict(os.environ)
+    e.update(env or {})
+    return subprocess.Popen([sys.executable, "-I", str(SCRIPT)] + list(args), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, env=e, stdin=subprocess.DEVNULL)
+
+
+def pid_in(path: Path, secs: float = 20):
+    for _ in range(int(secs * 10)):
+        try:
+            text = path.read_text().strip()
+        except OSError:
+            text = ""
+        if text:
+            return int(text)
+        time.sleep(0.1)
+    return None
+
+
+def test_interrupted():
+    """SIGTERM, SIGINT and SIGHUP to the script, or an exception, while setup runs: the setup's
+    group is stopped while the lock is still held, and the attempt is saved as FAILED."""
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        name = signal.Signals(sig).name
+        r = Repo()
+        p = None
+        try:
+            r.yaml(HOLD)
+            p = background("run", "--worktree", str(r.wt))
+            child = pid_in(r.wt / "child.pid")
+            leader = pid_in(r.wt / "leader.pid")
+            if sig == signal.SIGTERM:
+                rc, out, _ = run_script("run", "--worktree", str(r.wt))
+                check("lock: a second run while setup runs is NOT RUN", rc == 2
+                      and first(out).startswith("SETUP: NOT RUN another setup run holds"), out)
+            os.kill(p.pid, sig)
+            time.sleep(0.5)
+            rc, during, _ = run_script("run", "--worktree", str(r.wt))
+            out, _ = p.communicate(timeout=30)
+            res = r.result()
+            check("%s: the lock is held while the setup's group is stopped" % name, rc == 2
+                  and first(during).startswith("SETUP: NOT RUN another setup run holds"), during)
+            check("%s: the setup's group is stopped and the attempt is FAILED" % name, p.returncode == 1
+                  and first(out) == "SETUP: FAILED interrupted by %s: this script stopped the setup's process "
+                  "group before it ended" % name and res.get("ok") is False and name in str(res.get("note"))
+                  and child is not None and leader is not None and child_gone(child) and child_gone(leader),
+                  out + repr(res))
+            r.yaml("echo after")
+            rc, out, _ = run_script("run", "--worktree", str(r.wt))
+            check("%s: once it ended, the lock is free for the next run" % name, rc == 0
+                  and first(out) == "SETUP: ok" and r.result().get("attempt") == 2, out)
+        finally:
+            if p is not None and p.poll() is None:
+                p.kill()
+                p.wait()
+            r.close()
+    for name, exc in (("an exception", RuntimeError("boom")), ("a SystemExit", SystemExit(3))):
+        r = Repo()
+        try:
+            r.yaml(HOLD)
+            seen = {}
+
+            def failing_wait(proc, timeout, r=r, seen=seen, exc=exc):
+                seen["child"] = pid_in(r.wt / "child.pid")
+                seen["leader"] = pid_in(r.wt / "leader.pid")
+                raise exc
+
+            saved, PS.wait_setup = PS.wait_setup, failing_wait
+            buf = io.StringIO()
+            raised = None
+            try:
+                with contextlib.redirect_stdout(buf):
+                    rc = PS.main(["run", "--worktree", str(r.wt)])
+            except BaseException as e:
+                raised, rc = e, None
+            finally:
+                PS.wait_setup = saved
+            out = buf.getvalue()
+            gone = seen.get("child") and seen.get("leader") and child_gone(seen["child"]) and child_gone(seen["leader"])
+            if isinstance(exc, SystemExit):
+                check("interrupted: a SystemExit while setup runs stops its group, then is raised on",
+                      isinstance(raised, SystemExit) and gone and "SETUP:" not in out
+                      and not (r.rdir / "result.json").exists(), repr(raised) + out)
+            else:
+                res = r.result()
+                check("interrupted: an exception while setup runs stops its group and is FAILED, saved",
+                      raised is None and rc == 1 and first(out).startswith(
+                          "SETUP: FAILED this script failed unforeseen while the setup ran: RuntimeError('boom')")
+                      and res.get("ok") is False and "unforeseen" in str(res.get("note")) and gone, out + repr(res))
+        finally:
+            r.close()
+
+
+def test_lock_stays_with_the_setup():
+    """The setup inherits the lock's file, so the lock is held while any setup process runs."""
+    r = Repo()
+    child = None
+    try:
+        r.yaml('sleep 60 &\necho $! > "$ORCA_WORKTREE_PATH/child.pid"\nexit 1')
+        rc, out, _ = run_script("run", "--worktree", str(r.wt))
+        child = pid_in(r.wt / "child.pid")
+        check("lock: a setup whose leader exited with a child still running is FAILED as usual",
+              rc == 1 and first(out) == "SETUP: FAILED exit 1", out)
+        rc, out, _ = run_script("run", "--worktree", str(r.wt))
+        check("lock: that child keeps the lock, so a second run is NOT RUN", rc == 2
+              and first(out).startswith("SETUP: NOT RUN another setup run holds"), out)
+        os.kill(child, signal.SIGKILL)
+        gone = child_gone(child)
+        r.yaml("echo after")
+        rc, out, _ = run_script("run", "--worktree", str(r.wt))
+        check("lock: once that child ended, the next run runs", gone and rc == 0 and first(out) == "SETUP: ok"
+              and r.result().get("attempt") == 2, out)
+    finally:
+        if child is not None and not child_gone(child):
+            os.kill(child, signal.SIGKILL)
+        r.close()
+    r = Repo()
+    p = None
+    pids = []
+    try:
+        r.yaml(HOLD)
+        p = background("run", "--worktree", str(r.wt))
+        pids = [pid_in(r.wt / "child.pid"), pid_in(r.wt / "leader.pid")]
+        p.kill()
+        p.wait()
+        rc, out, _ = run_script("run", "--worktree", str(r.wt))
+        check("lock: after a SIGKILL to the script, the setup still running keeps the lock", rc == 2
+              and first(out).startswith("SETUP: NOT RUN another setup run holds") and None not in pids, out)
+    finally:
+        if p is not None and p.poll() is None:
+            p.kill()
+            p.wait()
+        for pid in pids:
+            if pid is not None and not child_gone(pid):
+                os.kill(pid, signal.SIGKILL)
+        r.close()
+
+
+def test_late_signal():
+    """A signal noted after the setup ended, before the handlers are put back, still fails it."""
+    r = Repo()
+    try:
+        r.yaml("echo hi")
+
+        def late_wait(proc, timeout):
+            rc = proc.wait()
+            PS.ENDING["sig"] = signal.SIGTERM
+            return rc, False, None
+
+        saved, PS.wait_setup = PS.wait_setup, late_wait
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                rc = PS.main(["run", "--worktree", str(r.wt)])
+        finally:
+            PS.wait_setup = saved
+        out = buf.getvalue()
+        res = r.result()
+        check("interrupted: a signal noted after the setup ended still fails the attempt", rc == 1
+              and first(out) == "SETUP: FAILED interrupted by SIGTERM after the setup ended"
+              and res.get("ok") is False and res.get("exitCode") == 0, out + repr(res))
+    finally:
+        r.close()
+
+
 # ---------------------------------------------------------------- start and resume (fake orca)
 
 FAKE_ORCA = r'''#!%s
@@ -591,9 +809,16 @@ def last(out: str) -> str:
 
 
 def one_start(out: str, want: str) -> bool:
-    """Exactly one START: line, it is the last line, and it starts with want."""
-    starts = [line for line in out.split("\n") if line.startswith("START:")]
-    return len(starts) == 1 and last(out) == starts[0] and starts[0].startswith(want)
+    """Exactly one START: line, it is the last line, and it starts with want. Before it, exactly
+    one SHELL: line, except after NOT STARTED, which created nothing and prints none."""
+    lines = out.split("\n")
+    starts = [i for i, line in enumerate(lines) if line.startswith("START:")]
+    shells = [i for i, line in enumerate(lines) if line.startswith("SHELL:")]
+    if len(starts) != 1 or last(out) != lines[starts[0]] or not lines[starts[0]].startswith(want):
+        return False
+    if lines[starts[0]].startswith("START: NOT STARTED"):
+        return not shells
+    return len(shells) == 1 and shells[0] < starts[0]
 
 
 CLOSED = ["worktree create", "terminal list", "agent launch", "terminal list", "terminal close", "terminal list"]
@@ -1015,6 +1240,56 @@ def test_resume_refusals():
         c.close()
 
 
+def test_start_interrupted():
+    """SIGTERM, SIGINT and SIGHUP to start while setup runs, and a resume while another setup runs there."""
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        name = signal.Signals(sig).name
+        c = StartCase(setup=HOLD)
+        p = None
+        try:
+            p = background(*c.start_args(), env=c.env())
+            child = pid_in(c.wt / "child.pid")
+            os.kill(p.pid, sig)
+            out, _ = p.communicate(timeout=30)
+            check("start, %s in setup: no Manager, PARTLY STARTED, its group stopped" % name, p.returncode == 1
+                  and "SETUP: FAILED interrupted by %s" % name in out and "SHELL: left open: setup did not pass" in out
+                  and one_start(out, "START: PARTLY STARTED worktree %s, no session: setup did not pass" % c.wt)
+                  and "agent launch" not in c.names() and child is not None and child_gone(child),
+                  out + repr(c.names()))
+        finally:
+            if p is not None and p.poll() is None:
+                p.kill()
+                p.wait()
+            c.close()
+    hold = 'if [ -e "$ORCA_ROOT_PATH/../hold" ]; then\n' + "\n".join("  " + x for x in HOLD.split("\n")) + "\nelse\n  exit 1\nfi"
+    c = StartCase(setup=hold)
+    p = None
+    try:
+        rc, out, _ = c.start()
+        (c.root / "hold").write_text("x")
+        p = background("run", "--worktree", str(c.wt), env=c.env())
+        child = pid_in(c.wt / "child.pid")
+        c.clear()
+        rc, out, _ = c.resume()
+        rdir = Path(subprocess.check_output(["git", "-C", str(c.wt), "rev-parse", "--absolute-git-dir"],
+                                            text=True).strip()) / "dv-setup"
+        logs = sorted(x.name for x in rdir.glob("attempt-*.log"))
+        check("resume while another setup runs there: no second setup and no launch", rc == 1
+              and "SETUP: NOT RUN another setup run holds" in out
+              and one_start(out, "START: PARTLY STARTED worktree %s, no session: setup did not pass" % c.wt)
+              and "agent launch" not in c.names() and logs == ["attempt-1.log", "attempt-2.log"]
+              and child is not None and p.poll() is None, out + repr(logs) + repr(c.names()))
+        os.kill(p.pid, signal.SIGTERM)
+        p.communicate(timeout=30)
+        check("resume while another setup runs there: that setup is then stopped by its own SIGTERM",
+              child is not None and child_gone(child))
+    finally:
+        if p is not None and p.poll() is None:
+            p.kill()
+            p.wait()
+        c.close()
+
+
 def test_nothing_to_run():
     r = Repo()
     try:
@@ -1082,6 +1357,10 @@ def main() -> int:
     test_failure_and_retry()
     test_timeout()
     test_failures_after_the_log_opens()
+    test_setup_env()
+    test_interrupted()
+    test_lock_stays_with_the_setup()
+    test_late_signal()
     test_nothing_to_run()
     test_not_run()
     test_main_checkout()
@@ -1091,6 +1370,7 @@ def main() -> int:
     test_start_not_started()
     test_start_failures()
     test_resume_refusals()
+    test_start_interrupted()
     print()
     if failures:
         print("%d FAILED: %s" % (len(failures), ", ".join(failures)))

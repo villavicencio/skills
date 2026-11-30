@@ -44,10 +44,13 @@ start runs the whole start, in this order, and stops at the first step that fail
          show only the recorded handle, with the new worktree as its worktreePath; then
          `orca terminal close --terminal <handle> --json` (no --tab), whose reply must name that
          handle with `ptyKilled` true; then a whole re-list must show no terminal in the
-         worktree. With no recorded handle, or a list that shows another terminal or can't be
-         read, the shell is left open; after the close was sent, a reply or re-list that doesn't
-         confirm it is reported as not confirmed. An unforeseen failure in that step is "left
-         open" before the close was sent and "not confirmed" after.
+         worktree. With no recorded handle, a list that shows another terminal or can't be
+         read, or a recorded handle or listed tabId that is also an identifier this run
+         created or received (the create's worktree id or instance id; the launch's session
+         id, handle, tab or operation id), the shell is left open; after the close was sent, a
+         reply or re-list that doesn't confirm it is reported as not confirmed. An unforeseen
+         failure in that step is "left open" before the close was sent and "not confirmed"
+         after.
       Every exit path prints exactly one `START:` line, as the last line, except a run that is
       interrupted (KeyboardInterrupt, or a signal that kills the script):
         START: started worktree <path>, chat <session id>
@@ -616,8 +619,13 @@ def record_shell(path):
     return rows[0]["handle"], None
 
 
-def close_default_shell(path, handle, why_none):
-    """Director decision Q4. The SHELL line's text; never raises."""
+def close_default_shell(path, handle, why_none, run_ids=None):
+    """Director decision Q4. The SHELL line's text; never raises.
+
+    run_ids names every identifier this run created or received (the create's worktree id and
+    instance id; the launch's session id, handle, tab and operation id): if the recorded handle
+    or the shell's listed tabId is any of them, the close could end what this run started, so the
+    shell is left open."""
     sent = False
     try:
         if not handle:
@@ -630,6 +638,13 @@ def close_default_shell(path, handle, why_none):
         if not same_path(rows[0].get("worktreePath"), path):
             return "left open: after the launch, %s's worktreePath is %r, not %s" % (
                 handle, rows[0].get("worktreePath"), path)
+        tab = rows[0].get("tabId")
+        targets = [("handle", handle)] + ([("tab", tab)] if isinstance(tab, str) and tab else [])
+        for name, value in (run_ids or {}).items():
+            for what, mine in targets:
+                if isinstance(value, str) and value == mine:
+                    return ("left open: the shell's %s %s is also the %s, so closing it could end what "
+                            "this run started" % (what, mine, name))
         sent = True
         res, err, _, _ = orca_json(["terminal", "close", "--terminal", handle])
         out("close reply: %s" % (err or json.dumps(res)))
@@ -700,7 +715,7 @@ def resume_command(a, me, path, retry_launch=None):
     return " ".join(shlex.quote(x) for x in cmd)
 
 
-def launch_and_shell(a, path, prompt, me, shell_handle, shell_why):
+def launch_and_shell(a, path, prompt, me, shell_handle, shell_why, created=None):
     args = ["agent", "launch", "--agent", "claude", "--worktree", "path:" + path,
             "--surface", "chat", "--prompt", prompt]
     if a.model:
@@ -736,7 +751,10 @@ def launch_and_shell(a, path, prompt, me, shell_handle, shell_why):
         out("START: PARTLY STARTED worktree %s, session unknown: the structured launch reply names no session" % path)
         return 1
     STAGE.update(stage="launched", session=sid)
-    out("SHELL: " + close_default_shell(path, shell_handle, shell_why))
+    run_ids = dict(created or {})
+    run_ids.update({"launch's session id": sid, "launch's handle": outcome.get("handle"),
+                    "launch's tab": outcome.get("tabId"), "launch's operation id": find_key(res, "operationId")})
+    out("SHELL: " + close_default_shell(path, shell_handle, shell_why, run_ids))
     out("START: started worktree %s, chat %s" % (path, sid))
     return 0
 
@@ -804,7 +822,8 @@ def start(a, me) -> int:
     code = setup_step(a, path, me)
     if code is not None:
         return code
-    return launch_and_shell(a, path, prompt, me, shell_handle, shell_why)
+    return launch_and_shell(a, path, prompt, me, shell_handle, shell_why,
+                            {"create's worktree id": wt.get("id"), "create's instance id": wt.get("instanceId")})
 
 
 def resume(a, me) -> int:

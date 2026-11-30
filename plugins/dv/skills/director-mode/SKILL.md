@@ -1635,14 +1635,17 @@ With a pilot setting whose comment read back as the latest pilot comment, add
     handle (`shell recorded right after the create:`). A whole list that is still empty is read
     again, up to three reads 1 s apart.
   - After `SETUP: ok` and a `structured` launch with a session, a whole list must show only that
-    handle, with the new worktree as its `worktreePath`. Then `orca terminal close --terminal <handle> --json`, without `--tab` (on Orca
+    handle, with the new worktree as its `worktreePath`, and neither the handle nor that row's
+    `tabId` may be an identifier the run created or received: the create's worktree id or
+    instance id, or the launch's session id, handle, tab or operation id (closing it could end the
+    Manager). Then `orca terminal close --terminal <handle> --json`, without `--tab` (on Orca
     1.4.277 a `--tab` close replied `ptyKilled` false even for a shell it ended, VIL-1325), whose
     reply must name the handle with `ptyKilled` true, and a whole re-list must show no terminal
     in the worktree.
   - Its `SHELL:` line says `closed <handle>: …` when all of that held. It says `left open: <why>`
-    when no handle was recorded, a list showed another terminal or couldn't be read, setup did not
-    pass, the launch failed or wasn't a `structured` chat with a session, or the script failed
-    unforeseen before sending the close; and `close not confirmed: <why>` when it sent the close
+    when no handle was recorded, a list showed another terminal or couldn't be read, the handle or
+    its tab was one of the run's own identifiers, setup did not pass, the launch failed or wasn't
+    a `structured` chat with a session, or the script failed unforeseen before sending the close; and `close not confirmed: <why>` when it sent the close
     and the reply or the re-list didn't confirm it, or it failed unforeseen after sending it (the
     shell may still be open).
     A closed shell was opened, then closed; it was not "not opened". A `resume` makes no create,

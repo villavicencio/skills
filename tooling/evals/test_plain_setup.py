@@ -53,6 +53,9 @@ Checked (each name below is printed with ok or FAIL):
     the second list shows another terminal, the handle with another worktreePath, or can't be read,
     and for a launch that isn't a chat; not confirmed for ptyKilled false, a reply naming another
     handle, a re-list that still shows it, shows another terminal or can't be read
+  - the shell (Q4), no close sent: left open when the recorded handle or the listed tabId is
+    also the launch's session id, handle, tab or operation id, or the create's worktree id or
+    instance id (each of the twelve pairs)
   - the START: contract, one true last line on every path: an ok launch reply with no outcome,
     an outcome with no kind, a structured one with no or an empty sessionId (PARTLY STARTED,
     session unknown); argument errors for start (no --ticket, an unknown option, --help, a
@@ -445,7 +448,9 @@ if cmd == "worktree create":
         reply({"ok": False, "error": {"code": "boom", "message": "create failed"}}, 1)
     if sc.get("create_no_path"):
         reply({"ok": True, "result": {"worktree": {"linkedLinearIssue": opt("--linear-issue")}}})
-    reply({"ok": True, "result": {"worktree": {"path": path, "linkedLinearIssue": opt("--linear-issue")}}})
+    wt = {"id": "repo-1::" + path, "instanceId": "inst-1", "path": path, "linkedLinearIssue": opt("--linear-issue")}
+    wt.update(sc.get("create_ids", {}))
+    reply({"ok": True, "result": {"worktree": wt}})
 if cmd == "agent launch":
     time.sleep(sc.get("sleep_launch", 0))
     with open(log + ".prompt", "w") as fh:
@@ -687,6 +692,32 @@ def test_start():
               and launch[launch.index("--effort") + 1] == "high" and "--model" not in create, repr(c.calls()))
     finally:
         c.close()
+
+
+def test_start_close_ids():
+    """Q4: no close when the shell's handle or listed tab is any identifier this run created or received."""
+    base = {"kind": "structured", "sessionId": "sess-1", "handle": "structured-agent-session-sess-1",
+            "tabId": "structured-agent-session-sess-1"}
+    for what, target in (("handle", "term_shell"), ("tab", "tab_shell")):
+        for name, scen in [
+            ("launch's session id", dict(launch_result={"outcome": dict(base, sessionId=target), "operationId": "op-1"})),
+            ("launch's handle", dict(launch_result={"outcome": dict(base, handle=target), "operationId": "op-1"})),
+            ("launch's tab", dict(launch_result={"outcome": dict(base, tabId=target), "operationId": "op-1"})),
+            ("launch's operation id", dict(launch_result={"outcome": base, "operationId": target})),
+            ("create's worktree id", dict(create_ids={"id": target})),
+            ("create's instance id", dict(create_ids={"instanceId": target})),
+        ]:
+            c = StartCase(**scen)
+            try:
+                rc, out, _ = c.start()
+                sid = target if name == "launch's session id" else "sess-1"
+                want = "SHELL: left open: the shell's %s %s is also the %s, so closing it could end" % (what, target, name)
+                check("start, shell: its %s is the %s, no close" % (what, name), rc == 0 and want in out
+                      and one_start(out, "START: started worktree %s, chat %s" % (c.wt, sid))
+                      and c.names() == ["worktree create", "terminal list", "agent launch", "terminal list"],
+                      out + repr(c.names()))
+            finally:
+                c.close()
 
 
 def test_start_contract():
@@ -1055,6 +1086,7 @@ def main() -> int:
     test_not_run()
     test_main_checkout()
     test_start()
+    test_start_close_ids()
     test_start_contract()
     test_start_not_started()
     test_start_failures()

@@ -35,7 +35,10 @@ Skills-only pilot on 2026-11-29. VIL-1325.
     be read. Right after the create, before setup, a whole list must show exactly one terminal,
     whose `worktreePath` is the new worktree: its handle is recorded (an empty list is read again,
     up to three reads 1 s apart). After `SETUP: ok` and a `structured` launch with a session, a
-    whole list must show only that handle, with the new worktree as its `worktreePath`; then `orca terminal close --terminal <handle> --json`
+    whole list must show only that handle, with the new worktree as its `worktreePath`, and
+    neither the handle nor its listed `tabId` may be an identifier the run created or received
+    (the create's worktree id or instance id; the launch's session id, handle, tab or operation
+    id), so the close can't end the Manager; then `orca terminal close --terminal <handle> --json`
     without `--tab`, whose reply must show `ptyKilled` true for it, and a whole re-list must show
     no terminal in the worktree. The `SHELL:` line says `closed`, `left open: <why>` (before the
     close was sent) or `close not confirmed: <why>` (after it, an unforeseen failure after it

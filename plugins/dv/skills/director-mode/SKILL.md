@@ -1586,7 +1586,8 @@ With a pilot setting whose comment read back as the latest pilot comment, add
 
 - The script first checks, changing nothing: the name and the ticket id have their forms,
   `--model` and `--effort` come together as one word each, the prompt file holds a prompt (not
-  empty, no NUL), the Orca CLI can be found, and `--repo` is the main checkout with its gate on.
+  empty, no NUL), the Orca CLI can be found, `--repo` is the main checkout with its gate on, and
+  `git worktree list --porcelain` there can be read, so it knows the worktrees before the create.
   Only then does it create the worktree (`orca worktree create … --linear-issue VIL-N --setup
   skip --json`, with no agent), take the new worktree's lock (below) and hold it to its end,
   record the default shell (below), run the setup there, and, only on `SETUP: ok`, launch the
@@ -1603,25 +1604,31 @@ With a pilot setting whose comment read back as the latest pilot comment, add
     pass" below. `…, no session: this script failed before the launch` is an unforeseen failure
     after the create, and `…, no session: another setup run holds …` (or `can't use …`, when the
     lock's file can't be opened) a lock it couldn't take right after the create: either way the
-    worktree has no session; tell me.
+    worktree has no session; tell me. `…, no session: the new worktree's main checkout is …` (or
+    a path that isn't a checkout's top level) means the create reply named a folder that isn't
+    this repo's new worktree: it isn't this start's, so touch nothing there and tell me.
   - `START: PARTLY STARTED worktree <path>, session unknown: …`: a create that failed but left a
-    worktree, a launch that failed or got no reply in time, or a launch reply with no outcome or
-    a `structured` one that names no session, or an unforeseen failure during the launch. Report
-    it as 2b reports its failure. Only after a lost launch reply whose error carried an operation
-    id does the output give a `relaunch after a lost reply:` command (`resume … --retry-launch
-    <operationId>`): run it in one shell call, after the same `PF` lines with the same prompt
-    (`PF` doesn't carry over between calls); never start again as a fresh start. With no such
-    line, relaunch nothing: run `"${ORCA_CLI_COMMAND:-orca}" agent list --worktree "path:<path>"
-    --json` and tell me what it shows (each session it lists with its id, none, or a reply that
-    can't be read).
-  - `START: PARTLY STARTED unknown: …` (a create with no reply in time, one whose reply names no
-    worktree, a failed create when `git worktree list` can't run, or an unforeseen failure after
-    the create was sent): check `git worktree list` and `orca agent list` for the ticket, and tell me what
-    they show.
+    worktree new since that list under the name asked for, a launch that failed or got no reply in
+    time, or a launch reply with no outcome or a `structured` one that names no session, or an
+    unforeseen failure during the launch. Report it as 2b reports its failure. Only after a lost
+    launch reply whose error carried an operation id does the output give a `relaunch after a lost
+    reply:` command (`resume … --retry-launch <operationId>`): run it in one shell call, after the
+    same `PF` lines with the same prompt (`PF` doesn't carry over between calls); never start again
+    as a fresh start. With no such line, relaunch nothing: run `"${ORCA_CLI_COMMAND:-orca}" agent
+    list --worktree "path:<path>" --json` and tell me what it shows (each session it lists with its
+    id, none, or a reply that can't be read).
+  - `START: PARTLY STARTED unknown: …` (a create with no reply in time or none it can read, one
+    whose reply names no worktree, a worktree that was there before the create or a folder under
+    another name, a failed create when the worktree list after it can't be read, or an unforeseen
+    failure after the create was sent): touch nothing it names; check `git worktree list` and `orca
+    agent list` for the ticket, and tell me what they show.
   - `START: NOT STARTED <check>: …`: nothing was created. Its check is an input or a check
     that ran before the create (fix the input it names if it is yours, the name or the prompt,
-    otherwise tell me), or `create`: `orca worktree create` failed and `git worktree list` shows
-    no worktree for the name (report its `CREATE:` line, as 2b reports a failed create), or
+    otherwise tell me), or `snapshot` (`git worktree list` couldn't be read before the create, so
+    nothing was created: tell me), or `create`: `orca worktree create` failed and `git worktree
+    list` shows no new worktree for the name since the list before it (report its `CREATE:` line,
+    as 2b reports a failed create; a worktree of that name that was already there is not this
+    start's), or
     `arguments` (a bad or missing argument: fix the command), or `unforeseen` (the script failed
     in the checks: tell me), or, for a `resume`, `lock` (another start, resume or setup run in
     that worktree, or a process an earlier setup left running, holds its lock: start nothing
@@ -1690,15 +1697,18 @@ With a pilot setting whose comment read back as the latest pilot comment, add
   - `SETUP: NOT RUN <why>`: nothing ran, and the script says no log or result was written for
     that run, so there are none to report. The cause it names comes first: another setup run,
     or a process an earlier setup left running, holds the lock (wait for it to end and read the
-    result; if nothing ends, tell me), or an `orca.yaml` it can't read (this
-    repo's opt-in can't run until `orca.yaml` changes: tell me), or anything else (tell me).
+    result; if nothing ends, tell me), or an `orca.yaml` it can't read (it reads only this form:
+    `scripts:` at column 0 with one `setup: |` or `|-` block under it, among blank and comment
+    lines; this repo's opt-in can't run until `orca.yaml` changes: tell me), or anything else
+    (tell me).
   - The retry is mine to ask for, once the cause is fixed: the `retry once the cause is fixed:`
     command the output printed (`plain_setup.py resume --worktree <path> --ticket VIL-N
     --prompt-file <file>`, with the pilot flags of the latest pilot comment, taken as 2c takes
     them), run in one shell call after the same `PF` lines. Changing nothing first, it checks the
     inputs and finds the worktree's top level, then takes the worktree's lock and holds it to its
-    end (`NOT STARTED lock: …` when it can't), then checks the gate, that Orca gives that worktree this ticket's link and this repo, and that
-    `orca agent list` lists no agent there (a list it can read: every row names its session); then
+    end (`NOT STARTED lock: …` when it can't), then checks the gate, that Orca gives that
+    worktree this ticket's link and this repo, and that `orca agent list` lists no agent there (a
+    list it can read: every row names its session, and it says it is whole); then
     it reruns setup in the same worktree and launches only on `SETUP: ok`, with the same last
     lines as `start`. It creates no worktree, so step 1's
     checks don't run again. The `rerun setup only:` line after a failed attempt reruns setup with

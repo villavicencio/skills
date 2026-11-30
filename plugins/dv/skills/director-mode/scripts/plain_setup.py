@@ -26,12 +26,20 @@ start runs the whole start, in this order, and stops at the first step that fail
       1. checks that change nothing, in this order: --name is lowercase letters, digits and
          hyphens; --ticket is one ticket id; --model and --effort come together, each one word;
          --timeout is 1 to 240; the prompt file holds a prompt (not empty, no NUL); the Orca CLI
-         can be found; --repo is a main checkout; its gate is on.
+         can be found; --repo is a main checkout; its gate is on; and `git worktree list
+         --porcelain` there can be read (its first line `worktree <the main checkout>`), which
+         records the worktrees before the create (`NOT STARTED snapshot: ...` when it can't).
       2. `orca worktree create --repo path:<repo> --name <name> --linear-issue <ticket>
-         --setup skip --json`, with no agent. Right after it, the new worktree's lock (see
-         `run`), held to the end, so steps 3 to 6 run with no other start, resume or run there
-         between them;
-         a lock it can't take is `PARTLY STARTED worktree <path>, no session`.
+         --setup skip --json`, with no agent. A failed create reports as left behind only the
+         worktrees named <name> or <name>-<n> that are new since that list; with none and an
+         error reply, `NOT STARTED create: ...`; with none and no reply it can read (none in
+         time, no JSON, or a CLI that couldn't run), or a list after it that can't be read,
+         `PARTLY STARTED unknown`. A create reply's path must be a folder that is
+         new since that list, named <name> or <name>-<n>, and a checkout of this main checkout;
+         otherwise the run touches nothing there and ends `PARTLY STARTED`. Right after it, the
+         new worktree's lock (see `run`), held to the end, so steps 3 to 6 run with no other
+         start, resume or run there between them; a lock it can't take is `PARTLY STARTED
+         worktree <path>, no session`.
       3. the default shell's handle, recorded right after the create and before setup (Director
          decision Q4): `orca terminal list --worktree path:<path> --json` must be whole (the same
          test as `terminals()` in SKILL.md: every row has a handle, `truncated` false,
@@ -81,12 +89,15 @@ resume is the retry in a worktree `start` made, after a setup that did not pass.
       no change: the inputs as `start` does; the worktree is a checkout's top level whose main
       checkout's gate is on; `orca worktree show` gives that path, this ticket as its Linear link
       and the main checkout's repoId; and `orca agent list --worktree path:<path> --json` lists no
-      agent (a list whose every row names its session, as `agents()` in SKILL.md tests; any other
-      is "can't be read"). Then setup (`run`, at most 240 s), and only on `SETUP: ok` the launch
+      agent (a list whose every row names its session, as `agents()` in SKILL.md tests, that also
+      says it is whole: `truncated` false and `hostScope.omittedHostIds` []; any other is "can't
+      be read"). Then setup (`run`, at most 240 s), and only on `SETUP: ok` the launch
       as `start`'s step 5. It records no shell (it makes no create), so the default shell stays
       open. With --retry-launch <operationId> (after a lost launch reply) it skips the agent list
-      and the setup, needs the worktree's saved result to be a passing one, and passes
-      --retry-launch to the launch. Same last lines and exit codes as `start`, ending
+      and the setup, needs the worktree's saved result to be this worktree's passing schema-1
+      result (`ok` true, `schema` 1, `worktree` this worktree), and passes --retry-launch to the
+      launch. A lost launch reply prints its `relaunch after a lost reply:` command only for an
+      operation id of one word (a letter or digit, then up to 63 letters, digits or ._:-). Same last lines and exit codes as `start`, ending
       `nothing was changed` where `start` ends `nothing was created`.
 
 run   runs the setup the way Orca's own setup runner does (Orca 1.4.277): it takes
@@ -106,13 +117,20 @@ run   runs the setup the way Orca's own setup runner does (Orca 1.4.277): it tak
       GHOSTX_ROOT_PATH (the main checkout; Orca sets no other GHOSTX_ variable).
       It does not set ORCA_WORKSPACE_ID or ORCA_WORKTREE_ID, and it runs no script set in Orca's
       repo settings (only orca.yaml's).
-      It reads only the form a hand-written orca.yaml uses for the script: a top-level
-      `scripts:` key, and under it `setup: |` or `setup: |-` followed by the script's lines,
-      indented further. Any other form of `scripts` or `setup` (a plain or quoted scalar, `>`,
-      an indentation indicator, a flow mapping, a script that starts with `#!`) is NOT RUN, and
-      so is a file with a nonblank line anywhere in it, under `scripts` or not, whose indentation
-      holds a tab or other non-space whitespace: the script never guesses at what Orca would run. No orca.yaml, no
-      `scripts.setup`, or an empty one means nothing to run, as for Orca.
+      It reads orca.yaml against an allowlist, the one form a hand-written orca.yaml for setup
+      uses, in this order: blank and comment lines; `scripts:` at column 0, once; blank and
+      comment lines; one key under it, `setup: |` or `setup: |-`, indented with spaces; the
+      script, its lines indented further than that key, with blank lines; then blank and comment
+      lines to the end (a comment may follow each key, after a space). Indentation is spaces
+      only. Every other file is NOT RUN: any other key at any level, `scripts` or `setup` in any
+      other form or place (quoted, flow, indented, a plain, folded or `|+` scalar, an
+      indentation indicator, no space before a comment or before `|`), a document marker, a
+      byte-order mark, a script that starts with `#!`, a script line indented less than its
+      first, or a nonblank line whose indentation holds a tab or other non-space whitespace: the script never guesses at
+      what Orca would run. Nothing to run (`SETUP: ok`) has three forms only, each one Orca runs
+      nothing from either: no orca.yaml in the worktree when its HEAD has none either (one in
+      HEAD but missing from the worktree is NOT RUN); a file of blank and comment lines only; a
+      `setup: |` block with no script line.
       Each run that gets past its checks is one attempt in `<git dir>/dv-setup/` (the worktree's
       own git directory, which git doesn't track and `git worktree remove` deletes):
       `attempt-<n>.log` (the script's output and errors together) and `result.json`, the latest
@@ -152,7 +170,7 @@ give setup at most 240 s (--timeout, 1 to 240) and each orca call 30 s; a start 
 eight orca calls (create, up to three terminal lists, launch, list, close, re-list) and a resume
 four, so setup and the orca calls together take under 9 minutes. An orca call with no reply in
 time counts as failed: a create with no reply is `PARTLY STARTED unknown` when git shows no
-worktree for the name, since Orca may still make it. On timeout the script stops the
+new worktree for the name, since Orca may still make it. On timeout the script stops the
 setup's whole process group (it starts the setup in a new session of its own): SIGTERM to the
 group, 3 s of grace, then SIGKILL to the group whether or not its leader has exited (the leader is
 reaped only after that, so the group's id can't be reused in between). A group with nothing left to
@@ -275,8 +293,24 @@ def is_blank_or_comment(line: str) -> bool:
     return s == "" or s.startswith("#")
 
 
+# A comment after a key needs a space before its `#`, as in YAML; `setup:` needs one before `|`.
+SCRIPTS_KEY = re.compile(r"scripts:(?: +#.*| *)")
+SETUP_KEY = re.compile(r"( +)setup: +(\|-?)(?: +#.*| *)")
+
+
 def read_setup_script(text: str):
-    """The script orca.yaml's `scripts.setup` holds, None when it has none, or NotRun."""
+    """The script orca.yaml's `scripts.setup` holds, None when the file holds none, or NotRun.
+
+    An allowlist. The only form it reads is, in this order: blank and comment lines; `scripts:`
+    at column 0, once; blank and comment lines; one key under it, `setup: |` or `setup: |-`,
+    indented with spaces; the script, every line of it indented further than that key, with
+    blank lines; and blank and comment lines to the end of the file (a comment may follow each
+    key, after a space). Its lines' indentation is spaces only, and no script line is indented
+    less than its first. A file of blank and comment lines only holds no
+    setup, and neither does a `setup: |` block with no script line: Orca runs nothing from
+    either, so None. Every other file is NotRun, a file that has other keys, puts `scripts` or
+    `setup` in any other form or place, or has anything else that isn't blank or a comment
+    included: this script never guesses at what Orca would run."""
     lines = text.replace("\r\n", "\n").split("\n")
     for i, line in enumerate(lines):
         # Indentation is spaces only: a tab, or other whitespace, anywhere in a nonblank line's
@@ -286,54 +320,38 @@ def read_setup_script(text: str):
         if line.strip() and lead.strip(" "):
             raise NotRun("orca.yaml line %d is indented with %s, not spaces only" % (
                 i + 1, "a tab" if "\t" in lead else "whitespace other than spaces"))
-    tops = [i for i, line in enumerate(lines)
-            if line and not line[0].isspace() and not line.startswith("#")
-            and re.match(r"^['\"]?scripts['\"]?\s*:", line)]
-    if not tops:
+    n, i = len(lines), 0
+    while i < n and is_blank_or_comment(lines[i]):
+        i += 1
+    if i == n:
         return None
-    if len(tops) > 1:
-        raise NotRun("orca.yaml has `scripts` twice")
-    top = tops[0]
-    if not re.fullmatch(r"scripts:\s*(#.*)?", lines[top]):
-        raise NotRun("orca.yaml line %d: `scripts` is not a plain mapping key" % (top + 1))
-    # The `scripts` block: the lines after it up to the next top-level line.
-    end = len(lines)
-    for j in range(top + 1, len(lines)):
-        if lines[j] and not lines[j][0].isspace() and not lines[j].startswith("#"):
-            end = j
-            break
-    block = list(range(top + 1, end))
-    content = [j for j in block if not is_blank_or_comment(lines[j])]
-    if not content:
-        return None
-    child = indent_of(lines[content[0]])
-    keys = []
-    for j in content:
-        ind = indent_of(lines[j])
-        if ind < child:
-            raise NotRun("orca.yaml line %d is indented less than the keys under `scripts`" % (j + 1))
-        if ind == child:
-            keys.append(j)
-    setup = [j for j in keys if re.match(r"^\s*['\"]?setup['\"]?\s*:", lines[j])]
-    if not setup:
-        return None
-    if len(setup) > 1:
-        raise NotRun("orca.yaml has `scripts.setup` twice")
-    k = setup[0]
-    m = re.fullmatch(r"\s*setup:\s*(\|-?)\s*(#.*)?", lines[k])
+    if not SCRIPTS_KEY.fullmatch(lines[i]):
+        raise NotRun("orca.yaml line %d: this script reads only a file whose first line that isn't blank or "
+                     "a comment is `scripts:` at column 0, and this line isn't" % (i + 1))
+    i += 1
+    while i < n and is_blank_or_comment(lines[i]):
+        i += 1
+    m = SETUP_KEY.fullmatch(lines[i]) if i < n else None
     if not m:
-        raise NotRun("orca.yaml line %d: scripts.setup is not a `|` or `|-` block (this script "
-                     "reads no other form)" % (k + 1))
+        raise NotRun("orca.yaml line %d: the one key this script reads under `scripts:` is `setup: |` or "
+                     "`setup: |-`, indented with spaces, and this line isn't" % min(i + 1, n))
+    key = len(m.group(1))
+    i += 1
     # The block scalar: the lines after the key that are blank or indented past the key.
     body = []
-    for j in range(k + 1, end):
-        line = lines[j]
+    while i < n:
+        line = lines[i]
         if line.strip() == "":
             body.append("")
-            continue
-        if indent_of(line) <= child:
+        elif indent_of(line) <= key:
             break
-        body.append(line)
+        else:
+            body.append(line)
+        i += 1
+    for j in range(i, n):
+        if not is_blank_or_comment(lines[j]):
+            raise NotRun("orca.yaml line %d: after scripts.setup's block this script reads only blank and "
+                         "comment lines, and this line is neither" % (j + 1))
     nonblank = [line for line in body if line.strip()]
     if not nonblank:
         return None
@@ -349,8 +367,6 @@ def read_setup_script(text: str):
     while lines_out and lines_out[-1] == "":
         lines_out.pop()
     script = "\n".join(lines_out) + "\n"
-    if not script.strip():
-        return None
     if script.lstrip().startswith("#!"):
         raise NotRun("scripts.setup starts with a `#!` line, which Orca's runner rewrites; this "
                      "script doesn't run that form")
@@ -513,6 +529,9 @@ def run(worktree_arg: str, timeout: int, me: str, held=None) -> int:
             raw = None
         except OSError as e:
             raise NotRun("orca.yaml can't be read: %s" % e)
+        if raw is None and git(["ls-tree", "--name-only", "HEAD", "--", "orca.yaml"], worktree).strip():
+            # Nothing to run only when the checkout's HEAD has no orca.yaml either.
+            raise NotRun("orca.yaml is in the worktree's HEAD but missing from the worktree")
         script = None
         if raw is not None:
             try:
@@ -546,7 +565,7 @@ def run(worktree_arg: str, timeout: int, me: str, held=None) -> int:
         if script is None:
             result.update(ok=True, exitCode=0,
                           note="nothing to run: no orca.yaml" if raw is None
-                          else "nothing to run: orca.yaml has no scripts.setup")
+                          else "nothing to run: orca.yaml holds no setup script")
             log.write(("%s\n" % result["note"]).encode())
         else:
             # From here until the handlers are put back, SIGTERM, SIGINT and SIGHUP only note the
@@ -856,7 +875,7 @@ def launch_and_shell(a, path, prompt, me, shell_handle, shell_why, created=None)
     if err:
         out("LAUNCH: FAILED %s" % err)
         op = find_key(reply, "operationId")
-        if op:
+        if op and WORD.fullmatch(op):
             out("relaunch after a lost reply: " + resume_command(a, me, path, op))
         out("SHELL: left open: no launch")
         out("START: PARTLY STARTED worktree %s, session unknown: the launch failed" % path)
@@ -900,6 +919,21 @@ def setup_step(a, path, me, lock):
     return 1
 
 
+def worktree_snapshot(main_path: str) -> set:
+    """The real paths `git worktree list --porcelain` gives for the main checkout, or NotRun
+    unless its output is the expected form: its first line `worktree <the main checkout>`."""
+    text = git(["worktree", "list", "--porcelain"], main_path)
+    lines = text.splitlines()
+    if not lines or lines[0] != "worktree " + main_path:
+        raise NotRun("git worktree list --porcelain doesn't start with `worktree %s`" % main_path)
+    return {os.path.realpath(line[9:]) for line in lines if line.startswith("worktree ")}
+
+
+def named(path: str, name: str) -> bool:
+    base = os.path.basename(path.rstrip("/"))
+    return base == name or bool(re.fullmatch(re.escape(name) + r"-[0-9]+", base))
+
+
 def start(a, me) -> int:
     try:
         prompt = check_inputs(a, need_name=True)
@@ -912,35 +946,40 @@ def start(a, me) -> int:
         if main_path != root:
             raise NotRun("repo: %s is a linked worktree, not the main checkout %s" % (main_path, root))
         out(check_gate(main_path))
+        # The worktrees there before the create, so a failed create reports only what it left.
+        try:
+            before = worktree_snapshot(main_path)
+        except NotRun as e:
+            raise NotRun("snapshot: the worktree list before the create can't be read: %s" % e)
     except NotRun as e:
         out("START: NOT STARTED %s; nothing was created" % e)
         return 2
     STAGE["stage"] = "create"
-    res, err, _, timed_out = orca_json(["worktree", "create", "--repo", "path:" + main_path, "--name", a.name,
-                                        "--linear-issue", a.ticket, "--setup", "skip"])
+    res, err, reply, timed_out = orca_json(["worktree", "create", "--repo", "path:" + main_path, "--name", a.name,
+                                            "--linear-issue", a.ticket, "--setup", "skip"])
     if err:
         out("CREATE: FAILED %s" % err)
-        left = []
         try:
-            for line in git(["worktree", "list", "--porcelain"], main_path).splitlines():
-                base = os.path.basename(line[9:]) if line.startswith("worktree ") else ""
-                if base == a.name or re.fullmatch(re.escape(a.name) + r"-[0-9]+", base):
-                    left.append(line[9:])
+            left = sorted(p for p in worktree_snapshot(main_path) - before if named(p, a.name))
         except NotRun as e:
             out("SHELL: left open: %s" % NO_SHELL_CLOSED)
-            out("START: PARTLY STARTED unknown: the create failed and git worktree list can't run (%s)" % e)
+            out("START: PARTLY STARTED unknown: the create failed and the worktree list after it can't be "
+                "read (%s)" % e)
             return 1
         if left:
             out("SHELL: left open: %s" % NO_SHELL_CLOSED)
             out("START: PARTLY STARTED worktree %s, session unknown: the create failed" % ", ".join(left))
             return 1
-        if timed_out:
+        if timed_out or reply is None:
+            # No reply it can read (none in time, no JSON, or a CLI that couldn't run): Orca may
+            # still be making the worktree, so this is not "nothing was created".
             out("SHELL: left open: %s" % NO_SHELL_CLOSED)
-            out("START: PARTLY STARTED unknown: the create got no reply, and git worktree list shows no "
-                "worktree named %s yet; Orca may still make it, so check it again before starting anything" % a.name)
+            out("START: PARTLY STARTED unknown: the create got no reply it can read, and git worktree list "
+                "shows no new worktree named %s yet; Orca may still make it, so check it again before "
+                "starting anything" % a.name)
             return 1
-        out("START: NOT STARTED create: the create failed and git worktree list shows no worktree named %s; "
-            "nothing was created" % a.name)
+        out("START: NOT STARTED create: the create failed and git worktree list shows no new worktree named %s "
+            "since the list before it; nothing was created" % a.name)
         return 2
     wt = res.get("worktree") if isinstance(res.get("worktree"), dict) else {}
     path = wt.get("path")
@@ -949,12 +988,24 @@ def start(a, me) -> int:
         out("SHELL: left open: %s" % NO_SHELL_CLOSED)
         out("START: PARTLY STARTED unknown: check git worktree list for %s" % a.name)
         return 1
+    # The path must be a new worktree, under the name asked for: never one that was there before.
+    if os.path.realpath(path) in before or not named(path, a.name):
+        why = ("was already a worktree before the create" if os.path.realpath(path) in before
+               else "is not a worktree named %s" % a.name)
+        out("CREATE: the reply names %s, which %s; this run touches nothing there" % (path, why))
+        out("SHELL: left open: %s" % NO_SHELL_CLOSED)
+        out("START: PARTLY STARTED unknown: the create reply names %s, which %s; check git worktree list "
+            "for %s" % (path, why, a.name))
+        return 1
     STAGE.update(stage="created", path=path)
     out("CREATE: ok, worktree %s" % path)
     # The worktree's lock, from here to the end: the shell's lists and its close, the setup and
     # the launch run with no resume or run in this worktree between them.
     try:
-        lock = take_lock(worktree_paths(path)[1])
+        _, new_git_dir, new_main = worktree_paths(path)
+        if new_main != main_path:
+            raise NotRun("the new worktree's main checkout is %s, not %s" % (new_main, main_path))
+        lock = take_lock(new_git_dir)
     except NotRun as e:
         out("SHELL: left open: %s" % NO_SHELL_CLOSED)
         out("START: PARTLY STARTED worktree %s, no session: %s" % (path, e))
@@ -1009,16 +1060,22 @@ def resume(a, me) -> int:
                 raise NotRun("setup: no saved setup result to relaunch on: %s" % e)
             if not isinstance(saved, dict) or saved.get("ok") is not True:
                 raise NotRun("setup: the saved setup result did not pass")
+            if saved.get("schema") != 1 or not same_path(saved.get("worktree"), path):
+                raise NotRun("setup: the saved setup result is not this worktree's schema-1 result (schema %r, "
+                             "worktree %r)" % (saved.get("schema"), saved.get("worktree")))
         else:
             res3, err, _, _ = orca_json(["agent", "list", "--worktree", "path:" + path])
             if err:
                 raise NotRun("agents: %s" % err)
-            # The same test as `agents()` in SKILL.md: a list whose every row names its session.
-            agents = res3.get("agents")
-            if not isinstance(agents, list) or not all(
+            # `agents()` in SKILL.md (every row names its session), and the list says it is whole:
+            # `truncated` false and no omitted host, so an empty list means no agent there.
+            agents, hs = res3.get("agents"), res3.get("hostScope")
+            if not (isinstance(agents, list) and all(
                     isinstance(x, dict) and isinstance(x.get("orcaSessionId"), str) and x["orcaSessionId"]
-                    for x in agents):
-                raise NotRun("agents: the agent list can't be read: %s" % json.dumps(agents)[:200])
+                    for x in agents) and res3.get("truncated") is False
+                    and isinstance(hs, dict) and hs.get("omittedHostIds") == []):
+                raise NotRun("agents: the agent list can't be read: %s" % json.dumps(
+                    {k: res3.get(k) for k in ("agents", "truncated", "hostScope")})[:200])
             if agents:
                 raise NotRun("agents: Orca lists %d agent(s) in the worktree: %s" % (
                     len(agents), ", ".join(x["orcaSessionId"] for x in agents)))

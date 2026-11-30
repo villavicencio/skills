@@ -19,8 +19,13 @@ Checked (each name below is printed with ok or FAIL):
     this repository's own AGENTS.md reads on
   - the orca.yaml reader: this repository's orca.yaml gives its script, unindented, ending in
     one newline; `|-`; blank and comment lines inside the script kept; trailing blank lines
-    dropped; the script ends at the next key under `scripts` or the next top-level key; CRLF;
-    a comment after `|`; no `scripts`, no `setup` and an empty script are nothing to run; a
+    dropped; comment lines before `scripts` and after the block; CRLF; a comment after `|`; an
+    empty file, blank and comment lines only and an empty script are nothing to run; the
+    allowlist's NOT RUN cases: another key at any level (before, after or under `scripts`), no
+    `setup` under `scripts`, `scripts` with nothing under it, an indented root mapping, a root
+    flow mapping, a quoted key, a document marker, a byte-order mark, `scripts` as a value,
+    `setup` under another key, `|+`, text after the indicator, no space before a comment or
+    before `|`; a
     plain, quoted or folded scalar, a flow mapping, a tab anywhere in a nonblank line's leading
     whitespace (first, after spaces or before them, on a key, script or comment line) and other
     non-space indentation, a script that starts
@@ -41,7 +46,19 @@ Checked (each name below is printed with ok or FAIL):
     children that die on SIGTERM end it the same way (the SIGKILL then finds only the leader)
   - failures after the log opens (a runner it can't write, bash that can't start) are
     `SETUP: FAILED <cause>` with result.json saved, its note naming the cause, and the log named
-  - nothing to run (no orca.yaml, or none under scripts) is `SETUP: ok`, with the reason
+  - nothing to run (no orca.yaml and none in HEAD, or one of comments only) is `SETUP: ok`, with
+    the reason; an orca.yaml with another key is NOT RUN, and so is one in HEAD but missing from
+    the worktree
+  - fail closed in start and resume: a failed create with a same-name worktree already there is
+    NOT STARTED, not left behind; a worktree list that can't be read before the create sends no
+    create (NOT STARTED snapshot); one that can't be read after a failed create is PARTLY
+    STARTED unknown; a worktree list with no output or another first line can't be read; a
+    create reply naming a worktree already there, a folder under another name, or another
+    repository's checkout touches nothing in it; a lost launch reply whose operation id isn't
+    one word prints no relaunch line; a create that fails with no JSON reply is PARTLY STARTED
+    unknown; resume --retry-launch on a saved result with another
+    schema or another worktree is NOT STARTED; an empty agent list that is truncated, has an
+    omitted host or doesn't say it is whole can't be read
   - NOT RUN, exit 2, nothing run: an orca.yaml it can't read, a subdirectory, a directory that
     isn't a checkout, a path that doesn't exist, a held lock, a bad --timeout and bad arguments
   - env: setup gets no ORCA_ variable but the seven an Orca terminal has with the host's values
@@ -258,12 +275,10 @@ def test_reader():
         ("blank and comment lines kept", "scripts:\n  setup: |\n    # c\n    a\n\n    b\n", "# c\na\n\nb\n"),
         ("trailing blank lines dropped", "scripts:\n  setup: |\n    a\n\n\n", "a\n"),
         ("deeper lines kept as indented", "scripts:\n  setup: |\n    if x; then\n      y\n    fi\n", "if x; then\n  y\nfi\n"),
-        ("ends at the next key under scripts", "scripts:\n  setup: |\n    a\n  archive: |\n    b\n", "a\n"),
-        ("ends at the next top-level key", "scripts:\n  setup: |\n    a\nother: 1\n", "a\n"),
-        ("archive first, then setup", "scripts:\n  archive: |\n    b\n  setup: |\n    a\n", "a\n"),
+        ("comment lines after the block", "scripts:\n  setup: |\n    a\n# after\n  # after too\n\n", "a\n"),
         ("CRLF", "scripts:\r\n  setup: |\r\n    a\r\n    b\r\n", "a\nb\n"),
         ("a comment after |", "scripts:\n  setup: |  # why\n    a\n", "a\n"),
-        ("other top-level keys first", "# top\nfoo: 1\nscripts:\n  setup: |\n    a\n", "a\n"),
+        ("comment lines before scripts", "# top\n\n# more\nscripts:\n  setup: |\n    a\n", "a\n"),
         ("a comment line under scripts", "scripts:\n  # note\n  setup: |\n    a\n", "a\n"),
         ("a tab after a command, not in its indentation", "scripts:\n  setup: |\n    echo a\tb\n", "echo a\tb\n"),
         ("a blank line of spaces and a tab", "scripts:\n  setup: |\n    a\n  \t \n    b\n", "a\n\nb\n"),
@@ -272,10 +287,9 @@ def test_reader():
         kind, s = reads(text)
         check("reader: " + name, kind == "ok" and s == want, "%s %r" % (kind, s))
     none_cases = [
-        ("no scripts", "foo: 1\n"),
-        ("no setup under scripts", "scripts:\n  archive: |\n    b\n"),
+        ("an empty file", ""),
+        ("blank and comment lines only", "# just a note\n\n  # another\n"),
         ("an empty script", "scripts:\n  setup: |\n\n"),
-        ("an empty scripts", "scripts:\nfoo: 1\n"),
     ]
     for name, text in none_cases:
         kind, s = reads(text)
@@ -301,6 +315,27 @@ def test_reader():
         ("setup twice", "scripts:\n  setup: |\n    a\n  setup: |\n    b\n"),
         ("a less-indented script line", "scripts:\n  setup: |\n      a\n     b\n"),
         ("keys indented unevenly", "scripts:\n    archive: |\n      b\n  setup: |\n    a\n"),
+        ("no scripts, another key", "foo: 1\n"),
+        ("scripts with no setup under it", "scripts:\n  archive: |\n    b\n"),
+        ("scripts with nothing under it", "scripts:\nfoo: 1\n"),
+        ("scripts at the end of the file", "scripts:\n"),
+        ("another key under scripts after setup", "scripts:\n  setup: |\n    a\n  archive: |\n    b\n"),
+        ("another top-level key after scripts", "scripts:\n  setup: |\n    a\nother: 1\n"),
+        ("another key under scripts before setup", "scripts:\n  archive: |\n    b\n  setup: |\n    a\n"),
+        ("another top-level key before scripts", "# top\nfoo: 1\nscripts:\n  setup: |\n    a\n"),
+        ("an indented root mapping", "  scripts:\n    setup: |\n      a\n"),
+        ("a root flow mapping", "{scripts: {setup: \"echo hi\"}}\n"),
+        ("a quoted scripts key", "\"scripts\":\n  setup: |\n    a\n"),
+        ("a quoted setup key", "scripts:\n  'setup': |\n    a\n"),
+        ("a document start marker", "---\nscripts:\n  setup: |\n    a\n"),
+        ("a byte-order mark", "\ufeffscripts:\n  setup: |\n    a\n"),
+        ("scripts as a value", "x: scripts\n"),
+        ("setup under another top-level key", "tasks:\n  setup: |\n    a\n"),
+        ("a keep-chomping block", "scripts:\n  setup: |+\n    a\n"),
+        ("text after the block indicator", "scripts:\n  setup: | x\n    a\n"),
+        ("a comment right after scripts: with no space", "scripts:#x\n  setup: |\n    a\n"),
+        ("a comment right after | with no space", "scripts:\n  setup: |#x\n    a\n"),
+        ("no space between setup: and |", "scripts:\n  setup:|\n    a\n"),
     ]
     for name, text in bad_cases:
         kind, s = reads(text)
@@ -677,6 +712,12 @@ if cmd == "worktree create":
     time.sleep(sc.get("sleep_create", 0))
     repo, name = opt("--repo")[5:], opt("--name")
     path = os.path.join(sc["ws"], name)
+    if sc.get("create_reply_path"):
+        reply({"ok": True, "result": {"worktree": {"path": sc["create_reply_path"],
+               "linkedLinearIssue": opt("--linear-issue")}}})
+    if sc.get("create") == "garbage":
+        print("orca: crashed before replying")
+        sys.exit(1)
     if sc.get("create") != "fail" or sc.get("create_leaves"):
         subprocess.run(["git", "-C", repo, "worktree", "add", "-q", "-b", name, path], check=True,
                        capture_output=True)
@@ -693,7 +734,7 @@ if cmd == "agent launch":
         fh.write(opt("--prompt"))
     if sc.get("launch") == "fail":
         reply({"ok": False, "error": {"code": "launch_reply_lost", "message": "lost",
-                                      "data": {"operationId": "op-9"}}}, 1)
+                                      "data": {"operationId": sc.get("op_id", "op-9")}}}, 1)
     if "launch_result" in sc:
         reply({"ok": True, "result": sc["launch_result"]})
     reply({"ok": True, "result": {"outcome": {"kind": sc.get("kind", "structured"), "sessionId": "sess-1",
@@ -713,7 +754,10 @@ if cmd == "terminal close":
     reply({"ok": True, "result": {"close": {"handle": sc.get("close_handle", opt("--terminal")),
            "tabId": "tab_shell", "ptyKilled": sc.get("pty_killed", True)}}})
 if cmd == "agent list":
-    reply({"ok": True, "result": {"agents": sc.get("agents", [])}})
+    if "agents_result" in sc:
+        reply({"ok": True, "result": sc["agents_result"]})
+    reply({"ok": True, "result": {"agents": sc.get("agents", []), "truncated": False,
+           "hostScope": {"hostIds": ["local"], "omittedHostIds": []}}})
 if cmd == "worktree show":
     p = opt("--worktree")[5:]
     if p == sc["main"]:
@@ -1213,6 +1257,19 @@ def test_start_failures():
         check("start: a failed launch is PARTLY STARTED with the relaunch command", rc == 1
               and "LAUNCH: FAILED" in out and "--retry-launch op-9" in out
               and one_start(out, "START: PARTLY STARTED worktree %s, session unknown: the launch failed" % c.wt), out)
+        rpath = Path(subprocess.check_output(["git", "-C", str(c.wt), "rev-parse", "--absolute-git-dir"],
+                                             text=True).strip()) / "dv-setup" / "result.json"
+        good = rpath.read_text()
+        for name, change in (("a schema that isn't 1", {"schema": 2}), ("another worktree's", {"worktree": "/elsewhere"})):
+            saved = json.loads(good)
+            saved.update(change)
+            rpath.write_text(json.dumps(saved))
+            c.clear()
+            rc, out, _ = c.resume("--retry-launch", "op-9")
+            check("fail closed: resume --retry-launch on a saved result with %s is NOT STARTED" % name, rc == 2
+                  and one_start(out, "START: NOT STARTED setup: the saved setup result is not this worktree's")
+                  and "agent launch" not in c.names(), out + repr(c.names()))
+        rpath.write_text(good)
         c.set(launch="ok")
         c.clear()
         rc, out, _ = c.resume("--retry-launch", "op-9")
@@ -1222,6 +1279,117 @@ def test_start_failures():
               and launch and launch[0][launch[0].index("--retry-launch") + 1] == "op-9"
               and not any(x.startswith("SETUP:") for x in out.splitlines())
               and one_start(out, "START: started"), out + repr(c.names()))
+    finally:
+        c.close()
+
+
+def test_fail_closed_start():
+    """Each start path that concludes `nothing was created`, `left behind` or `created` checks its input's form."""
+    # A failed create when a worktree of that name was already there: this attempt made nothing.
+    c = StartCase(create="fail")
+    try:
+        git("worktree", "add", "-q", "-b", "pre", str(c.wt), cwd=c.main)
+        rc, out, _ = c.start()
+        check("fail closed: a failed create with a same-name worktree already there is NOT STARTED, not left behind",
+              rc == 2 and one_start(out, "START: NOT STARTED create:") and last(out).endswith("nothing was created")
+              and str(c.wt) not in last(out), out)
+    finally:
+        c.close()
+    # A create that fails with no reply it can read (no JSON): Orca may still be making it.
+    c = StartCase(create="garbage")
+    try:
+        rc, out, _ = c.start()
+        check("fail closed: a create that fails with no JSON reply is PARTLY STARTED unknown, not nothing created",
+              rc == 1 and one_start(out, "START: PARTLY STARTED unknown: the create got no reply it can read"), out)
+    finally:
+        c.close()
+    # The worktree list before the create can't be read: no create is sent.
+    c = StartCase()
+    try:
+        def unreadable(main_path):
+            raise PS.NotRun("git worktree list --porcelain doesn't start with `worktree %s`" % main_path)
+
+        rc, out = c.inproc(c.start_args(), patches={"worktree_snapshot": unreadable})
+        check("fail closed: a worktree list that can't be read before the create is NOT STARTED, no create",
+              rc == 2 and one_start(out, "START: NOT STARTED snapshot:") and c.calls() == [], out + repr(c.names()))
+    finally:
+        c.close()
+    # The worktree list after a failed create can't be read: PARTLY STARTED unknown, not "nothing".
+    c = StartCase(create="fail")
+    try:
+        real = PS.worktree_snapshot
+        calls = []
+
+        def second_fails(main_path):
+            calls.append(main_path)
+            if len(calls) > 1:
+                raise PS.NotRun("git worktree list failed (test)")
+            return real(main_path)
+
+        rc, out = c.inproc(c.start_args(), patches={"worktree_snapshot": second_fails})
+        check("fail closed: a worktree list that can't be read after a failed create is PARTLY STARTED unknown",
+              rc == 1 and one_start(out, "START: PARTLY STARTED unknown: the create failed and the worktree list after it")
+              and len(calls) == 2, out)
+    finally:
+        c.close()
+    # The snapshot's own form: its first line must be `worktree <the main checkout>`.
+    c = StartCase()
+    try:
+        for name, text in (("no output", ""), ("another first line", "worktree /elsewhere\nHEAD 0\n")):
+            saved, PS.git = PS.git, (lambda args, cwd, text=text: text)
+            try:
+                PS.worktree_snapshot(str(c.main))
+                ok = False
+            except PS.NotRun:
+                ok = True
+            finally:
+                PS.git = saved
+            check("fail closed: a worktree list with %s can't be read" % name, ok)
+    finally:
+        c.close()
+    # A create reply that names a worktree already there before the create.
+    c = StartCase()
+    try:
+        git("worktree", "add", "-q", "-b", "pre", str(c.wt), cwd=c.main)
+        c.set(create_reply_path=str(c.wt))
+        rc, out, _ = c.start()
+        check("fail closed: a create reply naming a worktree already there touches nothing in it", rc == 1
+              and one_start(out, "START: PARTLY STARTED unknown: the create reply names %s, which was already a worktree"
+                            % c.wt) and c.names() == ["worktree create"], out + repr(c.names()))
+    finally:
+        c.close()
+    # A create reply that names a new folder under another name.
+    c = StartCase()
+    try:
+        other = c.ws / "something-else"
+        other.mkdir()
+        c.set(create_reply_path=str(other))
+        rc, out, _ = c.start()
+        check("fail closed: a create reply naming a folder under another name touches nothing in it", rc == 1
+              and one_start(out, "START: PARTLY STARTED unknown: the create reply names %s, which is not a worktree named"
+                            % other) and c.names() == ["worktree create"], out + repr(c.names()))
+    finally:
+        c.close()
+    # A create reply that names a checkout of another repository under the right name.
+    c = StartCase()
+    try:
+        stranger = c.ws / "vil-7-test"
+        stranger.mkdir()
+        git("init", "-q", "-b", "main", cwd=stranger)
+        c.set(create_reply_path=str(stranger))
+        rc, out, _ = c.start()
+        check("fail closed: a create reply naming another repository's checkout is PARTLY STARTED, no session",
+              rc == 1 and one_start(out, "START: PARTLY STARTED worktree %s, no session: the new worktree's main checkout is"
+                                    % stranger) and c.names() == ["worktree create"], out + repr(c.names()))
+    finally:
+        c.close()
+    # A lost launch reply whose operation id isn't one word: no relaunch line.
+    c = StartCase(launch="fail", op_id="op 9; rm")
+    try:
+        rc, out, _ = c.start()
+        check("fail closed: a lost launch reply with an operation id that isn't one word prints no relaunch line",
+              rc == 1 and "relaunch after a lost reply" not in out
+              and one_start(out, "START: PARTLY STARTED worktree %s, session unknown: the launch failed" % c.wt), out)
     finally:
         c.close()
 
@@ -1236,11 +1404,18 @@ def test_resume_refusals():
         cases = [
             ("an agent listed in the worktree", dict(agents=[{"orcaSessionId": "s-9"}]), (), "agents: Orca lists 1"),
             ("an agent list that can't be read", dict(agents=[{"kind": "chat"}]), (), "agents: the agent list can't be read"),
+            ("an empty agent list that is truncated", dict(agents_result={"agents": [], "truncated": True,
+             "hostScope": {"hostIds": ["local"], "omittedHostIds": []}}), (), "agents: the agent list can't be read"),
+            ("an empty agent list with an omitted host", dict(agents_result={"agents": [], "truncated": False,
+             "hostScope": {"hostIds": ["local"], "omittedHostIds": ["h2"]}}), (), "agents: the agent list can't be read"),
+            ("an empty agent list that doesn't say it is whole", dict(agents_result={"agents": []}), (),
+             "agents: the agent list can't be read"),
             ("another ticket's link", dict(link="VIL-8"), (), "worktree"),
             ("another repoId", dict(main_repo_id="repo-2"), (), "worktree"),
             ("--retry-launch on a setup that did not pass", {}, ("--retry-launch", "op-9"), "setup"),
         ]
         for name, scen, extra, word in cases:
+            c.scenario.pop("agents_result", None)
             c.set(agents=[], link="VIL-7", main_repo_id="repo-1")
             c.set(**scen)
             c.clear()
@@ -1417,10 +1592,25 @@ def test_nothing_to_run():
     try:
         rc, out, _ = run_script("run", "--worktree", str(r.wt))
         check("nothing to run: no orca.yaml", rc == 0 and first(out) == "SETUP: ok (nothing to run: no orca.yaml)", out)
+        (r.wt / "orca.yaml").write_text("# setup comes later\n")
+        rc, out, _ = run_script("run", "--worktree", str(r.wt))
+        check("nothing to run: an orca.yaml of comments only", rc == 0 and first(out) ==
+              "SETUP: ok (nothing to run: orca.yaml holds no setup script)" and r.result().get("attempt") == 2, out)
         (r.wt / "orca.yaml").write_text("foo: 1\n")
         rc, out, _ = run_script("run", "--worktree", str(r.wt))
-        check("nothing to run: no scripts.setup", rc == 0 and first(out) ==
-              "SETUP: ok (nothing to run: orca.yaml has no scripts.setup)" and r.result().get("attempt") == 2, out)
+        check("fail closed: an orca.yaml with another key and no scripts is NOT RUN", rc == 2
+              and first(out).startswith("SETUP: NOT RUN orca.yaml line 1:"), out)
+    finally:
+        r.close()
+    r = Repo()
+    try:
+        r.yaml("echo hi")
+        git("add", "orca.yaml", cwd=r.wt)
+        git("commit", "-q", "-m", "orca.yaml", cwd=r.wt)
+        (r.wt / "orca.yaml").unlink()
+        rc, out, _ = run_script("run", "--worktree", str(r.wt))
+        check("fail closed: an orca.yaml in HEAD but missing from the worktree is NOT RUN", rc == 2
+              and first(out) == "SETUP: NOT RUN orca.yaml is in the worktree's HEAD but missing from the worktree", out)
     finally:
         r.close()
 
@@ -1492,6 +1682,7 @@ def main() -> int:
     test_start_not_started()
     test_start_failures()
     test_resume_refusals()
+    test_fail_closed_start()
     test_start_interrupted()
     test_lock_across_start_and_resume()
     print()

@@ -8,7 +8,9 @@ resume case gets a main checkout that opts in (AGENTS.md) with orca.yaml committ
 `orca` (ORCA_CLI_COMMAND) that answers worktree create (making a real `git worktree add`), agent
 launch, terminal list, terminal close, agent list and worktree show in the reply shapes Orca
 1.4.277 gave on hal, and logs every call. The script runs as a subprocess, as the skill runs it
-(`python3 -I plain_setup.py ...`).
+(`python3 -I plain_setup.py ...`), except the contract cases that need an exception or a short
+orca timeout: those run its main() in this process with one function patched to raise, or with
+ORCA_TIMEOUT set to 1 s.
 
 Checked (each name below is printed with ok or FAIL):
   - gate: on for a `Worktree setup: plain process` line in AGENTS.md or CLAUDE.md, after any
@@ -33,29 +35,44 @@ Checked (each name below is printed with ok or FAIL):
   - retry: a second run in the same worktree is attempt 2, result.json moves to it, and
     attempt-1.log stays
   - timeout: `SETUP: FAILED timed out after <s> s`, exit 1, and the setup's whole process group
-    stopped: a background child that ignores SIGTERM is killed after bash, the leader, has exited
+    stopped: a background child that ignores SIGTERM is killed after bash, the leader, has exited;
+    children that die on SIGTERM end it the same way (the SIGKILL then finds only the leader)
   - failures after the log opens (a runner it can't write, bash that can't start) are
     `SETUP: FAILED <cause>` with result.json saved, its note naming the cause, and the log named
   - nothing to run (no orca.yaml, or none under scripts) is `SETUP: ok`, with the reason
   - NOT RUN, exit 2, nothing run: an orca.yaml it can't read, a subdirectory, a directory that
     isn't a checkout, a path that doesn't exist, a held lock, a bad --timeout and bad arguments
-  - start: create (--setup skip, the ticket link, no agent or model), setup, then a claude chat
-    launch, in that order, with the prompt passed unchanged and --model/--effort on the launch
-    only; with Orca 1.4.277's create reply (no terminal named) the default shell is left open,
-    guard (b); with a reply that names it, the shell is closed only when guards (a)-(c) hold, and
-    left open or reported unconfirmed for a launch that is not a chat, a create terminal that is
-    the chat's, a terminal list with the chat, two terminals, another terminal, a list that isn't
-    whole, and a close reply with ptyKilled false
+  - start: create (--setup skip, the ticket link, no agent or model), the shell recorded from
+    the first terminal list, setup, then a claude chat launch, in that order, with the prompt
+    passed unchanged and --model/--effort on the launch only; after a structured launch the
+    recorded shell is closed without --tab and confirmed (Director decision Q4)
+  - the shell (Q4): left open when the first list shows two terminals, a terminal of another
+    worktreePath, no terminal on all three reads, or can't be read (no hostScope, a hostScope that
+    isn't an object, an omitted host, truncated, a totalCount that isn't the rows, a row with no
+    handle: the `terminals()` test); closed when the shell shows on a later read; left open when
+    the second list shows another terminal, the handle with another worktreePath, or can't be read,
+    and for a launch that isn't a chat; not confirmed for ptyKilled false, a reply naming another
+    handle, a re-list that still shows it, shows another terminal or can't be read
+  - the START: contract, one true last line on every path: an ok launch reply with no outcome,
+    an outcome with no kind, a structured one with no or an empty sessionId (PARTLY STARTED,
+    session unknown); argument errors for start (no --ticket, an unknown option, --help, a
+    --timeout that isn't a number, nothing after it) and resume (no --worktree, --help), and
+    --timeout over 240; an exception in the checks (NOT STARTED, nothing created), in setup (no
+    session), during the launch (session unknown), while the create is sent (unknown), in the
+    shell step before the close (started, left open) and after it (started, not confirmed), in
+    resume's checks (nothing changed); a create reply that names no worktree (unknown); a launch
+    and a create with no reply in time and setup that times out; gate and run argument errors keep
+    their own first lines
   - start, nothing created and no orca call: an empty prompt, a NUL in it, a bad name or ticket,
-    --model without --effort, a model of two words, --timeout over 300, a linked worktree as
-    --repo, an Orca CLI that can't be found, the gate off
+    --model without --effort, a model of two words, a linked worktree as --repo, an Orca CLI that
+    can't be found, the gate off
   - start: a failed create is NOT STARTED, or PARTLY STARTED when it left a worktree; a setup
     that did not pass starts no launch and prints the resume command; a failed launch is PARTLY
     STARTED with the --retry-launch command
-  - resume: reruns setup in the same worktree (attempt 2) and launches, guard (b) never holding,
-    no second worktree; --retry-launch relaunches with no setup and no agent list; nothing changes
-    for an agent listed there, another ticket's link, another repoId, --retry-launch on a setup
-    that did not pass, and the gate off
+  - resume: reruns setup in the same worktree (attempt 2) and launches, recording no shell, no
+    second worktree; --retry-launch relaunches with no setup and no agent list; nothing changes
+    for an agent listed there, an agent list that can't be read, another ticket's link, another
+    repoId, --retry-launch on a setup that did not pass, and the gate off
   - the main checkout itself runs too, with ORCA_ROOT_PATH and ORCA_WORKTREE_PATH both it
 
 Stdlib only, no network. Needs git and bash.
@@ -65,8 +82,10 @@ Stdlib only, no network. Needs git and bash.
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import importlib.util
+import io
 import json
 import os
 import shlex
@@ -346,6 +365,17 @@ def test_timeout():
         check("timeout: a child that ignores SIGTERM is killed with the group", child_gone(pid), "pid %d" % pid)
     finally:
         r.close()
+    r = Repo()
+    try:
+        # Children that die on SIGTERM: the SIGKILL then finds only the unreaped leader.
+        r.yaml('sleep 60 &\necho $! > "$ORCA_WORKTREE_PATH/child.pid"\nsleep 60')
+        rc, out, _ = run_script("run", "--worktree", str(r.wt), "--timeout", "2")
+        pid = int((r.wt / "child.pid").read_text().strip())
+        check("timeout: children that die on SIGTERM end it the same way", rc == 1
+              and first(out) == "SETUP: FAILED timed out after 2 s" and r.result().get("timedOut") is True
+              and child_gone(pid), out)
+    finally:
+        r.close()
 
 
 def test_failures_after_the_log_opens():
@@ -382,18 +412,30 @@ def test_failures_after_the_log_opens():
 # ---------------------------------------------------------------- start and resume (fake orca)
 
 FAKE_ORCA = r'''#!%s
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 args = sys.argv[1:]
 sc = json.load(open(os.environ["FAKE_ORCA_SCENARIO"]))
-with open(os.environ["FAKE_ORCA_LOG"], "a") as fh:
+log = os.environ["FAKE_ORCA_LOG"]
+with open(log, "a") as fh:
     fh.write(json.dumps(args) + "\n")
 def opt(name):
     return args[args.index(name) + 1] if name in args else None
 def reply(obj, code=0):
     print(json.dumps(obj))
     sys.exit(code)
+def calls(name):
+    return sum(1 for line in open(log) if json.loads(line)[:2] == name.split())
+def fill(x, w):
+    if isinstance(x, str):
+        return w if x == "$W" else x
+    if isinstance(x, list):
+        return [fill(y, w) for y in x]
+    if isinstance(x, dict):
+        return {k: fill(v, w) for k, v in x.items()}
+    return x
 cmd = " ".join(args[:2])
 if cmd == "worktree create":
+    time.sleep(sc.get("sleep_create", 0))
     repo, name = opt("--repo")[5:], opt("--name")
     path = os.path.join(sc["ws"], name)
     if sc.get("create") != "fail" or sc.get("create_leaves"):
@@ -401,26 +443,34 @@ if cmd == "worktree create":
                        capture_output=True)
     if sc.get("create") == "fail":
         reply({"ok": False, "error": {"code": "boom", "message": "create failed"}}, 1)
-    res = {"worktree": {"path": path, "linkedLinearIssue": opt("--linear-issue")}}
-    if sc.get("create_terminal"):
-        res["terminal"] = {"handle": sc["create_terminal"]}
-    reply({"ok": True, "result": res})
+    if sc.get("create_no_path"):
+        reply({"ok": True, "result": {"worktree": {"linkedLinearIssue": opt("--linear-issue")}}})
+    reply({"ok": True, "result": {"worktree": {"path": path, "linkedLinearIssue": opt("--linear-issue")}}})
 if cmd == "agent launch":
-    with open(os.environ["FAKE_ORCA_LOG"] + ".prompt", "w") as fh:
+    time.sleep(sc.get("sleep_launch", 0))
+    with open(log + ".prompt", "w") as fh:
         fh.write(opt("--prompt"))
     if sc.get("launch") == "fail":
         reply({"ok": False, "error": {"code": "launch_reply_lost", "message": "lost",
                                       "data": {"operationId": "op-9"}}}, 1)
+    if "launch_result" in sc:
+        reply({"ok": True, "result": sc["launch_result"]})
     reply({"ok": True, "result": {"outcome": {"kind": sc.get("kind", "structured"), "sessionId": "sess-1",
            "handle": "structured-agent-session-sess-1", "tabId": "structured-agent-session-sess-1"},
            "receipt": {"detail": "Started a structured chat session, as requested."}, "operationId": "op-1"}})
 if cmd == "terminal list":
-    terms = sc.get("terminals", [{"handle": "term_shell", "tabId": "tab_shell"}])
-    reply({"ok": True, "result": {"terminals": terms, "truncated": sc.get("truncated", False),
-           "totalCount": len(terms), "hostScope": {"hostIds": ["local"], "omittedHostIds": []}}})
+    w = opt("--worktree")[5:]
+    lists = sc.get("lists", [["shell"], ["shell"], []])
+    item = lists[min(calls("terminal list") - 1, len(lists) - 1)]
+    if isinstance(item, dict):
+        reply({"ok": True, "result": fill(item, w)})
+    rows = [{"handle": "term_shell", "tabId": "tab_shell", "worktreePath": w} if x == "shell" else fill(x, w)
+            for x in item]
+    reply({"ok": True, "result": {"terminals": rows, "truncated": False, "totalCount": len(rows),
+           "hostScope": {"hostIds": ["local"], "omittedHostIds": []}}})
 if cmd == "terminal close":
-    reply({"ok": True, "result": {"close": {"handle": opt("--terminal"), "tabId": "tab_shell",
-           "closeMode": "tab", "ptyKilled": sc.get("pty_killed", True)}}})
+    reply({"ok": True, "result": {"close": {"handle": sc.get("close_handle", opt("--terminal")),
+           "tabId": "tab_shell", "ptyKilled": sc.get("pty_killed", True)}}})
 if cmd == "agent list":
     reply({"ok": True, "result": {"agents": sc.get("agents", [])}})
 if cmd == "worktree show":
@@ -433,6 +483,14 @@ reply({"ok": False, "error": {"code": "unknown_command", "message": cmd}}, 2)
 '''
 
 PROMPT = "Scratch prompt with 'quotes', \"doubles\", $HOME, `ticks` and\na second line\n"
+WHOLE = {"truncated": False, "hostScope": {"hostIds": ["local"], "omittedHostIds": []}}
+SHELL_ROW = {"handle": "term_shell", "tabId": "tab_shell", "worktreePath": "$W"}
+
+
+def listing(rows, **over):
+    d = dict(WHOLE, terminals=rows, totalCount=len(rows))
+    d.update(over)
+    return d
 
 
 class StartCase:
@@ -471,13 +529,40 @@ class StartCase:
         e.update(extra)
         return e
 
-    def start(self, *extra, name="vil-7-test", ticket="VIL-7", env=None):
-        return run_script("start", "--repo", str(self.main), "--name", name, "--ticket", ticket,
-                          "--prompt-file", str(self.prompt), *extra, env=env or self.env())
+    def start_args(self, *extra, name="vil-7-test", ticket="VIL-7"):
+        return ["start", "--repo", str(self.main), "--name", name, "--ticket", ticket,
+                "--prompt-file", str(self.prompt)] + list(extra)
 
-    def resume(self, *extra, ticket="VIL-7"):
-        return run_script("resume", "--worktree", str(self.wt), "--ticket", ticket,
-                          "--prompt-file", str(self.prompt), *extra, env=self.env())
+    def resume_args(self, *extra, ticket="VIL-7"):
+        return ["resume", "--worktree", str(self.wt), "--ticket", ticket, "--prompt-file", str(self.prompt)] + list(extra)
+
+    def start(self, *extra, env=None, **kw):
+        return run_script(*self.start_args(*extra, **kw), env=env or self.env())
+
+    def resume(self, *extra, **kw):
+        return run_script(*self.resume_args(*extra, **kw), env=self.env())
+
+    def inproc(self, args, patches=None, attrs=None):
+        """main() in this process with PS attributes patched; (exit code, output)."""
+        saved_env = {k: os.environ.get(k) for k in self.env()}
+        os.environ.update(self.env())
+        saved = {}
+        for k, v in dict(patches or {}, **(attrs or {})).items():
+            saved[k] = getattr(PS, k)
+            setattr(PS, k, v)
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                rc = PS.main(args)
+        finally:
+            for k, v in saved.items():
+                setattr(PS, k, v)
+            for k, v in saved_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        return rc, buf.getvalue()
 
     def calls(self):
         if not self.log.exists():
@@ -500,20 +585,38 @@ def last(out: str) -> str:
     return lines[-1] if lines else ""
 
 
+def one_start(out: str, want: str) -> bool:
+    """Exactly one START: line, it is the last line, and it starts with want."""
+    starts = [line for line in out.split("\n") if line.startswith("START:")]
+    return len(starts) == 1 and last(out) == starts[0] and starts[0].startswith(want)
+
+
+CLOSED = ["worktree create", "terminal list", "agent launch", "terminal list", "terminal close", "terminal list"]
+
+
 def test_start():
     c = StartCase()
     try:
         rc, out, _ = c.start()
         create = c.calls()[0] if c.calls() else []
-        check("start: Orca 1.4.277's reply (no terminal named) starts the chat and leaves the shell",
-              rc == 0 and last(out) == "START: started worktree %s, chat sess-1" % c.wt
-              and "SHELL: left open: guard (b): worktree create's reply named no terminal handle" in out
-              and c.names() == ["worktree create", "agent launch"], out + repr(c.names()))
+        closes = [x for x in c.calls() if x[:2] == ["terminal", "close"]]
+        check("start: records the shell, sets up, launches, closes the shell under Q4's guards",
+              rc == 0 and one_start(out, "START: started worktree %s, chat sess-1" % c.wt)
+              and "shell recorded right after the create: term_shell" in out
+              and "SHELL: closed term_shell" in out and c.names() == CLOSED, out + repr(c.names()))
+        check("start: it prints the lists and the close reply for the receipt",
+              "terminal list right after the create: {\"terminals\": [{\"handle\": \"term_shell\"" in out
+              and "terminal list after the launch: " in out and "close reply: {\"close\": {\"handle\": \"term_shell\"" in out
+              and "\"ptyKilled\": true" in out and "re-list after the close: {\"terminals\": []" in out, out)
+        check("start: the close names the recorded handle, without --tab",
+              len(closes) == 1 and closes[0][closes[0].index("--terminal") + 1] == "term_shell"
+              and "--tab" not in closes[0], repr(closes))
         check("start: create is --setup skip with the ticket link and no agent or model",
               "--setup" in create and create[create.index("--setup") + 1] == "skip"
               and create[create.index("--linear-issue") + 1] == "VIL-7"
               and "--agent" not in create and "--model" not in create, repr(create))
-        launch = c.calls()[1] if len(c.calls()) > 1 else []
+        launch = [x for x in c.calls() if x[:2] == ["agent", "launch"]]
+        launch = launch[0] if launch else []
         check("start: launch is a claude chat in the new worktree",
               launch[:2] == ["agent", "launch"] and "path:%s" % c.wt in launch
               and launch[launch.index("--surface") + 1] == "chat"
@@ -521,53 +624,232 @@ def test_start():
         sent = Path(str(c.log) + ".prompt").read_text() if Path(str(c.log) + ".prompt").exists() else None
         check("start: the prompt reaches the launch unchanged (quotes, $, backticks, lines)",
               sent == PROMPT.rstrip("\n"), repr(sent))
-        check("start: setup ran before the launch", "SETUP: ok" in out
-              and out.index("SETUP: ok") < out.index("LAUNCH:") and c.wt.joinpath(".git").exists(), out)
+        check("start: the shell is recorded before setup, and setup runs before the launch",
+              out.index("shell recorded") < out.index("SETUP: ok") < out.index("LAUNCH:"), out)
     finally:
         c.close()
+    left = "SHELL: left open: "
+    nc = "SHELL: close not confirmed: "
+    two = [SHELL_ROW, {"handle": "term_other", "tabId": "t2", "worktreePath": "$W"}]
     cases = [
-        ("closes the create reply's own shell when (a)-(c) hold", dict(create_terminal="term_shell"),
-         "SHELL: closed term_shell", ["worktree create", "agent launch", "terminal list", "terminal close"]),
-        ("(c) ptyKilled false: the close is not confirmed", dict(create_terminal="term_shell", pty_killed=False),
-         "SHELL: close not confirmed: guard (c)", ["worktree create", "agent launch", "terminal list", "terminal close"]),
-        ("(b) the chat in the terminal list: never holds",
-         dict(create_terminal="term_shell", terminals=[{"handle": "term_shell", "tabId": "tab_shell"},
-              {"handle": "structured-agent-session-sess-1", "tabId": "structured-agent-session-sess-1"}]),
-         "SHELL: left open: guard (b) can never hold: the Manager chat shows in the terminal list",
-         ["worktree create", "agent launch", "terminal list"]),
-        ("(b) two terminals", dict(create_terminal="term_shell",
-         terminals=[{"handle": "term_shell", "tabId": "t1"}, {"handle": "term_other", "tabId": "t2"}]),
-         "SHELL: left open: guard (b): the terminal list shows", ["worktree create", "agent launch", "terminal list"]),
-        ("(b) another terminal than the create reply's", dict(create_terminal="term_shell",
-         terminals=[{"handle": "term_other", "tabId": "t2"}]),
-         "SHELL: left open: guard (b): the terminal list shows", ["worktree create", "agent launch", "terminal list"]),
-        ("(b) a list that isn't whole", dict(create_terminal="term_shell", truncated=True),
-         "SHELL: left open: guard (b): the terminal list is not whole", ["worktree create", "agent launch", "terminal list"]),
-        ("(b) the create terminal is the chat's handle", dict(create_terminal="structured-agent-session-sess-1"),
-         "SHELL: left open: guard (b): the create reply's terminal", ["worktree create", "agent launch"]),
-        ("(a) a launch that is not a chat", dict(create_terminal="term_shell", kind="terminal"),
-         "SHELL: left open: guard (a)", ["worktree create", "agent launch"]),
+        ("first list: two terminals", dict(lists=[listing(two)]), left + "right after the create, the terminal list shows 2",
+         ["worktree create", "terminal list", "agent launch"]),
+        ("first list: the terminal's worktreePath is another", dict(lists=[listing([dict(SHELL_ROW, worktreePath="/elsewhere")])]),
+         left + "right after the create, the one terminal's worktreePath", ["worktree create", "terminal list", "agent launch"]),
+        ("first list: no hostScope", dict(lists=[{"terminals": [SHELL_ROW], "truncated": False, "totalCount": 1}]),
+         left + "right after the create, the terminal list can't be read", ["worktree create", "terminal list", "agent launch"]),
+        ("first list: a hostScope that is not an object", dict(lists=[listing([SHELL_ROW], hostScope=["local"])]),
+         left + "right after the create, the terminal list can't be read", ["worktree create", "terminal list", "agent launch"]),
+        ("first list: an omitted host", dict(lists=[listing([SHELL_ROW], hostScope={"hostIds": ["local"], "omittedHostIds": ["h2"]})]),
+         left + "right after the create, the terminal list can't be read", ["worktree create", "terminal list", "agent launch"]),
+        ("first list: truncated", dict(lists=[listing([SHELL_ROW], truncated=True)]),
+         left + "right after the create, the terminal list can't be read", ["worktree create", "terminal list", "agent launch"]),
+        ("first list: a totalCount that isn't the rows", dict(lists=[listing([SHELL_ROW], totalCount=2)]),
+         left + "right after the create, the terminal list can't be read", ["worktree create", "terminal list", "agent launch"]),
+        ("first list: a row with no handle", dict(lists=[listing([{"tabId": "t", "worktreePath": "$W"}])]),
+         left + "right after the create, the terminal list can't be read", ["worktree create", "terminal list", "agent launch"]),
+        ("first list: empty on all three reads", dict(lists=[[]]),
+         left + "right after the create, the terminal list shows 0 terminals",
+         ["worktree create", "terminal list", "terminal list", "terminal list", "agent launch"]),
+        ("first list: empty, then the shell on the second read", dict(lists=[[], ["shell"], ["shell"], []]),
+         "SHELL: closed term_shell", ["worktree create", "terminal list"] + CLOSED[1:]),
+        ("second list: another terminal beside it", dict(lists=[["shell"], listing(two)]),
+         left + "after the launch, the terminal list shows", ["worktree create", "terminal list", "agent launch", "terminal list"]),
+        ("second list: the handle with another worktreePath", dict(lists=[["shell"], listing([dict(SHELL_ROW, worktreePath="/elsewhere")])]),
+         left + "after the launch, term_shell's worktreePath is '/elsewhere'", ["worktree create", "terminal list", "agent launch", "terminal list"]),
+        ("second list: can't be read", dict(lists=[["shell"], listing([SHELL_ROW], truncated=True)]),
+         left + "after the launch, the terminal list can't be read", ["worktree create", "terminal list", "agent launch", "terminal list"]),
+        ("close: ptyKilled false", dict(pty_killed=False), nc + "the close reply gives handle 'term_shell', ptyKilled False", CLOSED[:5]),
+        ("close: the reply names another handle", dict(close_handle="term_other"), nc + "the close reply gives handle 'term_other'", CLOSED[:5]),
+        ("re-list: still shows the handle", dict(lists=[["shell"], ["shell"], ["shell"]]), nc + "ptyKilled true, but the re-list still shows term_shell", CLOSED),
+        ("re-list: shows another terminal", dict(lists=[["shell"], ["shell"], [{"handle": "term_other", "tabId": "t2", "worktreePath": "$W"}]]),
+         nc + "ptyKilled true for term_shell, but the re-list shows", CLOSED),
+        ("re-list: can't be read", dict(lists=[["shell"], ["shell"], {"terminals": [], "totalCount": 0}]),
+         nc + "ptyKilled true for term_shell, but after the close the terminal list can't be read", CLOSED),
+        ("a launch that is not a chat", dict(kind="terminal"), left + "the launch is 'terminal'", ["worktree create", "terminal list", "agent launch"]),
     ]
     for name, scen, want, calls in cases:
         c = StartCase(**scen)
         try:
             rc, out, _ = c.start()
-            closes = [x for x in c.calls() if x[:2] == ["terminal", "close"]]
-            ok = rc == 0 and want in out and c.names() == calls
-            if closes:
-                ok = ok and closes[0][closes[0].index("--terminal") + 1] == "term_shell" and "--tab" in closes[0]
-            if scen.get("kind") == "terminal":
-                ok = ok and last(out).startswith("START: started worktree %s, not a chat (terminal)" % c.wt)
-            check("start, shell: " + name, ok, out + repr(c.names()))
+            end = "START: started worktree %s, %s" % (c.wt, "not a chat (terminal)" if scen.get("kind") else "chat sess-1")
+            check("start, shell: " + name, rc == 0 and want in out and one_start(out, end) and c.names() == calls,
+                  out + repr(c.names()))
         finally:
             c.close()
     c = StartCase()
     try:
         rc, out, _ = c.start("--model", "m-1", "--effort", "high")
-        create, launch = (c.calls() + [[], []])[:2]
+        create = c.calls()[0]
+        launch = [x for x in c.calls() if x[:2] == ["agent", "launch"]][0]
         check("start: --model and --effort go to the launch, not the create",
               rc == 0 and launch[launch.index("--model") + 1] == "m-1"
               and launch[launch.index("--effort") + 1] == "high" and "--model" not in create, repr(c.calls()))
+    finally:
+        c.close()
+
+
+def test_start_contract():
+    """Every exit path of start and resume ends with exactly one true START: line."""
+    partly_unknown = "START: PARTLY STARTED worktree %s, session unknown: "
+    for name, scen, want in [
+        ("an ok launch reply with no outcome", dict(launch_result={"receipt": {"detail": "x"}}), "the launch reply has no outcome"),
+        ("an outcome with no kind", dict(launch_result={"outcome": {"sessionId": "s"}}), "the launch reply has no outcome"),
+        ("a structured outcome with no sessionId", dict(launch_result={"outcome": {"kind": "structured"}}),
+         "the structured launch reply names no session"),
+        ("a structured outcome with an empty sessionId", dict(launch_result={"outcome": {"kind": "structured", "sessionId": ""}}),
+         "the structured launch reply names no session"),
+    ]:
+        c = StartCase(**scen)
+        try:
+            rc, out, _ = c.start()
+            check("contract: %s is PARTLY STARTED, session unknown, shell left open" % name, rc == 1
+                  and one_start(out, partly_unknown % c.wt + want) and "SHELL: left open" in out
+                  and "terminal close" not in c.names(), out + repr(c.names()))
+        finally:
+            c.close()
+    c = StartCase()
+    try:
+        for name, args in [("start with no --ticket", ["start", "--repo", str(c.main), "--name", "x", "--prompt-file", "p"]),
+                           ("start with an unknown option", c.start_args("--bogus")),
+                           ("start --help", c.start_args("--help")),
+                           ("start --timeout that isn't a number", c.start_args("--timeout", "abc")),
+                           ("start with nothing after it", ["start"])]:
+            c.clear()
+            rc, out, _ = run_script(*args, env=c.env())
+            check("contract: %s is NOT STARTED arguments" % name, rc == 2
+                  and one_start(out, "START: NOT STARTED arguments:") and out.rstrip().endswith("nothing was created")
+                  and c.calls() == [], out)
+        rc, out, _ = c.start("--timeout", "241")
+        check("contract: start --timeout over 240 is NOT STARTED timeout", rc == 2
+              and one_start(out, "START: NOT STARTED timeout:") and c.calls() == [], out)
+        for name, args in [("resume with no --worktree", ["resume", "--ticket", "VIL-7", "--prompt-file", "p"]),
+                           ("resume --help", c.resume_args("--help"))]:
+            rc, out, _ = run_script(*args, env=c.env())
+            check("contract: %s is NOT STARTED arguments, nothing changed" % name, rc == 2
+                  and one_start(out, "START: NOT STARTED arguments:") and out.rstrip().endswith("nothing was changed"), out)
+        rc, out, _ = run_script("gate", env=c.env())
+        check("contract: gate with no --repo is off", rc == 1 and first(out).startswith("PLAIN SETUP: off (bad arguments"), out)
+        rc, out, _ = run_script("run", "--timeout", "x", env=c.env())
+        check("contract: run with bad arguments is NOT RUN", rc == 2 and first(out).startswith("SETUP: NOT RUN bad arguments"), out)
+        # Exceptions, by how far the start got.
+        boom = RuntimeError("boom")
+
+        def raiser(*a, **k):
+            raise boom
+        rc, out = c.inproc(c.start_args(), patches={"check_gate": raiser})
+        check("contract: an exception in the checks is NOT STARTED unforeseen, nothing created", rc == 1
+              and one_start(out, "START: NOT STARTED unforeseen:") and "nothing was created" in last(out)
+              and list(c.ws.iterdir()) == [], out)
+    finally:
+        c.close()
+    c = StartCase()
+    try:
+        rc, out = c.inproc(c.start_args(), patches={"run": lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))})
+        check("contract: an exception in setup is PARTLY STARTED, no session", rc == 1
+              and one_start(out, "START: PARTLY STARTED worktree %s, no session:" % c.wt)
+              and "agent launch" not in c.names(), out + repr(c.names()))
+    finally:
+        c.close()
+    c = StartCase()
+    try:
+        real = PS.orca_json
+
+        def launch_raises(args):
+            if args[:2] == ["agent", "launch"]:
+                raise RuntimeError("boom")
+            return real(args)
+        rc, out = c.inproc(c.start_args(), patches={"orca_json": launch_raises})
+        check("contract: an exception during the launch is PARTLY STARTED, session unknown", rc == 1
+              and one_start(out, "START: PARTLY STARTED worktree %s, session unknown:" % c.wt), out)
+    finally:
+        c.close()
+    c = StartCase()
+    try:
+        real = PS.read_terminals
+        seen = []
+
+        def second_raises(path, label=None):
+            seen.append(path)
+            if len(seen) > 1:
+                raise RuntimeError("boom")
+            return real(path, label)
+        rc, out = c.inproc(c.start_args(), patches={"read_terminals": second_raises})
+        check("contract: an exception in the shell step before the close: started, shell left open", rc == 0
+              and "SHELL: left open: this script failed unforeseen in the shell step, before the close" in out
+              and "terminal close" not in c.names()
+              and one_start(out, "START: started worktree %s, chat sess-1" % c.wt), out)
+    finally:
+        c.close()
+    c = StartCase()
+    try:
+        real = PS.read_terminals
+        seen = []
+
+        def third_raises(path, label=None):
+            seen.append(path)
+            if len(seen) > 2:
+                raise RuntimeError("boom")
+            return real(path, label)
+        rc, out = c.inproc(c.start_args(), patches={"read_terminals": third_raises})
+        check("contract: an exception in the shell step after the close: started, close not confirmed", rc == 0
+              and "SHELL: close not confirmed: this script failed unforeseen in the shell step, after the close was sent" in out
+              and "terminal close" in c.names()
+              and one_start(out, "START: started worktree %s, chat sess-1" % c.wt), out)
+    finally:
+        c.close()
+    c = StartCase()
+    try:
+        real = PS.orca_json
+
+        def create_raises(args):
+            if args[:2] == ["worktree", "create"]:
+                raise RuntimeError("boom")
+            return real(args)
+        rc, out = c.inproc(c.start_args(), patches={"orca_json": create_raises})
+        check("contract: an exception while the create is sent is PARTLY STARTED unknown", rc == 1
+              and one_start(out, "START: PARTLY STARTED unknown: this script failed after the create was sent"), out)
+    finally:
+        c.close()
+    c = StartCase(create_no_path=True)
+    try:
+        rc, out, _ = c.start()
+        check("contract: a create reply that names no worktree is PARTLY STARTED unknown", rc == 1
+              and one_start(out, "START: PARTLY STARTED unknown: check git worktree list for vil-7-test")
+              and c.names() == ["worktree create"], out)
+    finally:
+        c.close()
+    # Timeouts: an orca call with no reply in time, and setup that runs too long.
+    c = StartCase(sleep_launch=3)
+    try:
+        rc, out = c.inproc(c.start_args(), attrs={"ORCA_TIMEOUT": 1})
+        check("contract: a launch with no reply in time is PARTLY STARTED, session unknown", rc == 1
+              and "got no reply within 1 s" in out
+              and one_start(out, "START: PARTLY STARTED worktree %s, session unknown: the launch failed" % c.wt), out)
+    finally:
+        c.close()
+    c = StartCase(sleep_create=3, create="fail")
+    try:
+        rc, out = c.inproc(c.start_args(), attrs={"ORCA_TIMEOUT": 1})
+        check("contract: a create with no reply in time and no worktree yet is PARTLY STARTED unknown", rc == 1
+              and one_start(out, "START: PARTLY STARTED unknown: the create got no reply"), out)
+    finally:
+        c.close()
+    c = StartCase(setup="sleep 30")
+    try:
+        rc, out, _ = c.start("--timeout", "1")
+        check("contract: setup that times out is PARTLY STARTED, no session", rc == 1
+              and "SETUP: FAILED timed out after 1 s" in out
+              and one_start(out, "START: PARTLY STARTED worktree %s, no session: setup did not pass" % c.wt)
+              and "agent launch" not in c.names(), out)
+    finally:
+        c.close()
+    c = StartCase(setup="exit 3")
+    try:
+        c.start()
+        rc, out = c.inproc(c.resume_args(), patches={"check_gate": lambda m: (_ for _ in ()).throw(RuntimeError("boom"))})
+        check("contract: an exception in resume's checks is NOT STARTED unforeseen, nothing changed", rc == 1
+              and one_start(out, "START: NOT STARTED unforeseen:") and "nothing was changed" in last(out), out)
     finally:
         c.close()
 
@@ -584,7 +866,6 @@ def test_start_not_started():
             ("a bad ticket", None, (), "ticket", {"ticket": "vil-7"}),
             ("--model without --effort", None, ("--model", "m-1"), "model", {}),
             ("a model of two words", None, ("--model", "m 1", "--effort", "high"), "model", {}),
-            ("a --timeout over 300", None, ("--timeout", "301"), "timeout", {}),
         ]
         for name, prep, extra, word, kw in cases:
             c.prompt.write_text(PROMPT)
@@ -592,21 +873,21 @@ def test_start_not_started():
                 prep()
             c.clear()
             rc, out, _ = c.start(*extra, **kw)
-            check("start, nothing created: " + name, rc == 2 and last(out).startswith("START: NOT STARTED " + word)
+            check("start, nothing created: " + name, rc == 2 and one_start(out, "START: NOT STARTED " + word)
                   and c.calls() == [] and list(c.ws.iterdir()) == [], out + repr(c.names()))
         c.prompt.write_text(PROMPT)
         c.clear()
         rc, out, _ = run_script("start", "--repo", str(linked), "--name", "vil-7-test", "--ticket", "VIL-7",
                                 "--prompt-file", str(c.prompt), env=c.env())
         check("start, nothing created: a linked worktree as --repo", rc == 2
-              and last(out).startswith("START: NOT STARTED repo:") and c.calls() == [], out)
+              and one_start(out, "START: NOT STARTED repo:") and c.calls() == [], out)
         rc, out, _ = c.start(env=c.env(ORCA_CLI_COMMAND=str(c.root / "no-such-orca")))
         check("start, nothing created: an Orca CLI that can't be found", rc == 2
-              and last(out).startswith("START: NOT STARTED orca:") and c.calls() == [], out)
+              and one_start(out, "START: NOT STARTED orca:") and c.calls() == [], out)
         (c.main / "AGENTS.md").write_text("- Worktree setup: orca\n")
         rc, out, _ = c.start()
         check("start, nothing created: the gate off", rc == 2
-              and last(out).startswith("START: NOT STARTED gate: PLAIN SETUP: off") and c.calls() == []
+              and one_start(out, "START: NOT STARTED gate: PLAIN SETUP: off") and c.calls() == []
               and list(c.ws.iterdir()) == [], out)
     finally:
         c.close()
@@ -617,14 +898,15 @@ def test_start_failures():
     try:
         rc, out, _ = c.start()
         check("start: a failed create that left nothing is NOT STARTED", rc == 2
-              and last(out).startswith("START: NOT STARTED create:") and c.names() == ["worktree create"], out)
+              and one_start(out, "START: NOT STARTED create:") and last(out).endswith("nothing was created")
+              and c.names() == ["worktree create"], out)
     finally:
         c.close()
     c = StartCase(create="fail", create_leaves=True)
     try:
         rc, out, _ = c.start()
         check("start: a failed create that left a worktree is PARTLY STARTED", rc == 1
-              and last(out) == "START: PARTLY STARTED worktree %s, session unknown: the create failed" % c.wt, out)
+              and one_start(out, "START: PARTLY STARTED worktree %s, session unknown: the create failed" % c.wt), out)
     finally:
         c.close()
     c = StartCase(setup="echo broke >&2\nexit 4")
@@ -632,22 +914,21 @@ def test_start_failures():
         rc, out, _ = c.start()
         check("start: a setup that did not pass starts no Manager", rc == 1
               and "SETUP: FAILED exit 4" in out and "  broke" in out
-              and last(out) == "START: PARTLY STARTED worktree %s, no session: setup did not pass" % c.wt
-              and c.names() == ["worktree create"], out + repr(c.names()))
+              and one_start(out, "START: PARTLY STARTED worktree %s, no session: setup did not pass" % c.wt)
+              and c.names() == ["worktree create", "terminal list"], out + repr(c.names()))
         check("start: it prints the resume command", ("resume --worktree %s --ticket VIL-7 --prompt-file %s"
               % (c.wt, c.prompt)) in out, out)
-        # The retry, once the cause is fixed: same worktree, nothing created.
         (c.wt / "orca.yaml").write_text("scripts:\n  setup: |\n    echo fixed\n")
         c.clear()
         rc, out, _ = c.resume()
         res = json.loads((Path(subprocess.check_output(["git", "-C", str(c.wt), "rev-parse", "--absolute-git-dir"],
                                                        text=True).strip()) / "dv-setup" / "result.json").read_text())
         check("resume: reruns setup in the same worktree and launches", rc == 0
-              and last(out) == "START: started worktree %s, chat sess-1" % c.wt and res.get("attempt") == 2
+              and one_start(out, "START: started worktree %s, chat sess-1" % c.wt) and res.get("attempt") == 2
               and res.get("ok") is True
               and c.names() == ["worktree show", "worktree show", "agent list", "agent launch"], out + repr(c.names()))
-        check("resume: guard (b) never holds without a create reply",
-              "SHELL: left open: guard (b): this run made no worktree create reply" in out, out)
+        check("resume: records no shell, so it leaves it open",
+              "SHELL: left open: no shell was recorded right after a worktree create in this run" in out, out)
         wts = subprocess.check_output(["git", "-C", str(c.main), "worktree", "list"], text=True).strip().split("\n")
         check("resume: no second worktree", len(wts) == 2, repr(wts))
     finally:
@@ -657,7 +938,7 @@ def test_start_failures():
         rc, out, _ = c.start()
         check("start: a failed launch is PARTLY STARTED with the relaunch command", rc == 1
               and "LAUNCH: FAILED" in out and "--retry-launch op-9" in out
-              and last(out) == "START: PARTLY STARTED worktree %s, session unknown: the launch failed" % c.wt, out)
+              and one_start(out, "START: PARTLY STARTED worktree %s, session unknown: the launch failed" % c.wt), out)
         c.set(launch="ok")
         c.clear()
         rc, out, _ = c.resume("--retry-launch", "op-9")
@@ -665,7 +946,8 @@ def test_start_failures():
         check("resume --retry-launch: relaunches with the id, no setup and no agent list", rc == 0
               and c.names() == ["worktree show", "worktree show", "agent launch"]
               and launch and launch[0][launch[0].index("--retry-launch") + 1] == "op-9"
-              and not any(x.startswith("SETUP:") for x in out.splitlines()), out + repr(c.names()))
+              and not any(x.startswith("SETUP:") for x in out.splitlines())
+              and one_start(out, "START: started"), out + repr(c.names()))
     finally:
         c.close()
 
@@ -678,7 +960,8 @@ def test_resume_refusals():
         attempts = lambda: len(list((gd / "dv-setup").glob("attempt-*.log")))
         before = attempts()
         cases = [
-            ("an agent listed in the worktree", dict(agents=[{"orcaSessionId": "s-9"}]), (), "agents"),
+            ("an agent listed in the worktree", dict(agents=[{"orcaSessionId": "s-9"}]), (), "agents: Orca lists 1"),
+            ("an agent list that can't be read", dict(agents=[{"kind": "chat"}]), (), "agents: the agent list can't be read"),
             ("another ticket's link", dict(link="VIL-8"), (), "worktree"),
             ("another repoId", dict(main_repo_id="repo-2"), (), "worktree"),
             ("--retry-launch on a setup that did not pass", {}, ("--retry-launch", "op-9"), "setup"),
@@ -689,13 +972,13 @@ def test_resume_refusals():
             c.clear()
             rc, out, _ = c.resume(*extra)
             check("resume, nothing changed: " + name, rc == 2
-                  and last(out).startswith("START: NOT STARTED " + word) and attempts() == before
-                  and "agent launch" not in c.names(), out + repr(c.names()))
+                  and one_start(out, "START: NOT STARTED " + word) and "nothing was changed" in last(out)
+                  and attempts() == before and "agent launch" not in c.names(), out + repr(c.names()))
         (c.main / "AGENTS.md").write_text("no line\n")
         c.set(agents=[], link="VIL-7", main_repo_id="repo-1")
         c.clear()
         rc, out, _ = c.resume()
-        check("resume, nothing changed: the gate off", rc == 2 and last(out).startswith("START: NOT STARTED gate:")
+        check("resume, nothing changed: the gate off", rc == 2 and one_start(out, "START: NOT STARTED gate:")
               and c.calls() == [], out)
     finally:
         c.close()
@@ -741,7 +1024,7 @@ def test_not_run():
         rc, out, _ = run_script("run", "--worktree", str(r.wt), "--timeout", "0")
         check("NOT RUN: a bad --timeout", rc == 2 and first(out).startswith("SETUP: NOT RUN --timeout"), out)
         rc, out, _ = run_script("run")
-        check("NOT RUN: bad arguments", rc == 2 and first(out) == "SETUP: NOT RUN bad arguments", out)
+        check("NOT RUN: bad arguments", rc == 2 and first(out).startswith("SETUP: NOT RUN bad arguments:"), out)
         rc, out, _ = run_script()
         check("NOT RUN: no command", rc == 2 and first(out).startswith("SETUP: NOT RUN no command"), out)
     finally:
@@ -772,6 +1055,7 @@ def main() -> int:
     test_not_run()
     test_main_checkout()
     test_start()
+    test_start_contract()
     test_start_not_started()
     test_start_failures()
     test_resume_refusals()

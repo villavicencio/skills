@@ -4,10 +4,11 @@ Minor release. `dv:director-mode`'s ordinary start (step 2b) gains a plain-setup
 that opts in with one line in its `AGENTS.md` or `CLAUDE.md`. The Director checks every input
 first, then creates the ticket's worktree with Orca's setup skipped, runs the repo's own setup
 script there as a plain process (no terminal, no model), saves the result, and starts the Manager
-chat only once setup passed, so Orca leaves no Setup tab. Only the skills repo opts in. Only
-`dv:director-mode` changes; the other fifteen skills have no behaviour changes, and their version
-moves to `0.71.0` only because the suite is released as one plugin (with the `VERSION` in
-`head_wait.py`, `head_request_check.py` and `owner_start_check.py`).
+chat only once setup passed, so Orca leaves no Setup tab; the default shell Orca opens instead is
+closed under guards. Only the skills repo opts in. Only `dv:director-mode` changes; the other
+fifteen skills have no behaviour changes, and their version moves to `0.71.0` only because the
+suite is released as one plugin (with the `VERSION` in `head_wait.py`, `head_request_check.py`
+and `owner_start_check.py`).
 
 Numbering: 0.71.0 follows 0.70.0, the highest dv version on main when this branch was cut.
 
@@ -23,32 +24,45 @@ Skills-only pilot on 2026-11-29. VIL-1325.
   before; a `START: 2a` start is unchanged.
   - Nothing is created until every check that changes nothing has passed: the pilot setting is
     settled and read back first, then one shell call writes the kickoff prompt to a file and runs
-    `plain_setup.py start`, which checks the prompt (not empty, no NUL), the name, the ticket id,
-    the pilot flags, the main checkout and its gate, and the Orca CLI before its first Orca call.
+    `plain_setup.py start`, which checks the name, the ticket id, the pilot flags, the prompt (not
+    empty, no NUL), the Orca CLI, the main checkout and its gate before its first Orca call.
   - Then `orca worktree create ... --linear-issue VIL-N --setup skip --json` with no agent, the
-    setup, and only on `SETUP: ok` `orca agent launch --agent claude --worktree path:<path>
-    --surface chat ...` (pilot flags on the launch), read at `result.outcome`.
-  - The default shell Orca opens in the new worktree is closed (`orca terminal close --terminal
-    <handle> --tab`) only when (a) setup passed and the launch is a `structured` chat, (b) the
-    handle is the one this run's `worktree create` reply named, differs from the chat's handle
-    and tab, and is the only terminal `orca terminal list` shows there, and (c) the close reply
-    names it with `ptyKilled` true. Otherwise it stays open and the `SHELL:` line says which guard
-    failed. A closed shell is recorded as opened then closed. On Orca 1.4.277 the create reply
-    names no terminal, so (b) never holds and the shell stays open.
-  - The last line starts `START:` (`started`, `PARTLY STARTED`, `NOT STARTED`). On a setup that
-    did not pass, no Manager starts and the worktree stays. The Director reports what the script
-    printed (the result's and the log's paths and the log's last lines when an attempt was saved;
-    for `SETUP: NOT RUN`, that nothing ran and no log or result exists, with the cause to fix
-    first). The retry, on David's word, is `plain_setup.py resume`: it checks the inputs, the
-    gate, the worktree's ticket link and repo, and that `orca agent list` shows no agent there,
-    then reruns setup in the same worktree and launches only on `SETUP: ok`. It creates no
-    worktree. After a lost launch reply, `resume --retry-launch <operationId>` relaunches without
-    setup. An owner-approved start's receipt and a Head's reply say `Partly started` for a
-    worktree left behind, never "nothing started"; `NOT STARTED` is `Refused`.
+    default shell's handle recorded, the setup, and only on `SETUP: ok` `orca agent launch
+    --agent claude --worktree path:<path> --surface chat ...` (pilot flags on the launch), read
+    at `result.outcome`.
+  - **The default shell (Director decision Q4).** Every terminal list is read whole, by the same
+    test as `terminals()` in the skill ("Release a supervised Manager chat"); any other list can't
+    be read. Right after the create, before setup, a whole list must show exactly one terminal,
+    whose `worktreePath` is the new worktree: its handle is recorded (an empty list is read again,
+    up to three reads 1 s apart). After `SETUP: ok` and a `structured` launch with a session, a
+    whole list must show only that handle, with the new worktree as its `worktreePath`; then `orca terminal close --terminal <handle> --json`
+    without `--tab`, whose reply must show `ptyKilled` true for it, and a whole re-list must show
+    no terminal in the worktree. The `SHELL:` line says `closed`, `left open: <why>` (before the
+    close was sent) or `close not confirmed: <why>` (after it, an unforeseen failure after it
+    included), and the output prints both lists, the close reply and
+    the re-list. A closed shell is recorded as opened, then closed. `resume` makes no create, so it
+    records no shell and leaves the shell open.
+  - Every path `start` and `resume` take ends with exactly one `START:` line (`started`, `PARTLY
+    STARTED`, `NOT STARTED`), as the tests check for each: bad or missing arguments (`--help`
+    included), an ok launch reply with no outcome or a `structured` one with no session (`PARTLY
+    STARTED`, session unknown), exceptions in the checks, after the create was sent, in setup,
+    during the launch and in the shell step, a create reply with no worktree, and a create, a
+    launch and a setup with no reply or end in time. A run that is interrupted (KeyboardInterrupt,
+    a signal that kills it) is the one exception.
+  - On a setup that did not pass, no Manager starts and the worktree stays. The Director reports
+    what the script printed (the result's and the log's paths and the log's last lines when an
+    attempt was saved; for `SETUP: NOT RUN`, that nothing ran and no log or result exists, with
+    the cause to fix first). The retry, on David's word, is `plain_setup.py resume`: it checks the
+    inputs, the gate, the worktree's ticket link and repo, and that `orca agent list` shows no
+    agent there (a list it can read), then reruns setup in the same worktree and launches only on
+    `SETUP: ok`. It creates no worktree. After a lost launch reply, `resume --retry-launch
+    <operationId>` relaunches without setup. An owner-approved start's receipt and a Head's reply
+    say `Partly started` for a worktree left behind, never "nothing started"; `NOT STARTED` is
+    `Refused`; a shell left open goes under `Left to David:`.
 - **`plugins/dv/skills/director-mode/scripts/plain_setup.py`.**
   - `gate --repo <main checkout>` prints a first line that starts `PLAIN SETUP: on` only when
     every `Worktree setup:` line in the repo's `AGENTS.md` and `CLAUDE.md` says `plain process`.
-  - `start` and `resume` as above. They give setup at most 300 s and each Orca call 45 s.
+  - `start` and `resume` as above. They give setup at most 240 s and each Orca call 30 s.
   - `run --worktree <path>` (also each attempt inside `start` and `resume`) takes `scripts.setup`
     from the worktree's `orca.yaml` (a `|` or `|-` block; any other form is `NOT RUN`, never
     guessed), writes it after Orca's own two runner lines (`#!/usr/bin/env bash`, `set -e`), and
@@ -58,7 +72,7 @@ Skills-only pilot on 2026-11-29. VIL-1325.
     `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_WORKSPACE_PATH`, `CONDUCTOR_WORKSPACE_NAME` and
     `GHOSTX_ROOT_PATH` (Orca sets no other `GHOSTX_` variable). Default 540 s. On timeout it sends
     SIGTERM to the setup's process group, waits 3 s, then sends SIGKILL to the group whether or
-    not its leader has exited.
+    not its leader has exited (a group with nothing left to signal is skipped).
   - Each attempt's log and the latest `result.json` go to `<the worktree's git dir>/dv-setup/`,
     which git doesn't track and removing the worktree deletes. A failure after the log opens (a
     runner it can't write, bash that can't start) still saves `result.json` with a note naming
@@ -77,8 +91,8 @@ Skills-only pilot on 2026-11-29. VIL-1325.
 - **`dv:director-mode`:** step 2's "Pass no `--setup`" bullet names the plain-setup start's
   `--setup skip`, and its pilot bullet names the `plain_setup.py start` line; step 4's reply adds
   the gate's, `SETUP:`, `SHELL:` and `START:` lines; check 4 under "End a finished worktree
-  session" names the default shell the plain-setup start leaves open beside the Setup terminal as
-  a terminal that fails the check.
+  session" names a default shell the plain-setup start left open beside the Setup terminal as a
+  terminal that fails the check.
 
 ## Known limit
 
@@ -86,7 +100,7 @@ Orca 1.4.277 opens its ordinary default shell in a worktree created without an a
 `orca worktree create --help` says "By default this creates the worktree and its first
 terminal", and no flag or setting it offers skips that terminal (`orca repo set` sets only
 worktree visibility and a browser profile). With `--agent`, Orca opens no terminal, but the
-plain-setup start must create the worktree before its agent so setup can finish first. The guarded
-close above can't act on 1.4.277, whose `worktree create` reply names no terminal. So the Setup
-tab is gone and one default shell takes its place; like the Setup terminal, that shell fails
-check 4 under "End a finished worktree session" until it is closed.
+plain-setup start must create the worktree before its agent so setup can finish first. So the
+shell is opened, then closed under the guards above, never "not opened"; when a guard fails it
+stays open and, like the Setup terminal, fails check 4 under "End a finished worktree session"
+until it is closed. A `resume` always leaves it open.

@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.70.0"
+  version: "0.71.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -1202,7 +1202,7 @@ where it would ask me for that start anyway, and the form only makes my answer o
   - **Partly started,** when step 2's start failed in the end and left a worktree or a session
     behind, or when you can't tell whether it did: a failed 2a that doesn't pass the fall-back
     test above (so no 2b ran), or a failed 2b whose `git worktree list` shows a new worktree for
-    the ticket or can't run:
+    the ticket or can't run, or 2b's plain-setup start whose last line is `PARTLY STARTED`:
     `Partly started, VIL-N, owner approval <item>/<event id>: <the error>. Left behind: <each worktree path, entry and session found, with the dispatch id for 2a>. Next: <the close or recovery each needs>.`
     What was left behind comes from the same reads as that test: for 2a, each entry under each
     reply's `effects` and `residualResources` as Orca gives it (a `worktree` path, a `terminal`
@@ -1221,7 +1221,9 @@ where it would ask me for that start anyway, and the form only makes my answer o
   - **Refused,** when the start stopped before step 2's start command ran (the script, step 1,
     building the kickoff prompt, or the pilot and default-launch checks in step 2), or when 2b,
     run alone or in a failed 2a's place after that 2a passed the fall-back test, failed and
-    `git worktree list` runs and shows no new worktree for the ticket:
+    `git worktree list` runs and shows no new worktree for the ticket (except 2b's plain-setup
+    start with a `PARTLY STARTED` last line, which is `Partly started`, since a create with no
+    reply may still make a worktree):
     `Refused, VIL-N, owner approval <item>/<event id>: nothing started. Check: <the check that failed, or the outcome word when the line names none>: <its line>.`
     For a failed 2b, the check is `2b` and its line the error, after
     `2a: <its error>, dispatch <its dispatch id, or none>; ` when 2b ran in a failed 2a's place.
@@ -1320,7 +1322,8 @@ finds when I ask again.
   `vil-907-open-worktree`. Both stay inside the double quotes.
 - Pass no `--model`, `--effort`, `--setup` or `--branch`. The session takes Orca's default model,
   and `dv:manager-mode` warns when its setting is wrong. Branch naming is not this command's job;
-  the kickoff prompt renames the branch. The one exception is a pilot setting, below.
+  the kickoff prompt renames the branch. The exceptions are a pilot setting, below, and
+  `--setup skip` in 2b's plain-setup start.
 - **Pilot setting.** Under the Head of Skills' model-selection pilot (his item 120), you may
   select a model and an effort for a ticket's Manager when the ticket has settled scope and
   verifiable acceptance (a groomed ticket, for example). You decide whether a ticket is eligible;
@@ -1333,7 +1336,8 @@ finds when I ask again.
     `list_comments`. A successor launch (2c) and later readers find the setting there.
   - Only when the read-back shows that comment as the latest pilot comment, taken as 2c takes it
     (the latest written by you or me), add `--model <id> --effort <level>` to the 2a
-    `worker-start` line or the 2b `worktree create` line, and put the pilot line in the kickoff
+    `worker-start` line or the 2b `worktree create` line (in 2b's plain-setup start, its
+    `plain_setup.py start` line), and put the pilot line in the kickoff
     prompt (step 3). All three launch commands take both, and `--effort` requires `--model`. Pass
     nothing else the line above forbids.
   - If the comment can't be posted or read back, a failed `save_comment` included (the server may
@@ -1545,6 +1549,199 @@ With a pilot setting whose comment read back as the latest pilot comment, add `-
   `--retry-launch <operationId>` from the error added to the create line (`PROMPT` doesn't carry
   over between calls); never retry as a fresh launch.
 
+**2b's plain-setup start.** When this repo's `AGENTS.md` or `CLAUDE.md` has a line that starts
+`Worktree setup: plain process`, after any list marker, run this in place of 2b's block above. It
+runs the repo's own setup (`scripts.setup` in the new worktree's `orca.yaml`) as a plain process
+with no terminal and no model, before the Manager starts, so Orca leaves no Setup tab, and it
+starts the Manager only once setup passed (VIL-1325). A repo with no such line runs 2b's block
+exactly as above. Read the line with the script, from the main checkout, after the probe prints
+`START: 2b`, and also when 2b runs in a failed 2a's place:
+
+```bash
+python3 -I "<this skill's directory>/scripts/plain_setup.py" gate --repo "<this main checkout>"
+```
+
+Only a first line that starts `PLAIN SETUP: on` (every `Worktree setup:` line in those two files
+says `plain process`) takes this start; any other output, none included, means 2b's block above.
+A `START: 2a` start is unchanged: `worker-start` creates the worktree and starts its agent in one
+command, so setup can't run before its Manager, and Orca runs its own setup there.
+
+Nothing is created until every check that changes nothing has passed. First settle the pilot
+setting as step 2 says (a pilot comment, or the default-launch check, read back as the latest
+pilot comment); when that can't be settled, launch nothing, as step 2 says, and create nothing.
+Then, in one shell call from the main checkout, with the kickoff prompt (step 3) written to a
+file by a quoted heredoc as 2a writes it:
+
+```bash
+PF=$(mktemp) && cat > "$PF" <<'EOF' &&
+<the kickoff prompt>
+EOF
+  [ -s "$PF" ] ||
+  { echo "FAILED: building the kickoff prompt; nothing created"; exit 1; }
+python3 -I "<this skill's directory>/scripts/plain_setup.py" start --repo "<this main checkout>" --name "<short name>" --ticket "VIL-N" --prompt-file "$PF"
+```
+
+With a pilot setting whose comment read back as the latest pilot comment, add
+`--model <id> --effort <level>` to the last line.
+
+- The script first checks, changing nothing: the name and the ticket id have their forms,
+  `--model` and `--effort` come together as one word each, the prompt file holds a prompt (not
+  empty, no NUL), the Orca CLI can be found, `--repo` is the main checkout with its gate on, and
+  `git worktree list --porcelain` there can be read, so it knows the worktrees before the create.
+  Only then does it create the worktree (`orca worktree create … --linear-issue VIL-N --setup
+  skip --json`, with no agent), take the new worktree's lock (below) and hold it to its end,
+  record the default shell (below), run the setup there, and, only on `SETUP: ok`, launch the
+  Manager (`orca agent launch --agent claude --worktree path:<path>
+  --surface chat --prompt … --json`, read at `result.outcome`, where `orca agent launch` puts it).
+  Its lines name each step (`CREATE:`, `shell recorded`, `SETUP:`, `LAUNCH:`, `SHELL:`), and on
+  every path its tests cover, bad arguments, exceptions, calls with no reply in time and a
+  SIGTERM, SIGINT or SIGHUP while setup runs included, it prints exactly one `START:` line, as its
+  last line, and before every `START:` line but `NOT STARTED`, exactly one `SHELL:` line:
+  - `START: started worktree <path>, chat <session id>`: keep both, as 2b keeps its own.
+    `START: started worktree <path>, not a chat (<kind>): <detail>` means the session may be a
+    terminal: tell me, as 2b says, and don't stop it.
+  - `START: PARTLY STARTED worktree <path>, no session: setup did not pass`: see "Setup did not
+    pass" below. `…, no session: this script failed before the launch` is an unforeseen failure
+    after the create, and `…, no session: another setup run holds …` (or `can't use …`, when the
+    lock's file can't be opened) a lock it couldn't take right after the create: either way the
+    worktree has no session; tell me. `…, no session: the new worktree's main checkout is …` (or
+    a path that isn't a checkout's top level) means the create reply named a folder that isn't
+    this repo's new worktree: it isn't this start's, so touch nothing there and tell me.
+  - `START: PARTLY STARTED worktree <path>, session unknown: …`: a create that failed but left a
+    worktree new since that list under the name asked for, a launch that failed or got no reply in
+    time, or a launch reply with no outcome or a `structured` one that names no session, or an
+    unforeseen failure during the launch. Report it as 2b reports its failure. Only after a lost
+    launch reply whose error carried an operation id does the output give a `relaunch after a lost
+    reply:` command (`resume … --retry-launch <operationId>`): after the checks in "Before a
+    resume" below, run it in one shell call, after the same `PF` lines with the same prompt (`PF`
+    doesn't carry over between calls); never start again as a fresh start. With no such line,
+    relaunch nothing: run `"${ORCA_CLI_COMMAND:-orca}" agent
+    list --worktree "path:<path>" --json` and tell me what it shows (each session it lists with its
+    id, none, or a reply that can't be read).
+  - `START: PARTLY STARTED unknown: …` (a create with no reply in time or none it can read, one
+    whose reply names no worktree, a worktree that was there before the create or a folder under
+    another name, a failed create when the worktree list after it can't be read, or an unforeseen
+    failure after the create was sent): touch nothing it names; check `git worktree list` and `orca
+    agent list` for the ticket, and tell me what they show.
+  - `START: NOT STARTED <check>: …`: nothing was created. Its check is an input or a check
+    that ran before the create (fix the input it names if it is yours, the name or the prompt,
+    otherwise tell me), or `snapshot` (`git worktree list` couldn't be read before the create, so
+    nothing was created: tell me), or `create`: `orca worktree create` failed and `git worktree
+    list` shows no new worktree for the name since the list before it (report its `CREATE:` line,
+    as 2b reports a failed create; a worktree of that name that was already there is not this
+    start's), or
+    `arguments` (a bad or missing argument: fix the command), or `unforeseen` (the script failed
+    in the checks: tell me), or, for a `resume`, `lock` (another start, resume or setup run in
+    that worktree, or a process an earlier setup left running, holds its lock: start nothing
+    more, wait for that one to end, read its outcome and tell me; `lock: can't use …` means the
+    lock's file can't be opened: tell me). A `resume` that stops this way
+    ends `nothing was changed`.
+- The setup runs as Orca's own runner does: under bash after `set -e`, in the worktree, with no
+  input, in this session's environment less every variable that names this session or a
+  terminal: every `ORCA_` variable but the seven an Orca terminal also has with this host's values
+  (`ORCA_APP_VERSION`, `ORCA_VERSION`, `ORCA_CLI_BIN_DIR`, `ORCA_CLI_COMMAND`, `ORCA_USER_DATA`,
+  `ORCA_USER_DATA_PATH`, `ORCA_CLAUDE_PROFILE_POINTER`), so `ORCA_AGENT_SESSION_ID`,
+  `ORCA_TERMINAL_HANDLE`, `ORCA_CHAT_SCRATCH_DIR`, `ORCA_PAIRING_CODE` and the rest go, and the
+  Claude Code session's own (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT`,
+  `CLAUDE_AGENT_SDK_VERSION`, `AI_AGENT`); with `ORCA_ROOT_PATH`, `ORCA_WORKTREE_PATH`,
+  `ORCA_WORKSPACE_NAME`, their `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_WORKSPACE_PATH` and
+  `CONDUCTOR_WORKSPACE_NAME` copies, and `GHOSTX_ROOT_PATH` set (Orca sets no other `GHOSTX_`
+  variable), with a 240 s timeout, after which the script stops the setup's whole process group
+  (SIGTERM, 3 s, SIGKILL). An attempt saves its log and the latest result (exit code, times,
+  paths) in `<the worktree's git dir>/dv-setup/`, which git doesn't track and removing the
+  worktree deletes. A lock there, taken without waiting, has one holder at a time: a `run`, a
+  `start` from just after its create to its end, or a `resume` from just after it finds the
+  worktree to its end, so a start's or a resume's checks, setup, launch and shell step run with no
+  other start, resume or run in that worktree between them. The setup inherits its file,
+  so it stays held while any setup process still has it open (a background child an exited setup
+  left running, or a setup still running after the script was killed). A SIGTERM, SIGINT or
+  SIGHUP to the script during the wait for the setup, or an unforeseen failure while it waits,
+  stops the setup's whole process group (SIGTERM, 3 s, SIGKILL) while the lock is held; any of
+  those signals from just before the runner write until right after the wait fails the attempt,
+  so no Manager is launched. The attempt is then `SETUP: FAILED interrupted by <signal>: …` or `SETUP: FAILED this
+  script failed unforeseen while the setup ran: …`. Orca still copies the `.worktreeinclude`
+  paths with setup skipped (checked live on hal, Orca 1.4.277, VIL-1325).
+- **The default shell.** With no agent, Orca opens its ordinary default shell in the new
+  worktree: its help says "By default this creates the worktree and its first terminal", and no
+  flag or setting it offers skips that terminal (Orca 1.4.277). The script closes it under the
+  Director's decision Q4 on VIL-1325. Every terminal list it reads must be whole, by the same test
+  as `terminals()` in "Release a supervised Manager chat" (every row has a handle, `truncated`
+  false, `totalCount` the row count, `hostScope.omittedHostIds` []); any other list can't be read.
+  - Right after the create, before setup, `orca terminal list --worktree path:<path> --json` must
+    show exactly one terminal, whose `worktreePath` is the new worktree; the script records its
+    handle (`shell recorded right after the create:`). A whole list that is still empty is read
+    again, up to three reads 1 s apart.
+  - After `SETUP: ok` and a `structured` launch with a session, a whole list must show only that
+    handle, with the new worktree as its `worktreePath`, and neither the handle nor that row's
+    `tabId` may be an identifier the run created or received: the create's worktree id or
+    instance id, or the launch's session id, handle, tab or operation id (closing it could end the
+    Manager). Then `orca terminal close --terminal <handle> --json`, without `--tab` (on Orca
+    1.4.277 a `--tab` close replied `ptyKilled` false even for a shell it ended, VIL-1325), whose
+    reply must name the handle with `ptyKilled` true, and a whole re-list must show no terminal
+    in the worktree.
+  - Its `SHELL:` line says `closed <handle>: …` when all of that held. It says `left open: <why>`
+    when no handle was recorded (a failed or unanswered create that left, or may have left, a
+    worktree included: Orca's default shell may then be open in it), a list showed another
+    terminal or couldn't be
+    read, the handle or its tab was one of the run's own identifiers, setup did not pass, the
+    launch failed or wasn't a `structured` chat with a session, or the script failed unforeseen
+    before sending the close; and `close not confirmed: <why>` when it sent the close
+    and the reply or the re-list didn't confirm it, or it failed unforeseen after sending it (the
+    shell may still be open).
+    A closed shell was opened, then closed; it was not "not opened". A `resume` makes no create,
+    so it records no shell and leaves the shell open.
+- **Setup did not pass:** no Manager started, and the worktree stays as it is; start nothing more
+  for the ticket. Report what the `SETUP:` line and the lines after it printed, and only that:
+  - `SETUP: FAILED <why>` with `result:` and `log:` lines: the first line, both paths and the
+    log's last lines.
+  - `SETUP: FAILED the result can't be saved`: the first line and the log's path; there is no
+    result.
+  - `SETUP: NOT RUN <why>`: nothing ran, and the script says no log or result was written for
+    that run, so there are none to report. The cause it names comes first: another setup run,
+    or a process an earlier setup left running, holds the lock (wait for it to end and read the
+    result; if nothing ends, tell me), or an `orca.yaml` it can't read (it reads only this form:
+    `scripts:` at column 0 with one `setup: |` or `|-` block under it, among blank and comment
+    lines; this repo's opt-in can't run until `orca.yaml` changes: tell me), or anything else
+    (tell me).
+  - The retry is mine to ask for, once the cause is fixed: the `retry once the cause is fixed:`
+    command the output printed (`plain_setup.py resume --worktree <path> --ticket VIL-N
+    --prompt-file <file>`, with the pilot flags of the latest pilot comment, taken as 2c takes
+    them), run after the checks in "Before a resume" below, in one shell call after the same `PF`
+    lines. Changing nothing first, it checks the inputs and finds the worktree's top level, then
+    takes the worktree's lock and holds it to its end (`NOT STARTED lock: …` when it can't), then
+    checks the gate, that Orca gives that worktree this ticket's link and this repo, and that
+    `orca agent list` lists no agent there (a list it can read: every row names its session, and
+    it says it is whole); then it reruns setup in the same worktree and launches only on `SETUP:
+    ok`, with the same last lines as `start`. The `rerun setup only:` line after a failed attempt
+    reruns setup with no launch; it is not the retry.
+- **Before a resume.** Either `resume` command above, the `relaunch after a lost reply:` or the
+  retry, launches a Manager on the ticket and can run long after step 1's checks, so just before
+  it, rerun step 1's ticket-state check and its Ownership lookup as step 1 runs them, with one
+  difference: this worktree (its path, its current branch and the PRs whose head is that branch)
+  is this start's own work, not another owner, as `dv:manager-mode`'s lookup counts a 2c
+  successor's own worktree. Every other branch, PR or session the lookup finds still counts, a
+  session in this worktree included (after a lost launch reply it may be the one that launch
+  started: name it). If a check fails or can't run, run neither command and tell me which, with
+  what Linear or the lookup gave. Handle a failure as step 1 does on this start's route: in a
+  start I asked for myself, only my yes moves a ticket-state failure on; in a Head's request or an
+  owner-approved start nothing does, and the start stays at its `PARTLY STARTED` line.
+- Where a reply or receipt reads 2b's outcome (step 4, "A request from the Head", "An
+  owner-approved start"), this start succeeded when its last line starts `START: started`.
+  `START: NOT STARTED` created nothing: for an owner-approved start that is `Refused`, with the
+  check `2b` and that line. A `PARTLY STARTED` line left the worktree behind, so it is never
+  `Refused` or "nothing started". For an owner-approved start the receipt is `Partly started`:
+  its `<the error>` is the `SETUP:`, `CREATE:` or `LAUNCH:` line that failed, `Left behind:` names
+  the worktree with `no session` after a setup that did not pass (`unknown` otherwise), and after a
+  setup that did not pass its `Next:` is the retry (the worktree stays until I ask for the retry or
+  say what to do with it). For a Head's request, the reply to him is that same line with his
+  request id in place of `owner approval <item>/<event id>`, and I get it as a highlight.
+- A `SHELL:` line that is not `closed` names a terminal only I close, on every receipt path that
+  printed one, which is every `START:` line but `NOT STARTED`: step 4's reply gives the line; an
+  owner-approved `Started` receipt lists it under `Left to David:`, with the line; a `Partly
+  started` receipt ends ` Left to David: <the SHELL: line>.` after its `Next:`; and a Head's
+  `Started` or `Partly started` reply and my highlight of it carry the same `Left to David:` part.
+  A `Refused` receipt has none: `NOT STARTED` created nothing and printed no `SHELL:` line.
+
 **2c. Successor launch.** When a ticket's Manager session has ended before its closeout and I
 ask for a successor session on the ticket, in its existing worktree, this is not `open worktree
 VIL-N`: it creates no worktree, so step 1's checks and starts 2a and 2b don't apply, and it runs
@@ -1638,8 +1835,12 @@ question cards; this line sets the task so the preamble doesn't cut Manager Mode
 probe's `START:` line. Take the path from the command's output (`result.worktree.path` for 2b, the
 part of the receipt's `workspace` after `::` for 2a); if that has none, `orca worktree list --json`
 lists it. For 2b, add the chat's Orca session id, or, when the reply showed no chat, what it showed
-instead, with the `receipt.detail`. For 2c, the path is the one you passed and the session is the
-launch outcome's `sessionId`, if the reply shows one. For 2c, say which pilot comment's setting you applied, or that none exists. When you selected a pilot setting, give its
+instead, with the `receipt.detail`. For 2b's plain-setup start, the path is on its `CREATE:` and
+`START:` lines, the session on its `START:` line and the detail on its `receipt:` line; add the
+gate's line, the `SETUP:` line with the result's path, the `SHELL:` line (whether Orca's default
+shell is still open in the worktree, and why) and the `START:` line.
+For 2c, the path is the one you passed and the session is the launch outcome's `sessionId`, if
+the reply shows one. For 2c, say which pilot comment's setting you applied, or that none exists. When you selected a pilot setting, give its
 model, effort and reason, and say whether it ran (its comment read back as the latest pilot
 comment) or the launch fell back to the default because the comment couldn't be posted or read
 back as the latest. For a 2a or 2b launch on the
@@ -1890,7 +2091,8 @@ carries no session id or more than one, ends nothing.
      session that works in the worktree from a directory outside it with no file open there;
      and a process that starts during or after its last run before I close the chat can be
      caught only by the scan after I do. An Orca terminal left open in the worktree, such as the
-     Setup terminal that runs a repo's setup script, is another process and fails the check;
+     Setup terminal that runs a repo's setup script or a default shell that 2b's plain-setup
+     start left open, is another process and fails the check;
      name it by its title from `orca terminal list --worktree "path:<worktree path>" --json`.
 
    This check is what you run for the global removal procedure's "no other session still in

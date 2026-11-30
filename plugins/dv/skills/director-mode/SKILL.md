@@ -1588,8 +1588,9 @@ With a pilot setting whose comment read back as the latest pilot comment, add
   `--model` and `--effort` come together as one word each, the prompt file holds a prompt (not
   empty, no NUL), the Orca CLI can be found, and `--repo` is the main checkout with its gate on.
   Only then does it create the worktree (`orca worktree create … --linear-issue VIL-N --setup
-  skip --json`, with no agent), record the default shell (below), run the setup there, and, only
-  on `SETUP: ok`, launch the Manager (`orca agent launch --agent claude --worktree path:<path>
+  skip --json`, with no agent), take the new worktree's lock (below) and hold it to its end,
+  record the default shell (below), run the setup there, and, only on `SETUP: ok`, launch the
+  Manager (`orca agent launch --agent claude --worktree path:<path>
   --surface chat --prompt … --json`, read at `result.outcome`, where `orca agent launch` puts it).
   Its lines name each step (`CREATE:`, `shell recorded`, `SETUP:`, `LAUNCH:`, `SHELL:`), and on
   every path its tests cover, bad arguments, exceptions, calls with no reply in time and a
@@ -1600,7 +1601,9 @@ With a pilot setting whose comment read back as the latest pilot comment, add
     terminal: tell me, as 2b says, and don't stop it.
   - `START: PARTLY STARTED worktree <path>, no session: setup did not pass`: see "Setup did not
     pass" below. `…, no session: this script failed before the launch` is an unforeseen failure
-    after the create: the worktree has no session; tell me.
+    after the create, and `…, no session: another setup run holds …` (or `can't use …`, when the
+    lock's file can't be opened) a lock it couldn't take right after the create: either way the
+    worktree has no session; tell me.
   - `START: PARTLY STARTED worktree <path>, session unknown: …`: a create that failed but left a
     worktree, a launch that failed or got no reply in time, or a launch reply with no outcome or
     a `structured` one that names no session, or an unforeseen failure during the launch. Report
@@ -1620,7 +1623,11 @@ With a pilot setting whose comment read back as the latest pilot comment, add
     otherwise tell me), or `create`: `orca worktree create` failed and `git worktree list` shows
     no worktree for the name (report its `CREATE:` line, as 2b reports a failed create), or
     `arguments` (a bad or missing argument: fix the command), or `unforeseen` (the script failed
-    in the checks: tell me). A `resume` that stops this way ends `nothing was changed`.
+    in the checks: tell me), or, for a `resume`, `lock` (another start, resume or setup run in
+    that worktree, or a process an earlier setup left running, holds its lock: start nothing
+    more, wait for that one to end, read its outcome and tell me; `lock: can't use …` means the
+    lock's file can't be opened: tell me). A `resume` that stops this way
+    ends `nothing was changed`.
 - The setup runs as Orca's own runner does: under bash after `set -e`, in the worktree, with no
   input, in this session's environment less every variable that names this session or a
   terminal: every `ORCA_` variable but the seven an Orca terminal also has with this host's values
@@ -1633,7 +1640,10 @@ With a pilot setting whose comment read back as the latest pilot comment, add
   `CONDUCTOR_WORKSPACE_NAME` copies, and `GHOSTX_ROOT_PATH` set (Orca sets no other `GHOSTX_`
   variable), for at most 240 s. An attempt saves its log and the latest result (exit code, times,
   paths) in `<the worktree's git dir>/dv-setup/`, which git doesn't track and removing the
-  worktree deletes. A lock there lets one setup run at a time, and the setup inherits its file,
+  worktree deletes. A lock there, taken without waiting, has one holder at a time: a `run`, a
+  `start` from just after its create to its end, or a `resume` from just after it finds the
+  worktree to its end, so a start's or a resume's checks, setup, launch and shell step run with no
+  other start, resume or run in that worktree between them. The setup inherits its file,
   so it stays held while any setup process still has it open (a background child an exited setup
   left running, or a setup still running after the script was killed). A SIGTERM, SIGINT or
   SIGHUP to the script during the wait for the setup, or an unforeseen failure while it waits,
@@ -1685,8 +1695,9 @@ With a pilot setting whose comment read back as the latest pilot comment, add
   - The retry is mine to ask for, once the cause is fixed: the `retry once the cause is fixed:`
     command the output printed (`plain_setup.py resume --worktree <path> --ticket VIL-N
     --prompt-file <file>`, with the pilot flags of the latest pilot comment, taken as 2c takes
-    them), run in one shell call after the same `PF` lines. Changing nothing first, it checks
-    the inputs, the gate, that Orca gives that worktree this ticket's link and this repo, and that
+    them), run in one shell call after the same `PF` lines. Changing nothing first, it checks the
+    inputs and finds the worktree's top level, then takes the worktree's lock and holds it to its
+    end (`NOT STARTED lock: …` when it can't), then checks the gate, that Orca gives that worktree this ticket's link and this repo, and that
     `orca agent list` lists no agent there (a list it can read: every row names its session); then
     it reruns setup in the same worktree and launches only on `SETUP: ok`, with the same last
     lines as `start`. It creates no worktree, so step 1's

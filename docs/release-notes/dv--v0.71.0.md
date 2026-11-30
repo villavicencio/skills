@@ -58,46 +58,51 @@ Skills-only pilot on 2026-11-29. VIL-1325.
     after the wait for it), or a SIGKILL at any time, is the one exception.
   - On a setup that did not pass, no Manager starts and the worktree stays. The Director reports
     what the script printed (the result's and the log's paths and the log's last lines when an
-    attempt was saved; for `SETUP: NOT RUN`, that nothing ran and no log or result exists, with
-    the cause to fix first). The retry, on David's word, is `plain_setup.py resume`: it checks the
-    inputs, the gate, the worktree's ticket link and repo, and that `orca agent list` shows no
-    agent there (a list it can read), then reruns setup in the same worktree and launches only on
-    `SETUP: ok`. It creates no worktree. After a lost launch reply whose error carried an
-    operation id, `resume --retry-launch <operationId>` relaunches without setup; a `session
-    unknown` start with no `relaunch after a lost reply:` line relaunches nothing, and the
-    Director reports what `orca agent list` shows for the worktree. An owner-approved start's
-    receipt and a Head's reply say `Partly started` for a worktree left behind, never "nothing
-    started"; `NOT STARTED` is `Refused`. A `SHELL:` line that is not `closed` goes under `Left to
-    David:` in a `Started` and in a `Partly started` receipt, in a Head's reply and in the
-    Director's highlight of it, and in step 4's reply; a `Refused` one has none.
+    attempt was saved; for `SETUP: NOT RUN`, that nothing ran and no log or result exists, with the
+    cause to fix first). The retry, on David's word, is `plain_setup.py resume`: it checks the
+    inputs and finds the worktree's top level, then takes the worktree's lock and holds it to its
+    end (`NOT STARTED lock: …` when another start, resume or setup run there holds it), then checks
+    the gate, the worktree's ticket link and repo, and that `orca agent list` shows no agent there
+    (a list it can read), then reruns setup in the same worktree and launches only on `SETUP: ok`.
+    It creates no worktree. After a lost launch reply whose error carried an operation id, `resume
+    --retry-launch <operationId>` relaunches without setup; a `session unknown` start with no
+    `relaunch after a lost reply:` line relaunches nothing, and the Director reports what `orca
+    agent list` shows for the worktree. An owner-approved start's receipt and a Head's reply say
+    `Partly started` for a worktree left behind, never "nothing started"; `NOT STARTED` is
+    `Refused`. A `SHELL:` line that is not `closed` goes under `Left to David:` in a `Started` and
+    in a `Partly started` receipt, in a Head's reply and in the Director's highlight of it, and in
+    step 4's reply; a `Refused` one has none.
 - **`plugins/dv/skills/director-mode/scripts/plain_setup.py`.**
   - `gate --repo <main checkout>` prints a first line that starts `PLAIN SETUP: on` only when
     every `Worktree setup:` line in the repo's `AGENTS.md` and `CLAUDE.md` says `plain process`.
   - `start` and `resume` as above. They give setup at most 240 s and each Orca call 30 s.
   - `run --worktree <path>` (also each attempt inside `start` and `resume`) takes `scripts.setup`
     from the worktree's `orca.yaml` (a `|` or `|-` block; any other form is `NOT RUN`, never
-    guessed), writes it after Orca's own two runner lines (`#!/usr/bin/env bash`, `set -e`), and
-    runs it under bash in the worktree with no input. Its environment is the caller's, less every
-    variable that names the calling session or terminal: every `ORCA_` variable but the seven an
-    Orca terminal also has with the host's values (`ORCA_APP_VERSION`, `ORCA_VERSION`,
-    `ORCA_CLI_BIN_DIR`, `ORCA_CLI_COMMAND`, `ORCA_USER_DATA`, `ORCA_USER_DATA_PATH`,
+    guessed, and so is a file with a nonblank line, anywhere in it, whose indentation holds a tab or
+    other non-space whitespace), writes it after Orca's own two runner lines (`#!/usr/bin/env bash`,
+    `set -e`), and runs it under bash in the worktree with no input. Its environment is the
+    caller's, less every variable that names the calling session or terminal: every `ORCA_` variable
+    but the seven an Orca terminal also has with the host's values (`ORCA_APP_VERSION`,
+    `ORCA_VERSION`, `ORCA_CLI_BIN_DIR`, `ORCA_CLI_COMMAND`, `ORCA_USER_DATA`, `ORCA_USER_DATA_PATH`,
     `ORCA_CLAUDE_PROFILE_POINTER`), so `ORCA_AGENT_SESSION_ID`, `ORCA_TERMINAL_HANDLE`,
     `ORCA_CHAT_SCRATCH_DIR`, `ORCA_PAIRING_CODE` and the rest go, and the calling Claude Code
     session's own (`CLAUDE_CODE_*`, `CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT`,
-    `CLAUDE_AGENT_SDK_VERSION`, `AI_AGENT`); plus the seven Orca sets for setup: `ORCA_ROOT_PATH`, `ORCA_WORKTREE_PATH`, `ORCA_WORKSPACE_NAME`,
-    `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_WORKSPACE_PATH`, `CONDUCTOR_WORKSPACE_NAME` and
-    `GHOSTX_ROOT_PATH` (Orca sets no other `GHOSTX_` variable). Default 540 s. On timeout it sends
-    SIGTERM to the setup's process group, waits 3 s, then sends SIGKILL to the group whether or
-    not its leader has exited (a group with nothing left to signal is skipped). It stops the group
-    the same way when SIGTERM, SIGINT or SIGHUP comes to the script during the wait, or the script
-    fails unforeseen while it waits, while it still holds the lock that lets one setup run at a
-    time; any of those signals from just before the runner write until right after the wait
-    fails the attempt
-    (`SETUP: FAILED interrupted by <signal>: …`, or `… after the setup ended`), as does the
-    unforeseen failure (`… failed unforeseen while the setup ran: …`). The setup inherits the
-    lock's file, so the lock stays held while any setup process still has it open (a background
-    child an exited setup left running, or a setup still running after the script was killed),
-    and a later run or `resume` there is `SETUP: NOT RUN` meanwhile.
+    `CLAUDE_AGENT_SDK_VERSION`, `AI_AGENT`); plus the seven Orca sets for setup: `ORCA_ROOT_PATH`,
+    `ORCA_WORKTREE_PATH`, `ORCA_WORKSPACE_NAME`, `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_WORKSPACE_PATH`,
+    `CONDUCTOR_WORKSPACE_NAME` and `GHOSTX_ROOT_PATH` (Orca sets no other `GHOSTX_` variable).
+    Default 540 s. On timeout it sends SIGTERM to the setup's process group, waits 3 s, then sends
+    SIGKILL to the group whether or not its leader has exited (a group with nothing left to signal
+    is skipped). It stops the group the same way when SIGTERM, SIGINT or SIGHUP comes to the script
+    during the wait, or the script fails unforeseen while it waits, while it still holds the
+    worktree's lock. That lock has one holder at a time: a `run`, a `start` from just after its
+    create to its end, or a `resume` from just after it finds the worktree to its end, so two
+    resumes, or a resume and a start, can't both set up or launch there; any of those signals from
+    just before the runner write until right after the wait fails the attempt (`SETUP: FAILED
+    interrupted by <signal>: …`, or `… after the setup ended`), as does the unforeseen failure (`…
+    failed unforeseen while the setup ran: …`). The setup inherits the lock's file, so the lock
+    stays held while any setup process still has it open (a background child an exited setup left
+    running, or a setup still running after the script was killed); meanwhile a later run there is
+    `SETUP: NOT RUN` and a later `resume` is `NOT STARTED lock: …`.
   - Each attempt's log and the latest `result.json` go to `<the worktree's git dir>/dv-setup/`,
     which git doesn't track and removing the worktree deletes. A failure after the log opens (a
     runner it can't write, bash that can't start) still saves `result.json` with a note naming

@@ -28,7 +28,10 @@ start runs the whole start, in this order, and stops at the first step that fail
          --timeout is 1 to 240; the prompt file holds a prompt (not empty, no NUL); the Orca CLI
          can be found; --repo is a main checkout; its gate is on.
       2. `orca worktree create --repo path:<repo> --name <name> --linear-issue <ticket>
-         --setup skip --json`, with no agent.
+         --setup skip --json`, with no agent. Right after it, the new worktree's lock (see
+         `run`), held to the end, so steps 3 to 6 run with no other start, resume or run there
+         between them;
+         a lock it can't take is `PARTLY STARTED worktree <path>, no session`.
       3. the default shell's handle, recorded right after the create and before setup (Director
          decision Q4): `orca terminal list --worktree path:<path> --json` must be whole (the same
          test as `terminals()` in SKILL.md: every row has a handle, `truncated` false,
@@ -71,7 +74,10 @@ start runs the whole start, in this order, and stops at the first step that fail
       left, a worktree, or a failure before the launch) it is `left open`, since this run closed
       none.
 
-resume is the retry in a worktree `start` made, after a setup that did not pass. It checks, with
+resume is the retry in a worktree `start` made, after a setup that did not pass. Once it finds
+      the worktree's top level it takes the worktree's lock (see `run`) and holds it to the end,
+      so its checks, setup, launch and shell step run with no other start, resume or run there
+      between them; a lock it can't take is `NOT STARTED lock: ...`. It checks, with
       no change: the inputs as `start` does; the worktree is a checkout's top level whose main
       checkout's gate is on; `orca worktree show` gives that path, this ticket as its Linear link
       and the main checkout's repoId; and `orca agent list --worktree path:<path> --json` lists no
@@ -103,15 +109,18 @@ run   runs the setup the way Orca's own setup runner does (Orca 1.4.277): it tak
       It reads only the form a hand-written orca.yaml uses for the script: a top-level
       `scripts:` key, and under it `setup: |` or `setup: |-` followed by the script's lines,
       indented further. Any other form of `scripts` or `setup` (a plain or quoted scalar, `>`,
-      an indentation indicator, a flow mapping, a line indented with a tab, a script that starts
-      with `#!`) is NOT RUN: the script never guesses at what Orca would run. No orca.yaml, no
+      an indentation indicator, a flow mapping, a script that starts with `#!`) is NOT RUN, and
+      so is a file with a nonblank line anywhere in it, under `scripts` or not, whose indentation
+      holds a tab or other non-space whitespace: the script never guesses at what Orca would run. No orca.yaml, no
       `scripts.setup`, or an empty one means nothing to run, as for Orca.
       Each run that gets past its checks is one attempt in `<git dir>/dv-setup/` (the worktree's
       own git directory, which git doesn't track and `git worktree remove` deletes):
       `attempt-<n>.log` (the script's output and errors together) and `result.json`, the latest
       attempt's result (schema 1: ok, exitCode, signal, timedOut, times, paths, the script's
       sha256, and a note naming a failure that came before the script ran or what stopped it),
-      replaced whole once the attempt ended. A lock in that directory lets one run at a time. The
+      replaced whole once the attempt ended. A lock in that directory, taken without waiting,
+      has one holder at a time: a `run` for its attempt, a `start` from just after its create to
+      its end, or a `resume` from just after it finds the worktree to its end. The
       setup inherits the lock's file, so the lock is held while this script or any setup process
       still has it open: a background child that an exited setup left running, or a setup still
       running after a SIGKILL to this script, keeps it held.
@@ -270,8 +279,13 @@ def read_setup_script(text: str):
     """The script orca.yaml's `scripts.setup` holds, None when it has none, or NotRun."""
     lines = text.replace("\r\n", "\n").split("\n")
     for i, line in enumerate(lines):
-        if line.strip() and line.lstrip(" ").startswith("\t") and indent_of(line) == 0:
-            raise NotRun("orca.yaml line %d is indented with a tab" % (i + 1))
+        # Indentation is spaces only: a tab, or other whitespace, anywhere in a nonblank line's
+        # leading whitespace is a form this script doesn't read (YAML allows a tab after a block
+        # scalar's indentation, but reading that would be a guess).
+        lead = line[:len(line) - len(line.lstrip())]
+        if line.strip() and lead.strip(" "):
+            raise NotRun("orca.yaml line %d is indented with %s, not spaces only" % (
+                i + 1, "a tab" if "\t" in lead else "whitespace other than spaces"))
     tops = [i for i, line in enumerate(lines)
             if line and not line[0].isspace() and not line.startswith("#")
             and re.match(r"^['\"]?scripts['\"]?\s*:", line)]
@@ -460,8 +474,34 @@ def worktree_paths(worktree_arg: str):
     return worktree, git_dir, os.path.realpath(os.path.dirname(common.rstrip("/")))
 
 
-def run(worktree_arg: str, timeout: int, me: str) -> int:
-    """One setup attempt. Prints the SETUP lines; returns 0 ok, 1 FAILED, 2 NOT RUN."""
+def take_lock(git_dir: str):
+    """The worktree's lock, `<git dir>/dv-setup/lock`, taken without waiting, or NotRun.
+
+    It has one holder at a time: a `run` for its attempt, a `start` from just after its create to
+    its end, or a `resume` from just after it finds the worktree to its end, so each start's or
+    resume's checks, setup, launch and shell close run with no other start, resume or run in that
+    worktree between them. The setup inherits it (pass_fds), so it stays held while any setup
+    process still has it open."""
+    rdir = os.path.join(git_dir, RESULT_DIR)
+    try:
+        os.makedirs(rdir, exist_ok=True)
+        lock = open(os.path.join(rdir, "lock"), "a")
+    except OSError as e:
+        raise NotRun("can't use %s: %s" % (rdir, e))
+    try:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        raise NotRun("another setup run holds %s (a run, a start or a resume in that worktree), or a "
+                     "process an earlier setup started still has it open" % os.path.join(rdir, "lock"))
+    return lock
+
+
+def run(worktree_arg: str, timeout: int, me: str, held=None) -> int:
+    """One setup attempt. Prints the SETUP lines; returns 0 ok, 1 FAILED, 2 NOT RUN.
+
+    held is the worktree's lock when the caller (start or resume) already holds it; otherwise
+    the run takes it for its attempt."""
     STATE["log"] = STATE["result"] = None
     try:
         worktree, git_dir, root = worktree_paths(worktree_arg)
@@ -480,16 +520,7 @@ def run(worktree_arg: str, timeout: int, me: str) -> int:
             except UnicodeDecodeError:
                 raise NotRun("orca.yaml is not UTF-8")
         rdir = os.path.join(git_dir, RESULT_DIR)
-        try:
-            os.makedirs(rdir, exist_ok=True)
-            lock = open(os.path.join(rdir, "lock"), "a")
-        except OSError as e:
-            raise NotRun("can't use %s: %s" % (rdir, e))
-        try:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise NotRun("another setup run holds %s, or a process an earlier setup started still has it "
-                         "open" % os.path.join(rdir, "lock"))
+        lock = held if held is not None else take_lock(git_dir)
         n = 1 + sum(1 for f in os.listdir(rdir) if re.fullmatch(r"attempt-\d+\.log", f))
         log_path = os.path.join(rdir, "attempt-%d.log" % n)
         try:
@@ -857,9 +888,10 @@ def launch_and_shell(a, path, prompt, me, shell_handle, shell_why, created=None)
     return 0
 
 
-def setup_step(a, path, me):
-    """Runs setup; on a failure prints the recovery and the last line and returns 1, else None."""
-    code = run(path, a.timeout, me)
+def setup_step(a, path, me, lock):
+    """Runs setup under the lock the caller holds; on a failure prints the recovery and the last
+    line and returns 1, else None."""
+    code = run(path, a.timeout, me, lock)
     if code == 0:
         return None
     out("retry once the cause is fixed: " + resume_command(a, me, path))
@@ -919,13 +951,24 @@ def start(a, me) -> int:
         return 1
     STAGE.update(stage="created", path=path)
     out("CREATE: ok, worktree %s" % path)
-    shell_handle, shell_why = record_shell(path)
-    out("shell recorded right after the create: %s" % (shell_handle or "none (%s)" % shell_why))
-    code = setup_step(a, path, me)
-    if code is not None:
-        return code
-    return launch_and_shell(a, path, prompt, me, shell_handle, shell_why,
-                            {"create's worktree id": wt.get("id"), "create's instance id": wt.get("instanceId")})
+    # The worktree's lock, from here to the end: the shell's lists and its close, the setup and
+    # the launch run with no resume or run in this worktree between them.
+    try:
+        lock = take_lock(worktree_paths(path)[1])
+    except NotRun as e:
+        out("SHELL: left open: %s" % NO_SHELL_CLOSED)
+        out("START: PARTLY STARTED worktree %s, no session: %s" % (path, e))
+        return 1
+    try:
+        shell_handle, shell_why = record_shell(path)
+        out("shell recorded right after the create: %s" % (shell_handle or "none (%s)" % shell_why))
+        code = setup_step(a, path, me, lock)
+        if code is not None:
+            return code
+        return launch_and_shell(a, path, prompt, me, shell_handle, shell_why,
+                                {"create's worktree id": wt.get("id"), "create's instance id": wt.get("instanceId")})
+    finally:
+        lock.close()
 
 
 def resume(a, me) -> int:
@@ -935,6 +978,12 @@ def resume(a, me) -> int:
             path, git_dir, main_path = worktree_paths(a.worktree)
         except NotRun as e:
             raise NotRun("worktree: %s" % e)
+        # The worktree's lock, from here to the end: every check below and the setup, launch and
+        # shell step after them run with no other start, resume or run in this worktree between.
+        try:
+            lock = take_lock(git_dir)
+        except NotRun as e:
+            raise NotRun("lock: %s" % e)
         out(check_gate(main_path))
         res, err, _, _ = orca_json(["worktree", "show", "--worktree", "path:" + path])
         if err:
@@ -977,12 +1026,15 @@ def resume(a, me) -> int:
         out("START: NOT STARTED %s; nothing was changed" % e)
         return 2
     STAGE.update(stage="created", path=path)
-    if not a.retry_launch:
-        code = setup_step(a, path, me)
-        if code is not None:
-            return code
-    return launch_and_shell(a, path, prompt, me, None,
-                            "no shell was recorded right after a worktree create in this run")
+    try:
+        if not a.retry_launch:
+            code = setup_step(a, path, me, lock)
+            if code is not None:
+                return code
+        return launch_and_shell(a, path, prompt, me, None,
+                                "no shell was recorded right after a worktree create in this run")
+    finally:
+        lock.close()
 
 
 NO_SHELL_CLOSED = ("no shell was recorded, so this run closed none; Orca's default shell may be open in any "

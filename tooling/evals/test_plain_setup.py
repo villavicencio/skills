@@ -21,7 +21,9 @@ Checked (each name below is printed with ok or FAIL):
     one newline; `|-`; blank and comment lines inside the script kept; trailing blank lines
     dropped; the script ends at the next key under `scripts` or the next top-level key; CRLF;
     a comment after `|`; no `scripts`, no `setup` and an empty script are nothing to run; a
-    plain, quoted or folded scalar, a flow mapping, a tab-indented line, a script that starts
+    plain, quoted or folded scalar, a flow mapping, a tab anywhere in a nonblank line's leading
+    whitespace (first, after spaces or before them, on a key, script or comment line) and other
+    non-space indentation, a script that starts
     with `#!`, `scripts` or `setup` twice and a less-indented script line are NOT RUN
   - run, success: first line `SETUP: ok`, exit 0, a runner Orca's way (`#!/usr/bin/env bash`,
     `set -e`, the script), the worktree as its directory, no input, the setup variables
@@ -57,6 +59,11 @@ Checked (each name below is printed with ok or FAIL):
   - the lock stays with the setup's processes: a background child left running by a setup whose
     leader exited, and a setup still running after a SIGKILL to the script, keep it held (a run
     meanwhile is NOT RUN), and it is free once they end
+  - the lock across start and resume: two resumes at once, exactly one sets up and launches and
+    the other is NOT STARTED at the lock; a resume during another resume's launch stops at the
+    lock; a run during a start's launch is NOT RUN; a resume and a resume --retry-launch with the
+    lock held are NOT STARTED with no orca call; a start that can't take the new worktree's lock
+    is PARTLY STARTED, no session, with no terminal list and no launch
   - every START: line but NOT STARTED comes after exactly one SHELL: line (none for NOT STARTED),
     checked in every start and resume case
   - start: create (--setup skip, the ticket link, no agent or model), the shell recorded from
@@ -258,6 +265,8 @@ def test_reader():
         ("a comment after |", "scripts:\n  setup: |  # why\n    a\n", "a\n"),
         ("other top-level keys first", "# top\nfoo: 1\nscripts:\n  setup: |\n    a\n", "a\n"),
         ("a comment line under scripts", "scripts:\n  # note\n  setup: |\n    a\n", "a\n"),
+        ("a tab after a command, not in its indentation", "scripts:\n  setup: |\n    echo a\tb\n", "echo a\tb\n"),
+        ("a blank line of spaces and a tab", "scripts:\n  setup: |\n    a\n  \t \n    b\n", "a\n\nb\n"),
     ]
     for name, text, want in ok_cases:
         kind, s = reads(text)
@@ -278,6 +287,15 @@ def test_reader():
         ("an indentation indicator", "scripts:\n  setup: |2\n    echo hi\n"),
         ("a flow mapping", "scripts: {setup: echo hi}\n"),
         ("a tab-indented line", "scripts:\n\tsetup: |\n\t\techo hi\n"),
+        ("a key indented with spaces, then a tab", "scripts:\n  \tsetup: |\n    echo hi\n"),
+        ("a key indented with a tab, then spaces", "scripts:\n\t  setup: |\n    echo hi\n"),
+        ("a script line indented with spaces, then a tab", "scripts:\n  setup: |\n    echo a\n    \techo b\n"),
+        ("a script line indented with a tab, then spaces", "scripts:\n  setup: |\n    echo a\n\t    echo b\n"),
+        ("a comment line indented with spaces, then a tab", "scripts:\n  \t# c\n  setup: |\n    echo a\n"),
+        ("a comment line indented with a tab", "scripts:\n\t# c\n  setup: |\n    echo a\n"),
+        ("a comment line indented with a tab, then spaces", "scripts:\n\t  # c\n  setup: |\n    echo a\n"),
+        ("a tab-indented line outside scripts", "other:\n\tx: 1\nscripts:\n  setup: |\n    echo a\n"),
+        ("a line indented with a form feed", "scripts:\n  setup: |\n    echo a\n  \f  echo b\n"),
         ("a #! script", "scripts:\n  setup: |\n    #!/bin/sh\n    echo hi\n"),
         ("scripts twice", "scripts:\n  setup: |\n    a\nscripts:\n  setup: |\n    b\n"),
         ("setup twice", "scripts:\n  setup: |\n    a\n  setup: |\n    b\n"),
@@ -1274,11 +1292,11 @@ def test_start_interrupted():
         rdir = Path(subprocess.check_output(["git", "-C", str(c.wt), "rev-parse", "--absolute-git-dir"],
                                             text=True).strip()) / "dv-setup"
         logs = sorted(x.name for x in rdir.glob("attempt-*.log"))
-        check("resume while another setup runs there: no second setup and no launch", rc == 1
-              and "SETUP: NOT RUN another setup run holds" in out
-              and one_start(out, "START: PARTLY STARTED worktree %s, no session: setup did not pass" % c.wt)
-              and "agent launch" not in c.names() and logs == ["attempt-1.log", "attempt-2.log"]
-              and child is not None and p.poll() is None, out + repr(logs) + repr(c.names()))
+        check("resume while another setup runs there: NOT STARTED at the lock, no orca call, no second setup",
+              rc == 2 and one_start(out, "START: NOT STARTED lock: another setup run holds")
+              and out.rstrip().endswith("nothing was changed") and c.names() == []
+              and logs == ["attempt-1.log", "attempt-2.log"] and child is not None and p.poll() is None,
+              out + repr(logs) + repr(c.names()))
         os.kill(p.pid, signal.SIGTERM)
         p.communicate(timeout=30)
         check("resume while another setup runs there: that setup is then stopped by its own SIGTERM",
@@ -1287,6 +1305,110 @@ def test_start_interrupted():
         if p is not None and p.poll() is None:
             p.kill()
             p.wait()
+        c.close()
+
+
+def launches(c):
+    return sum(1 for x in c.calls() if x[:2] == ["agent", "launch"])
+
+
+def wait_for_call(c, name, secs=20):
+    for _ in range(int(secs * 10)):
+        if name in c.names():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def test_lock_across_start_and_resume():
+    """A resume holds the worktree's lock from just after it finds the worktree's top level, and a
+    start from just after its create, each to its end."""
+    gated = 'if [ -e "$ORCA_ROOT_PATH/../ok" ]; then echo set-up; else exit 1; fi'
+    # Two resumes at once, after a setup that did not pass: exactly one launches.
+    c = StartCase(setup=gated)
+    ps = []
+    try:
+        rc, out, _ = c.start()
+        (c.root / "ok").write_text("x")
+        c.set(sleep_launch=2)
+        c.clear()
+        ps = [background(*c.resume_args(), env=c.env()) for _ in range(2)]
+        outs = [p.communicate(timeout=60)[0] for p in ps]
+        started = [o for o in outs if one_start(o, "START: started worktree %s" % c.wt)]
+        refused = [o for o in outs if one_start(o, "START: NOT STARTED lock: another setup run holds")]
+        check("lock: two resumes at once, exactly one sets up and launches, the other stops at the lock",
+              len(started) == 1 and len(refused) == 1 and launches(c) == 1
+              and refused[0].rstrip().endswith("nothing was changed"), "\n---\n".join(outs) + repr(c.names()))
+    finally:
+        for p in ps:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        c.close()
+    # A resume while another resume's launch is still waiting for its reply: the lock is still held.
+    c = StartCase(setup=gated)
+    p = None
+    try:
+        c.start()
+        (c.root / "ok").write_text("x")
+        c.set(sleep_launch=3)
+        c.clear()
+        p = background(*c.resume_args(), env=c.env())
+        seen = wait_for_call(c, "agent launch")
+        rc, out, _ = c.resume()
+        first_out = p.communicate(timeout=60)[0]
+        check("lock: a resume during another resume's launch stops at the lock, and only one launches",
+              seen and rc == 2 and one_start(out, "START: NOT STARTED lock: another setup run holds")
+              and one_start(first_out, "START: started worktree %s" % c.wt) and launches(c) == 1,
+              out + "\n---\n" + first_out + repr(c.names()))
+    finally:
+        if p is not None and p.poll() is None:
+            p.kill()
+            p.wait()
+        c.close()
+    # A run while a start's launch is still waiting for its reply: the start holds the lock.
+    c = StartCase(sleep_launch=3)
+    p = None
+    try:
+        p = background(*c.start_args(), env=c.env())
+        seen = wait_for_call(c, "agent launch")
+        rc, out, _ = run_script("run", "--worktree", str(c.wt), env=c.env())
+        start_out = p.communicate(timeout=60)[0]
+        check("lock: a run during a start's launch is NOT RUN, and the start goes on to started",
+              seen and rc == 2 and first(out).startswith("SETUP: NOT RUN another setup run holds")
+              and one_start(start_out, "START: started worktree %s, chat sess-1" % c.wt), out + "\n---\n" + start_out)
+    finally:
+        if p is not None and p.poll() is None:
+            p.kill()
+            p.wait()
+        c.close()
+    # A held lock stops a resume, the --retry-launch one included, before any orca call.
+    c = StartCase(setup=gated)
+    try:
+        c.start()
+        rdir = Path(subprocess.check_output(["git", "-C", str(c.wt), "rev-parse", "--absolute-git-dir"],
+                                            text=True).strip()) / "dv-setup"
+        with open(rdir / "lock", "a") as lk:
+            fcntl.flock(lk.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for name, extra in (("resume", ()), ("resume --retry-launch", ("--retry-launch", "op-9"))):
+                c.clear()
+                rc, out, _ = c.resume(*extra)
+                check("lock: %s with the lock held is NOT STARTED, no orca call" % name, rc == 2
+                      and one_start(out, "START: NOT STARTED lock: another setup run holds")
+                      and out.rstrip().endswith("nothing was changed") and c.names() == [], out + repr(c.names()))
+    finally:
+        c.close()
+    # A start that can't take the new worktree's lock: PARTLY STARTED, no session, no launch.
+    c = StartCase()
+    try:
+        def busy(git_dir):
+            raise PS.NotRun("another setup run holds %s/dv-setup/lock (test)" % git_dir)
+
+        rc, out = c.inproc(c.start_args(), patches={"take_lock": busy})
+        check("lock: a start that can't take the new worktree's lock is PARTLY STARTED, no session",
+              rc == 1 and one_start(out, "START: PARTLY STARTED worktree %s, no session: another setup run holds" % c.wt)
+              and "agent launch" not in c.names() and "terminal list" not in c.names(), out + repr(c.names()))
+    finally:
         c.close()
 
 
@@ -1371,6 +1493,7 @@ def main() -> int:
     test_start_failures()
     test_resume_refusals()
     test_start_interrupted()
+    test_lock_across_start_and_resume()
     print()
     if failures:
         print("%d FAILED: %s" % (len(failures), ", ".join(failures)))

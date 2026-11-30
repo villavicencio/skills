@@ -69,7 +69,13 @@ Skills-only pilot on 2026-11-29. VIL-1325.
     the gate, the worktree's ticket link and repo, and that `orca agent list` shows no agent there
     (a list it can read), then reruns setup in the same worktree and launches only on `SETUP: ok`.
     It creates no worktree. After a lost launch reply whose error carried an operation id, `resume
-    --retry-launch <operationId>` relaunches without setup; a `session unknown` start with no
+    --retry-launch <operationId>` relaunches without setup. Just before either `resume`, the
+    Director reruns step 1's ticket-state check and Ownership lookup, with this worktree (its path,
+    its current branch and that branch's PRs) counted as the start's own work and every other
+    branch, PR or session, one in this worktree included, as an owner; a failed check runs neither,
+    unless it is a ticket-state failure David says yes to in a start he asked for himself, as in
+    step 1.
+    A `session unknown` start with no
     `relaunch after a lost reply:` line relaunches nothing, and the Director reports what `orca
     agent list` shows for the worktree. An owner-approved start's receipt and a Head's reply say
     `Partly started` for a worktree left behind, never "nothing started"; `NOT STARTED` is
@@ -79,7 +85,10 @@ Skills-only pilot on 2026-11-29. VIL-1325.
 - **`plugins/dv/skills/director-mode/scripts/plain_setup.py`.**
   - `gate --repo <main checkout>` prints a first line that starts `PLAIN SETUP: on` only when
     every `Worktree setup:` line in the repo's `AGENTS.md` and `CLAUDE.md` says `plain process`.
-  - `start` and `resume` as above. They give setup at most 240 s and each Orca call 30 s.
+  - `start` and `resume` as above. They give setup at most 240 s, each Orca call 30 s and each git
+    call 60 s. Setup, its stop, the Orca calls and the 1 s pauses between the first terminal lists
+    take under 9 minutes together; the git calls (up to eleven in a start, seven in a resume) are
+    outside that bound.
   - `run --worktree <path>` (also each attempt inside `start` and `resume`) takes `scripts.setup`
     from the worktree's `orca.yaml`, read against an allowlist: blank and comment lines, `scripts:`
     at column 0 once, one `setup: |` or `|-` key under it indented with spaces, the script, and
@@ -99,7 +108,11 @@ Skills-only pilot on 2026-11-29. VIL-1325.
     `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_AGENT_SDK_VERSION`, `AI_AGENT`); plus the seven Orca sets
     for setup: `ORCA_ROOT_PATH`, `ORCA_WORKTREE_PATH`, `ORCA_WORKSPACE_NAME`, `CONDUCTOR_ROOT_PATH`,
     `CONDUCTOR_WORKSPACE_PATH`, `CONDUCTOR_WORKSPACE_NAME` and `GHOSTX_ROOT_PATH` (Orca sets no
-    other `GHOSTX_` variable). Default 540 s. On timeout it sends SIGTERM to the setup's process
+    other `GHOSTX_` variable). Default 540 s, which bounds setup only: the up to four git calls
+    before it each have their own 60 s timeout, and stopping a setup that timed out takes up to
+    13 s more, so a `run` whose setup uses all 540 s fits a 10-minute tool timeout only when its
+    git calls and the rest of the run take under 47 s.
+    On timeout it sends SIGTERM to the setup's process
     group, waits 3 s, then sends SIGKILL to the group whether or not its leader has exited (a group
     with nothing left to signal is skipped). It stops the group the same way when SIGTERM, SIGINT or
     SIGHUP comes to the script during the wait, or the script fails unforeseen while it waits, while

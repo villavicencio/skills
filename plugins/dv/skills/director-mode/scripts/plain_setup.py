@@ -46,8 +46,8 @@ start runs the whole start, in this order, and stops at the first step that fail
          `totalCount` the row count, `hostScope.omittedHostIds` []), and show exactly one
          terminal, whose worktreePath is the new worktree. A whole list that is still empty is
          read again, up to three reads 1 s apart. Otherwise no handle is recorded, and why.
-      4. the setup, as `run` below, in the new worktree (at most 240 s). A setup that did not pass
-         prints the `resume` command that retries it, and starts no Manager.
+      4. the setup, as `run` below, in the new worktree (--timeout, at most 240 s). A setup that
+         did not pass prints the `resume` command that retries it, and starts no Manager.
       5. only on `SETUP: ok`: `orca agent launch --agent claude --worktree path:<path> --surface
          chat --prompt <the prompt file's text> [--model --effort] --json`, read at
          `result.outcome` (kind, sessionId) and `result.receipt.detail`.
@@ -91,7 +91,7 @@ resume is the retry in a worktree `start` made, after a setup that did not pass.
       and the main checkout's repoId; and `orca agent list --worktree path:<path> --json` lists no
       agent (a list whose every row names its session, as `agents()` in SKILL.md tests, that also
       says it is whole: `truncated` false and `hostScope.omittedHostIds` []; any other is "can't
-      be read"). Then setup (`run`, at most 240 s), and only on `SETUP: ok` the launch
+      be read"). Then setup (`run`, --timeout at most 240 s), and only on `SETUP: ok` the launch
       as `start`'s step 5. It records no shell (it makes no create), so the default shell stays
       open. With --retry-launch <operationId> (after a lost launch reply) it skips the agent list
       and the setup, needs the worktree's saved result to be this worktree's passing schema-1
@@ -165,10 +165,19 @@ log or result was written. After a FAILED attempt come the log's last 20 lines a
 setup only:`, the command that runs the same setup again in the same worktree (the Director's
 retry is `resume`, not this line). Exit codes: 0 ok, 1 FAILED, 2 NOT RUN.
 
-The default timeout, 540 s, keeps a `run` inside a 10-minute tool timeout. `start` and `resume`
-give setup at most 240 s (--timeout, 1 to 240) and each orca call 30 s; a start makes at most
-eight orca calls (create, up to three terminal lists, launch, list, close, re-list) and a resume
-four, so setup and the orca calls together take under 9 minutes. An orca call with no reply in
+Each timeout bounds one step, not the whole command. A `run`'s default timeout, 540 s, bounds
+setup only. Before setup a `run` makes up to four git calls (three to find the worktree's top
+level, git dir and main checkout, and `git ls-tree` when orca.yaml is missing), each with its own
+60 s timeout, and stopping a setup that timed out takes up to 13 s more (3 s of grace, then up to
+10 s to reap its leader). So a `run` whose setup uses all 540 s fits a 10-minute tool timeout only
+when its git calls and the rest of the run take under 47 s; with slow git calls it can outlast it.
+`start` and `resume` give setup at most 240 s (--timeout, 1 to 240), each orca call 30 s and each
+git call 60 s. A start makes at most eight orca calls (create, up to three terminal lists, launch,
+list, close, re-list) and a resume four, so setup, its stop, the orca calls and the 1 s pauses
+between the first terminal lists take under 9 minutes together. The git calls are outside that
+bound: up to eleven in a start (three for the main checkout, the worktree list before the create,
+three for the new worktree, and the setup's four) and seven in a resume (three for the worktree,
+and the setup's four). An orca call with no reply in
 time counts as failed: a create with no reply is `PARTLY STARTED unknown` when git shows no
 new worktree for the name, since Orca may still make it. On timeout the script stops the
 setup's whole process group (it starts the setup in a new session of its own): SIGTERM to the

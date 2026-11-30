@@ -1612,9 +1612,10 @@ With a pilot setting whose comment read back as the latest pilot comment, add
     time, or a launch reply with no outcome or a `structured` one that names no session, or an
     unforeseen failure during the launch. Report it as 2b reports its failure. Only after a lost
     launch reply whose error carried an operation id does the output give a `relaunch after a lost
-    reply:` command (`resume … --retry-launch <operationId>`): run it in one shell call, after the
-    same `PF` lines with the same prompt (`PF` doesn't carry over between calls); never start again
-    as a fresh start. With no such line, relaunch nothing: run `"${ORCA_CLI_COMMAND:-orca}" agent
+    reply:` command (`resume … --retry-launch <operationId>`): after the checks in "Before a
+    resume" below, run it in one shell call, after the same `PF` lines with the same prompt (`PF`
+    doesn't carry over between calls); never start again as a fresh start. With no such line,
+    relaunch nothing: run `"${ORCA_CLI_COMMAND:-orca}" agent
     list --worktree "path:<path>" --json` and tell me what it shows (each session it lists with its
     id, none, or a reply that can't be read).
   - `START: PARTLY STARTED unknown: …` (a create with no reply in time or none it can read, one
@@ -1645,7 +1646,8 @@ With a pilot setting whose comment read back as the latest pilot comment, add
   `CLAUDE_AGENT_SDK_VERSION`, `AI_AGENT`); with `ORCA_ROOT_PATH`, `ORCA_WORKTREE_PATH`,
   `ORCA_WORKSPACE_NAME`, their `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_WORKSPACE_PATH` and
   `CONDUCTOR_WORKSPACE_NAME` copies, and `GHOSTX_ROOT_PATH` set (Orca sets no other `GHOSTX_`
-  variable), for at most 240 s. An attempt saves its log and the latest result (exit code, times,
+  variable), with a 240 s timeout, after which the script stops the setup's whole process group
+  (SIGTERM, 3 s, SIGKILL). An attempt saves its log and the latest result (exit code, times,
   paths) in `<the worktree's git dir>/dv-setup/`, which git doesn't track and removing the
   worktree deletes. A lock there, taken without waiting, has one holder at a time: a `run`, a
   `start` from just after its create to its end, or a `resume` from just after it finds the
@@ -1704,15 +1706,25 @@ With a pilot setting whose comment read back as the latest pilot comment, add
   - The retry is mine to ask for, once the cause is fixed: the `retry once the cause is fixed:`
     command the output printed (`plain_setup.py resume --worktree <path> --ticket VIL-N
     --prompt-file <file>`, with the pilot flags of the latest pilot comment, taken as 2c takes
-    them), run in one shell call after the same `PF` lines. Changing nothing first, it checks the
-    inputs and finds the worktree's top level, then takes the worktree's lock and holds it to its
-    end (`NOT STARTED lock: …` when it can't), then checks the gate, that Orca gives that
-    worktree this ticket's link and this repo, and that `orca agent list` lists no agent there (a
-    list it can read: every row names its session, and it says it is whole); then
-    it reruns setup in the same worktree and launches only on `SETUP: ok`, with the same last
-    lines as `start`. It creates no worktree, so step 1's
-    checks don't run again. The `rerun setup only:` line after a failed attempt reruns setup with
-    no launch; it is not the retry.
+    them), run after the checks in "Before a resume" below, in one shell call after the same `PF`
+    lines. Changing nothing first, it checks the inputs and finds the worktree's top level, then
+    takes the worktree's lock and holds it to its end (`NOT STARTED lock: …` when it can't), then
+    checks the gate, that Orca gives that worktree this ticket's link and this repo, and that
+    `orca agent list` lists no agent there (a list it can read: every row names its session, and
+    it says it is whole); then it reruns setup in the same worktree and launches only on `SETUP:
+    ok`, with the same last lines as `start`. The `rerun setup only:` line after a failed attempt
+    reruns setup with no launch; it is not the retry.
+- **Before a resume.** Either `resume` command above, the `relaunch after a lost reply:` or the
+  retry, launches a Manager on the ticket and can run long after step 1's checks, so just before
+  it, rerun step 1's ticket-state check and its Ownership lookup as step 1 runs them, with one
+  difference: this worktree (its path, its current branch and the PRs whose head is that branch)
+  is this start's own work, not another owner, as `dv:manager-mode`'s lookup counts a 2c
+  successor's own worktree. Every other branch, PR or session the lookup finds still counts, a
+  session in this worktree included (after a lost launch reply it may be the one that launch
+  started: name it). If a check fails or can't run, run neither command and tell me which, with
+  what Linear or the lookup gave. Handle a failure as step 1 does on this start's route: in a
+  start I asked for myself, only my yes moves a ticket-state failure on; in a Head's request or an
+  owner-approved start nothing does, and the start stays at its `PARTLY STARTED` line.
 - Where a reply or receipt reads 2b's outcome (step 4, "A request from the Head", "An
   owner-approved start"), this start succeeded when its last line starts `START: started`.
   `START: NOT STARTED` created nothing: for an owner-approved start that is `Refused`, with the

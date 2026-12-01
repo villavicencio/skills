@@ -15,11 +15,15 @@ died with their sessions. VIL-1387.
 - **`dv:director-mode`, "Hiring".** Two bullets. Every hire gets the retro rule ("Collect a retro
   from every engineer you hire"): the brief asks for it in the report, the Director reads it with
   the report, and an engineer that finished without one gets a message asking for it. The
-  Director acts on each lesson in the same turn, unprompted: a ticket filed with `dv:ticket`
-  after a duplicate search (without a yes only where "Filing without my confirmation" allows
-  it, exception (b); any other ticket is drafted for David's yes), or a comment on an existing
-  ticket. The ids go in the highlight to David. A lesson that fits none of these is said so and
-  dropped, never left unplaced.
+  Director acts on each lesson in the same turn, unprompted, by where it belongs: a brief fix
+  goes into the Director's next brief at once; a repeatable lesson about managing agents or a
+  project's docs goes into the skill, `AGENTS.md` or docs through a hire and a pull request; a
+  lesson that needs its own work becomes a ticket filed with `dv:ticket` after a duplicate search,
+  or a comment on an existing ticket. A ticket is filed without David's yes only where "Filing
+  without my confirmation" allows it (exception (b)); any other is written out as a draft in the
+  highlight, marked "pending your yes", and its id is reported once filed. The ids go in the
+  highlight to David. A lesson that fits none of these is said so and dropped, never left
+  unplaced.
 - **`README.md`.** dv's version reads `0.73.3`.
 
 Numbering: 0.73.3 is the next patch after 0.73.2.

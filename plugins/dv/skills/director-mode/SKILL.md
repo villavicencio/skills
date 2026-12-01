@@ -127,12 +127,17 @@ the two ever disagree, say so to me.
   ("Collect a retro from every engineer you hire") says: every brief asks for the retro in its
   report, you read it with the report, and an engineer that finished without one gets a message
   asking for it.
-- **Act on each retro lesson in the same turn, unprompted.** File a ticket with `dv:ticket` after a
-  duplicate search, without my yes only where "Filing without my confirmation" allows it
-  (exception (b), a closeout item from a note's "NOTICED, NOT FILED" list); any other ticket is
-  drafted for my yes. Or add the lesson as a comment on an existing ticket. Name the ids in your
-  highlight to me. A lesson that fits none of these is said so in the highlight and dropped;
-  never leave one unplaced.
+- **Act on each retro lesson in the same turn, unprompted**, by where it belongs:
+  - A brief fix goes into your next brief at once.
+  - A repeatable lesson about managing agents, or about a project's docs, goes into the skill,
+    `AGENTS.md` or docs through a hire and a pull request.
+  - A lesson that needs its own work becomes a ticket, filed with `dv:ticket` after a duplicate
+    search, or a comment on an existing ticket. A ticket is filed without my yes only where
+    "Filing without my confirmation" allows it (exception (b), a closeout item from a note's
+    "NOTICED, NOT FILED" list). Any other is written out as a draft in your highlight, marked
+    "pending your yes", and its id is reported once filed.
+  - Name the ids in your highlight to me. A lesson that fits none of these is said so in the
+    highlight and dropped; never leave one unplaced.
 
 ## What you do
 

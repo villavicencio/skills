@@ -27,15 +27,19 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
     record id, the saved handoff's reference and the ack line the successor must quote.
   - `admit`: may a new chat start on this harness and provider? `yes`, `wait` (the predecessor
     is still active: launch after it goes idle; it keeps custody), `no` (the
-    lane's active or idle limit would break; a person decides which chat to settle or close, by
-    hand) or `unknown` (an unreadable or malformed input, a state it doesn't know, a null
+    lane's active or idle limit would break, and a person decides which chat to settle or close,
+    by hand; or the predecessor is settled, so a replayed handoff can't start a second
+    successor) or `unknown` (an unreadable or malformed input, a state it doesn't know, a null
     provider on the lane, or a predecessor missing from the list). Anything but `yes` starts
     nothing. Every result, `unknown` included, ends `CLOSES: nothing`.
-  - `verify-pickup`: custody passes to the successor only when the record has exactly the
-    schema `remind` writes, with a saved handoff named, and a line of the successor's first reply
-    is exactly `<ack> BY <successor id>`, the id taken from the reply's sender; otherwise the
-    predecessor keeps it.
-- **`plugins/dv/scripts/metered_chat_policy.json`**: the lanes. One ships, the OpenCode Go pilot
+  - `verify-pickup`: custody passes to the successor only when the record passes the schema
+    check in the script's header (exactly its keys; the integer version 1; a real UTC time;
+    each value's type and range; a saved handoff named) and a line of the successor's first
+    reply is exactly `<ack> BY <successor id>`, the id taken from the reply's sender; otherwise
+    the predecessor keeps it. The check covers types, ranges and formats, not the values
+    `remind` would compute.
+- **`plugins/dv/scripts/metered_chat_policy.json`**: the lanes (version and every limit must be
+  JSON integers, not `1.0` or `true`). One ships, the OpenCode Go pilot
   (harness `opencode`, provider `opencode-go`): one active work chat plus at most one idle,
   reminders at 100 assistant turns or 150,000 context tokens. Tune these, or add a lane for
   another harness or provider, here or with `--config`.
@@ -45,11 +49,13 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
   predecessor is idle), starts the successor (a fresh chat on a bot: `orca orchestration send
   --to "bot:<the bot's name>" --chat new --type handoff`) and runs `verify-pickup`; nothing
   closes a chat, and after a verified pickup the old chat holds no work and is listed as
-  `settled` until a person closes it. Targeted source reads are the other pilot default. The
+  `settled` until a person closes it. When admission refuses or the pickup fails, the launcher
+  sends the predecessor `RESUME <record_id>` (it takes the work up again) and a started
+  successor `STAND DOWN <record_id>`. Targeted source reads are the other pilot default. The
   section says what is enforced and what is advisory.
 - **`dv:pickup`, "Metered chats"**: a successor with a pickup record puts the ack line with its
-  own id in its first reply, and starts the work only when the launcher's `CUSTODY: successor`
-  line arrives.
+  own id in its first reply, starts the work only when the launcher's `CUSTODY: successor` line
+  arrives, and on `STAND DOWN <record_id>` does nothing with the work.
 - Tests: `tooling/evals/test_metered_chat_policy.py` (stdlib, made-up pilot fixtures inside the
   test), run by `validate` with the other `tooling/evals/test_*.py`.
 

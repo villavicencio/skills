@@ -376,8 +376,9 @@ chat the id is its Orca session id (`$ORCA_AGENT_SESSION_ID` where that is set),
 `metered_chat_policy.py verify-pickup` before the work passes to this chat.
 
 The first reply orients and starts no work: the predecessor still owns it. Start when the
-launcher's `CUSTODY: successor` line arrives. Nothing in this step closes or moves the
-predecessor chat.
+launcher's `CUSTODY: successor` line arrives. If its `STAND DOWN <record_id>` line arrives
+instead, the predecessor keeps the work: do nothing with it, reply once that this chat stood
+down, and wait for nothing more. Nothing in this step closes or moves the predecessor chat.
 
 ## Notes
 - Staleness is measured in commits since `head`, not wall-clock. Date-based framing ("overnight",

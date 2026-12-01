@@ -17,7 +17,7 @@ id), provider `opencode-go` (OpenCode's providerID), one active work chat, at mo
 handoff reminders at 100 assistant turns or 150,000 context tokens. These are pilot settings:
 tune them, or add a lane for another harness or provider, in the config, not in this code. The
 config is refused (exit 2) unless it is exactly
-  {"version": 1, "lanes": [<lane>, ...]}
+  {"version": 1, "lanes": [<lane>, ...]}  (the integer 1: not 1.0, not true)
 with at least one lane, each with exactly these keys: `name` (unique), `harness`, `provider`
 (the pair unique across lanes), `max_active` (integer >= 1), `max_idle` (integer >= 0),
 `remind_assistant_turns` and `remind_context_tokens` (integers >= 1). Text values are
@@ -57,7 +57,7 @@ the record; verify-pickup refuses a record without one. `REMINDER: unknown ...` 
 an input or the config can't be read or is malformed, the provider is null and a lane exists
 for the harness, or the record can't be written.
 
-The pickup record is a JSON object with exactly these keys:
+The pickup record is a JSON object with exactly these keys (verify-pickup checks each one):
   {"kind": "dv-metered-pickup-record", "version": 1, "record_id": <32 hex digits>,
    "created_at": <UTC, YYYY-MM-DDTHH:MM:SSZ>, "lane": <name>,
    "handoff": <the --handoff value or null>,
@@ -65,8 +65,11 @@ The pickup record is a JSON object with exactly these keys:
    "counts": {"assistant_turns", "context_tokens"},
    "thresholds": {"assistant_turns", "context_tokens"},
    "custody": "predecessor", "ack": "PICKUP <record_id> FROM <predecessor chat id>"}
-where `predecessor` holds the chat's three identifiers, `counts` integers >= 0 and
-`thresholds` integers >= 1. The successor proves it read the record by putting `<ack> BY <its
+where `version` is the integer 1, `created_at` a real date and time, `lane` an identifier,
+`handoff` non-empty text with no control characters (null is refused by verify-pickup),
+`predecessor` holds the chat's three identifiers, `counts` integers >= 0 and `thresholds`
+integers >= 1. verify-pickup checks these types, ranges and formats, not the values `remind`
+would compute (it does not recheck the lane against the config or the reason's wording). The successor proves it read the record by putting `<ack> BY <its
 own chat id>` on a line of its first reply. Until verify-pickup reports the successor, the
 predecessor keeps custody of the work.
 
@@ -86,8 +89,10 @@ idle, and the two don't run turns at once. First line:
                                custody and nothing interrupts it (an `ALSO OVER:` line follows
                                for each limit the launch would still break once it is idle)
   ADMIT: no ...        exit 1  after the launch the lane would have more active chats than
-                               `max_active` or more idle chats than `max_idle`; a person decides
-                               which chat to settle or close, by hand
+                               `max_active` or more idle chats than `max_idle` (a person decides
+                               which chat to settle or close, by hand), or the predecessor is
+                               `settled`: its work already passed to a successor, so a replayed
+                               handoff can't start a second one
   ADMIT: unknown ...   exit 2  the input or the config can't be read or is malformed (two
                                entries with one chat id included), a chat that may be on the lane
                                has a missing or other state or a null provider, or the
@@ -166,6 +171,11 @@ def ident(value, what: str) -> str:
     return value
 
 
+def is_one(value) -> bool:
+    """The integer 1: not True, not 1.0 (both compare equal to 1 in Python)."""
+    return type(value) is int and value == 1
+
+
 def count(value, what: str, minimum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
         raise PolicyError(f"{what} must be an integer >= {minimum}")
@@ -182,8 +192,7 @@ def read_json(path: Path, what: str):
 
 def load_lanes(path: Path) -> list[Lane]:
     cfg = read_json(path, "config")
-    if not isinstance(cfg, dict) or set(cfg) != {"version", "lanes"} or cfg["version"] != 1 \
-            or isinstance(cfg["version"], bool):
+    if not isinstance(cfg, dict) or set(cfg) != {"version", "lanes"} or not is_one(cfg["version"]):
         raise PolicyError('config must be {"version": 1, "lanes": [...]}')
     if not isinstance(cfg["lanes"], list) or not cfg["lanes"]:
         raise PolicyError("config lanes must be a non-empty list")
@@ -359,14 +368,19 @@ def cmd_admit(args) -> int:
     if idle > lane.max_idle:
         over.append(f"{idle} idle chats after the launch, max_idle {lane.max_idle}")
     counts = f"lane {lane.name}: {active} active and {idle} idle after the launch"
+    refusals = list(over)
+    if pred_state == "settled":
+        refusals.insert(0, f"predecessor {args.predecessor} is settled: its work already passed to a "
+                           "successor, so this launch would take over nothing")
     if pred_state == "active":
         print(f"ADMIT: wait - predecessor {args.predecessor} is active; launch after it goes idle. "
               "It keeps custody, and nothing interrupts it")
         for line in over:
             print(f"ALSO OVER: {line}")
         code = 1
-    elif over:
-        print(f"ADMIT: no - {'; '.join(over)}. A person decides which chat to settle or close, by hand")
+    elif refusals:
+        tail = ". A person decides which chat to settle or close, by hand" if over else ""
+        print(f"ADMIT: no - {'; '.join(refusals)}{tail}")
         code = 1
     else:
         print(f"ADMIT: yes - {counts} (limits {lane.max_active} and {lane.max_idle})")
@@ -385,14 +399,18 @@ def check_record(record) -> tuple[str, str, str]:
     what = "the pickup record"
     if not isinstance(record, dict) or set(record) != RECORD_KEYS:
         raise PolicyError(f"{what} must have exactly the keys {', '.join(sorted(RECORD_KEYS))}")
-    if record["kind"] != RECORD_KIND or record["version"] != 1 or isinstance(record["version"], bool):
+    if record["kind"] != RECORD_KIND or not is_one(record["version"]):
         raise PolicyError(f"{what} is not a version 1 {RECORD_KIND}")
     record_id = record["record_id"]
     if not isinstance(record_id, str) or not re.fullmatch(r"[0-9a-f]{32}", record_id):
         raise PolicyError(f"{what}'s record_id is not 32 hex digits")
     created = record["created_at"]
-    if not isinstance(created, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", created):
-        raise PolicyError(f"{what}'s created_at is not a UTC time like 2030-01-15T17:00:00Z")
+    try:
+        if not isinstance(created, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", created):
+            raise ValueError(created)
+        dt.datetime.strptime(created, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        raise PolicyError(f"{what}'s created_at is not a real UTC time like 2030-01-15T17:00:00Z") from None
     ident(record["lane"], f"{what}'s lane")
     handoff = record["handoff"]
     if handoff is None:

@@ -6,7 +6,7 @@ assistant-turn threshold (100), one at the context-token threshold (150,000), on
 both. They, the chat lists for admit, tuned configs, records and replies are written into a temp
 directory. The script runs as a subprocess, as the skills run it (`python3 -I
 metered_chat_policy.py ...`), except the record-write failure case, which runs its main() in
-this process with the file's write patched to fail.
+this process with the record file's write() made to fail.
 
 Checked (each name below is printed with ok or FAIL):
   - the shipped config holds the pilot numbers (one lane: opencode / opencode-go, max_active 1,
@@ -24,22 +24,25 @@ Checked (each name below is printed with ok or FAIL):
   - the pickup record is usable: its fields, its ack, and verify-pickup passing custody to a
     successor that quotes the ack with its own id
   - admit: an empty list admits; another active chat refuses (no); a handoff to a successor with
-    the predecessor idle admits; a busy predecessor gives wait (exit 1), with an ALSO OVER line
-    only when another limit would still break once it is idle; a second idle chat refuses;
-    settled chats aren't counted; unknown state (an Orca state such as `waiting`, a missing
-    state, a null state), a null provider on the lane's harness, a predecessor missing from the
-    list or on another lane, a repeated chat id, a list that isn't a list and an unreadable list
-    are unknown (exit 2); an option admit doesn't take (--caller-is-predecessor) is a usage
-    error (unknown); a launch on no lane admits; every admit result, unknown and a usage error
-    included, ends with the CLOSES: nothing line
+    the predecessor idle admits; a settled predecessor (a replayed handoff) refuses (no); a busy
+    predecessor gives wait (exit 1), with an ALSO OVER line only when another limit would still
+    break once it is idle; a second idle chat refuses; settled chats aren't counted; unknown
+    state (an Orca state such as `waiting`, a missing state, a null state), a null provider on
+    the lane's harness, a predecessor missing from the list or on another lane, a repeated chat
+    id, a list that isn't a list and an unreadable list are unknown (exit 2); an option admit
+    doesn't take (--caller-is-predecessor) is a usage error (unknown); a launch on no lane
+    admits; every admit result, unknown and a usage error included, ends with the CLOSES:
+    nothing line
   - verify-pickup: another successor's id, the predecessor as its own successor, the ack inside
     a longer line and no ack keep custody with the predecessor (exit 1); a record whose ack
     doesn't match, a record of another kind, a record with no saved handoff (null), an extra or
     missing key (top level, predecessor, counts), a negative count, a zero threshold, a custody
-    other than "predecessor", a malformed created_at or record_id, a missing reply and a
-    successor id with a space are errors (exit 2), with custody still the predecessor's
+    other than "predecessor", a malformed or impossible created_at, a malformed record_id,
+    version 1.0 or true, a missing reply and a successor id with a space are errors (exit 2),
+    with custody still the predecessor's
   - config: a missing or extra key, max_active 0, a boolean count, a repeated lane name, a
-    repeated harness and provider, version 2 and no lanes are refused (unknown, exit 2)
+    repeated harness and provider, version 2, 1.0 or true and no lanes are refused (unknown,
+    exit 2)
   - nothing closes or moves a chat: the input files are unchanged after every subcommand, the
     script imports nothing that runs a process or opens a connection, and its source has no
     os.system, os.exec, os.kill, os.popen or os.spawn
@@ -184,13 +187,28 @@ def test_remind(tmp: Path) -> None:
           code == 2 and out[0].startswith("REMINDER: unknown")
           and taken.read_text(encoding="utf-8") == "an earlier record\n", out)
 
+    class FailingWrite:
+        """A real file whose write() fails; closing and the with-block behave as usual."""
+
+        def __init__(self, fh):
+            self.fh = fh
+
+        def write(self, _text):
+            raise OSError(28, "No space left on device (simulated)")
+
+        def close(self):
+            self.fh.close()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.fh.close()
+            return False
+
     def failing_open(path, mode="r", *a, **kw):
         fh = open(path, mode, *a, **kw)
-        if mode == "x":
-            def fail(_text):
-                raise OSError(28, "No space left on device (simulated)")
-            fh.write = fail
-        return fh
+        return FailingWrite(fh) if mode == "x" else fh
 
     spec = importlib.util.spec_from_file_location("metered_chat_policy", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
@@ -266,6 +284,8 @@ def test_admit(tmp: Path) -> None:
           "ALSO OVER: 2 active chats after the launch, max_active 1" in out, out)
     case("a second idle chat refuses", [chat("ses_p", "idle"), chat("ses_old", "idle")], 1,
          "ADMIT: no - 2 idle chats after the launch, max_idle 1", "--predecessor", "ses_p")
+    case("settled predecessor refuses (a replayed handoff)", [chat("ses_p", "settled")], 1,
+         "ADMIT: no - predecessor ses_p is settled", "--predecessor", "ses_p")
     case("settled chats are not counted", [chat("ses_p", "idle"), chat("ses_s1", "settled"), chat("ses_s2", "settled")],
          0, "ADMIT: yes", "--predecessor", "ses_p")
     case("other harnesses and providers are not counted",
@@ -334,6 +354,9 @@ def test_verify(tmp: Path) -> None:
         ("record with another custody", {"custody": "successor"}),
         ("record with a malformed created_at", {"created_at": "yesterday"}),
         ("record with a malformed record_id", {"record_id": "XYZ"}),
+        ("record with version 1.0", {"version": 1.0}),
+        ("record with version true", {"version": True}),
+        ("record with an impossible created_at", {"created_at": "2030-99-99T99:99:99Z"}),
     ):
         case(name, line, "ses_successor", 2, "CUSTODY: predecessor", changed(**over))
     case("successor id with a space", f"{ack} BY ses successor\n", "ses successor", 2, "CUSTODY: predecessor")
@@ -354,6 +377,8 @@ def test_config(tmp: Path) -> None:
         "repeated lane name": {"version": 1, "lanes": [lane(), lane(provider="other")]},
         "repeated harness and provider": {"version": 1, "lanes": [lane(), lane(name="second")]},
         "version 2": {"version": 2, "lanes": [lane()]},
+        "version 1.0": {"version": 1.0, "lanes": [lane()]},
+        "version true": {"version": True, "lanes": [lane()]},
         "no lanes": {"version": 1, "lanes": []},
     }
     for name, cfg in configs.items():

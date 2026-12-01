@@ -22,7 +22,7 @@ Checked (each name below is printed with ok or FAIL):
     provider field and a --handoff with a newline are unknown; a tuned config moves the
     thresholds, and a second lane for another harness and provider works the same way
   - the pickup record is usable: its fields, its ack, and verify-pickup passing custody to a
-    successor that quotes the ack with its own id
+    successor that quotes the ack with its own id, in a line naming that id and the record id
   - admit: an empty list admits; another active chat refuses (no); a handoff to a successor with
     the predecessor idle admits; a settled predecessor (a replayed handoff) refuses (no); a busy
     predecessor gives wait (exit 1), with an ALSO OVER line only when another limit would still
@@ -141,8 +141,8 @@ def test_remind(tmp: Path) -> None:
     check("pickup record: ack", record.get("ack") == f"PICKUP {rid} FROM ses_pilot_turns", record)
     reply = write(tmp / "reply.txt", f"Picked up the handoff.\n{record.get('ack')} BY ses_successor\n")
     code, out = run("verify-pickup", "--record", rec, "--reply", reply, "--successor", "ses_successor")
-    check("pickup record: verify-pickup passes custody to the successor",
-          code == 0 and out[0].startswith("CUSTODY: successor - ses_successor"), out)
+    check("pickup record: verify-pickup passes custody to the successor, naming it and the record",
+          code == 0 and out[0].startswith(f"CUSTODY: successor - ses_successor acknowledged record {rid} "), out)
 
     rec2 = tmp / "context.json"
     code, out = run("remind", "--chat", FIXTURES / "pilot-context-threshold.json", "--seam", "--record-out", rec2)

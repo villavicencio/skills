@@ -31,7 +31,8 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
     by hand; or the predecessor is settled, so a replayed handoff can't start a second
     successor) or `unknown` (an unreadable or malformed input, a state it doesn't know, a null
     provider on the lane, or a predecessor missing from the list). Anything but `yes` starts
-    nothing. Every result, `unknown` included, ends `CLOSES: nothing`.
+    nothing; on `no` or `unknown` neither chat gets a message, and the handoff stays pending.
+    Every result, `unknown` included, ends `CLOSES: nothing`.
   - `verify-pickup`: custody passes to the successor only when the record passes the schema
     check in the script's header (exactly its keys; the integer version 1; a real UTC time;
     each value's type and range; a saved handoff named) and a line of the successor's first
@@ -49,13 +50,17 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
   predecessor is idle), starts the successor (a fresh chat on a bot: `orca orchestration send
   --to "bot:<the bot's name>" --chat new --type handoff`) and runs `verify-pickup`; nothing
   closes a chat, and after a verified pickup the old chat holds no work and is listed as
-  `settled` until a person closes it. When admission refuses or the pickup fails, the launcher
-  sends the predecessor `RESUME <record_id>` (it takes the work up again) and a started
-  successor `STAND DOWN <record_id>`. Targeted source reads are the other pilot default. The
-  section says what is enforced and what is advisory.
+  `settled` until a person closes it. On `ADMIT: no` or `ADMIT: unknown` the launcher sends
+  neither chat a message: the handoff stays pending, the predecessor keeps custody, and the
+  launcher reports the `ADMIT:` line to whoever directs the chat. After a failed pickup it
+  sends the successor `STAND DOWN <record_id>` first, and the predecessor `RESUME <record_id>`
+  (it takes the work up again) only after the successor's `STOOD DOWN <record_id>` reply.
+  Targeted source reads are the other pilot default. The section says what is enforced and
+  what is advisory.
 - **`dv:pickup`, "Metered chats"**: a successor with a pickup record puts the ack line with its
   own id in its first reply, starts the work only when the launcher's `CUSTODY: successor` line
-  arrives, and on `STAND DOWN <record_id>` does nothing with the work.
+  arrives, and on `STAND DOWN <record_id>` does nothing with the work and replies `STOOD DOWN
+  <record_id>`.
 - Tests: `tooling/evals/test_metered_chat_policy.py` (stdlib, made-up pilot fixtures inside the
   test), run by `validate` with the other `tooling/evals/test_*.py`.
 

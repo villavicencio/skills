@@ -77,7 +77,8 @@ admit: may a new chat start on this harness and provider? `--chats` is a JSON li
 the launcher knows on this host, one object each:
   {"chat": <id>, "harness": <id>, "provider": <id or null>, "state": <state>}
 with `state` one of `active` (running a turn), `idle` (holding work or custody, not running a
-turn, such as a predecessor waiting for its successor's pickup) or
+turn, such as a predecessor waiting for its successor's pickup, or a successor that has neither
+had `CUSTODY: successor` nor replied `STOOD DOWN`) or
 `settled` (finished; holds nothing, so it is not counted). Other keys are ignored, and so is
 the state of a chat that can't be on the lane. The new chat is counted as active.
 `--predecessor` names the chat this launch takes over from. The launcher must not be the
@@ -98,7 +99,8 @@ idle, and the two don't run turns at once. First line:
                                has a missing or other state or a null provider, or the
                                predecessor is not a chat of the lane in the list
 Precedence: unknown, then wait, then no, then yes. A launcher that gets anything but `yes`
-starts nothing. Every admit result, `unknown` and usage errors included, ends with the line
+starts nothing; on `no` or `unknown` it also sends neither chat a message: the handoff stays
+pending and the predecessor keeps custody. Every admit result, `unknown` and usage errors included, ends with the line
   CLOSES: nothing (this check never closes, stops or moves a chat)
 
 verify-pickup: has the successor picked up? `--record` is the pickup record, `--reply` a file

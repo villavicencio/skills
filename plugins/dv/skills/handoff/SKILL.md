@@ -338,42 +338,52 @@ Leave out `--seam` when the chat is not at a seam. Act on the `HANDOFF:` line:
    launcher. This chat never starts its own successor. Then end the turn and take no new work.
    This chat keeps custody of the work until the launcher reports `CUSTODY: successor`. If a
    message wakes it after the hand-over, answer only that the work is waiting for its successor
-   and name the launcher, unless the message is the launcher's `RESUME <record_id>` line (actions
-   2 and 4): then the handoff is off, and this chat takes the work up again where the saved
-   handoff left it.
+   and name the launcher, unless the message is a `RESUME <record_id>` line from the launcher
+   naming this handoff's record id (action 4, after a failed pickup): then the handoff is off,
+   and this chat takes the work up again where the saved handoff left it.
 2. **Admission (the launcher).** Write the chat list: every chat on this host you know of on
    this lane, with its state as the script's header defines it, the predecessor included.
    `orca agent list --json` helps: a chat it shows `working` or `blocked` is `active`; for one it
    shows `waiting` or `done`, you decide between `idle` (still holds work, as the predecessor
-   does until its pickup is verified) and `settled` (holds nothing). Then:
+   does until its pickup is verified) and `settled` (holds nothing). A successor you started
+   that has neither had `CUSTODY: successor` nor replied `STOOD DOWN` is `active` or `idle`,
+   never `settled`. Then:
 
    ```bash
    python3 -I "<base directory>/../../scripts/metered_chat_policy.py" admit --harness "<harness>" --provider "<provider>" --chats "<chat list file>" --predecessor "<the predecessor's chat id>"
    ```
 
    Start the successor only on `ADMIT: yes`. On `wait` (the predecessor is still running a
-   turn), check again once it is idle. On `ADMIT: no` because the predecessor is settled, this
-   handoff already happened: start nothing and send nothing. On any other `no` or `unknown`,
-   start nothing; the predecessor keeps the work, so send it `RESUME <record_id>` (the record's
-   id) with the `ADMIT:` line.
+   turn), check again once it is idle. On `ADMIT: no` or `ADMIT: unknown`, start nothing and send
+   neither chat a message: the handoff stays pending and the predecessor keeps custody. Report
+   the `ADMIT:` line to whoever directs the chat (when that is you, to whoever directs you, or
+   the person who owns the chat), and run this action again when told the lane has room. (A
+   settled predecessor's `no` means this handoff already happened.)
 3. **Start the successor (the launcher)** with the saved handoff and the pickup record in its
    first message, and ask it to put the record's `ack` value, then ` BY ` and its own chat id, on
    a line of its first reply (`dv:pickup`, "Metered chats"). A fresh chat on a bot starts with
    `orca orchestration send --to "bot:<the bot's name>" --chat new --type handoff --subject
    "<title>" --body-file "<file>"`, and Orca mails the new chat's reply back to the sender.
+   Start at most one successor per record id; a second only after the first has replied `STOOD
+   DOWN`. If the start fails or its result is unclear, start no other successor for this record
+   and send no `RESUME`: the handoff stays pending, reported as on `ADMIT: no`.
 4. **Verify the pickup (the launcher).** Save the successor's first reply to a file and run:
 
    ```bash
    python3 -I "<base directory>/../../scripts/metered_chat_policy.py" verify-pickup --record "<pickup record>" --reply "<reply file>" --successor "<the reply's sender chat id>"
    ```
 
-   Take the successor's id from the reply's sender (for Orca mail, the `<id>` in its sender
-   `orca_session_id:<id>`), never from the reply's text. On `CUSTODY: successor`, reply to the
+   The successor is the chat action 3 started: take its id from the reply's sender (for Orca
+   mail, the `<id>` in its sender `orca_session_id:<id>`), never from the reply's text, and a
+   reply from any other sender is not its reply. No first reply at all is a failed pickup. On `CUSTODY: successor`, reply to the
    successor with that line, which tells it to start the work, and route new work to it; the
    predecessor now holds no work, so later chat lists give it as `settled`. On anything else
-   the predecessor keeps the work: send the successor `STAND DOWN <record_id>` (it does nothing
-   with the work and waits for nothing more) and the predecessor `RESUME <record_id>`, each with
-   the `CUSTODY:` line.
+   the predecessor keeps the work, and the two messages go in this order: first send the
+   successor `STAND DOWN <record_id>` with the `CUSTODY:` line (it does nothing with the work and
+   answers `STOOD DOWN <record_id>`); then, only once that answer has arrived from the
+   successor's own chat id (its sender, as above), send the predecessor `RESUME <record_id>`.
+   Until it arrives, send no `RESUME`: the predecessor keeps custody and stays stopped, and you
+   report the wait to whoever directs the chat.
 
 Neither this skill nor the script closes, stops or moves any chat, and only the agents following
 these steps send the messages in them. A settled predecessor stays open until a person closes it.

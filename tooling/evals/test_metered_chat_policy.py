@@ -32,7 +32,8 @@ Checked (each name below is printed with ok or FAIL):
     id, a list that isn't a list and an unreadable list are unknown (exit 2); an option admit
     doesn't take (--caller-is-predecessor) is a usage error (unknown); a launch on no lane
     admits; every admit result, unknown and a usage error included, ends with the CLOSES:
-    nothing line
+    nothing line; the reason texts dv:handoff quotes (settled predecessor, capacity, wait,
+    missing predecessor, unknown state) are checked as printed
   - verify-pickup: another successor's id, the predecessor as its own successor, the ack inside
     a longer line and no ack keep custody with the predecessor (exit 1); a record whose ack
     doesn't match, a record of another kind, a record with no saved handoff (null), an extra or
@@ -285,7 +286,8 @@ def test_admit(tmp: Path) -> None:
     case("a second idle chat refuses", [chat("ses_p", "idle"), chat("ses_old", "idle")], 1,
          "ADMIT: no - 2 idle chats after the launch, max_idle 1", "--predecessor", "ses_p")
     case("settled predecessor refuses (a replayed handoff)", [chat("ses_p", "settled")], 1,
-         "ADMIT: no - predecessor ses_p is settled", "--predecessor", "ses_p")
+         "ADMIT: no - predecessor ses_p is settled: its work already passed to a successor",
+         "--predecessor", "ses_p")
     case("settled chats are not counted", [chat("ses_p", "idle"), chat("ses_s1", "settled"), chat("ses_s2", "settled")],
          0, "ADMIT: yes", "--predecessor", "ses_p")
     case("other harnesses and providers are not counted",
@@ -293,12 +295,14 @@ def test_admit(tmp: Path) -> None:
           chat("ses_z", "active", provider="opencode-zen"), chat("ses_q", "whatever", harness="codex", provider=None)],
          0, "ADMIT: yes")
     for name, state in (("an Orca state", "waiting"), ("a null state", None)):
-        case(f"unknown state ({name})", [chat("ses_1", state)], 2, "ADMIT: unknown")
+        case(f"unknown state ({name})", [chat("ses_1", state)], 2,
+             "ADMIT: unknown - chat list entry 1 (ses_1) on lane opencode-go has state")
     missing = chat("ses_1", "idle")
     del missing["state"]
     case("unknown state (missing)", [missing], 2, "ADMIT: unknown")
     case("null provider on the lane's harness", [chat("ses_1", "idle", provider=None)], 2, "ADMIT: unknown")
-    case("predecessor missing from the list", [chat("ses_1", "idle")], 2, "ADMIT: unknown",
+    case("predecessor missing from the list", [chat("ses_1", "idle")], 2,
+         "ADMIT: unknown - predecessor ses_p is not a chat of lane opencode-go in the list",
          "--predecessor", "ses_p")
     case("predecessor on another lane", [chat("ses_p", "idle", harness="claude", provider="anthropic")], 2,
          "ADMIT: unknown", "--predecessor", "ses_p")

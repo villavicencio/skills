@@ -99,13 +99,13 @@ idle, and the two don't run turns at once. First line:
                                has a missing or other state or a null provider, or the
                                predecessor is not a chat of the lane in the list
 Precedence: unknown, then wait, then no, then yes. A launcher that gets anything but `yes`
-starts nothing; on `no` or `unknown` it also sends neither chat a message: the handoff stays
-pending and the predecessor keeps custody. Every admit result, `unknown` and usage errors included, ends with the line
+starts nothing and sends neither chat a message; `dv:handoff` ("Metered chats", action 2) says
+what a launcher does next for each reason. Every admit result, `unknown` and usage errors included, ends with the line
   CLOSES: nothing (this check never closes, stops or moves a chat)
 
 verify-pickup: has the successor picked up? `--record` is the pickup record, `--reply` a file
-holding the successor's first reply, `--successor` the chat id that sent it, taken from the
-launch path (the sender of the reply), not from the reply's text. First line:
+holding the successor's first reply, `--successor` the chat id of that reply's sender, never
+taken from the reply's text (the caller finds the sender; this script can't). First line:
   CUSTODY: successor ...     exit 0  a line of the reply, stripped of surrounding whitespace, is
                                      exactly `<ack> BY <successor>`, and the successor is not the
                                      predecessor

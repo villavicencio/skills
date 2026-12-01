@@ -31,13 +31,13 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
     by hand; or the predecessor is settled, so a replayed handoff can't start a second
     successor) or `unknown` (an unreadable or malformed input, a state it doesn't know, a null
     provider on the lane, or a predecessor missing from the list). Anything but `yes` starts
-    nothing; on `no` or `unknown` neither chat gets a message, and the handoff stays pending.
-    Every result, `unknown` included, ends `CLOSES: nothing`.
+    nothing and sends neither chat a message; what follows depends on the reason (`dv:handoff`
+    below). Every result, `unknown` included, ends `CLOSES: nothing`.
   - `verify-pickup`: custody passes to the successor only when the record passes the schema
     check in the script's header (exactly its keys; the integer version 1; a real UTC time;
     each value's type and range; a saved handoff named) and a line of the successor's first
-    reply is exactly `<ack> BY <successor id>`, the id taken from the reply's sender; otherwise
-    the predecessor keeps it. The check covers types, ranges and formats, not the values
+    reply is exactly `<ack> BY <successor id>`, the id being the reply's sender's, which the
+    caller supplies; otherwise the predecessor keeps it. The check covers types, ranges and formats, not the values
     `remind` would compute.
 - **`plugins/dv/scripts/metered_chat_policy.json`**: the lanes (version and every limit must be
   JSON integers, not `1.0` or `true`). One ships, the OpenCode Go pilot
@@ -50,13 +50,22 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
   predecessor is idle), starts the successor (a fresh chat on a bot: `orca orchestration send
   --to "bot:<the bot's name>" --chat new --type handoff`) and runs `verify-pickup`; nothing
   closes a chat, and after a verified pickup the old chat holds no work and is listed as
-  `settled` until a person closes it. On `ADMIT: no` or `ADMIT: unknown` the launcher sends
-  neither chat a message: the handoff stays pending, the predecessor keeps custody, and the
-  launcher reports the `ADMIT:` line to whoever directs the chat. After a failed pickup it
-  sends the successor `STAND DOWN <record_id>` first, and the predecessor `RESUME <record_id>`
-  (it takes the work up again) only after the successor's `STOOD DOWN <record_id>` reply.
-  Targeted source reads are the other pilot default. The section says what is enforced and
-  what is advisory.
+  `settled` until a person closes it. Every `admit` result but `yes` sends neither chat a
+  message, and custody stays where it is. A settled predecessor's `no` (`predecessor <id> is
+  settled: its work already passed to a successor`), whatever else the line names, is a
+  replayed handoff: nothing more is done, and it is reported. An `unknown` means bad input or
+  config: correct what its line names and rerun admission (a missing predecessor a person
+  closed counts as settled, so as a replayed handoff). A capacity `no` (`<n> active chats after the launch, max_active <m>`, or the
+  idle limit) or a `wait` (`predecessor <id> is active`) keeps the handoff pending until the lane
+  has room or the predecessor is idle. The start command names no chat id (`orca orchestration
+  send --help` and `orca agent-context` show none; a `--chat new --json` run returned only
+  `messageId` and `next`, neither naming the chat), so the successor's id is the sender of the
+  first reply, from a chat other than the predecessor or the launcher, that carries the record's
+  ack. With no such reply the handoff stays pending: no `RESUME`, no second successor. One
+  successor per record: after a failed pickup the record is spent. After a failed pickup the launcher sends the successor `STAND DOWN
+  <record_id>` first, and the predecessor `RESUME <record_id>` only after the successor's `STOOD
+  DOWN <record_id>` reply from that same chat id. Targeted source reads are the other pilot
+  default. The section says what is enforced and what is advisory.
 - **`dv:pickup`, "Metered chats"**: a successor with a pickup record puts the ack line with its
   own id in its first reply, starts the work only when the launcher's `CUSTODY: successor` line
   arrives, and on `STAND DOWN <record_id>` does nothing with the work and replies `STOOD DOWN

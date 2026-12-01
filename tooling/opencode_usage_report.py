@@ -15,9 +15,11 @@ end; `--top` sets N (default 3).
 Read-only, and only on a copy. OpenCode keeps writing to its live store
 (`~/.local/share/opencode/opencode.db`, with `-wal` and `-shm` beside it while
 a connection is open), so never open it in place: copy `opencode.db` and
-whichever of `opencode.db-wal` and `opencode.db-shm` exist into a scratch
-directory, copy them again, and use the first copy only if both copies hold
-the same files with the same checksums (otherwise copy again). The script refuses a path inside the live store's directory or a hard
+whichever of `opencode.db-wal` and `opencode.db-shm` exist into a fresh, empty
+scratch directory, then again into a second fresh, empty one. Use the first
+copy only if both directories hold exactly the files the source held, with the
+same checksums; otherwise start over with new empty directories, so a sidecar
+left from an earlier attempt can never pair with a newer database. The script refuses a path inside the live store's directory or a hard
 link to its database. It opens the copy read-only (`mode=ro`); SQLite may still
 rebuild the copy's `-shm` index, which changes no data.
 
@@ -406,7 +408,7 @@ def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str, 
             gaps[key] = gaps.get(key, 0) + 1
         if has_counters:
             for (name, path), (jtype, value) in zip(COUNTERS, zip(row[8::2], row[9::2])):
-                if jtype != "integer":
+                if jtype != "integer" or value < 0:
                     gaps[path] = gaps.get(path, 0) + 1
                 else:
                     values[name] = value
@@ -425,7 +427,9 @@ def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str, 
         )
     if gaps:
         detail = ", ".join(f"{path} on {n} turn(s)" for path, n in sorted(gaps.items()))
-        raise ReportError(f"token counters missing or not integers: {detail}; the schema has changed")
+        raise ReportError(
+            f"token counters missing or not non-negative integers: {detail}; the schema has changed"
+        )
     if turns and not any(t.has_counters for t in turns):
         raise ReportError(
             f"none of the {len(turns)} assistant turns in the window has a token record ($.tokens)"

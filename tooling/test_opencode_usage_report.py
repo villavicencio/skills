@@ -349,6 +349,13 @@ class MissingDataTests(FixtureCase):
         self.mutate("UPDATE session_message SET data = json_set(data, '$.error', json('null')) WHERE id = 'msg-SENTINEL-ID-10';")
         self.assert_fails(SIX_HOURS, "$.tokens (on a turn with no $.error object) on 1 turn(s)")
 
+    def test_negative_counter_fails(self):
+        self.mutate(
+            "UPDATE session_message SET data = json_set(data, '$.tokens.cache.read', -5) "
+            "WHERE id = 'msg-SENTINEL-ID-04';"
+        )
+        self.assert_fails(FIVE_HOURS, "not non-negative integers: $.tokens.cache.read on 1 turn(s)")
+
     def test_no_token_records_fails(self):
         # Every in-window turn errored and none has a token record: no counters at all.
         self.mutate(

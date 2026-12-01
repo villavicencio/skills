@@ -329,27 +329,35 @@ Leave out `--seam` when the chat is not at a seam. Act on the `HANDOFF:` line:
   python3 -I "<base directory>/../../scripts/metered_chat_policy.py" remind --chat "<chat record file>" --seam --handoff "<the saved handoff's path or message id>" --record-out "<a new file outside the repo>"
   ```
 
-  The pickup record is the file `--record-out` names. Then take the four numbered actions below,
-  in order.
+  The pickup record is the file `--record-out` names. Then take the numbered actions below, in
+  order. This chat takes action 1 only; its launcher takes actions 2 to 4, so the successor
+  never starts while this chat is still running a turn.
 
-1. **Admission.** Write the chat list: every chat on this host you know of on this lane, with its
-   state (`active`, `idle` or `settled`, as the script's header defines them), this chat
-   included. Then:
+1. **Hand over to the launcher, and stop.** Send the saved handoff's reference and the pickup
+   record to whoever directs this chat (a Director, a Head, or the person who owns it): the
+   launcher. This chat never starts its own successor. Then end the turn and take no new work.
+   This chat keeps custody of the work until the launcher reports `CUSTODY: successor`. If a
+   message wakes it after the hand-over, answer only that the work is waiting for its successor
+   and name the launcher.
+2. **Admission (the launcher).** Write the chat list: every chat on this host you know of on
+   this lane, with its state as the script's header defines it, the predecessor included.
+   `orca agent list --json` helps: a chat it shows `working` or `blocked` is `active`; for one it
+   shows `waiting` or `done`, you decide between `idle` (still holds work, as the predecessor
+   does until its pickup is verified) and `settled` (holds nothing). Then:
 
    ```bash
-   python3 -I "<base directory>/../../scripts/metered_chat_policy.py" admit --harness "<harness>" --provider "<provider>" --chats "<chat list file>" --predecessor "<this chat's id>" --caller-is-predecessor
+   python3 -I "<base directory>/../../scripts/metered_chat_policy.py" admit --harness "<harness>" --provider "<provider>" --chats "<chat list file>" --predecessor "<the predecessor's chat id>"
    ```
 
-   Start the successor only on `ADMIT: yes`. On `no` or `unknown`, start nothing, keep the work,
-   and report the line to whoever directs this chat. (`wait` comes only to a launcher that is not
-   the predecessor, and means the same: start nothing yet.)
-2. **Start the successor** through the launch path this chat already uses, with the saved
-   handoff and the pickup record in its first message, and ask it to put the record's `ack`
-   value, then ` BY ` and its own chat id, on a line of its first reply (`dv:pickup`, "Metered
-   chats"). A bot chat starts a fresh chat on its own bot with `orca orchestration send --to
-   "bot:<its name>" --chat new --type handoff --subject "<title>" --body-file "<file>"`; Orca
-   mails the new chat's reply back. After the launch this chat takes no new work.
-3. **Verify the pickup.** Save the successor's first reply to a file and run:
+   Start the successor only on `ADMIT: yes`. On `wait` (the predecessor is still running a
+   turn), check again once it is idle. On `no` or `unknown`, start nothing; the predecessor
+   keeps the work.
+3. **Start the successor (the launcher)** with the saved handoff and the pickup record in its
+   first message, and ask it to put the record's `ack` value, then ` BY ` and its own chat id, on
+   a line of its first reply (`dv:pickup`, "Metered chats"). A fresh chat on a bot starts with
+   `orca orchestration send --to "bot:<the bot's name>" --chat new --type handoff --subject
+   "<title>" --body-file "<file>"`, and Orca mails the new chat's reply back to the sender.
+4. **Verify the pickup (the launcher).** Save the successor's first reply to a file and run:
 
    ```bash
    python3 -I "<base directory>/../../scripts/metered_chat_policy.py" verify-pickup --record "<pickup record>" --reply "<reply file>" --successor "<the reply's sender chat id>"
@@ -357,20 +365,20 @@ Leave out `--seam` when the chat is not at a seam. Act on the `HANDOFF:` line:
 
    Take the successor's id from the reply's sender (for Orca mail, the `<id>` in its sender
    `orca_session_id:<id>`), never from the reply's text. On `CUSTODY: successor`, reply to the
-   successor with that line, which tells it to start the work, and route new work to it. On
-   anything else this chat keeps the work: say so to whoever directs it, and carry on here.
-4. **Close nothing.** Neither this skill nor the script closes, stops or moves this chat or any
-   other, and only the agent following these steps sends the messages in actions 2 and 3. After
-   a verified pickup this chat holds no work: later chat lists give it as `settled`, and it stays
-   open until a person closes it.
+   successor with that line, which tells it to start the work, and route new work to it; the
+   predecessor now holds no work, so later chat lists give it as `settled`. On anything else
+   the predecessor keeps the work: tell it so, and it carries on.
+
+Neither this skill nor the script closes, stops or moves any chat, and only the agents following
+these steps send the messages in them. A settled predecessor stays open until a person closes it.
 
 **Enforced and advisory.** The script enforces its own decisions on the inputs it is given: the
 thresholds and limits, `unknown` for an unreadable or malformed input, a state it doesn't know
 or a null provider on the lane, `wait` for a busy predecessor, and custody passing only on the
-exact ack from the named successor. It runs no process and opens no connection, so it can't
-close or move a chat. Everything else is advisory: the counts and the chat list are the caller's
-word, nothing makes a chat run `remind`, and nothing stops a launch that skips `admit` (the Orca
-UI, `orca agent launch`, `orca orchestration send --chat new`). Orca's `orca agent list --json`
+exact ack from the named successor, on a record with every field of its schema and a saved
+handoff. It runs no process and opens no connection, so it can't close or move a chat. Everything else is advisory: the counts and the chat list are the caller's
+word, nothing makes a chat run `remind` or stop after action 1, and nothing stops a launch that
+skips `admit` (the Orca UI, `orca agent launch`, `orca orchestration send --chat new`). Orca's `orca agent list --json`
 gives each chat's harness (`agent`) and a state, but not its provider, and not whether a finished
 chat still holds work, so it can't fill the chat list alone. That is the enforcement gap. Orca
 1.4.277 documents a plugin hook that can refuse a launch (`agent.launch.before`), but for an

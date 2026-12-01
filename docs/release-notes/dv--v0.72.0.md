@@ -16,44 +16,48 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
 
 ## Added
 
-- **`plugins/dv/scripts/metered_chat_policy.py`** (stdlib; reads only the files named on its
-  command line: no chat store, credentials, network or Orca call). Its header is the full
-  contract.
+- **`plugins/dv/scripts/metered_chat_policy.py`** (stdlib; reads only its config, the default
+  beside it or `--config`, and the files named on its command line: no chat store, credentials,
+  network or Orca call; writes only `remind`'s `--record-out`). Its header is the full contract.
   - `remind --chat <record>`: `REMINDER: due` when the chat's assistant turns or context tokens
     reach the lane's threshold (count >= threshold), else `REMINDER: none`; a `HANDOFF:` line
     (`not needed`, `not yet`, `allowed now` at a safe seam before the thresholds, `at the next
     safe seam`, `now`); and, for the last three, a pickup record (written as a new file with
-    `--record-out`) carrying a random record id and the ack line the successor must quote.
+    `--record-out`; a file it created but couldn't finish writing is removed) carrying a random
+    record id, the saved handoff's reference and the ack line the successor must quote.
   - `admit`: may a new chat start on this harness and provider? `yes`, `wait` (the predecessor
-    is active and is not the caller: launch after it goes idle; it keeps custody), `no` (the
+    is still active: launch after it goes idle; it keeps custody), `no` (the
     lane's active or idle limit would break; a person decides which chat to settle or close, by
     hand) or `unknown` (an unreadable or malformed input, a state it doesn't know, a null
     provider on the lane, or a predecessor missing from the list). Anything but `yes` starts
     nothing. Every result, `unknown` included, ends `CLOSES: nothing`.
-  - `verify-pickup`: custody passes to the successor only when a line of its first reply is
-    exactly `<ack> BY <successor id>`, the id taken from the reply's sender; otherwise the
+  - `verify-pickup`: custody passes to the successor only when the record has exactly the
+    schema `remind` writes, with a saved handoff named, and a line of the successor's first reply
+    is exactly `<ack> BY <successor id>`, the id taken from the reply's sender; otherwise the
     predecessor keeps it.
 - **`plugins/dv/scripts/metered_chat_policy.json`**: the lanes. One ships, the OpenCode Go pilot
   (harness `opencode`, provider `opencode-go`): one active work chat plus at most one idle,
   reminders at 100 assistant turns or 150,000 context tokens. Tune these, or add a lane for
   another harness or provider, here or with `--config`.
-- **`dv:handoff`, "Metered chats"**: when to run `remind`, then on a handoff: save the handoff,
-  `admit` (with this chat as predecessor and caller), start the successor through the launch
-  path the chat already uses (a bot chat: `orca orchestration send --to "bot:<its name>" --chat
-  new --type handoff`), `verify-pickup`, and close nothing; after a verified pickup the old chat
-  holds no work and is listed as `settled` until a person closes it. Targeted source reads are the other
-  pilot default. The section says what is enforced and what is advisory.
+- **`dv:handoff`, "Metered chats"**: when to run `remind`; on a handoff the chat saves the
+  handoff and its pickup record, hands both to whoever directs it (the launcher), and ends its
+  turn. The launcher, never the chat itself, runs `admit` (so the successor starts only once the
+  predecessor is idle), starts the successor (a fresh chat on a bot: `orca orchestration send
+  --to "bot:<the bot's name>" --chat new --type handoff`) and runs `verify-pickup`; nothing
+  closes a chat, and after a verified pickup the old chat holds no work and is listed as
+  `settled` until a person closes it. Targeted source reads are the other pilot default. The
+  section says what is enforced and what is advisory.
 - **`dv:pickup`, "Metered chats"**: a successor with a pickup record puts the ack line with its
-  own id in its first reply, and starts the work only when the predecessor's `CUSTODY:
-  successor` line arrives.
-- Tests: `tooling/evals/test_metered_chat_policy.py` (stdlib, made-up fixtures in
-  `tooling/evals/fixtures/metered_chat_policy/`), run by `validate` with the other
-  `tooling/evals/test_*.py`.
+  own id in its first reply, and starts the work only when the launcher's `CUSTODY: successor`
+  line arrives.
+- Tests: `tooling/evals/test_metered_chat_policy.py` (stdlib, made-up pilot fixtures inside the
+  test), run by `validate` with the other `tooling/evals/test_*.py`.
 
 ## Known limit
 
 Enforcement is advisory outside the script. The counts and the chat list are the caller's word,
-nothing makes a chat run `remind`, and nothing stops a launch that skips `admit`. `orca agent list
+nothing makes a chat run `remind` or stop after its hand-over, and nothing stops a launch that
+skips `admit`. `orca agent list
 --json` shows each chat's harness and a state, but not its provider or whether a finished chat
 still holds work. Orca 1.4.277 documents a plugin hook that can refuse a launch
 (`agent.launch.before`), for an agent CLI started in a terminal, with no provider in its event;

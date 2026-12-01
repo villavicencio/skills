@@ -372,11 +372,11 @@ When the handoff or the first message carries a pickup record (a JSON object wit
 (`dv:handoff`, "Metered chats"). Read the record and the handoff it names. Put the record's `ack`
 value, then ` BY ` and this chat's own id, on a line of its own in the first reply. In an Orca
 chat the id is its Orca session id (`$ORCA_AGENT_SESSION_ID` where that is set), without the
-`orca_session_id:` prefix. The predecessor checks that exact line with `metered_chat_policy.py
-verify-pickup` before it hands over the work.
+`orca_session_id:` prefix. The launcher that started this chat checks that exact line with
+`metered_chat_policy.py verify-pickup` before the work passes to this chat.
 
 The first reply orients and starts no work: the predecessor still owns it. Start when the
-predecessor's `CUSTODY: successor` line arrives. Nothing in this step closes or moves the
+launcher's `CUSTODY: successor` line arrives. Nothing in this step closes or moves the
 predecessor chat.
 
 ## Notes

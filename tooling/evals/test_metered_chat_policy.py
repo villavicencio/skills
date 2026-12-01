@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Runs plugins/dv/scripts/metered_chat_policy.py on fixtures, never on a live chat or store.
 
-The pilot fixtures in tooling/evals/fixtures/metered_chat_policy/ are made-up chat records on
-the OpenCode Go lane: one at the assistant-turn threshold (100), one at the context-token
-threshold (150,000), one just below both. Chat lists for admit, tuned configs and replies are
-written into a temp directory per case. The script runs as a subprocess, as the skills run it
-(`python3 -I metered_chat_policy.py ...`).
+The pilot fixtures (PILOT below) are made-up chat records on the OpenCode Go lane: one at the
+assistant-turn threshold (100), one at the context-token threshold (150,000), one just below
+both. They, the chat lists for admit, tuned configs, records and replies are written into a temp
+directory. The script runs as a subprocess, as the skills run it (`python3 -I
+metered_chat_policy.py ...`), except the record-write failure case, which runs its main() in
+this process with the file's write patched to fail.
 
 Checked (each name below is printed with ok or FAIL):
   - the shipped config holds the pilot numbers (one lane: opencode / opencode-go, max_active 1,
@@ -14,26 +15,29 @@ Checked (each name below is printed with ok or FAIL):
     next safe seam (or now, at a seam) and a pickup record written as a new file; both
     thresholds named when both are reached; below both, no seam: HANDOFF: not yet and no record
     written; below both at a seam: HANDOFF: allowed now with a record (a normal seam hands off
-    earlier); the NOTE line that this chat keeps custody; a chat on no lane: HANDOFF: not needed; a null provider is unknown when its
-    harness has a lane and not metered when it has none; an existing --record-out is refused
-    and left unchanged; malformed counts, a missing count, a missing chat or provider field and a
-    --handoff with a newline are unknown; a tuned config moves the thresholds, and a second lane for another harness and
-    provider works the same way
+    earlier); the NOTE line that this chat keeps custody; a chat on no lane: HANDOFF: not
+    needed; a null provider is unknown when its harness has a lane and not metered when it has
+    none; an existing --record-out is refused and left unchanged; a record file this run created
+    but couldn't finish writing is removed; malformed counts, a missing count, a missing chat or
+    provider field and a --handoff with a newline are unknown; a tuned config moves the
+    thresholds, and a second lane for another harness and provider works the same way
   - the pickup record is usable: its fields, its ack, and verify-pickup passing custody to a
     successor that quotes the ack with its own id
   - admit: an empty list admits; another active chat refuses (no); a handoff to a successor with
-    the predecessor idle admits; a busy predecessor gives wait (exit 1) when the caller is not
-    the predecessor, with an ALSO OVER line only when another limit also breaks; the predecessor
-    as caller admits; a second idle chat refuses; settled chats aren't counted; unknown state
-    (an Orca state such as `waiting`, a missing state, a null state), a null provider on the
-    lane's harness, a predecessor missing from the list or on another lane, a repeated chat id,
-    a list that isn't a list, an unreadable list and --caller-is-predecessor without
-    --predecessor are unknown (exit 2); a launch on no lane admits; every admit result, unknown
-    and a usage error included, ends with the CLOSES: nothing line
-  - verify-pickup: another successor's id, the predecessor as its own successor and the ack
-    inside a longer line keep custody with the predecessor (exit 1); a record whose ack doesn't
-    match, a record of another kind, a missing reply and a successor id with a space are errors
-    (exit 2), with custody still the predecessor's
+    the predecessor idle admits; a busy predecessor gives wait (exit 1), with an ALSO OVER line
+    only when another limit would still break once it is idle; a second idle chat refuses;
+    settled chats aren't counted; unknown state (an Orca state such as `waiting`, a missing
+    state, a null state), a null provider on the lane's harness, a predecessor missing from the
+    list or on another lane, a repeated chat id, a list that isn't a list and an unreadable list
+    are unknown (exit 2); an option admit doesn't take (--caller-is-predecessor) is a usage
+    error (unknown); a launch on no lane admits; every admit result, unknown and a usage error
+    included, ends with the CLOSES: nothing line
+  - verify-pickup: another successor's id, the predecessor as its own successor, the ack inside
+    a longer line and no ack keep custody with the predecessor (exit 1); a record whose ack
+    doesn't match, a record of another kind, a record with no saved handoff (null), an extra or
+    missing key (top level, predecessor, counts), a negative count, a zero threshold, a custody
+    other than "predecessor", a malformed created_at or record_id, a missing reply and a
+    successor id with a space are errors (exit 2), with custody still the predecessor's
   - config: a missing or extra key, max_active 0, a boolean count, a repeated lane name, a
     repeated harness and provider, version 2 and no lanes are refused (unknown, exit 2)
   - nothing closes or moves a chat: the input files are unchanged after every subcommand, the
@@ -49,6 +53,9 @@ Stdlib only, no network.
 from __future__ import annotations
 
 import ast
+import contextlib
+import importlib.util
+import io
 import json
 import subprocess
 import sys
@@ -59,7 +66,15 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else (
     REPO / "plugins" / "dv" / "scripts" / "metered_chat_policy.py")
 CONFIG = SCRIPT.with_name("metered_chat_policy.json")
-FIXTURES = REPO / "tooling" / "evals" / "fixtures" / "metered_chat_policy"
+PILOT = {
+    "pilot-turns-threshold.json": {"chat": "ses_pilot_turns", "harness": "opencode", "provider": "opencode-go",
+                                   "assistant_turns": 100, "context_tokens": 98000},
+    "pilot-context-threshold.json": {"chat": "ses_pilot_context", "harness": "opencode", "provider": "opencode-go",
+                                     "assistant_turns": 41, "context_tokens": 150000},
+    "pilot-below-thresholds.json": {"chat": "ses_pilot_below", "harness": "opencode", "provider": "opencode-go",
+                                    "assistant_turns": 99, "context_tokens": 149999},
+}
+FIXTURES = Path()  # set in main() to the temp directory holding PILOT's files
 CLOSES = "CLOSES: nothing (this check never closes, stops or moves a chat)"
 
 failures: list = []
@@ -169,6 +184,29 @@ def test_remind(tmp: Path) -> None:
           code == 2 and out[0].startswith("REMINDER: unknown")
           and taken.read_text(encoding="utf-8") == "an earlier record\n", out)
 
+    def failing_open(path, mode="r", *a, **kw):
+        fh = open(path, mode, *a, **kw)
+        if mode == "x":
+            def fail(_text):
+                raise OSError(28, "No space left on device (simulated)")
+            fh.write = fail
+        return fh
+
+    spec = importlib.util.spec_from_file_location("metered_chat_policy", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod  # dataclass needs its module registered
+    spec.loader.exec_module(mod)
+    mod.open = failing_open
+    partial = tmp / "partial.json"
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = mod.main(["remind", "--chat", str(FIXTURES / "pilot-turns-threshold.json"),
+                         "--record-out", str(partial)])
+    out = buf.getvalue().splitlines()
+    check("remind: a record that can't be written is removed",
+          code == 2 and out[0].startswith("REMINDER: unknown - cannot write the pickup record")
+          and not partial.exists(), out)
+
     bad_records = {
         "boolean turns": {"assistant_turns": True, "context_tokens": 1},
         "negative tokens": {"assistant_turns": 1, "context_tokens": -1},
@@ -226,8 +264,6 @@ def test_admit(tmp: Path) -> None:
                1, "ADMIT: wait", "--predecessor", "ses_p")
     check("admit: wait names the other limit",
           "ALSO OVER: 2 active chats after the launch, max_active 1" in out, out)
-    case("predecessor as caller admits", [chat("ses_p", "active")], 0,
-         "ADMIT: yes - lane opencode-go: 1 active and 1 idle", "--predecessor", "ses_p", "--caller-is-predecessor")
     case("a second idle chat refuses", [chat("ses_p", "idle"), chat("ses_old", "idle")], 1,
          "ADMIT: no - 2 idle chats after the launch, max_idle 1", "--predecessor", "ses_p")
     case("settled chats are not counted", [chat("ses_p", "idle"), chat("ses_s1", "settled"), chat("ses_s2", "settled")],
@@ -249,7 +285,8 @@ def test_admit(tmp: Path) -> None:
     case("repeated chat id", [chat("ses_1", "idle"), chat("ses_1", "settled")], 2, "ADMIT: unknown")
     case("list that isn't a list", {"chats": []}, 2, "ADMIT: unknown")
     case("unreadable list", tmp / "absent.json", 2, "ADMIT: unknown")
-    case("--caller-is-predecessor alone", [], 2, "ADMIT: unknown", "--caller-is-predecessor")
+    case("--caller-is-predecessor is not an option", [chat("ses_p", "active")], 2, "ADMIT: unknown",
+         "--predecessor", "ses_p", "--caller-is-predecessor")
     case("launch on no lane admits", [chat("ses_1", "active"), chat("ses_2", "active")], 0,
          "ADMIT: yes - harness claude with provider anthropic is not on a metered lane",
          harness="claude", provider="anthropic")
@@ -257,7 +294,7 @@ def test_admit(tmp: Path) -> None:
 
 def test_verify(tmp: Path) -> None:
     rec = tmp / "v-record.json"
-    run("remind", "--chat", FIXTURES / "pilot-turns-threshold.json", "--record-out", rec)
+    run("remind", "--chat", FIXTURES / "pilot-turns-threshold.json", "--handoff", "msg_handoff_2", "--record-out", rec)
     record = json.loads(rec.read_text(encoding="utf-8"))
     ack = record["ack"]
 
@@ -275,6 +312,30 @@ def test_verify(tmp: Path) -> None:
          write(tmp / "v-bad.json", bad))
     case("record of another kind", f"{ack} BY ses_successor\n", "ses_successor", 2, "CUSTODY: predecessor",
          write(tmp / "v-kind.json", dict(record, kind="something-else")))
+    def changed(**over):
+        r = json.loads(json.dumps(record))
+        for key, value in over.items():
+            if value == "DROP":
+                del r[key]
+            else:
+                r[key] = value
+        return write(tmp / "v-changed.json", r)
+
+    line = f"{ack} BY ses_successor\n"
+    pred_extra = dict(record["predecessor"], model="x")
+    for name, over in (
+        ("record with no saved handoff", {"handoff": None}),
+        ("record with an extra key", {"note": "x"}),
+        ("record missing its counts", {"counts": "DROP"}),
+        ("record with a predecessor extra key", {"predecessor": pred_extra}),
+        ("record with counts missing a key", {"counts": {"assistant_turns": 100}}),
+        ("record with a negative count", {"counts": {"assistant_turns": -1, "context_tokens": 1}}),
+        ("record with a zero threshold", {"thresholds": {"assistant_turns": 0, "context_tokens": 1}}),
+        ("record with another custody", {"custody": "successor"}),
+        ("record with a malformed created_at", {"created_at": "yesterday"}),
+        ("record with a malformed record_id", {"record_id": "XYZ"}),
+    ):
+        case(name, line, "ses_successor", 2, "CUSTODY: predecessor", changed(**over))
     case("successor id with a space", f"{ack} BY ses successor\n", "ses successor", 2, "CUSTODY: predecessor")
     code, out = run("verify-pickup", "--record", rec, "--reply", tmp / "absent.txt", "--successor", "ses_successor")
     check("verify-pickup: missing reply", code == 2 and out[0].startswith("CUSTODY: predecessor"), out)
@@ -339,9 +400,14 @@ def test_usage() -> None:
 
 
 def main() -> int:
+    global FIXTURES
     test_shipped_config()
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
+        FIXTURES = tmp / "pilot"
+        FIXTURES.mkdir()
+        for name, record in PILOT.items():
+            write(FIXTURES / name, record)
         test_remind(tmp)
         test_admit(tmp)
         test_verify(tmp)

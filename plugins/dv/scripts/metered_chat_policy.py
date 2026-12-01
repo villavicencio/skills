@@ -2,13 +2,14 @@
 """Saved-handoff policy for metered agent chats: when to hand off, and whether to launch.
 
     python3 -I metered_chat_policy.py remind --chat <chat.json> [--seam] [--handoff <ref>] [--record-out <path>]
-    python3 -I metered_chat_policy.py admit --harness <id> --provider <id> --chats <chats.json> [--predecessor <chat id> [--caller-is-predecessor]]
+    python3 -I metered_chat_policy.py admit --harness <id> --provider <id> --chats <chats.json> [--predecessor <chat id>]
     python3 -I metered_chat_policy.py verify-pickup --record <record.json> --reply <reply.txt> --successor <chat id>
 
 Every subcommand also takes `--config <path>` (default: metered_chat_policy.json beside this
-script). Stdlib only. It reads only the files named on its command line: no chat store, no
-credentials, no network, no Orca call. It never closes, stops, moves or messages a chat; every
-decision is printed for the caller to act on.
+script). Stdlib only. It reads only its config (that default, or the `--config` file) and the
+files named on its command line: no chat store, no credentials, no network, no Orca call. The
+one file it writes is remind's `--record-out`. It never closes, stops, moves or messages a
+chat; every decision is printed for the caller to act on.
 
 Lanes (the config). A metered lane is one harness and one provider with its own limits. The
 shipped config has one lane, the OpenCode Go pilot (VIL-1367): harness `opencode` (Orca's agent
@@ -50,38 +51,40 @@ recorded and no step is half done. When HANDOFF is `allowed now`, `at the next s
   NOTE: this chat keeps custody of its work until verify-pickup reports the successor; ...
   PICKUP RECORD: <the --record-out path, or "(printed below only)">
 and the record is written to `--record-out` when given (a new file; an existing path is
-refused). `--handoff` puts a reference to the saved handoff (a path or a
-message id: non-empty, no control characters) in the record. `REMINDER: unknown ...` (exit 2) when an input or the config can't be
-read or is malformed, the provider is null and a lane exists for the harness, or the record
-can't be written.
+refused, and a file this run created but couldn't finish writing is removed). `--handoff` puts
+a reference to the saved handoff (a path or a message id: non-empty, no control characters) in
+the record; verify-pickup refuses a record without one. `REMINDER: unknown ...` (exit 2) when
+an input or the config can't be read or is malformed, the provider is null and a lane exists
+for the harness, or the record can't be written.
 
-The pickup record is a JSON object:
+The pickup record is a JSON object with exactly these keys:
   {"kind": "dv-metered-pickup-record", "version": 1, "record_id": <32 hex digits>,
-   "created_at": <UTC, ISO 8601>, "lane": <name>, "handoff": <the --handoff value or null>,
-   "predecessor": {"chat", "harness", "provider"}, "reason": <text>,
+   "created_at": <UTC, YYYY-MM-DDTHH:MM:SSZ>, "lane": <name>,
+   "handoff": <the --handoff value or null>,
+   "predecessor": {"chat", "harness", "provider"}, "reason": <non-empty text>,
    "counts": {"assistant_turns", "context_tokens"},
    "thresholds": {"assistant_turns", "context_tokens"},
    "custody": "predecessor", "ack": "PICKUP <record_id> FROM <predecessor chat id>"}
-The successor proves it read the record by putting `<ack> BY <its own chat id>` on a line of its
-first reply. Until verify-pickup reports the successor, the predecessor keeps custody of the
-work.
+where `predecessor` holds the chat's three identifiers, `counts` integers >= 0 and
+`thresholds` integers >= 1. The successor proves it read the record by putting `<ack> BY <its
+own chat id>` on a line of its first reply. Until verify-pickup reports the successor, the
+predecessor keeps custody of the work.
 
 admit: may a new chat start on this harness and provider? `--chats` is a JSON list of the chats
 the launcher knows on this host, one object each:
   {"chat": <id>, "harness": <id>, "provider": <id or null>, "state": <state>}
-with `state` one of `active` (running a turn or holding work in progress), `idle` (holding work
-or custody, not running a turn, such as a predecessor waiting for its successor's pickup) or
+with `state` one of `active` (running a turn), `idle` (holding work or custody, not running a
+turn, such as a predecessor waiting for its successor's pickup) or
 `settled` (finished; holds nothing, so it is not counted). Other keys are ignored, and so is
-the state of a chat that can't be on the lane. The new chat
-is counted as active. `--predecessor` names the chat this launch takes over from;
-`--caller-is-predecessor` says the launcher is that chat, which ends its turn after the launch.
-An active predecessor is counted as idle after the launch: the caller ends its turn, and any
-other launcher waits until it is idle (`ADMIT: wait`). First line:
+the state of a chat that can't be on the lane. The new chat is counted as active.
+`--predecessor` names the chat this launch takes over from. The launcher must not be the
+predecessor (the script can't check who calls it): a predecessor that is still active gets
+`ADMIT: wait`, so a launcher that follows it starts the successor only once the predecessor is
+idle, and the two don't run turns at once. First line:
   ADMIT: yes ...       exit 0  not on a metered lane, or the lane's limits hold after the launch
-  ADMIT: wait ...      exit 1  the predecessor is active and is not the caller: launch after it
-                               goes idle; it keeps custody and nothing interrupts it (an
-                               `ALSO OVER:` line follows for each limit the launch would also
-                               break)
+  ADMIT: wait ...      exit 1  the predecessor is active: launch after it goes idle; it keeps
+                               custody and nothing interrupts it (an `ALSO OVER:` line follows
+                               for each limit the launch would still break once it is idle)
   ADMIT: no ...        exit 1  after the launch the lane would have more active chats than
                                `max_active` or more idle chats than `max_idle`; a person decides
                                which chat to settle or close, by hand
@@ -101,7 +104,9 @@ launch path (the sender of the reply), not from the reply's text. First line:
                                      predecessor
   CUSTODY: predecessor ...   exit 1  no such line, or the successor is the predecessor
   CUSTODY: predecessor ...   exit 2  the record or reply can't be read, the record is
-                                     malformed, or `--successor` is not an identifier
+                                     malformed (a key missing or extra, or a value of the wrong
+                                     type or out of range), it names no saved handoff (`handoff`
+                                     null), or `--successor` is not an identifier
 Custody passing to the successor closes nothing either: the predecessor chat stays open until a
 person closes it.
 
@@ -284,10 +289,18 @@ def cmd_remind(args) -> int:
     text = json.dumps(record, indent=2) + "\n"
     if args.record_out is not None:
         try:
-            with open(args.record_out, "x", encoding="utf-8") as fh:
+            fh = open(args.record_out, "x", encoding="utf-8")
+        except OSError as exc:
+            raise PolicyError(f"cannot create the pickup record as a new file: {exc}") from exc
+        try:
+            with fh:
                 fh.write(text)
         except OSError as exc:
-            raise PolicyError(f"cannot write the pickup record as a new file: {exc}") from exc
+            try:
+                Path(args.record_out).unlink()  # only the file this run created
+            except OSError:
+                pass
+            raise PolicyError(f"cannot write the pickup record: {exc}") from exc
     print(first)
     print(handoff)
     print("NOTE: this chat keeps custody of its work until verify-pickup reports the successor; "
@@ -303,8 +316,6 @@ def cmd_admit(args) -> int:
     provider = ident(args.provider, "--provider")
     if args.predecessor is not None:
         ident(args.predecessor, "--predecessor")
-    if args.caller_is_predecessor and args.predecessor is None:
-        raise PolicyError("--caller-is-predecessor needs --predecessor")
     chats = read_json(args.chats, "chat list")
     if not isinstance(chats, list):
         raise PolicyError("the chat list must be a JSON list")
@@ -339,7 +350,7 @@ def cmd_admit(args) -> int:
         pred_state = on_lane[args.predecessor]
     active = sum(1 for s in on_lane.values() if s == "active")
     idle = sum(1 for s in on_lane.values() if s == "idle")
-    if pred_state == "active":
+    if pred_state == "active":  # counted as it must be at launch: idle (ADMIT: wait until then)
         active, idle = active - 1, idle + 1
     active += 1
     over = []
@@ -348,7 +359,7 @@ def cmd_admit(args) -> int:
     if idle > lane.max_idle:
         over.append(f"{idle} idle chats after the launch, max_idle {lane.max_idle}")
     counts = f"lane {lane.name}: {active} active and {idle} idle after the launch"
-    if pred_state == "active" and not args.caller_is_predecessor:
+    if pred_state == "active":
         print(f"ADMIT: wait - predecessor {args.predecessor} is active; launch after it goes idle. "
               "It keeps custody, and nothing interrupts it")
         for line in over:
@@ -364,22 +375,55 @@ def cmd_admit(args) -> int:
     return code
 
 
+RECORD_KEYS = {"kind", "version", "record_id", "created_at", "lane", "handoff", "predecessor",
+               "reason", "counts", "thresholds", "custody", "ack"}
+PAIR_KEYS = {"assistant_turns", "context_tokens"}
+
+
+def check_record(record) -> tuple[str, str, str]:
+    """Check a pickup record against the schema remind writes; return (record_id, predecessor, ack)."""
+    what = "the pickup record"
+    if not isinstance(record, dict) or set(record) != RECORD_KEYS:
+        raise PolicyError(f"{what} must have exactly the keys {', '.join(sorted(RECORD_KEYS))}")
+    if record["kind"] != RECORD_KIND or record["version"] != 1 or isinstance(record["version"], bool):
+        raise PolicyError(f"{what} is not a version 1 {RECORD_KIND}")
+    record_id = record["record_id"]
+    if not isinstance(record_id, str) or not re.fullmatch(r"[0-9a-f]{32}", record_id):
+        raise PolicyError(f"{what}'s record_id is not 32 hex digits")
+    created = record["created_at"]
+    if not isinstance(created, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", created):
+        raise PolicyError(f"{what}'s created_at is not a UTC time like 2030-01-15T17:00:00Z")
+    ident(record["lane"], f"{what}'s lane")
+    handoff = record["handoff"]
+    if handoff is None:
+        raise PolicyError(f"{what} names no saved handoff (handoff is null)")
+    if not isinstance(handoff, str) or not handoff.strip() or CONTROL.search(handoff):
+        raise PolicyError(f"{what}'s handoff must be non-empty text with no control characters")
+    pred = record["predecessor"]
+    if not isinstance(pred, dict) or set(pred) != {"chat", "harness", "provider"}:
+        raise PolicyError(f"{what}'s predecessor must have exactly the keys chat, harness, provider")
+    pred_chat = ident(pred["chat"], f"{what}'s predecessor chat")
+    ident(pred["harness"], f"{what}'s predecessor harness")
+    ident(pred["provider"], f"{what}'s predecessor provider")
+    if not isinstance(record["reason"], str) or not record["reason"].strip():
+        raise PolicyError(f"{what}'s reason must be non-empty text")
+    for key, minimum in (("counts", 0), ("thresholds", 1)):
+        pair = record[key]
+        if not isinstance(pair, dict) or set(pair) != PAIR_KEYS:
+            raise PolicyError(f"{what}'s {key} must have exactly the keys assistant_turns, context_tokens")
+        for name in sorted(PAIR_KEYS):
+            count(pair[name], f"{what}'s {key}.{name}", minimum)
+    if record["custody"] != "predecessor":
+        raise PolicyError(f'{what}\'s custody must be "predecessor"')
+    ack = f"PICKUP {record_id} FROM {pred_chat}"
+    if record["ack"] != ack:
+        raise PolicyError(f"{what}'s ack does not match its record_id and predecessor")
+    return record_id, pred_chat, ack
+
+
 def cmd_verify(args) -> int:
     successor = ident(args.successor, "--successor")
-    record = read_json(args.record, "pickup record")
-    if not isinstance(record, dict) or record.get("kind") != RECORD_KIND or record.get("version") != 1 \
-            or isinstance(record.get("version"), bool):
-        raise PolicyError(f"the pickup record is not a version 1 {RECORD_KIND}")
-    record_id = record.get("record_id")
-    if not isinstance(record_id, str) or not re.fullmatch(r"[0-9a-f]{32}", record_id):
-        raise PolicyError("the pickup record's record_id is not 32 hex digits")
-    pred = record.get("predecessor")
-    if not isinstance(pred, dict):
-        raise PolicyError("the pickup record has no predecessor object")
-    pred_chat = ident(pred.get("chat"), "the pickup record's predecessor chat")
-    ack = f"PICKUP {record_id} FROM {pred_chat}"
-    if record.get("ack") != ack:
-        raise PolicyError("the pickup record's ack does not match its record_id and predecessor")
+    record_id, pred_chat, ack = check_record(read_json(args.record, "pickup record"))
     try:
         reply = Path(args.reply).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
@@ -415,8 +459,6 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--provider", required=True)
     a.add_argument("--chats", required=True, type=Path, help="JSON list of known chats")
     a.add_argument("--predecessor", help="chat id this launch takes over from")
-    a.add_argument("--caller-is-predecessor", action="store_true",
-                   help="the launcher is the predecessor and ends its turn after the launch")
     v = sub.add_parser("verify-pickup", help="has the successor picked up?")
     v.add_argument("--record", required=True, type=Path)
     v.add_argument("--reply", required=True, type=Path)

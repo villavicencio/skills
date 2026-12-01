@@ -44,6 +44,9 @@ SENTINELS = (
     "please do the synthetic thing",
     "synthetic provider error",
     "999999",
+    "77777",
+    "model-z",
+    "synthetic-other",
 )
 
 
@@ -135,6 +138,14 @@ class WindowTests(FixtureCase):
         r = self.report_json("--tz", "America/Los_Angeles", "--start", "2030-03-10T00:00", "--end", "2030-03-10T06:00")
         self.assertEqual(r["window"]["length_minutes"], 300)
 
+    def test_window_across_a_fall_back_hour(self):
+        # 2030-11-03: 01:30 PDT is followed an hour later by 01:30 PST.
+        r = self.report_json("--tz", "America/Los_Angeles", "--start", "2030-11-03T01:30-07:00", "--length", "1h")
+        self.assertEqual(r["window"]["end"], "2030-11-03T01:30:00-08:00")
+        self.assertEqual(r["window"]["length_minutes"], 60)
+        r = self.report_json("--tz", "America/Los_Angeles", "--start", "2030-11-03T00:30", "--end", "2030-11-03T01:30-08:00")
+        self.assertEqual(r["window"]["length_minutes"], 120)
+
     def test_window_input_errors_fail_visibly(self):
         cases = [
             (["--tz", "America/Los_Angeles", "--start", "2030-03-10T02:30", "--length", "5h"], "ambiguous or does not exist"),
@@ -178,6 +189,7 @@ class ReconciliationTests(FixtureCase):
         try:
             return con.execute(
                 "SELECT count(*) FROM session_message WHERE type = 'assistant' "
+                "AND json_extract(data, '$.model.providerID') = 'opencode-go' "
                 "AND json_extract(data, '$.time.completed') >= ? AND json_extract(data, '$.time.completed') < ?",
                 (start_ms, end_ms),
             ).fetchone()[0]
@@ -208,7 +220,7 @@ class ReconciliationTests(FixtureCase):
         )
 
     def test_turn_without_a_model_lands_in_a_named_bucket(self):
-        self.mutate("UPDATE session_message SET data = json_remove(data, '$.model') WHERE id = 'msg-SENTINEL-ID-03';")
+        self.mutate("UPDATE session_message SET data = json_remove(data, '$.model.id') WHERE id = 'msg-SENTINEL-ID-03';")
         r = self.report_json(*FIVE_HOURS)
         models = {m["model"]: m for m in r["models"]}
         self.assertEqual(models[report.UNKNOWN_MODEL], {"model": report.UNKNOWN_MODEL, **metrics(1, 0, 300, 3000, 30)})
@@ -224,10 +236,39 @@ class ReconciliationTests(FixtureCase):
         r = self.report_json(*SIX_HOURS)
         beta = next(c for c in r["chats"] if c["turns_without_counters"])
         self.assertEqual(beta, {"label": "chat-03", "cohort": "ordinary", **metrics(2, 1, 300, 3000, 30)})
-        self.assertTrue(any("1 assistant turn(s) in the window have no token record" in w for w in r["warnings"]))
+        self.assertTrue(any("1 assistant turn(s) in the window have no token record (each has an error object)" in w for w in r["warnings"]))
         code, out, _ = self.run_cli(*SIX_HOURS)
         self.assertEqual(code, 0)
         self.assertIn("no record", out)
+
+
+class ProviderTests(FixtureCase):
+    def test_other_provider_turns_are_left_out(self):
+        r = self.report_json(*FIVE_HOURS)
+        self.assertEqual(r["total"], metrics(8, 0, 1260, 19600, 126))
+        self.assertEqual([m["model"] for m in r["models"]], ["opencode-go/model-a", "opencode-go/model-b"])
+        self.assertEqual(r["provider"]["other_provider_turns_in_window"], 1)
+        self.assertTrue(any("1 assistant turn(s) in the window are from other providers" in w for w in r["warnings"]))
+
+    def test_turn_with_no_provider_is_left_out_and_counted(self):
+        self.mutate("UPDATE session_message SET data = json_remove(data, '$.model') WHERE id = 'msg-SENTINEL-ID-03';")
+        r = self.report_json(*FIVE_HOURS)
+        self.assertEqual(r["total"], metrics(7, 0, 960, 16600, 96))
+        self.assertEqual(r["provider"]["other_provider_turns_in_window"], 2)
+
+    def test_provider_option(self):
+        r = self.report_json(*FIVE_HOURS, "--provider", "synthetic-other")
+        self.assertEqual(r["total"], metrics(1, 0, 7777, 77777, 777))
+        self.assertEqual(r["provider"]["id"], "synthetic-other")
+        self.assertEqual(r["provider"]["other_provider_turns_in_window"], 8)
+        self.assertEqual(r["store_coverage"]["assistant_turns"], 1)
+
+    def test_provider_absent_from_the_store_fails(self):
+        self.assert_fails([*FIVE_HOURS, "--provider", "nobody"], "holds no assistant turn from provider 'nobody'")
+
+    def test_store_without_assistant_turns_fails(self):
+        self.mutate("DELETE FROM session_message WHERE type = 'assistant';")
+        self.assert_fails(FIVE_HOURS, "holds no assistant turn from provider 'opencode-go'")
 
 
 class CohortTests(FixtureCase):
@@ -294,7 +335,11 @@ class MissingDataTests(FixtureCase):
 
     def test_turn_without_tokens_or_error_fails(self):
         self.mutate("UPDATE session_message SET data = json_remove(data, '$.error') WHERE id = 'msg-SENTINEL-ID-10';")
-        self.assert_fails(SIX_HOURS, "$.tokens (on a turn with no $.error) on 1 turn(s)")
+        self.assert_fails(SIX_HOURS, "$.tokens (on a turn with no $.error object) on 1 turn(s)")
+
+    def test_null_error_is_not_an_error(self):
+        self.mutate("UPDATE session_message SET data = json_set(data, '$.error', json('null')) WHERE id = 'msg-SENTINEL-ID-10';")
+        self.assert_fails(SIX_HOURS, "$.tokens (on a turn with no $.error object) on 1 turn(s)")
 
     def test_no_token_records_fails(self):
         # Every in-window turn errored and none has a token record: no counters at all.
@@ -354,7 +399,10 @@ class SafetyTests(FixtureCase):
                         "Total (local estimate)", "share of cache reads (local estimate)"):
             self.assertIn(heading, out)
         r = self.report_json(*FIVE_HOURS)
-        self.assertEqual(r["provider"], {"headroom": "unknown", "reset": "unknown"})
+        self.assertEqual(
+            r["provider"],
+            {"id": "opencode-go", "headroom": "unknown", "reset": "unknown", "other_provider_turns_in_window": 1},
+        )
         self.assertIn("not provider quota consumed", r["basis"])
 
     def test_credential_tables_are_never_queried(self):

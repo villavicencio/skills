@@ -14,6 +14,7 @@
 -- of five, in six), T11 exactly at the six-hour end (out), T12 1 ms before the
 -- start (out). T2 was created before the start and completed inside it (in).
 -- T10 is an errored turn with no token record. T13 has no completed time.
+-- T14 is from another provider, inside both windows: left out of every table.
 
 CREATE TABLE session_v2 (
   id text PRIMARY KEY,
@@ -83,6 +84,9 @@ INSERT INTO session_message VALUES
   -- T2: created 16:50Z, completed 18:00Z: in both windows (the rule is on completed time).
   ('msg-SENTINEL-ID-02', 'ses-SENTINEL-ID-alpha', 'assistant', 4, 1894726200000, 1894730400000,
    '{"agent":"build","model":{"providerID":"opencode-go","id":"model-b","variant":"high"},"time":{"created":1894726200000,"completed":1894730400000},"tokens":{"input":200,"output":20,"reasoning":5,"cache":{"read":5000,"write":0}},"content":[{"type":"tool","name":"bash","state":{"status":"completed","input":{"command":"cat /synthetic/SENTINEL-PATH-91c2/notes"},"content":[{"type":"text","text":"SENTINEL-TOOLOUT-a2b9"}]}}],"finish":"stop","cost":0}'),
+  -- T14: another provider (19:00Z), inside both windows: never counted for opencode-go.
+  ('msg-SENTINEL-ID-14', 'ses-SENTINEL-ID-alpha', 'assistant', 16, 1894733900000, 1894734000000,
+   '{"agent":"build","model":{"providerID":"synthetic-other","id":"model-z","variant":"default"},"time":{"created":1894733900000,"completed":1894734000000},"tokens":{"input":7777,"output":777,"reasoning":0,"cache":{"read":77777,"write":0}},"content":[],"finish":"stop","cost":0}'),
   -- T3
   ('msg-SENTINEL-ID-03', 'ses-SENTINEL-ID-beta', 'assistant', 5, 1894735700000, 1894735800000,
    '{"agent":"build","model":{"providerID":"opencode-go","id":"model-a","variant":"default"},"time":{"created":1894735700000,"completed":1894735800000},"tokens":{"input":300,"output":30,"reasoning":0,"cache":{"read":3000,"write":0}},"content":[],"finish":"stop","cost":0}'),

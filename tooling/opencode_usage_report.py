@@ -2,26 +2,29 @@
 """Report OpenCode Go usage by chat and model over one fixed window (VIL-1366).
 
 Reads a snapshot copy of OpenCode's local store (`opencode.db`) and prints
-redacted aggregates: per-chat rows under opaque labels, per-model, per-cohort
-and grand totals, and the top-N share of cache reads with and without the
-bake-off cohort. Stdlib only.
+redacted aggregates for one provider (`opencode-go` unless `--provider` names
+another): per-chat rows under opaque labels, per-model, per-cohort and grand
+totals, and the top-N share of cache reads with and without the bake-off
+cohort. Stdlib only. For example, a six-hour window as JSON:
 
-    python3 tooling/opencode_usage_report.py --db <copy>/opencode.db \\
-        --tz America/Los_Angeles --start 2030-01-15T09:00 --length 6h [--format json]
+    python3 tooling/opencode_usage_report.py --db scratch/opencode.db --tz America/Los_Angeles --start 2030-01-15T09:00 --length 6h --format json
+
+Omit `--format json` for text; give `--end` instead of `--length` for a fixed
+end; `--top` sets N (default 3).
 
 Read-only, and only on a copy. OpenCode keeps writing to its live store
 (`~/.local/share/opencode/opencode.db` with `-wal` and `-shm`), so never open it
 in place: copy all three files into a scratch directory, copy them again, and
 use the first copy only if both copies have the same checksums (otherwise copy
-again). The script refuses a path inside the live store's directory. It opens
-the copy read-only (`mode=ro`); SQLite may still rebuild the copy's `-shm`
-index, which changes no data.
+again). The script refuses a path inside the live store's directory or a hard
+link to its database. It opens the copy read-only (`mode=ro`); SQLite may still
+rebuild the copy's `-shm` index, which changes no data.
 
 What it reads, and nothing else (an SQLite authorizer denies every other table):
 - `session_message`: rows with `type = 'assistant'`, one per assistant turn.
   From `data` (JSON): `$.time.completed` (epoch ms) for the window,
-  `$.tokens.input` (fresh input), `$.tokens.cache.read`, `$.tokens.output`,
-  `$.model.providerID` and `$.model.id`.
+  `$.model.providerID` and `$.model.id`, `$.tokens.input` (fresh input),
+  `$.tokens.cache.read`, `$.tokens.output`, and whether `$.error` is an object.
 - `session_v2`: `id` (the chat) and `directory`, which sorts each chat into a
   cohort inside the script: `bakeoff` when the directory has the path segments
   `tools/bakeoff` (change with `--bakeoff-marker`), `unclassified` when the
@@ -29,17 +32,20 @@ What it reads, and nothing else (an SQLite authorizer denies every other table):
 
 The window is frozen once: a turn counts when its completed time is at or after
 the start and before the end, and every group and total uses that one set of
-turns, each turn once. The output carries no prompts, responses, tool output,
+turns, each turn once. In-window turns from other providers are left out and
+counted in the notes. The output carries no prompts, responses, tool output,
 titles, directories, chat or message ids, or credentials; chats are labelled
 `chat-01`, `chat-02`, ... by rank in this report. Token figures are local
 estimates from the store's counters, never provider quota consumed; provider
 headroom and reset print as `unknown` because nothing here asks the provider.
 
 Exits 2 with a message on stderr when the store lacks a table or column, when
-an in-window turn has a token record with a missing counter, when a turn has
-no token record and no error record, or when the counters or completed times
-are missing altogether. An errored turn (an `$.error` record and no `$.tokens`)
-is counted in its own column and named in the notes, never added as zero.
+it holds no assistant turn for the provider or none with a completed time,
+when an in-window turn has a token record with a missing counter, when a turn
+has no token record and no error object, or when no in-window turn has a token
+record. An errored turn (an `$.error` object and no `$.tokens` object) is
+counted in its own column and named in the notes, never added as zero. A
+window with no turns in a store that has some is reported as empty, with a note.
 
 Tests (synthetic fixture): python3 tooling/test_opencode_usage_report.py
 """
@@ -78,6 +84,7 @@ REQUIRED_COLUMNS = {
 # authorizer before SQLite runs the statement.
 ALLOWED_TABLES = frozenset({"session_message", "session_v2"})
 UNKNOWN_MODEL = "(no model recorded)"
+DEFAULT_PROVIDER = "opencode-go"
 BASIS = (
     "Token figures are local estimates from the per-turn counters OpenCode "
     "stored, not provider quota consumed."
@@ -148,6 +155,7 @@ class Coverage:
 class Snapshot:
     turns: list[Turn]
     coverage: Coverage
+    other_provider_turns: int = 0
 
 
 # --- window -----------------------------------------------------------------
@@ -208,7 +216,9 @@ def resolve_window(start: str, end: str | None, length: str | None, tz_name: str
         # Add elapsed time in UTC: adding to local time would follow the wall
         # clock, giving a 4h or 6h window for --length 5h across a clock change.
         end_at = (start_at.astimezone(dt.timezone.utc) + parse_length(length)).astimezone(tz)
-    if end_at <= start_at:
+    # Compare instants, not wall-clock times: two times in the same zone compare
+    # by local clock, so 01:30 PDT and 01:30 PST would look equal.
+    if _epoch_ms(end_at) <= _epoch_ms(start_at):
         raise ReportError("the window's end must be after its start")
     return Window(start=start_at, end=end_at, tz_name=tz_name)
 
@@ -300,6 +310,7 @@ SELECT count(*),
        max(CASE WHEN {_HAS_COMPLETED} THEN {_COMPLETED} END)
 FROM session_message AS m
 WHERE m.type = 'assistant'
+  AND json_extract(m.data, '$.model.providerID') = :provider
 """
 
 TURNS_SQL = f"""
@@ -334,41 +345,50 @@ def classify(directory: str | None, has_session: bool, marker: str) -> str:
     return "ordinary"
 
 
-def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str) -> Snapshot:
+def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str, provider: str) -> Snapshot:
     """Run the two queries; the window is bound once and used for every turn."""
     try:
         check_schema(con)
-        rows_total, no_time, first, last = con.execute(COVERAGE_SQL).fetchone()
+        rows_total, no_time, first, last = con.execute(COVERAGE_SQL, {"provider": provider}).fetchone()
         rows = con.execute(TURNS_SQL, {"start_ms": window.start_ms, "end_ms": window.end_ms}).fetchall()
     except sqlite3.DatabaseError as exc:
         raise ReportError(f"reading the store failed: {exc}") from exc
 
     coverage = Coverage(rows_total, no_time, first, last)
-    if rows_total and no_time == rows_total:
+    if not rows_total:
         raise ReportError(
-            "no assistant turn in the store has $.time.completed; the schema has changed"
+            f"the store holds no assistant turn from provider {provider!r} ($.model.providerID)"
+        )
+    if no_time == rows_total:
+        raise ReportError(
+            f"no assistant turn from provider {provider!r} has $.time.completed; the schema has changed"
         )
 
     turns: list[Turn] = []
     gaps: dict[str, int] = {}
     seen: set[str] = set()
+    other_provider = 0
     for row in rows:
-        turn_id, chat_key, has_session, directory, provider, model_id, tokens_type, error_type = row[:8]
+        turn_id, chat_key, has_session, directory, provider_id, model_id, tokens_type, error_type = row[:8]
         if turn_id in seen:
             raise ReportError("an assistant turn appeared twice in the window query")
         seen.add(turn_id)
+        if provider_id != provider:
+            other_provider += 1
+            continue
         values = {}
-        has_counters = tokens_type is not None
-        if not has_counters and error_type is None:
+        has_counters = tokens_type == "object"
+        if not has_counters and error_type != "object":
             # Only an errored turn may lack a token record; anything else is drift.
-            gaps["$.tokens (on a turn with no $.error)"] = gaps.get("$.tokens (on a turn with no $.error)", 0) + 1
+            key = "$.tokens (on a turn with no $.error object)"
+            gaps[key] = gaps.get(key, 0) + 1
         if has_counters:
             for (name, path), (jtype, value) in zip(COUNTERS, zip(row[8::2], row[9::2])):
                 if jtype != "integer":
                     gaps[path] = gaps.get(path, 0) + 1
                 else:
                     values[name] = value
-        model = f"{provider}/{model_id}" if provider and model_id else UNKNOWN_MODEL
+        model = f"{provider_id}/{model_id}" if model_id else UNKNOWN_MODEL
         turns.append(
             Turn(
                 turn_id=turn_id,
@@ -388,7 +408,7 @@ def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str) 
         raise ReportError(
             f"none of the {len(turns)} assistant turns in the window has a token record ($.tokens)"
         )
-    return Snapshot(turns=turns, coverage=coverage)
+    return Snapshot(turns=turns, coverage=coverage, other_provider_turns=other_provider)
 
 
 # --- report -----------------------------------------------------------------
@@ -421,7 +441,7 @@ def _iso(ms: int | None, tz: dt.tzinfo) -> str | None:
     return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).astimezone(tz).isoformat(timespec="seconds")
 
 
-def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker: str) -> dict:
+def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker: str, provider: str) -> dict:
     turns = snapshot.turns
     tz = window.start.tzinfo
     total = Tally()
@@ -462,33 +482,36 @@ def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker:
     cov = snapshot.coverage
     warnings: list[str] = []
     if not turns:
-        warnings.append("No assistant turn in the store completed inside this window.")
+        warnings.append(f"No assistant turn from provider {provider} completed inside this window.")
+    if snapshot.other_provider_turns:
+        warnings.append(
+            f"{snapshot.other_provider_turns} assistant turn(s) in the window are from other providers "
+            "or record none; they are left out of every table."
+        )
     if total.turns_without_counters:
         warnings.append(
             f"{total.turns_without_counters} assistant turn(s) in the window have no token record "
-            "(each has an error record); they count as turns and add nothing to the token sums."
+            "(each has an error object); they count as turns and add nothing to the token sums."
         )
     if by_cohort["unclassified"].turns:
         warnings.append(
             f"{by_cohort['unclassified'].turns} assistant turn(s) belong to chats with no session row "
             "or an empty directory (cohort unclassified); they are in every total."
         )
-    if cov.first_completed_ms is None:
-        warnings.append("The store holds no assistant turn with a completed time.")
-    else:
-        if window.start_ms < cov.first_completed_ms:
-            warnings.append(
-                "The window starts before the store's first recorded assistant turn; "
-                "turns from before that point are not in this store."
-            )
-        if window.end_ms > cov.last_completed_ms:
-            warnings.append(
-                "The window ends after the store's last recorded assistant turn; "
-                "the window may not be complete in this snapshot."
-            )
+    # read_snapshot has already failed if no turn from the provider has a completed time.
+    if window.start_ms < cov.first_completed_ms:
+        warnings.append(
+            "The window starts before the store's first recorded assistant turn from the provider; "
+            "turns from before that point are not in this store."
+        )
+    if window.end_ms > cov.last_completed_ms:
+        warnings.append(
+            "The window ends after the store's last recorded assistant turn from the provider; "
+            "the window may not be complete in this snapshot."
+        )
     if cov.without_completed_time:
         warnings.append(
-            f"{cov.without_completed_time} assistant turn(s) in the store have no completed time "
+            f"{cov.without_completed_time} assistant turn(s) from the provider in the store have no completed time "
             "(for example, still running) and cannot be placed in any window."
         )
 
@@ -504,9 +527,14 @@ def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker:
             "length_minutes": (window.end_ms - window.start_ms) // 60_000,
             "rule": "an assistant turn counts when its completed time is at or after start and before end",
         },
-        "provider": {"headroom": "unknown", "reset": "unknown"},
+        "provider": {
+            "id": provider,
+            "headroom": "unknown",
+            "reset": "unknown",
+            "other_provider_turns_in_window": snapshot.other_provider_turns,
+        },
         "aggregation": {
-            "turn": "one session_message row with type 'assistant'",
+            "turn": "one session_message row with type 'assistant' from the provider",
             "chat": "one session_v2 row (sub-agent sessions are chats of their own)",
             "fresh_input": "$.tokens.input",
             "cache_read": "$.tokens.cache.read",
@@ -567,7 +595,8 @@ def _pct(share: float | None) -> str:
 def render_text(report: dict) -> str:
     w = report["window"]
     lines = [
-        "OpenCode usage by chat and model (read-only, from a snapshot copy of the local store)",
+        f"OpenCode usage by chat and model, provider {report['provider']['id']} "
+        "(read-only, from a snapshot copy of the local store)",
         f"Window: {w['start']} to {w['end']} ({w['timezone']}), {w['length_minutes'] // 60}h {w['length_minutes'] % 60}m",
         f"        {w['start_utc']} to {w['end_utc']} (UTC)",
         f"        Rule: {w['rule']}.",
@@ -615,7 +644,7 @@ def render_text(report: dict) -> str:
     ]
     cov = report["store_coverage"]
     lines.append(
-        f"Store coverage: {cov['assistant_turns']:,} assistant turns; first completed {cov['first_completed']}, "
+        f"Store coverage for the provider: {cov['assistant_turns']:,} assistant turns; first completed {cov['first_completed']}, "
         f"last completed {cov['last_completed']}."
     )
     if report["warnings"]:
@@ -638,6 +667,7 @@ def run(argv: list[str] | None = None, *, live_dir: Path | None = None) -> str:
     group.add_argument("--length", help="window length, e.g. 5h, 6h, 90m")
     parser.add_argument("--top", type=int, default=3, help="N for the top-N cache-read share (default 3)")
     parser.add_argument("--bakeoff-marker", default="tools/bakeoff", help="directory segments that mark the bake-off cohort")
+    parser.add_argument("--provider", default=DEFAULT_PROVIDER, help=f"$.model.providerID to report (default {DEFAULT_PROVIDER})")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
     if args.top < 1:
@@ -648,10 +678,10 @@ def run(argv: list[str] | None = None, *, live_dir: Path | None = None) -> str:
     window = resolve_window(args.start, args.end, args.length, args.tz)
     con = open_snapshot(args.db, live_dir=live_dir)
     try:
-        snapshot = read_snapshot(con, window, args.bakeoff_marker)
+        snapshot = read_snapshot(con, window, args.bakeoff_marker, args.provider)
     finally:
         con.close()
-    report = build_report(snapshot, window, args.top, args.bakeoff_marker)
+    report = build_report(snapshot, window, args.top, args.bakeoff_marker, args.provider)
     if args.format == "json":
         return json.dumps(report, indent=2) + "\n"
     return render_text(report)

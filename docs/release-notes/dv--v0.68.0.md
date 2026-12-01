@@ -1,44 +1,70 @@
 # dv — v0.68.0
 
-Minor release. Wording only. `dv:manager-mode`'s "How to write a brief" has a new bullet, "Stop
-only what it owns", and its "No shell left behind" bullet is reworded to match. The new bullet
-tells a hired engineer how to stop its own background work on a shared host: stop a background
-task or shell with the harness's own stop (TaskStop in Claude Code), by the task id the harness
-returned; stop a subprocess only through a live handle bound to that process, which a PID number
-saved earlier is not, since the OS can reuse the number after the process exits; never stop a
-process by name or pattern, with `pkill`, `killall` or any other tool; and when it has neither a
-task id nor a live handle, leave the process running and report it, because being the same OS
-user does not make a process its own on a shared host. "No shell left behind" now points to the
-new bullet, and its final report says none is left running, or names each one the engineer had to
-leave running because it could not stop it that way. The other fifteen skills have no changes;
-their version moves to `0.68.0` only because the suite is released as one plugin.
+Minor release. `dv:manager-mode` now collects a retro from every engineer it hires and carries the
+lessons on, and its briefs for cross-runtime Orca work name every party's account, runtime and
+ids. Only `dv:manager-mode` changes. The other fifteen skills have no behaviour changes; their
+version moves to `0.68.0` only because the suite is released as one plugin (and the `VERSION` in
+`head_wait.py` and `head_request_check.py` with it).
 
-Numbering: 0.68.0 follows 0.63.0. The jump is deliberate; versions are assigned in merge order.
+Numbering: 0.68.0 follows 0.67.2 (skills PR 153), the highest dv version on main when this branch
+was cut.
 
-Why: on 2026-11-28 an engineer on hal, a shared host where parallel worktree sessions run the
-same tests as the same OS user, stopped its own stale test with a machine-wide process-name
-match, which can also stop a sibling session's run. The existing "No shell left behind" bullet
-said to stop background shells but not how.
+Why: an engineer's lessons reached only its Manager and died with the session. The VIL-1316
+engineer spent about 249k tokens, about 47k of them wasted, mostly because its brief named no
+party's account or runtime. VIL-1317.
 
 ## Changed
 
-- **`dv:manager-mode`, "How to write a brief".** One new bullet, "Stop only what it owns", after
-  "No shell left behind", with the rules above, including that a PID number saved earlier
-  is not a handle (the OS can reuse it after its process exits). The clause "being the same OS
-  user does not make a process its own on a shared host" is deliberate: on hal every session is
-  the same OS user, so being that user does not show a process is the engineer's own.
-- **`dv:manager-mode`, "No shell left behind".** The engineer stops each background shell it
-  started, as "Stop only what it owns" says, and its final report says none is left running or
-  names each one it had to leave running because it could not stop it that way. Before, the
-  bullet required stopping any background shell and reporting that none was left, which
-  contradicted leaving a process it could not show was its own.
-- **README.** The plugin table reads `0.68.0`.
+- **`dv:manager-mode`, "How to write a brief", "Report format".** Every brief asks for a retro in
+  the report: blockers, each with what would have removed it; where its tokens and time went and
+  which reads were waste; the expensive workarounds it built; what was wrong or missing in the
+  brief; and up to five lessons, each with where it belongs.
+- **`dv:manager-mode`, "Running the team", new bullet "Collect a retro from every engineer you
+  hire".** An engineer that finished without a retro is asked for it by message. The Manager acts
+  on each lesson in the same turn: the next brief, this skill (through "Maintaining this text"),
+  the repo's docs, or a spin-off ticket under "Decisions and escalation", "Spin-offs" (a spin-off
+  of the session's own ticket; any other lesson that needs work is a question, asked as "Questions
+  go to the Director first" says). It then
+  sends the Director an ordinary highlight, "Highlight, VIL-N: retro", with the lessons it acted
+  on and where each went, "no reply needed", and, when it sends it, records the `msg_id` its
+  send returned as its hop's receipt (delivery, not reading). With no verified Director it goes as
+  "Highlights" says for any highlight (held while the probe waits or no Director is verified, then
+  sent in one message); under Codex nothing is sent or held, and a Director that is never verified
+  never gets it, so in either case the lessons go in the Manager's written state and in its
+  report. Only the Manager's hop is a rule here: the Director-to-Head and Head-to-CEO hops, their
+  receipts and the live relay check belong to VIL-1319, and `dv:director-mode` is unchanged.
+- **`dv:manager-mode`, "How to write a brief", new bullet "Cross-runtime Orca work".** For work
+  across more than one Orca runtime, account or paired host, the brief's first step has the
+  engineer run `id`, `orca status --json` and `orca environment list --json`, which show the
+  engineer's own account, runtime and saved environments only. The brief names every party's
+  account, runtime, saved environment and live ids; the Manager takes the other parties' facts
+  from the sources that show them (ListAgents, `orca bot chats`, `orca orchestration check
+  --json`, the `Head:` line when there is one) and marks what it has not checked unverified; the engineer checks
+  what it can from its own side and reports what it could not.
+- **`dv:manager-mode`, "Highlights".** The retro is added to the moments as one plain bullet: it is
+  an ordinary highlight, one or two lines, no reply needed.
+- **`dv:manager-mode`, "Maintaining this text":** last reviewed 2026-11-29.
+- **README** and **plugin.json:** the version.
+
+## Unchanged
+
+- `dv:director-mode` and every other skill's text.
+- The tier and effort tables.
+- The other Report format items. A separate slot for gaps noticed and not fixed is VIL-1296.
+
+## Known limits
+
+- Only the Manager's own send has a receipt. Whether the Director passes the retro on, and the
+  later hops and their receipts, are VIL-1319's.
+- A paired Orca message's sender label proves nothing, and the three local commands cannot
+  establish another party's account, runtime or live ids; those come from the sources named
+  above, and what the Manager has not checked is marked unverified in the brief.
 
 ## Checked
 
-Two background tasks ran side by side on hal. Stopping one with TaskStop by its own task id ended
-only that task; the other ran its full 90 seconds and exited 0.
-
-## Not in this release
-
-- Any change to other skills' text.
+- `grep -n -i "retro" plugins/dv/skills/manager-mode/SKILL.md` prints the Report format item,
+  the "Collect a retro" bullet with its highlight rule, and the new Highlights moment.
+- `orca environment list --json` exists on hal's Orca (it lists the saved environment
+  `hal-director`), and `orca agent-context --json` lists the `environment` commands.
+- `agentskills validate`, the placeholder check, the version-parity checks and the release dry-run
+  pass locally.

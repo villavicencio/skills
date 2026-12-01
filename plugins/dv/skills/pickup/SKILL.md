@@ -4,7 +4,7 @@ description: "Read this branch's handoff and orient: anchor on its commit (N com
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.68.0"
+  version: "0.73.0"
 ---
 
 # /pickup — Pick Up Where We Left Off
@@ -364,6 +364,13 @@ user must act on or stay safe from.
 Mention CE artifacts only when they bear on the next step. End with one line offering the next
 step ("Say go and I'll start on X."). That offer is the only question: never stop to ask about
 drift or anything else first.
+
+## Metered chats: picking up a saved handoff
+
+When the handoff or the first message carries a pickup record (a JSON object with `"kind":
+"dv-metered-pickup-record"`), put the record's `ack` value, then ` BY ` and this chat's own id
+(in an Orca chat, its Orca session id), on a line of its own in the first reply, and start no
+work until a person confirms the pickup (`dv:handoff`, "Metered chats").
 
 ## Notes
 - Staleness is measured in commits since `head`, not wall-clock. Date-based framing ("overnight",

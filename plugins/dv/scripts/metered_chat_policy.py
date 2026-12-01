@@ -31,9 +31,10 @@ remind: should this chat hand off to a fresh chat? `--chat` is one JSON object:
    "assistant_turns": <integer >= 0>, "context_tokens": <integer >= 0>}
 `assistant_turns` counts the chat's assistant turns so far; `context_tokens` is the prompt size
 of its latest assistant turn (for OpenCode, `$.tokens.input` plus `$.tokens.cache.read` plus
-`$.tokens.cache.write` on its latest assistant `session_message` row, read from a snapshot copy
-of the store the way tooling/opencode_usage_report.py describes). The caller supplies both; this
-script counts nothing. Other keys are ignored. First line, exit 0:
+`$.tokens.cache.write` on its latest assistant `session_message` row, the fields VIL-1366's
+fixture models, not checked against a live store; read them from a snapshot copy made as
+tooling/opencode_usage_report.py's header describes). The caller supplies both; this script
+counts nothing. Other keys are ignored. First line, exit 0:
   REMINDER: none ...      not on a metered lane, or below both thresholds
   REMINDER: due ...       a threshold is reached (count >= threshold), naming each one
 then a HANDOFF line:
@@ -45,8 +46,11 @@ then a HANDOFF line:
   HANDOFF: now              due, at a safe seam
 A safe seam is the caller's word (`--seam`): a point where the chat's work is committed or
 recorded and no step is half done. When HANDOFF is `allowed now`, `at the next safe seam` or
-`now`, the pickup record below is printed, and written to `--record-out` when given (a new file;
-an existing path is refused). `--handoff` puts a reference to the saved handoff (a path or a
+`now`, two more lines follow, then the pickup record below:
+  NOTE: this chat keeps custody of its work until verify-pickup reports the successor; ...
+  PICKUP RECORD: <the --record-out path, or "(printed below only)">
+and the record is written to `--record-out` when given (a new file; an existing path is
+refused). `--handoff` puts a reference to the saved handoff (a path or a
 message id: non-empty, no control characters) in the record. `REMINDER: unknown ...` (exit 2) when an input or the config can't be
 read or is malformed, the provider is null and a lane exists for the harness, or the record
 can't be written.
@@ -86,7 +90,7 @@ other launcher waits until it is idle (`ADMIT: wait`). First line:
                                has a missing or other state or a null provider, or the
                                predecessor is not a chat of the lane in the list
 Precedence: unknown, then wait, then no, then yes. A launcher that gets anything but `yes`
-starts nothing. Every admit result ends with the line
+starts nothing. Every admit result, `unknown` and usage errors included, ends with the line
   CLOSES: nothing (this check never closes, stops or moves a chat)
 
 verify-pickup: has the successor picked up? `--record` is the pickup record, `--reply` a file
@@ -96,13 +100,14 @@ launch path (the sender of the reply), not from the reply's text. First line:
                                      exactly `<ack> BY <successor>`, and the successor is not the
                                      predecessor
   CUSTODY: predecessor ...   exit 1  no such line, or the successor is the predecessor
-  CUSTODY: predecessor ...   exit 2  the record or reply can't be read, or the record is
-                                     malformed
+  CUSTODY: predecessor ...   exit 2  the record or reply can't be read, the record is
+                                     malformed, or `--successor` is not an identifier
 Custody passing to the successor closes nothing either: the predecessor chat stays open until a
 person closes it.
 
-Usage errors exit 2 with the subcommand's first-line word (`REMINDER: unknown`, `ADMIT: unknown`,
-`CUSTODY: predecessor`); `--help` exits 0.
+Usage errors exit 2 with the first-line word of the subcommand named by the first argument
+(`REMINDER: unknown`, `ADMIT: unknown` with its `CLOSES:` line, `CUSTODY: predecessor`), or with
+`metered_chat_policy: unknown` when the first argument names no subcommand; `--help` exits 0.
 
 Tests: python3 tooling/evals/test_metered_chat_policy.py
 """
@@ -112,7 +117,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import os
 import re
 import secrets
 import sys
@@ -128,6 +132,7 @@ LANE_KEYS = {
 }
 IDENT = re.compile(r"[^\s\x00-\x1f\x7f]+")
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+CLOSES = "CLOSES: nothing (this check never closes, stops or moves a chat)"
 FIRST_WORD = {
     "remind": "REMINDER: unknown",
     "admit": "ADMIT: unknown",
@@ -285,7 +290,7 @@ def cmd_remind(args) -> int:
             raise PolicyError(f"cannot write the pickup record as a new file: {exc}") from exc
     print(first)
     print(handoff)
-    print("CUSTODY: this chat keeps its work until verify-pickup reports the successor; "
+    print("NOTE: this chat keeps custody of its work until verify-pickup reports the successor; "
           "nothing closes or moves it")
     print(f"PICKUP RECORD: {args.record_out if args.record_out is not None else '(printed below only)'}")
     print(text, end="")
@@ -325,7 +330,7 @@ def cmd_admit(args) -> int:
         on_lane[chat] = state
     if lane is None:
         print(f"ADMIT: yes - harness {harness} with provider {provider} is not on a metered lane")
-        print("CLOSES: nothing (this check never closes, stops or moves a chat)")
+        print(CLOSES)
         return 0
     pred_state = None
     if args.predecessor is not None:
@@ -355,7 +360,7 @@ def cmd_admit(args) -> int:
     else:
         print(f"ADMIT: yes - {counts} (limits {lane.max_active} and {lane.max_idle})")
         code = 0
-    print("CLOSES: nothing (this check never closes, stops or moves a chat)")
+    print(CLOSES)
     return code
 
 
@@ -429,6 +434,8 @@ def main(argv: list[str] | None = None) -> int:
         return {"remind": cmd_remind, "admit": cmd_admit, "verify-pickup": cmd_verify}[args.cmd](args)
     except PolicyError as exc:
         print(f"{word} - {exc}")
+        if word.startswith("ADMIT:"):
+            print(CLOSES)
         return 2
 
 

@@ -294,7 +294,7 @@ After writing, reply with:
 ## Metered chats: a saved handoff to a fresh chat
 
 A metered chat pays for its whole context again on every turn: a long-lived OpenCode Go chat
-re-read about 130k cached tokens a wake (VIL-1367). On a metered lane the default is therefore a
+re-read about 130k cached tokens a turn (VIL-1367). On a metered lane the default is therefore a
 saved handoff to a fresh chat at a safe seam, not one chat kept for ever. A chat on no lane skips
 this section.
 
@@ -322,13 +322,15 @@ Leave out `--seam` when the chat is not at a seam. Act on the `HANDOFF:` line:
 - `not needed` or `not yet`: carry on.
 - `at the next safe seam`: finish the step under way, then run it again at the seam with `--seam`.
 - `now` or `allowed now` (a normal seam can hand off before the thresholds): save the handoff
-  (Steps 1 to 4 in a repo; elsewhere, the same sections in a file), then write its pickup record:
+  (this skill's Steps 1 to 4 in a repo; elsewhere, the same sections in a file), then write its
+  pickup record:
 
   ```bash
   python3 -I "<base directory>/../../scripts/metered_chat_policy.py" remind --chat "<chat record file>" --seam --handoff "<the saved handoff's path or message id>" --record-out "<a new file outside the repo>"
   ```
 
-  The pickup record is the file `--record-out` names. Then do the four steps below in order.
+  The pickup record is the file `--record-out` names. Then take the four numbered actions below,
+  in order.
 
 1. **Admission.** Write the chat list: every chat on this host you know of on this lane, with its
    state (`active`, `idle` or `settled`, as the script's header defines them), this chat
@@ -338,8 +340,9 @@ Leave out `--seam` when the chat is not at a seam. Act on the `HANDOFF:` line:
    python3 -I "<base directory>/../../scripts/metered_chat_policy.py" admit --harness "<harness>" --provider "<provider>" --chats "<chat list file>" --predecessor "<this chat's id>" --caller-is-predecessor
    ```
 
-   Start the successor only on `ADMIT: yes`. On `wait`, `no` or `unknown`, start nothing, keep
-   the work, and report the line to whoever directs this chat.
+   Start the successor only on `ADMIT: yes`. On `no` or `unknown`, start nothing, keep the work,
+   and report the line to whoever directs this chat. (`wait` comes only to a launcher that is not
+   the predecessor, and means the same: start nothing yet.)
 2. **Start the successor** through the launch path this chat already uses, with the saved
    handoff and the pickup record in its first message, and ask it to put the record's `ack`
    value, then ` BY ` and its own chat id, on a line of its first reply (`dv:pickup`, "Metered
@@ -357,7 +360,9 @@ Leave out `--seam` when the chat is not at a seam. Act on the `HANDOFF:` line:
    successor with that line, which tells it to start the work, and route new work to it. On
    anything else this chat keeps the work: say so to whoever directs it, and carry on here.
 4. **Close nothing.** Neither this skill nor the script closes, stops or moves this chat or any
-   other. After a verified pickup this chat is idle; a person closes it when they choose.
+   other, and only the agent following these steps sends the messages in actions 2 and 3. After
+   a verified pickup this chat holds no work: later chat lists give it as `settled`, and it stays
+   open until a person closes it.
 
 **Enforced and advisory.** The script enforces its own decisions on the inputs it is given: the
 thresholds and limits, `unknown` for an unreadable or malformed input, a state it doesn't know

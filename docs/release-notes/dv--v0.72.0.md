@@ -10,7 +10,7 @@ changes, and their version moves to `0.72.0` only because the suite is released 
 
 Numbering: 0.72.0 follows 0.71.0, the highest dv version on main when this branch was cut.
 
-Why: a long-lived metered chat pays for its whole context again on every wake; OpenCode Go bot
+Why: a long-lived metered chat pays for its whole context again on every turn; OpenCode Go bot
 chats re-read about 130k cached tokens a turn. A handoff to a fresh chat cuts the per-turn
 context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
 
@@ -29,7 +29,7 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
     lane's active or idle limit would break; a person decides which chat to settle or close, by
     hand) or `unknown` (an unreadable or malformed input, a state it doesn't know, a null
     provider on the lane, or a predecessor missing from the list). Anything but `yes` starts
-    nothing. Every result ends `CLOSES: nothing`.
+    nothing. Every result, `unknown` included, ends `CLOSES: nothing`.
   - `verify-pickup`: custody passes to the successor only when a line of its first reply is
     exactly `<ack> BY <successor id>`, the id taken from the reply's sender; otherwise the
     predecessor keeps it.
@@ -40,7 +40,8 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
 - **`dv:handoff`, "Metered chats"**: when to run `remind`, then on a handoff: save the handoff,
   `admit` (with this chat as predecessor and caller), start the successor through the launch
   path the chat already uses (a bot chat: `orca orchestration send --to "bot:<its name>" --chat
-  new --type handoff`), `verify-pickup`, and close nothing. Targeted source reads are the other
+  new --type handoff`), `verify-pickup`, and close nothing; after a verified pickup the old chat
+  holds no work and is listed as `settled` until a person closes it. Targeted source reads are the other
   pilot default. The section says what is enforced and what is advisory.
 - **`dv:pickup`, "Metered chats"**: a successor with a pickup record puts the ack line with its
   own id in its first reply, and starts the work only when the predecessor's `CUSTODY:

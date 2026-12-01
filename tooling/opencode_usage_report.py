@@ -82,7 +82,10 @@ Before any turn is counted:
   (test_time_fields_of_wrong_type_fail). A row with no completed time (absent
   or null) is in no window and is counted in the notes
   (test_null_completed_time_is_left_out_and_counted); if none of those rows has
-  one, exit 2 (test_no_completed_times_fails).
+  one, exit 2 (test_no_completed_times_fails). The earliest and latest completed
+  times are shown as dates; a number past the representable dates (10^18 ms,
+  a 64-bit extreme or infinity) exits 2
+  (test_completed_time_outside_representable_dates_fails).
 
 On each in-window turn, from any provider:
 - `$.model` present but not an object, or `$.model.providerID` present but not
@@ -104,9 +107,10 @@ On each reported turn (in the window, from the provider):
 - `$.tokens`: present but not an object exits 2
   (test_tokens_of_wrong_type_fails). When it is an object, `$.tokens.input`,
   `$.tokens.cache.read` and `$.tokens.output` each have to be a non-negative
-  integer; absent, null, a real, text or a negative value exits 2
-  (test_missing_counter_fails, test_counter_null_or_real_fails,
-  test_counter_of_wrong_type_fails, test_negative_counter_fails).
+  64-bit integer; absent, null, a real, text, a negative value or an integer
+  past 64 bits exits 2 (test_missing_counter_fails, test_counter_null_or_real_fails,
+  test_counter_of_wrong_type_fails, test_negative_counter_fails,
+  test_counter_beyond_64_bits_fails).
 - `$.error`: the query fetches its type, and the script uses it only when
   `$.tokens` is absent or null. Then an `$.error` object makes the turn an
   errored turn, counted in its own "no record" column and named in the notes,
@@ -543,8 +547,9 @@ def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str, 
             gap("$.tokens is present but not an object")
         else:
             for (name, path), (jtype, value) in counters:
-                if jtype != "integer" or value < 0:
-                    gap(f"{path} missing or not a non-negative integer")
+                # SQLite reports an integer past 64 bits as "integer" but returns a float.
+                if jtype != "integer" or not isinstance(value, int) or value < 0:
+                    gap(f"{path} missing or not a non-negative 64-bit integer")
                 else:
                     values[name] = value
         model = f"{provider_id}/{model_id}" if mid_type == "text" and model_id else UNKNOWN_MODEL
@@ -594,11 +599,18 @@ def _share(chats: list[dict], top_n: int, rule: str) -> dict:
     }
 
 
-def _iso(ms: int | None, tz: dt.tzinfo) -> str | None:
+def _iso(ms: int | float | None, tz: dt.tzinfo) -> str | None:
+    """Show a stored epoch-ms time; a number past the representable dates exits 2."""
     if ms is None:
         return None
-    moment = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc) + dt.timedelta(milliseconds=ms)
-    return moment.astimezone(tz).isoformat(timespec="milliseconds")
+    try:
+        moment = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc) + dt.timedelta(milliseconds=ms)
+        return moment.astimezone(tz).isoformat(timespec="milliseconds")
+    except (OverflowError, ValueError) as exc:  # 1e18, a 64-bit extreme, or infinity
+        raise ReportError(
+            "a completed time in the store falls outside the dates this script can represent; "
+            "the data has changed"
+        ) from exc
 
 
 def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker: str, provider: str) -> dict:
@@ -628,7 +640,12 @@ def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker:
     # (test_output_is_redacted).
     ranked = sorted(
         by_chat,
-        key=lambda k: (-by_chat[k].cache_read, -by_chat[k].turns, -by_chat[k].fresh_input, -by_chat[k].output, k),
+        # The last element breaks ties; a chat key can be text or, from a BLOB, bytes,
+        # so the type name comes first and text and bytes keys are not compared with each other.
+        key=lambda k: (
+            -by_chat[k].cache_read, -by_chat[k].turns, -by_chat[k].fresh_input, -by_chat[k].output,
+            type(k).__name__, str(k),
+        ),
     )
     width = max(2, len(str(len(ranked))))
     chats = [

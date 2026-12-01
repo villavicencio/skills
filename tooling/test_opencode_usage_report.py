@@ -350,14 +350,14 @@ class MissingDataTests(FixtureCase):
             "UPDATE session_message SET data = json_remove(data, '$.tokens.cache.read') "
             "WHERE id = 'msg-SENTINEL-ID-03';"
         )
-        self.assert_fails(FIVE_HOURS, "$.tokens.cache.read missing or not a non-negative integer on 1 turn(s)")
+        self.assert_fails(FIVE_HOURS, "$.tokens.cache.read missing or not a non-negative 64-bit integer on 1 turn(s)")
 
     def test_counter_of_wrong_type_fails(self):
         self.mutate(
             "UPDATE session_message SET data = json_set(data, '$.tokens.output', 'many') "
             "WHERE id = 'msg-SENTINEL-ID-04';"
         )
-        self.assert_fails(FIVE_HOURS, "$.tokens.output missing or not a non-negative integer on 1 turn(s)")
+        self.assert_fails(FIVE_HOURS, "$.tokens.output missing or not a non-negative 64-bit integer on 1 turn(s)")
 
     def test_turn_without_tokens_or_error_fails(self):
         self.mutate("UPDATE session_message SET data = json_remove(data, '$.error') WHERE id = 'msg-SENTINEL-ID-10';")
@@ -372,7 +372,7 @@ class MissingDataTests(FixtureCase):
             "UPDATE session_message SET data = json_set(data, '$.tokens.cache.read', -5) "
             "WHERE id = 'msg-SENTINEL-ID-04';"
         )
-        self.assert_fails(FIVE_HOURS, "$.tokens.cache.read missing or not a non-negative integer on 1 turn(s)")
+        self.assert_fails(FIVE_HOURS, "$.tokens.cache.read missing or not a non-negative 64-bit integer on 1 turn(s)")
 
     def test_tokens_of_wrong_type_fails(self):
         # cc06b7d#1: an errored turn whose $.tokens is present but not an object.
@@ -397,7 +397,7 @@ class MissingDataTests(FixtureCase):
                     f"UPDATE session_message SET data = json_set(data, '{path}', {value}) "
                     "WHERE id = 'msg-SENTINEL-ID-04';"
                 )
-                self.assert_fails(FIVE_HOURS, f"{path} missing or not a non-negative integer on 1 turn(s)")
+                self.assert_fails(FIVE_HOURS, f"{path} missing or not a non-negative 64-bit integer on 1 turn(s)")
 
     def test_error_of_wrong_type_without_tokens_fails(self):
         self.mutate("UPDATE session_message SET data = json_set(data, '$.error', 'boom') WHERE id = 'msg-SENTINEL-ID-10';")
@@ -461,6 +461,40 @@ class MissingDataTests(FixtureCase):
     def test_directory_of_wrong_type_fails(self):
         self.mutate("UPDATE session_v2 SET directory = X'2f61' WHERE id = 'ses-SENTINEL-ID-beta';")
         self.assert_fails(FIVE_HOURS, "session_v2.directory is present but not text on 1 turn(s)")
+
+    def test_counter_beyond_64_bits_fails(self):
+        # SQLite types this JSON number "integer" but returns it as the float 1e20.
+        self.mutate(
+            "UPDATE session_message SET data = json_set(data, '$.tokens.cache.read', json('99999999999999999999')) "
+            "WHERE id = 'msg-SENTINEL-ID-04';"
+        )
+        self.assert_fails(FIVE_HOURS, "$.tokens.cache.read missing or not a non-negative 64-bit integer on 1 turn(s)")
+
+    def test_completed_time_outside_representable_dates_fails(self):
+        # T11 is outside both windows, so only the store coverage reads it.
+        for value in ("1000000000000000000", "9223372036854775807", "-1000000000000000000", "json('1e400')"):
+            with self.subTest(completed=value):
+                self.setUp()
+                self.mutate(
+                    f"UPDATE session_message SET data = json_set(data, '$.time.completed', {value}) "
+                    "WHERE id = 'msg-SENTINEL-ID-11';"
+                )
+                self.assert_fails(FIVE_HOURS, "outside the dates this script can represent")
+                code, out, err = self.run_cli(*FIVE_HOURS)
+                self.assertNotIn("Traceback", err)
+                self.assertNotIn(self.tmp.name, err)
+
+    def test_chat_keys_of_mixed_types_sort_without_error(self):
+        # A BLOB session id (bytes) tied with a text session id on turns, fresh input, cache reads and output.
+        self.mutate(
+            "UPDATE session_message SET session_id = X'01' WHERE id = 'msg-SENTINEL-ID-07';"
+            "UPDATE session_message SET data = json_set(data, '$.tokens.input', 70, '$.tokens.cache.read', 700, "
+            "'$.tokens.output', 7) WHERE id = 'msg-SENTINEL-ID-06';"
+        )
+        r = self.report_json(*FIVE_HOURS)
+        self.assertEqual(r["total"], metrics(8, 0, 1270, 19700, 127))
+        tied = [c for c in r["chats"] if c["cache_read"] == 700]
+        self.assertEqual(len(tied), 2)
 
     def test_no_token_records_fails(self):
         # The mutation gives each assistant turn an error object and removes its $.tokens.

@@ -14,13 +14,30 @@ end; `--top` sets N (default 3).
 
 Read-only, and only on a copy. OpenCode keeps writing to its live store
 (`~/.local/share/opencode/opencode.db`, with `-wal` and `-shm` beside it while
-a connection is open), so never open it in place: copy `opencode.db` and
-whichever of `opencode.db-wal` and `opencode.db-shm` exist into a fresh, empty
-scratch directory, then again into a second fresh, empty one. Use the first
-copy only if both directories hold exactly the files the source held, with the
-same checksums; otherwise start over with new empty directories, so a sidecar
-left from an earlier attempt can never pair with a newer database. The script refuses a path inside the live store's directory or a hard
-link to its database. It opens the copy read-only (`mode=ro`); SQLite may still
+a connection is open), so never open it in place. Make the copy by hand; the
+script performs none of these steps and checks none of their results:
+
+1. Note each source file's size and modification time.
+2. Copy `opencode.db` and whichever of `opencode.db-wal` and `opencode.db-shm`
+   exist into a fresh, empty scratch directory, then again into a second
+   fresh, empty one.
+3. Note the sizes and modification times again.
+4. Keep the first copy only if both directories hold exactly the files the
+   source held, with the same checksums, and step 3 matches step 1. Otherwise
+   start over with new empty directories, so a sidecar from an earlier attempt
+   can't pair with a newer database.
+5. Optionally, run `PRAGMA quick_check` on the copy yourself (for example in
+   the sqlite3 shell).
+
+These steps lower the chance that the copy mixes two transaction states, but
+they do not guarantee one state. The files are copied one after another, and
+the steps only see a change that shows in the sizes, modification times or
+checksums they compare. A guarantee would need SQLite's backup API on the live
+store or a stopped writer; this procedure never opens the live store and never
+stops OpenCode, so it offers neither.
+
+The script refuses a path inside the live store's directory or a hard link to
+its database. It opens the copy read-only (`mode=ro`); SQLite may still
 rebuild the copy's `-shm` index, which changes no data.
 
 What it reads, and nothing else (an SQLite authorizer denies every other table):
@@ -180,9 +197,10 @@ def parse_length(text: str) -> dt.timedelta:
     match = re.fullmatch(r"\s*(?:([0-9]+)h)?\s*(?:([0-9]+)m)?\s*", text)
     if not match or not any(match.groups()):
         raise ReportError(f"length {text!r} is not like 5h, 6h, 90m or 1h30m")
-    if any(g and len(g.lstrip("0")) > 7 for g in match.groups()):
-        # Checked before int(): Python 3.11+ refuses to convert very long digit strings.
-        raise ReportError(f"length {text[:20]!r}... is longer than 366 days")
+    if any(g and len(g) > 7 for g in match.groups()):
+        # The raw digit count, zeros included, checked before int(): Python 3.11+
+        # refuses to convert digit strings over 4,300 characters long.
+        raise ReportError(f"length {text[:20]!r}{'...' if len(text) > 20 else ''} has a number over 7 digits")
     hours, minutes = (int(g) if g else 0 for g in match.groups())
     total = hours * 60 + minutes
     if total <= 0:

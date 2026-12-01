@@ -149,6 +149,12 @@ class WindowTests(FixtureCase):
         r = self.report_json("--tz", "America/Los_Angeles", "--start", "2030-11-03T00:30", "--end", "2030-11-03T01:30-08:00")
         self.assertEqual(r["window"]["length_seconds"], 7200)
 
+    def test_zero_padded_long_length_is_a_report_error(self):
+        # 5,000 zeros then 5: a traceback here would mean int() ran on the raw digits.
+        with self.assertRaises(report.ReportError):
+            report.parse_length("0" * 5000 + "5h")
+        self.assertEqual(report.parse_length("0000005h"), report.parse_length("5h"))
+
     def test_length_allows_unicode_whitespace(self):
         r = self.report_json("--tz", "UTC", "--start", "2030-01-15T17:00", "--length", "5h" + chr(0x00A0))
         self.assertEqual(r["window"]["length_seconds"], 18000)
@@ -163,8 +169,10 @@ class WindowTests(FixtureCase):
             (["--tz", "America/Los_Angeles", "--start", "2030-01-15T09:00", "--length", "0h"], "must be positive"),
             (["--tz", "Mars/Olympus_Mons", "--start", "2030-01-15T09:00", "--length", "5h"], "unknown timezone"),
             (["--tz", "UTC", "--start", "yesterday", "--length", "5h"], "not an ISO 8601 time"),
-            (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "99999999999999999999h"], "longer than 366 days"),
-            (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "1" + "0" * 5000 + "m"], "longer than 366 days"),
+            (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "99999999999999999999h"], "over 7 digits"),
+            (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "1" + "0" * 5000 + "m"], "over 7 digits"),
+            (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "0" * 5000 + "5h"], "over 7 digits"),
+            (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "9000h"], "longer than 366 days"),
             (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", chr(0xFF15) + "h"], "is not like"),
             (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", chr(0x0665) + "h"], "is not like"),
             (["--tz", "UTC", "--start", "2030-01-15T17:00:00.000500", "--length", "5h"], "to the whole second"),

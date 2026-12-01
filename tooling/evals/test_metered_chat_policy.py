@@ -33,8 +33,8 @@ Checked (each name below is printed with ok or FAIL):
     id, a list that isn't a list and an unreadable list are unknown (exit 2); an option admit
     doesn't take (--caller-is-predecessor) is a usage error (unknown); a launch on no lane
     admits; every admit result, unknown and a usage error included, ends with the CLOSES:
-    nothing line; the reasons dv:handoff quotes (settled predecessor, capacity, wait,
-    missing predecessor, unknown state) are compared with the whole first line printed
+    nothing line; the reasons dv:handoff quotes (settled predecessor, capacity, wait, missing
+    predecessor, unknown state) are compared with the whole first line printed
   - verify-pickup: another successor's id, the predecessor as its own successor, the ack inside
     a longer line and no ack keep custody with the predecessor (exit 1); a record whose ack
     doesn't match, a record of another kind, a record with no saved handoff (null), an extra or
@@ -48,6 +48,11 @@ Checked (each name below is printed with ok or FAIL):
   - nothing closes or moves a chat: the input files are unchanged after every subcommand, the
     script imports nothing that runs a process or opens a connection, and its source has no
     os.system, os.exec, os.kill, os.popen or os.spawn
+  - parse errors give the documented first line and no traceback: malformed JSON (chat record,
+    chat list, pickup record, config), an integer past Python's digit limit, a file that isn't
+    UTF-8, JSON nested 100,000 deep (each input; CPython 3.12 raises RecursionError there), a
+    RecursionError from the parser in process, a reply that isn't UTF-8, and a lone surrogate in
+    a chat record, chat list, pickup record, --successor or --harness
   - usage: no subcommand and a missing argument exit 2 with a first line; --help exits 0
 
 Stdlib only, no network.
@@ -423,6 +428,114 @@ def test_nothing_moves(tmp: Path) -> None:
           not any(s in source for s in ("os.system", "os.exec", "os.kill", "os.popen", "os.spawn")))
 
 
+def run_raw(*args) -> tuple[int, list[str]]:
+    """Like run(), but passes bytes arguments through as raw bytes (a non-UTF-8 argv)."""
+    argv = [a if isinstance(a, bytes) else str(a) for a in args]
+    p = subprocess.run([sys.executable, "-I", str(SCRIPT), *argv], capture_output=True, timeout=60)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    return p.returncode, out.splitlines()
+
+
+def test_parse_errors(tmp: Path) -> None:
+    """Every parse error gives the documented first line, never a traceback."""
+    def expect(name, code, out, want_code, want_first):
+        ok = code == want_code and bool(out) and out[0].startswith(want_first) \
+            and not any("Traceback" in line for line in out)
+        check(f"parse errors: {name}", ok, out)
+
+    deep_list = "[" * 100000 + "]" * 100000
+    deep_obj = '{"a":' * 100000 + "1" + "}" * 100000
+    huge_int = '{"chat": "ses_h", "harness": "opencode", "provider": "opencode-go", ' \
+               '"assistant_turns": ' + "9" * 5000 + ', "context_tokens": 1}'
+    record = tmp / "pe-record.json"
+    run("remind", "--chat", FIXTURES / "pilot-turns-threshold.json", "--handoff", "msg_pe", "--record-out", record)
+    ack = json.loads(record.read_text(encoding="utf-8"))["ack"]
+    reply = write(tmp / "pe-reply.txt", f"{ack} BY ses_successor\n")
+
+    # read_json, ValueError: malformed JSON and an integer past Python's digit limit.
+    for name, text in (("malformed JSON", "{not json"), ("integer past the digit limit", huge_int)):
+        f = write(tmp / "pe-value.json", text)
+        code, out = run("remind", "--chat", f)
+        expect(f"chat record, {name}", code, out, 2, "REMINDER: unknown - cannot read the chat record as JSON")
+    f = write(tmp / "pe-value.json", "{not json")
+    code, out = run("admit", "--harness", "opencode", "--provider", "opencode-go", "--chats", f)
+    expect("chat list, malformed JSON", code, out, 2, "ADMIT: unknown - cannot read the chat list as JSON")
+    code, out = run("verify-pickup", "--record", f, "--reply", reply, "--successor", "ses_successor")
+    expect("pickup record, malformed JSON", code, out, 2, "CUSTODY: predecessor - cannot read the pickup record")
+    code, out = run("remind", "--chat", FIXTURES / "pilot-below-thresholds.json", "--config", f)
+    expect("config, malformed JSON", code, out, 2, "REMINDER: unknown - cannot read the config as JSON")
+
+    # read_json, UnicodeDecodeError: bytes that aren't UTF-8.
+    bad = tmp / "pe-bytes.json"
+    bad.write_bytes(b'{"chat": "\xff"}')
+    code, out = run("remind", "--chat", bad)
+    expect("chat record, not UTF-8", code, out, 2, "REMINDER: unknown - cannot read the chat record as JSON")
+
+    # read_json, RecursionError (or a shape error, where the parser copes with the depth).
+    for name, args, first in (
+        ("chat record", ("remind", "--chat", write(tmp / "pe-deep1.json", deep_obj)), "REMINDER: unknown"),
+        ("chat list", ("admit", "--harness", "opencode", "--provider", "opencode-go", "--chats",
+                       write(tmp / "pe-deep2.json", deep_list)), "ADMIT: unknown"),
+        ("pickup record", ("verify-pickup", "--record", write(tmp / "pe-deep3.json", deep_obj), "--reply", reply,
+                           "--successor", "ses_successor"), "CUSTODY: predecessor"),
+        ("config", ("remind", "--chat", FIXTURES / "pilot-below-thresholds.json", "--config",
+                    write(tmp / "pe-deep4.json", deep_obj)), "REMINDER: unknown"),
+    ):
+        code, out = run(*args)
+        expect(f"{name}, nested 100,000 deep", code, out, 2, first)
+
+    class DeepJson:
+        """Stands in for the json module: load() fails as CPython 3.12 does on deep nesting."""
+        def __init__(self, real):
+            self.real = real
+
+        def load(self, _fh):
+            raise RecursionError("maximum recursion depth exceeded while decoding a JSON array")
+
+        def __getattr__(self, name):
+            return getattr(self.real, name)
+
+    spec = importlib.util.spec_from_file_location("metered_chat_policy_pe", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    mod.json = DeepJson(json)
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            code = mod.main(["remind", "--chat", str(FIXTURES / "pilot-turns-threshold.json")])
+        out = buf.getvalue().splitlines()
+    except Exception as exc:  # an escaped error is the failure this case looks for
+        code, out = None, [f"Traceback: {type(exc).__name__}: {exc}"]
+    expect("RecursionError from the parser is unknown", code, out, 2,
+           "REMINDER: unknown - cannot read the config as JSON: RecursionError")
+
+    # The reply file, UnicodeDecodeError.
+    bad_reply = tmp / "pe-reply-bytes.txt"
+    bad_reply.write_bytes(b"\xff\xfe not UTF-8\n")
+    code, out = run("verify-pickup", "--record", record, "--reply", bad_reply, "--successor", "ses_successor")
+    expect("reply, not UTF-8", code, out, 2, "CUSTODY: predecessor - cannot read the reply")
+
+    # Identifiers that can't be printed as UTF-8: a lone surrogate from JSON or from a non-UTF-8 argv.
+    sur = write(tmp / "pe-sur.json", '{"chat": "\\ud800", "harness": "opencode", "provider": "opencode-go", '
+                                     '"assistant_turns": 1, "context_tokens": 1}')
+    code, out = run("remind", "--chat", sur)
+    expect("chat record id with a lone surrogate", code, out, 2, "REMINDER: unknown - chat record chat must be UTF-8")
+    sur_list = write(tmp / "pe-sur-list.json", '[{"chat": "\\ud800", "harness": "opencode", '
+                                               '"provider": "opencode-go", "state": "bogus"}]')
+    code, out = run("admit", "--harness", "opencode", "--provider", "opencode-go", "--chats", sur_list)
+    expect("chat list id with a lone surrogate", code, out, 2, "ADMIT: unknown - chat list entry 1 chat must be UTF-8")
+    rec = json.loads(record.read_text(encoding="utf-8"))
+    sur_rec = tmp / "pe-sur-record.json"
+    sur_rec.write_text(json.dumps(dict(rec, predecessor=dict(rec["predecessor"], chat="\ud800"))), encoding="utf-8")
+    code, out = run("verify-pickup", "--record", sur_rec, "--reply", reply, "--successor", "ses_successor")
+    expect("pickup record id with a lone surrogate", code, out, 2, "CUSTODY: predecessor - the pickup record's predecessor chat must be UTF-8")
+    code, out = run_raw("verify-pickup", "--record", record, "--reply", reply, "--successor", b"\xff")
+    expect("--successor that isn't UTF-8", code, out, 2, "CUSTODY: predecessor - --successor must be UTF-8")
+    code, out = run_raw("admit", "--harness", b"\xff", "--provider", "opencode-go", "--chats", sur_list)
+    expect("--harness that isn't UTF-8", code, out, 2, "ADMIT: unknown - --harness must be UTF-8")
+
+
 def test_usage() -> None:
     code, out = run()
     check("usage: no subcommand", code == 2 and bool(out) and out[0].startswith("metered_chat_policy: unknown"), out)
@@ -448,6 +561,7 @@ def main() -> int:
         test_verify(tmp)
         test_config(tmp)
         test_nothing_moves(tmp)
+        test_parse_errors(tmp)
     test_usage()
     if failures:
         print(f"\n{len(failures)} FAILED: {', '.join(failures)}")

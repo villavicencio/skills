@@ -25,7 +25,9 @@ context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
     (`not needed`, `not yet`, `allowed now` at a safe seam before the thresholds, `at the next
     safe seam`, `now`); and, for the last three, a pickup record (written as a new file with
     `--record-out`; a file it created but couldn't finish writing is removed) carrying a random
-    record id, the saved handoff's reference and the ack line the successor must quote.
+    record id, the saved handoff's reference and the ack line the successor must quote. Only a
+    pickup record written with `--handoff` (the skill's second `remind` call) can be verified;
+    the first call's record has `handoff: null`.
   - `admit`: may a new chat start on this harness and provider? `yes`, `wait` (the predecessor
     is still active: start after it goes idle), `no` (the lane's active or idle limit would
     break, and a person decides which chat to settle or close, by hand; or the predecessor is

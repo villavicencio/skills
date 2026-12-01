@@ -21,7 +21,8 @@ config is refused (exit 2) unless it is exactly
 with at least one lane, each with exactly these keys: `name` (unique), `harness`, `provider`
 (the pair unique across lanes), `max_active` (integer >= 1), `max_idle` (integer >= 0),
 `remind_assistant_turns` and `remind_context_tokens` (integers >= 1). Text values are
-identifiers: non-empty, no whitespace or control characters. Booleans are not integers.
+identifiers: non-empty UTF-8 text (no lone surrogate), no whitespace or control characters.
+Booleans are not integers.
 
 A chat id is an identifier too (the Orca session id, for example). A chat belongs to a lane
 when its harness and provider equal the lane's. A chat whose provider is null is "provider
@@ -171,6 +172,10 @@ class Lane:
 def ident(value, what: str) -> str:
     if not isinstance(value, str) or not IDENT.fullmatch(value):
         raise PolicyError(f"{what} must be non-empty text with no whitespace or control characters")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise PolicyError(f"{what} must be UTF-8 text (it holds a lone surrogate)") from None
     return value
 
 
@@ -189,8 +194,9 @@ def read_json(path: Path, what: str):
     try:
         with open(path, encoding="utf-8") as fh:
             return json.load(fh)
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
-        raise PolicyError(f"cannot read the {what} as JSON: {exc}") from exc
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
+        # RecursionError: JSON nested deeper than the parser allows (CPython 3.12's json does this).
+        raise PolicyError(f"cannot read the {what} as JSON: {type(exc).__name__}: {exc}") from exc
 
 
 def load_lanes(path: Path) -> list[Lane]:
@@ -491,6 +497,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(errors="backslashreplace")  # no print can fail on an odd character
     word = FIRST_WORD.get(argv[0] if argv else "", "metered_chat_policy: unknown")
     try:
         args = build_parser().parse_args(argv)

@@ -278,7 +278,9 @@ class ProviderTests(FixtureCase):
         self.mutate("UPDATE session_message SET data = json_remove(data, '$.model') WHERE id = 'msg-SENTINEL-ID-03';")
         r = self.report_json(*FIVE_HOURS)
         self.assertEqual(r["total"], metrics(7, 0, 960, 16600, 96))
-        self.assertEqual(r["provider"]["other_provider_turns_in_window"], 2)
+        self.assertEqual(r["provider"]["other_provider_turns_in_window"], 1)
+        self.assertEqual(r["provider"]["turns_without_provider_in_window"], 1)
+        self.assertTrue(any("1 assistant turn(s) in the window record no provider" in w for w in r["warnings"]))
 
     def test_provider_option(self):
         r = self.report_json(*FIVE_HOURS, "--provider", "synthetic-other")
@@ -348,29 +350,117 @@ class MissingDataTests(FixtureCase):
             "UPDATE session_message SET data = json_remove(data, '$.tokens.cache.read') "
             "WHERE id = 'msg-SENTINEL-ID-03';"
         )
-        self.assert_fails(FIVE_HOURS, "$.tokens.cache.read on 1 turn(s)")
+        self.assert_fails(FIVE_HOURS, "$.tokens.cache.read missing or not a non-negative integer on 1 turn(s)")
 
     def test_counter_of_wrong_type_fails(self):
         self.mutate(
             "UPDATE session_message SET data = json_set(data, '$.tokens.output', 'many') "
             "WHERE id = 'msg-SENTINEL-ID-04';"
         )
-        self.assert_fails(FIVE_HOURS, "$.tokens.output on 1 turn(s)")
+        self.assert_fails(FIVE_HOURS, "$.tokens.output missing or not a non-negative integer on 1 turn(s)")
 
     def test_turn_without_tokens_or_error_fails(self):
         self.mutate("UPDATE session_message SET data = json_remove(data, '$.error') WHERE id = 'msg-SENTINEL-ID-10';")
-        self.assert_fails(SIX_HOURS, "$.tokens (on a turn with no $.error object) on 1 turn(s)")
+        self.assert_fails(SIX_HOURS, "no $.tokens object and no $.error object on 1 turn(s)")
 
     def test_null_error_is_not_an_error(self):
         self.mutate("UPDATE session_message SET data = json_set(data, '$.error', json('null')) WHERE id = 'msg-SENTINEL-ID-10';")
-        self.assert_fails(SIX_HOURS, "$.tokens (on a turn with no $.error object) on 1 turn(s)")
+        self.assert_fails(SIX_HOURS, "no $.tokens object and no $.error object on 1 turn(s)")
 
     def test_negative_counter_fails(self):
         self.mutate(
             "UPDATE session_message SET data = json_set(data, '$.tokens.cache.read', -5) "
             "WHERE id = 'msg-SENTINEL-ID-04';"
         )
-        self.assert_fails(FIVE_HOURS, "not non-negative integers: $.tokens.cache.read on 1 turn(s)")
+        self.assert_fails(FIVE_HOURS, "$.tokens.cache.read missing or not a non-negative integer on 1 turn(s)")
+
+    def test_tokens_of_wrong_type_fails(self):
+        # cc06b7d#1: an errored turn whose $.tokens is present but not an object.
+        for value in ("'many'", "json('[1, 2]')"):
+            with self.subTest(tokens=value):
+                self.setUp()
+                self.mutate(
+                    f"UPDATE session_message SET data = json_set(data, '$.tokens', {value}) "
+                    "WHERE id = 'msg-SENTINEL-ID-10';"
+                )
+                self.assert_fails(SIX_HOURS, "$.tokens is present but not an object on 1 turn(s)")
+
+    def test_null_tokens_with_an_error_is_an_errored_turn(self):
+        self.mutate("UPDATE session_message SET data = json_set(data, '$.tokens', json('null')) WHERE id = 'msg-SENTINEL-ID-10';")
+        self.assertEqual(self.report_json(*SIX_HOURS)["total"], metrics(10, 1, 1350, 28600, 135))
+
+    def test_counter_null_or_real_fails(self):
+        for path, value in (("$.tokens.cache.read", "json('null')"), ("$.tokens.output", "1.5")):
+            with self.subTest(path=path):
+                self.setUp()
+                self.mutate(
+                    f"UPDATE session_message SET data = json_set(data, '{path}', {value}) "
+                    "WHERE id = 'msg-SENTINEL-ID-04';"
+                )
+                self.assert_fails(FIVE_HOURS, f"{path} missing or not a non-negative integer on 1 turn(s)")
+
+    def test_error_of_wrong_type_without_tokens_fails(self):
+        self.mutate("UPDATE session_message SET data = json_set(data, '$.error', 'boom') WHERE id = 'msg-SENTINEL-ID-10';")
+        self.assert_fails(SIX_HOURS, "no $.tokens object and no $.error object on 1 turn(s)")
+
+    def test_model_fields_of_wrong_type_fail(self):
+        cases = (
+            ("$.model", "'opencode-go/model-a'", "$.model is present but not an object"),
+            ("$.model.providerID", "5", "$.model.providerID is present but not text"),
+            ("$.model.id", "7", "$.model.id is present but not text"),
+        )
+        for path, value, needle in cases:
+            with self.subTest(path=path):
+                self.setUp()
+                self.mutate(
+                    f"UPDATE session_message SET data = json_set(data, '{path}', {value}) "
+                    "WHERE id = 'msg-SENTINEL-ID-03';"
+                )
+                self.assert_fails(FIVE_HOURS, f"{needle} on 1 turn(s)")
+
+    def test_null_model_fields_are_named_not_dropped(self):
+        self.mutate("UPDATE session_message SET data = json_set(data, '$.model.id', json('null')) WHERE id = 'msg-SENTINEL-ID-03';")
+        models = {m["model"]: m for m in self.report_json(*FIVE_HOURS)["models"]}
+        self.assertEqual(models[report.UNKNOWN_MODEL]["turns"], 1)
+        self.setUp()
+        self.mutate(
+            "UPDATE session_message SET data = json_set(data, '$.model.providerID', json('null')) "
+            "WHERE id = 'msg-SENTINEL-ID-03';"
+        )
+        r = self.report_json(*FIVE_HOURS)
+        self.assertEqual(r["provider"]["turns_without_provider_in_window"], 1)
+        self.assertEqual(r["total"]["turns"], 7)
+
+    def test_time_fields_of_wrong_type_fail(self):
+        for path, value in (("$.time.completed", "'1894735800000'"), ("$.time", "'late'")):
+            with self.subTest(path=path):
+                self.setUp()
+                self.mutate(
+                    f"UPDATE session_message SET data = json_set(data, '{path}', {value}) "
+                    "WHERE id = 'msg-SENTINEL-ID-03';"
+                )
+                self.assert_fails(FIVE_HOURS, "$.time or $.time.completed has the wrong type on 1 assistant turn(s)")
+
+    def test_null_completed_time_is_left_out_and_counted(self):
+        self.mutate(
+            "UPDATE session_message SET data = json_set(data, '$.time.completed', json('null')) "
+            "WHERE id = 'msg-SENTINEL-ID-03';"
+        )
+        r = self.report_json(*FIVE_HOURS)
+        self.assertEqual(r["total"], metrics(7, 0, 960, 16600, 96))
+        self.assertEqual(r["store_coverage"]["without_completed_time"], 2)
+        self.assertTrue(any("2 assistant turn(s) from the provider in the store have no completed time" in w for w in r["warnings"]))
+
+    def test_row_data_that_is_not_an_object_fails(self):
+        for value in ("'[]'", "'\"text\"'"):
+            with self.subTest(data=value):
+                self.setUp()
+                self.mutate(f"UPDATE session_message SET data = {value} WHERE id = 'msg-SENTINEL-ID-03';")
+                self.assert_fails(FIVE_HOURS, "1 assistant turn(s) in the store have no data or data that is not a JSON object")
+
+    def test_directory_of_wrong_type_fails(self):
+        self.mutate("UPDATE session_v2 SET directory = X'2f61' WHERE id = 'ses-SENTINEL-ID-beta';")
+        self.assert_fails(FIVE_HOURS, "session_v2.directory is present but not text on 1 turn(s)")
 
     def test_no_token_records_fails(self):
         # Every in-window turn errored and none has a token record: no counters at all.
@@ -468,7 +558,13 @@ class SafetyTests(FixtureCase):
         r = self.report_json(*FIVE_HOURS)
         self.assertEqual(
             r["provider"],
-            {"id": "opencode-go", "headroom": "unknown", "reset": "unknown", "other_provider_turns_in_window": 1},
+            {
+                "id": "opencode-go",
+                "headroom": "unknown",
+                "reset": "unknown",
+                "other_provider_turns_in_window": 1,
+                "turns_without_provider_in_window": 0,
+            },
         )
         self.assertIn("not provider quota consumed", r["basis"])
 

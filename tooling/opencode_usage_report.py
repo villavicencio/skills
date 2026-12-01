@@ -53,8 +53,8 @@ What it reads, and nothing else (an SQLite authorizer denies every other table):
 The window is frozen once: a turn counts when its completed time is at or after
 the start and before the end, both given to the whole second (a finer time is
 refused), and every group and total uses that one set of
-turns, each turn once. In-window turns from other providers are left out and
-counted in the notes. Neither the report nor its error messages carry
+turns, each turn once. In-window turns from other providers, or with no
+provider recorded, are left out and counted in the notes. Neither the report nor its error messages carry
 prompts, responses, tool output, titles, directories (the store's, or the
 `--db` and `--bakeoff-marker` arguments), chat or message ids, or
 credentials; chats are labelled
@@ -62,13 +62,23 @@ credentials; chats are labelled
 estimates from the store's counters, never provider quota consumed; provider
 headroom and reset print as `unknown` because nothing here asks the provider.
 
+Every JSON field read has three cases: absent or JSON null, the right type,
+and the wrong type. A wrong type always exits 2, and so does a row whose whole
+`data` value is missing or not a JSON object. Absent or null is handled per
+field: a missing completed time leaves the turn out of every window and is
+counted in the notes; a missing provider leaves the turn out and is counted; a
+missing model id goes to a "(no model recorded)" row; a missing `$.tokens` is
+allowed only with an `$.error` object; a missing or null counter inside
+`$.tokens` exits 2.
+
 Exits 2 with a message on stderr when the store lacks a table or column, when
 it holds no assistant turn for the provider or none with a completed time,
-when an in-window turn has a token record with a missing counter, when a turn
-has no token record and no error object, or when no in-window turn has a token
-record. An errored turn (an `$.error` object and no `$.tokens` object) is
-counted in its own column and named in the notes, never added as zero. A
-window with no turns in a store that has some is reported as empty, with a note.
+when any field read has the wrong type, when an in-window turn has a token
+record with a missing or negative counter, when a turn has no token record and
+no error object, or when no in-window turn has a token record. An errored turn
+(an `$.error` object and no `$.tokens` object) is counted in its own column
+and named in the notes, never added as zero. A window with no turns in a store
+that has some is reported as empty, with a note.
 
 Tests (synthetic fixture): python3 tooling/test_opencode_usage_report.py
 """
@@ -181,6 +191,7 @@ class Snapshot:
     turns: list[Turn]
     coverage: Coverage
     other_provider_turns: int = 0
+    no_provider_turns: int = 0
 
 
 # --- window -----------------------------------------------------------------
@@ -348,15 +359,31 @@ def check_schema(con: sqlite3.Connection) -> None:
 
 _COMPLETED = "json_extract(m.data, '$.time.completed')"
 _HAS_COMPLETED = "json_type(m.data, '$.time.completed') IN ('integer', 'real')"
+# Present but of the wrong type: $.time not an object, or $.time.completed not a
+# number. json_type is NULL for an absent path, so absent values don't count here.
+_BAD_TIME = (
+    "json_type(m.data, '$.time') NOT IN ('object', 'null') "
+    "OR json_type(m.data, '$.time.completed') NOT IN ('integer', 'real', 'null')"
+)
 
 COVERAGE_SQL = f"""
 SELECT count(*),
        coalesce(sum(CASE WHEN {_HAS_COMPLETED} THEN 0 ELSE 1 END), 0),
        min(CASE WHEN {_HAS_COMPLETED} THEN {_COMPLETED} END),
-       max(CASE WHEN {_HAS_COMPLETED} THEN {_COMPLETED} END)
+       max(CASE WHEN {_HAS_COMPLETED} THEN {_COMPLETED} END),
+       coalesce(sum(CASE WHEN {_BAD_TIME} THEN 1 ELSE 0 END), 0)
 FROM session_message AS m
 WHERE m.type = 'assistant'
   AND json_extract(m.data, '$.model.providerID') = :provider
+"""
+
+# The row's whole data value: absent (SQL NULL) or not a JSON object. Such a row
+# can't be placed in a window or tied to a provider, so it is counted store-wide.
+DATA_SQL = """
+SELECT count(*)
+FROM session_message AS m
+WHERE m.type = 'assistant'
+  AND (m.data IS NULL OR json_type(m.data) IS NOT 'object')
 """
 
 TURNS_SQL = f"""
@@ -364,8 +391,9 @@ SELECT m.id,
        m.session_id,
        s.id IS NOT NULL,
        s.directory,
-       json_extract(m.data, '$.model.providerID'),
-       json_extract(m.data, '$.model.id'),
+       json_type(m.data, '$.model'),
+       json_type(m.data, '$.model.providerID'), json_extract(m.data, '$.model.providerID'),
+       json_type(m.data, '$.model.id'), json_extract(m.data, '$.model.id'),
        json_type(m.data, '$.tokens'),
        json_type(m.data, '$.error'),
        json_type(m.data, '$.tokens.input'), json_extract(m.data, '$.tokens.input'),
@@ -378,6 +406,8 @@ WHERE m.type = 'assistant'
   AND {_COMPLETED} >= :start_ms
   AND {_COMPLETED} < :end_ms
 """
+
+ABSENT = (None, "null")  # json_type of a missing path, or of a JSON null
 
 
 def classify(directory: str | None, has_session: bool, marker: str) -> str:
@@ -392,18 +422,34 @@ def classify(directory: str | None, has_session: bool, marker: str) -> str:
 
 
 def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str, provider: str) -> Snapshot:
-    """Run the two queries; the window is bound once and used for every turn."""
+    """Run the two queries; the window is bound once and used for every turn.
+
+    Every field read has three cases, each decided here: absent or JSON null,
+    the right type, and the wrong type. A wrong type always exits 2.
+    """
     try:
         check_schema(con)
-        rows_total, no_time, first, last = con.execute(COVERAGE_SQL, {"provider": provider}).fetchone()
+        (bad_data,) = con.execute(DATA_SQL).fetchone()
+        rows_total, no_time, first, last, bad_time = con.execute(COVERAGE_SQL, {"provider": provider}).fetchone()
         rows = con.execute(TURNS_SQL, {"start_ms": window.start_ms, "end_ms": window.end_ms}).fetchall()
     except sqlite3.DatabaseError as exc:
         raise ReportError(f"reading the store failed: {exc}") from exc
 
+    if bad_data:
+        raise ReportError(
+            f"{bad_data} assistant turn(s) in the store have no data or data that is not a JSON object; "
+            "the schema has changed"
+        )
     coverage = Coverage(rows_total, no_time, first, last)
     if not rows_total:
         raise ReportError(
             f"the store holds no assistant turn from provider {provider!r} ($.model.providerID)"
+        )
+    if bad_time:
+        # A completed time of the wrong type can't be placed, so it may belong in any window.
+        raise ReportError(
+            f"$.time or $.time.completed has the wrong type on {bad_time} assistant turn(s) "
+            f"from provider {provider!r}; the schema has changed"
         )
     if no_time == rows_total:
         raise ReportError(
@@ -413,28 +459,51 @@ def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str, 
     turns: list[Turn] = []
     gaps: dict[str, int] = {}
     seen: set[str] = set()
-    other_provider = 0
+    other_provider = no_provider = 0
+
+    def gap(what: str) -> None:
+        gaps[what] = gaps.get(what, 0) + 1
+
     for row in rows:
-        turn_id, chat_key, has_session, directory, provider_id, model_id, tokens_type, error_type = row[:8]
+        (turn_id, chat_key, has_session, directory, model_type, pid_type, provider_id,
+         mid_type, model_id, tokens_type, error_type) = row[:11]
+        counters = list(zip(COUNTERS, zip(row[11::2], row[12::2])))
         if turn_id in seen:
             raise ReportError("an assistant turn appeared twice in the window query")
         seen.add(turn_id)
+        # The provider decides whether the turn is reported, so its type is checked first.
+        if model_type not in ABSENT + ("object",):
+            gap("$.model is present but not an object")
+            continue
+        if pid_type not in ABSENT + ("text",):
+            gap("$.model.providerID is present but not text")
+            continue
+        if pid_type in ABSENT:
+            no_provider += 1
+            continue
         if provider_id != provider:
             other_provider += 1
             continue
+        if mid_type not in ABSENT + ("text",):
+            gap("$.model.id is present but not text")
+        if directory is not None and not isinstance(directory, str):
+            gap("session_v2.directory is present but not text")
+            continue
         values = {}
         has_counters = tokens_type == "object"
-        if not has_counters and error_type != "object":
-            # Only an errored turn may lack a token record; anything else is drift.
-            key = "$.tokens (on a turn with no $.error object)"
-            gaps[key] = gaps.get(key, 0) + 1
-        if has_counters:
-            for (name, path), (jtype, value) in zip(COUNTERS, zip(row[8::2], row[9::2])):
+        if tokens_type in ABSENT:
+            if error_type != "object":
+                # Only an errored turn may lack a token record; anything else is drift.
+                gap("no $.tokens object and no $.error object")
+        elif not has_counters:
+            gap("$.tokens is present but not an object")
+        else:
+            for (name, path), (jtype, value) in counters:
                 if jtype != "integer" or value < 0:
-                    gaps[path] = gaps.get(path, 0) + 1
+                    gap(f"{path} missing or not a non-negative integer")
                 else:
                     values[name] = value
-        model = f"{provider_id}/{model_id}" if model_id else UNKNOWN_MODEL
+        model = f"{provider_id}/{model_id}" if mid_type == "text" and model_id else UNKNOWN_MODEL
         turns.append(
             Turn(
                 turn_id=turn_id,
@@ -448,15 +517,13 @@ def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str, 
             )
         )
     if gaps:
-        detail = ", ".join(f"{path} on {n} turn(s)" for path, n in sorted(gaps.items()))
-        raise ReportError(
-            f"token counters missing or not non-negative integers: {detail}; the schema has changed"
-        )
+        detail = ", ".join(f"{what} on {n} turn(s)" for what, n in sorted(gaps.items()))
+        raise ReportError(f"unexpected data in the window: {detail}; the schema has changed")
     if turns and not any(t.has_counters for t in turns):
         raise ReportError(
             f"none of the {len(turns)} assistant turns in the window has a token record ($.tokens)"
         )
-    return Snapshot(turns=turns, coverage=coverage, other_provider_turns=other_provider)
+    return Snapshot(turns=turns, coverage=coverage, other_provider_turns=other_provider, no_provider_turns=no_provider)
 
 
 # --- report -----------------------------------------------------------------
@@ -534,8 +601,13 @@ def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker:
         warnings.append(f"No assistant turn from provider {provider} completed inside this window.")
     if snapshot.other_provider_turns:
         warnings.append(
-            f"{snapshot.other_provider_turns} assistant turn(s) in the window are from other providers "
-            "or record none; they are left out of every table."
+            f"{snapshot.other_provider_turns} assistant turn(s) in the window are from other providers; "
+            "they are left out of every table."
+        )
+    if snapshot.no_provider_turns:
+        warnings.append(
+            f"{snapshot.no_provider_turns} assistant turn(s) in the window record no provider "
+            "($.model.providerID absent or null); they are left out of every table."
         )
     if total.turns_without_counters:
         warnings.append(
@@ -581,6 +653,7 @@ def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker:
             "headroom": "unknown",
             "reset": "unknown",
             "other_provider_turns_in_window": snapshot.other_provider_turns,
+            "turns_without_provider_in_window": snapshot.no_provider_turns,
         },
         "aggregation": {
             "turn": "one session_message row with type 'assistant' from the provider",

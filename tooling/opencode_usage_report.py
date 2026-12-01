@@ -12,10 +12,10 @@ cohort. Stdlib only. For example, a six-hour window as JSON:
 Omit `--format json` for text; give `--end` instead of `--length` for a fixed
 end; `--top` sets N (default 3).
 
-Read-only, and only on a copy. OpenCode keeps writing to its live store
+Work on a copy. OpenCode keeps writing to its live store
 (`~/.local/share/opencode/opencode.db`, with `-wal` and `-shm` beside it while
-a connection is open), so never open it in place. Make the copy by hand; the
-script performs none of these steps and checks none of their results:
+a connection is open). Make the copy by hand; the script performs none of
+these steps and checks none of their results:
 
 1. Note each source file's size and modification time.
 2. Copy `opencode.db` and whichever of `opencode.db-wal` and `opencode.db-shm`
@@ -33,52 +33,97 @@ These steps lower the chance that the copy mixes two transaction states, but
 they do not guarantee one state. The files are copied one after another, and
 the steps only see a change that shows in the sizes, modification times or
 checksums they compare. A guarantee would need SQLite's backup API on the live
-store or a stopped writer; this procedure never opens the live store and never
-stops OpenCode, so it offers neither.
+store or a stopped writer; this procedure does not open the live store or stop
+OpenCode, so it offers neither.
 
 The script refuses a path inside the live store's directory or a hard link to
-its database. It opens the copy read-only (`mode=ro`); SQLite may still
-rebuild the copy's `-shm` index, which changes no data.
+its database (test_refuses_the_live_store_directory). It opens the copy
+read-only (`mode=ro`, plus `PRAGMA query_only`); SQLite may still rebuild the
+copy's `-shm` index, which changes no data (test_snapshot_data_is_not_changed).
 
-What it reads, and nothing else (an SQLite authorizer denies every other table):
-- `session_message`: rows with `type = 'assistant'`, one per assistant turn.
-  From `data` (JSON): `$.time.completed` (epoch ms) for the window,
-  `$.model.providerID` and `$.model.id`, `$.tokens.input` (fresh input),
-  `$.tokens.cache.read`, `$.tokens.output`, and whether `$.error` is an object.
+What it reads. An SQLite authorizer denies reads of other tables and writes
+(test_authorizer_denies_other_tables, test_credential_tables_are_never_queried):
+- `session_message`: rows with `type = 'assistant'`, one per assistant turn,
+  and from `data` (JSON): `$.time` and `$.time.completed` (epoch ms),
+  `$.model`, `$.model.providerID` and `$.model.id`, `$.tokens` with
+  `$.tokens.input` (fresh input), `$.tokens.cache.read` and `$.tokens.output`,
+  and the type of `$.error`.
 - `session_v2`: `id` (the chat) and `directory`, which sorts each chat into a
   cohort inside the script: `bakeoff` when the directory has the path segments
   `tools/bakeoff` (change with `--bakeoff-marker`), `unclassified` when the
   chat's row is missing or its directory is empty, `ordinary` otherwise.
 
-The window is frozen once: a turn counts when its completed time is at or after
+The window is set once: a turn is in it when its completed time is at or after
 the start and before the end, both given to the whole second (a finer time is
-refused), and every group and total uses that one set of
-turns, each turn once. In-window turns from other providers, or with no
-provider recorded, are left out and counted in the notes. Neither the report nor its error messages carry
-prompts, responses, tool output, titles, directories (the store's, or the
-`--db` and `--bakeoff-marker` arguments), chat or message ids, or
-credentials; chats are labelled
-`chat-01`, `chat-02`, ... by rank in this report. Token figures are local
-estimates from the store's counters, never provider quota consumed; provider
-headroom and reset print as `unknown` because nothing here asks the provider.
+refused: test_window_input_errors_fail_visibly). The per-chat, per-model and
+per-cohort tables and the total use that one set of turns, each turn once
+(test_groups_reconcile_with_unclassified_and_no_double_counting). In-window
+turns from other providers, or with no provider recorded, are left out and
+counted in the notes. The report and its error messages leave out prompts,
+responses, tool output, titles, directories (the store's, and the `--db` and
+`--bakeoff-marker` arguments), chat and message ids, and credentials
+(test_output_is_redacted, test_error_messages_carry_no_paths,
+test_custom_bakeoff_marker_is_not_echoed); chats are labelled `chat-01`,
+`chat-02`, ... by rank in this report. Token figures are labelled local
+estimates from the store's counters, not provider quota consumed; provider
+headroom and reset print as `unknown`, since the script asks no provider
+(test_headroom_unknown_and_tokens_labelled_local).
 
-Every JSON field read has three cases: absent or JSON null, the right type,
-and the wrong type. A wrong type always exits 2, and so does a row whose whole
-`data` value is missing or not a JSON object. Absent or null is handled per
-field: a missing completed time leaves the turn out of every window and is
-counted in the notes; a missing provider leaves the turn out and is counted; a
-missing model id goes to a "(no model recorded)" row; a missing `$.tokens` is
-allowed only with an `$.error` object; a missing or null counter inside
-`$.tokens` exits 2.
+Checks by field, and where the code applies each one. A failed check exits 2
+with a message on stderr.
 
-Exits 2 with a message on stderr when the store lacks a table or column, when
-it holds no assistant turn for the provider or none with a completed time,
-when any field read has the wrong type, when an in-window turn has a token
-record with a missing or negative counter, when a turn has no token record and
-no error object, or when no in-window turn has a token record. An errored turn
-(an `$.error` object and no `$.tokens` object) is counted in its own column
-and named in the notes, never added as zero. A window with no turns in a store
-that has some is reported as empty, with a note.
+Before any turn is counted:
+- The row's `data`, on assistant rows of any provider: SQL NULL, or valid JSON
+  that is not an object, exits 2 (test_row_data_that_is_not_an_object_fails).
+  Malformed JSON stops the query and exits 2 (not tested).
+- `$.time` and `$.time.completed`, on assistant rows whose `$.model.providerID`
+  is the provider, anywhere in the store: `$.time` present but not an object,
+  or `$.time.completed` present but not a number, exits 2
+  (test_time_fields_of_wrong_type_fail). A row with no completed time (absent
+  or null) is in no window and is counted in the notes
+  (test_null_completed_time_is_left_out_and_counted); if none of those rows has
+  one, exit 2 (test_no_completed_times_fails).
+
+On each in-window turn, from any provider:
+- `$.model` present but not an object, or `$.model.providerID` present but not
+  text, exits 2 (test_model_fields_of_wrong_type_fail). These two decide the
+  turn's provider. With `$.model.providerID` absent or null, the turn is left
+  out and counted as having no provider
+  (test_turn_with_no_provider_is_left_out_and_counted,
+  test_null_model_fields_are_named_not_dropped). With another provider's id,
+  the turn is left out and counted, and none of the checks below runs on it
+  (test_other_provider_turns_are_left_out).
+
+On each reported turn (in the window, from the provider):
+- `$.model.id`: present but not text exits 2
+  (test_model_fields_of_wrong_type_fail); absent or null puts the turn in a
+  "(no model recorded)" row (test_turn_without_a_model_lands_in_a_named_bucket,
+  test_null_model_fields_are_named_not_dropped).
+- `session_v2.directory`: present but not text exits 2
+  (test_directory_of_wrong_type_fails).
+- `$.tokens`: present but not an object exits 2
+  (test_tokens_of_wrong_type_fails). When it is an object, `$.tokens.input`,
+  `$.tokens.cache.read` and `$.tokens.output` each have to be a non-negative
+  integer; absent, null, a real, text or a negative value exits 2
+  (test_missing_counter_fails, test_counter_null_or_real_fails,
+  test_counter_of_wrong_type_fails, test_negative_counter_fails).
+- `$.error`: the query fetches its type, and the script uses it only when
+  `$.tokens` is absent or null. Then an `$.error` object makes the turn an
+  errored turn, counted in its own "no record" column and named in the notes,
+  adding nothing to the token sums (test_errored_turn_is_counted_and_named_not_zeroed,
+  test_null_tokens_with_an_error_is_an_errored_turn); anything else (absent,
+  null or another type) exits 2 (test_turn_without_tokens_or_error_fails,
+  test_null_error_is_not_an_error, test_error_of_wrong_type_without_tokens_fails).
+  When `$.tokens` is present, `$.error` is not checked.
+
+After the turns: if the window has reported turns and none of them has a
+`$.tokens` object, exit 2 (test_no_token_records_fails).
+
+It also exits 2 when the store lacks a table or column (test_missing_column_fails,
+test_missing_table_fails) or holds no assistant turn from the provider
+(test_provider_absent_from_the_store_fails,
+test_store_without_assistant_turns_fails). A window with no turns, in a store
+that has some, prints as empty with a note (test_empty_window_says_so).
 
 Tests (synthetic fixture): python3 tooling/test_opencode_usage_report.py
 """
@@ -422,10 +467,9 @@ def classify(directory: str | None, has_session: bool, marker: str) -> str:
 
 
 def read_snapshot(con: sqlite3.Connection, window: Window, bakeoff_marker: str, provider: str) -> Snapshot:
-    """Run the two queries; the window is bound once and used for every turn.
+    """Run the store queries and check each turn; the window's bounds are set once.
 
-    Every field read has three cases, each decided here: absent or JSON null,
-    the right type, and the wrong type. A wrong type always exits 2.
+    The module docstring lists each field's checks and the turns they apply to.
     """
     try:
         check_schema(con)
@@ -580,7 +624,8 @@ def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker:
     if not all(reconciliation.values()):
         raise ReportError(f"totals do not reconcile: {reconciliation}")
 
-    # Rank chats; the label is the rank, and the chat key never leaves this function.
+    # Rank chats; the label is the rank, and the chat key is not copied into the report
+    # (test_output_is_redacted).
     ranked = sorted(
         by_chat,
         key=lambda k: (-by_chat[k].cache_read, -by_chat[k].turns, -by_chat[k].fresh_input, -by_chat[k].output, k),

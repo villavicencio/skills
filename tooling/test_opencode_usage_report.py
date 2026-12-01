@@ -2,7 +2,7 @@
 """Tests for tooling/opencode_usage_report.py on a synthetic fixture (VIL-1366).
 
 Stdlib only, no network. Each test builds a temporary SQLite database from
-tooling/opencode_usage_fixture.sql, whose rows are all made up.
+tooling/opencode_usage_fixture.sql, whose rows are made up.
 
     python3 tooling/test_opencode_usage_report.py
 """
@@ -34,7 +34,7 @@ SIX_HOURS = ["--tz", "America/Los_Angeles", "--start", "2030-01-15T09:00", "--en
 START_MS, FIVE_END_MS, SIX_END_MS = 1894726800000, 1894744800000, 1894748400000
 
 SENTINELS = (
-    "SENTINEL",  # every planted title, path, prompt, response, tool output and credential
+    "SENTINEL",  # the prefix of each planted title, path, prompt, response, tool output and credential
     "ses-",
     "msg-",
     "cred-",
@@ -463,7 +463,7 @@ class MissingDataTests(FixtureCase):
         self.assert_fails(FIVE_HOURS, "session_v2.directory is present but not text on 1 turn(s)")
 
     def test_no_token_records_fails(self):
-        # Every in-window turn errored and none has a token record: no counters at all.
+        # The mutation gives each assistant turn an error object and removes its $.tokens.
         self.mutate(
             "UPDATE session_message SET data = json_set(json_remove(data, '$.tokens'), '$.error', "
             "json('{\"type\":\"APIError\"}')) WHERE type = 'assistant';"

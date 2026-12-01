@@ -13,10 +13,11 @@ Omit `--format json` for text; give `--end` instead of `--length` for a fixed
 end; `--top` sets N (default 3).
 
 Read-only, and only on a copy. OpenCode keeps writing to its live store
-(`~/.local/share/opencode/opencode.db` with `-wal` and `-shm`), so never open it
-in place: copy all three files into a scratch directory, copy them again, and
-use the first copy only if both copies have the same checksums (otherwise copy
-again). The script refuses a path inside the live store's directory or a hard
+(`~/.local/share/opencode/opencode.db`, with `-wal` and `-shm` beside it while
+a connection is open), so never open it in place: copy `opencode.db` and
+whichever of `opencode.db-wal` and `opencode.db-shm` exist into a scratch
+directory, copy them again, and use the first copy only if both copies hold
+the same files with the same checksums (otherwise copy again). The script refuses a path inside the live store's directory or a hard
 link to its database. It opens the copy read-only (`mode=ro`); SQLite may still
 rebuild the copy's `-shm` index, which changes no data.
 
@@ -31,7 +32,8 @@ What it reads, and nothing else (an SQLite authorizer denies every other table):
   chat's row is missing or its directory is empty, `ordinary` otherwise.
 
 The window is frozen once: a turn counts when its completed time is at or after
-the start and before the end, and every group and total uses that one set of
+the start and before the end, both given to the whole second (a finer time is
+refused), and every group and total uses that one set of
 turns, each turn once. In-window turns from other providers are left out and
 counted in the notes. Neither the report nor its error messages carry
 prompts, responses, tool output, titles, directories (the store's, or the
@@ -225,6 +227,10 @@ def resolve_window(start: str, end: str | None, length: str | None, tz_name: str
             end_at = (start_at.astimezone(dt.timezone.utc) + parse_length(length)).astimezone(tz)
     except OverflowError as exc:
         raise ReportError("the window falls outside the dates this script can represent") from exc
+    if start_at.microsecond or end_at.microsecond:
+        # Turns are stored to the millisecond and the report shows whole seconds,
+        # so a finer boundary would be rounded silently: refuse it instead.
+        raise ReportError("give the window's start and end to the whole second")
     # Compare instants, not wall-clock times: two times in the same zone compare
     # by local clock, so 01:30 PDT and 01:30 PST would look equal.
     if _epoch_ms(end_at) <= _epoch_ms(start_at):
@@ -243,8 +249,11 @@ def default_live_dir() -> Path:
 def refuse_live_store(db_path: Path, live_dir: Path) -> None:
     """Refuse a path inside OpenCode's live data directory, or a hard link to its
     opencode.db: read a copy instead."""
-    db = db_path.resolve()
-    live = live_dir.resolve()
+    try:
+        db = db_path.resolve()
+        live = live_dir.resolve()
+    except (OSError, RuntimeError, ValueError) as exc:  # a symlink loop, or a NUL byte
+        raise ReportError("cannot resolve the --db path (a symlink loop?)") from exc
     live_db = live / "opencode.db"
     try:
         hard_link = db.is_file() and live_db.is_file() and os.path.samefile(db, live_db)
@@ -288,7 +297,7 @@ def open_snapshot(
     refuse_live_store(db_path, live_dir if live_dir is not None else default_live_dir())
     if not db_path.is_file():
         raise ReportError("no database file at the --db path")
-    uri = db_path.resolve().as_uri() + "?mode=ro"
+    uri = db_path.resolve().as_uri() + "?mode=ro"  # resolve() succeeded in refuse_live_store
     try:
         con = sqlite3.connect(uri, uri=True)
         if trace is not None:
@@ -451,7 +460,8 @@ def _share(chats: list[dict], top_n: int, rule: str) -> dict:
 def _iso(ms: int | None, tz: dt.tzinfo) -> str | None:
     if ms is None:
         return None
-    return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).astimezone(tz).isoformat(timespec="seconds")
+    moment = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc) + dt.timedelta(milliseconds=ms)
+    return moment.astimezone(tz).isoformat(timespec="milliseconds")
 
 
 def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker: str, provider: str) -> dict:
@@ -537,7 +547,7 @@ def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker:
             "end": window.end.isoformat(timespec="seconds"),
             "start_utc": window.start.astimezone(dt.timezone.utc).isoformat(timespec="seconds"),
             "end_utc": window.end.astimezone(dt.timezone.utc).isoformat(timespec="seconds"),
-            "length_minutes": (window.end_ms - window.start_ms) // 60_000,
+            "length_seconds": (window.end_ms - window.start_ms) // 1000,
             "rule": "an assistant turn counts when its completed time is at or after start and before end",
         },
         "provider": {
@@ -606,12 +616,18 @@ def _pct(share: float | None) -> str:
     return "n/a (no cache reads)" if share is None else f"{share * 100:.1f}%"
 
 
+def _duration(seconds: int) -> str:
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}h {minutes}m" + (f" {secs}s" if secs else "")
+
+
 def render_text(report: dict) -> str:
     w = report["window"]
     lines = [
         f"OpenCode usage by chat and model, provider {report['provider']['id']} "
         "(read-only, from a snapshot copy of the local store)",
-        f"Window: {w['start']} to {w['end']} ({w['timezone']}), {w['length_minutes'] // 60}h {w['length_minutes'] % 60}m",
+        f"Window: {w['start']} to {w['end']} ({w['timezone']}), {_duration(w['length_seconds'])}",
         f"        {w['start_utc']} to {w['end_utc']} (UTC)",
         f"        Rule: {w['rule']}.",
         f"Provider headroom: {report['provider']['headroom']}",

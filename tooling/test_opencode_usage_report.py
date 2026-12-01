@@ -107,7 +107,7 @@ class WindowTests(FixtureCase):
         self.assertEqual(r["window"]["end"], "2030-01-15T14:00:00-08:00")
         self.assertEqual(r["window"]["start_utc"], "2030-01-15T17:00:00+00:00")
         self.assertEqual(r["window"]["timezone"], "America/Los_Angeles")
-        self.assertEqual(r["window"]["length_minutes"], 300)
+        self.assertEqual(r["window"]["length_seconds"], 18000)
         # T1 (at the start) and T8 (1 ms before the end) are in; T9 (at the end),
         # T12 (1 ms before the start), T11, T13 and the user row are out.
         self.assertEqual(r["total"], metrics(8, 0, 1260, 19600, 126))
@@ -117,7 +117,7 @@ class WindowTests(FixtureCase):
     def test_six_hour_window_with_both_boundaries(self):
         r = self.report_json(*SIX_HOURS)
         self.assertEqual(r["window"]["end_utc"], "2030-01-15T23:00:00+00:00")
-        self.assertEqual(r["window"]["length_minutes"], 360)
+        self.assertEqual(r["window"]["length_seconds"], 21600)
         # Adds T9 (at the five-hour end) and the errored T10; T11 (at the end) stays out.
         self.assertEqual(r["total"], metrics(10, 1, 1350, 28600, 135))
         self.assertEqual(r["chats"][0], {"label": "chat-01", "cohort": "ordinary", **metrics(3, 0, 390, 15000, 39)})
@@ -137,17 +137,17 @@ class WindowTests(FixtureCase):
         # 2030-03-10 is a spring-forward day in Los Angeles: 5h after 00:00 PST is 06:00 PDT.
         r = self.report_json("--tz", "America/Los_Angeles", "--start", "2030-03-10T00:00", "--length", "5h")
         self.assertEqual(r["window"]["end"], "2030-03-10T06:00:00-07:00")
-        self.assertEqual(r["window"]["length_minutes"], 300)
+        self.assertEqual(r["window"]["length_seconds"], 18000)
         r = self.report_json("--tz", "America/Los_Angeles", "--start", "2030-03-10T00:00", "--end", "2030-03-10T06:00")
-        self.assertEqual(r["window"]["length_minutes"], 300)
+        self.assertEqual(r["window"]["length_seconds"], 18000)
 
     def test_window_across_a_fall_back_hour(self):
         # 2030-11-03: 01:30 PDT is followed an hour later by 01:30 PST.
         r = self.report_json("--tz", "America/Los_Angeles", "--start", "2030-11-03T01:30-07:00", "--length", "1h")
         self.assertEqual(r["window"]["end"], "2030-11-03T01:30:00-08:00")
-        self.assertEqual(r["window"]["length_minutes"], 60)
+        self.assertEqual(r["window"]["length_seconds"], 3600)
         r = self.report_json("--tz", "America/Los_Angeles", "--start", "2030-11-03T00:30", "--end", "2030-11-03T01:30-08:00")
-        self.assertEqual(r["window"]["length_minutes"], 120)
+        self.assertEqual(r["window"]["length_seconds"], 7200)
 
     def test_window_input_errors_fail_visibly(self):
         cases = [
@@ -159,6 +159,8 @@ class WindowTests(FixtureCase):
             (["--tz", "Mars/Olympus_Mons", "--start", "2030-01-15T09:00", "--length", "5h"], "unknown timezone"),
             (["--tz", "UTC", "--start", "yesterday", "--length", "5h"], "not an ISO 8601 time"),
             (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "99999999999999999999h"], "longer than 366 days"),
+            (["--tz", "UTC", "--start", "2030-01-15T17:00:00.000500", "--length", "5h"], "to the whole second"),
+            (["--tz", "UTC", "--start", "2030-01-15T17:00", "--end", "2030-01-15T22:00:00.500"], "to the whole second"),
             (["--tz", "America/Los_Angeles", "--start", "9999-12-31T23:00", "--length", "1h"], "outside the dates"),
             (["--tz", "Asia/Tokyo", "--start", "0001-01-01T00:00", "--length", "1h"], "outside the dates"),
         ]
@@ -185,7 +187,7 @@ class WindowTests(FixtureCase):
         self.assertNotIn("first recorded", " ".join(inside["warnings"]))
         self.assertEqual(inside["store_coverage"]["assistant_turns"], 13)
         self.assertEqual(inside["store_coverage"]["without_completed_time"], 1)
-        self.assertEqual(inside["store_coverage"]["first_completed"], "2030-01-15T08:59:59-08:00")
+        self.assertEqual(inside["store_coverage"]["first_completed"], "2030-01-15T08:59:59.999-08:00")
 
 
 class ReconciliationTests(FixtureCase):
@@ -400,6 +402,16 @@ class SafetyTests(FixtureCase):
             report.run(["--db", str(live / "opencode.db"), *FIVE_HOURS], live_dir=live)
         self.assertNotIn(self.tmp.name, str(caught.exception))
         self.assertNotIn("SENTINEL", str(caught.exception))
+
+    def test_symlink_loop_fails_without_a_path(self):
+        loop_a = Path(self.tmp.name) / "SENTINEL-LOOP-a"
+        loop_b = Path(self.tmp.name) / "SENTINEL-LOOP-b"
+        os.symlink(loop_b, loop_a)
+        os.symlink(loop_a, loop_b)
+        code, out, err = self.run_cli_with_db(loop_a, *FIVE_HOURS)
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertNotIn("SENTINEL", err)
+        self.assertNotIn(self.tmp.name, err)
 
     def test_custom_bakeoff_marker_is_not_echoed(self):
         marker = "/synthetic/work/tools/bakeoff"  # the fixture's own path, given as a marker

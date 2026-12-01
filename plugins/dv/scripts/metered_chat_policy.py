@@ -48,7 +48,7 @@ then a HANDOFF line:
 A safe seam is the caller's word (`--seam`): a point where the chat's work is committed or
 recorded and no step is half done. When HANDOFF is `allowed now`, `at the next safe seam` or
 `now`, two more lines follow, then the pickup record below:
-  NOTE: this chat keeps custody of its work until verify-pickup reports the successor; ...
+  NOTE: this chat keeps custody of its work until a person confirms the pickup; ...
   PICKUP RECORD: <the --record-out path, or "(printed below only)">
 and the record is written to `--record-out` when given (a new file; an existing path is
 refused, and a file this run created but couldn't finish writing is removed). `--handoff` puts
@@ -69,21 +69,22 @@ where `version` is the integer 1, `created_at` a real date and time, `lane` an i
 `handoff` non-empty text with no control characters (null is refused by verify-pickup),
 `predecessor` holds the chat's three identifiers, `counts` integers >= 0 and `thresholds`
 integers >= 1. verify-pickup checks these types, ranges and formats, not the values `remind`
-would compute (it does not recheck the lane against the config or the reason's wording). The successor proves it read the record by putting `<ack> BY <its
-own chat id>` on a line of its first reply. Until verify-pickup reports the successor, the
-predecessor keeps custody of the work.
+would compute (it does not recheck the lane against the config or the reason's wording). The
+successor shows it read the record by putting `<ack> BY <its own chat id>` on a line of its
+first reply. The predecessor keeps custody of the work until a person confirms the pickup;
+verify-pickup is a check that person may run, not a transfer.
 
 admit: may a new chat start on this harness and provider? `--chats` is a JSON list of the chats
-the launcher knows on this host, one object each:
+the caller knows on this host, one object each:
   {"chat": <id>, "harness": <id>, "provider": <id or null>, "state": <state>}
 with `state` one of `active` (running a turn), `idle` (holding work or custody, not running a
-turn, such as a predecessor waiting for its successor's pickup, or a successor that has neither
-had `CUSTODY: successor` nor replied `STOOD DOWN`) or
+turn, such as a predecessor waiting for its successor's pickup, or a successor whose pickup no
+person has confirmed yet) or
 `settled` (finished; holds nothing, so it is not counted). Other keys are ignored, and so is
 the state of a chat that can't be on the lane. The new chat is counted as active.
-`--predecessor` names the chat this launch takes over from. The launcher must not be the
+`--predecessor` names the chat this launch takes over from. The caller must not be the
 predecessor (the script can't check who calls it): a predecessor that is still active gets
-`ADMIT: wait`, so a launcher that follows it starts the successor only once the predecessor is
+`ADMIT: wait`, so a caller that follows it starts the successor only once the predecessor is
 idle, and the two don't run turns at once. First line:
   ADMIT: yes ...       exit 0  not on a metered lane, or the lane's limits hold after the launch
   ADMIT: wait ...      exit 1  the predecessor is active: launch after it goes idle; it keeps
@@ -98,14 +99,14 @@ idle, and the two don't run turns at once. First line:
                                entries with one chat id included), a chat that may be on the lane
                                has a missing or other state or a null provider, or the
                                predecessor is not a chat of the lane in the list
-Precedence: unknown, then wait, then no, then yes. A launcher that gets anything but `yes`
-starts nothing and sends neither chat a message; `dv:handoff` ("Metered chats", action 2) says
-what a launcher does next for each reason. Every admit result, `unknown` and usage errors included, ends with the line
+Precedence: unknown, then wait, then no, then yes. A caller that gets anything but `yes` starts
+nothing; `dv:handoff` ("Metered chats") says what each reason means. Every admit result,
+`unknown` and usage errors included, ends with the line
   CLOSES: nothing (this check never closes, stops or moves a chat)
 
 verify-pickup: has the successor picked up? `--record` is the pickup record, `--reply` a file
-holding the successor's first reply, `--successor` the chat id of that reply's sender, never
-taken from the reply's text (the caller finds the sender; this script can't). First line:
+holding the successor's first reply, `--successor` the successor's chat id as the caller knows
+it, never taken from the reply's text. First line:
   CUSTODY: successor ...     exit 0  a line of the reply, stripped of surrounding whitespace, is
                                      exactly `<ack> BY <successor>`, and the successor is not the
                                      predecessor
@@ -114,8 +115,8 @@ taken from the reply's text (the caller finds the sender; this script can't). Fi
                                      malformed (a key missing or extra, or a value of the wrong
                                      type or out of range), it names no saved handoff (`handoff`
                                      null), or `--successor` is not an identifier
-Custody passing to the successor closes nothing either: the predecessor chat stays open until a
-person closes it.
+`CUSTODY: successor` means the ack checks out; custody passes only when a person confirms the
+pickup. Nothing here closes the predecessor chat: it stays open until a person closes it.
 
 Usage errors exit 2 with the first-line word of the subcommand named by the first argument
 (`REMINDER: unknown`, `ADMIT: unknown` with its `CLOSES:` line, `CUSTODY: predecessor`), or with
@@ -314,7 +315,7 @@ def cmd_remind(args) -> int:
             raise PolicyError(f"cannot write the pickup record: {exc}") from exc
     print(first)
     print(handoff)
-    print("NOTE: this chat keeps custody of its work until verify-pickup reports the successor; "
+    print("NOTE: this chat keeps custody of its work until a person confirms the pickup; "
           "nothing closes or moves it")
     print(f"PICKUP RECORD: {args.record_out if args.record_out is not None else '(printed below only)'}")
     print(text, end="")

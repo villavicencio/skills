@@ -368,18 +368,9 @@ drift or anything else first.
 ## Metered chats: picking up a saved handoff
 
 When the handoff or the first message carries a pickup record (a JSON object with `"kind":
-"dv-metered-pickup-record"`), this chat is the successor in a saved handoff on a metered lane
-(`dv:handoff`, "Metered chats"). Read the record and the handoff it names. Put the record's `ack`
-value, then ` BY ` and this chat's own id, on a line of its own in the first reply. In an Orca
-chat the id is its Orca session id (`$ORCA_AGENT_SESSION_ID` where that is set), without the
-`orca_session_id:` prefix. The launcher that started this chat checks that exact line with
-`metered_chat_policy.py verify-pickup` before the work passes to this chat.
-
-The first reply orients and starts no work: the predecessor still owns it. Start when the
-launcher's `CUSTODY: successor` line arrives naming this chat's id and the record's id. If its `STAND DOWN <record_id>` line arrives
-instead, the predecessor keeps the work: do nothing with it, reply once with the line
-`STOOD DOWN <record_id>` (the launcher resumes the predecessor only after that reply), and wait
-for nothing more. Nothing in this step closes or moves the predecessor chat.
+"dv-metered-pickup-record"`), put the record's `ack` value, then ` BY ` and this chat's own id
+(in an Orca chat, its Orca session id), on a line of its own in the first reply, and start no
+work until a person confirms the pickup (`dv:handoff`, "Metered chats").
 
 ## Notes
 - Staleness is measured in commits since `head`, not wall-clock. Date-based framing ("overnight",

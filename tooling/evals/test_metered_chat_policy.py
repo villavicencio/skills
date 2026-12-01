@@ -21,8 +21,9 @@ Checked (each name below is printed with ok or FAIL):
     but couldn't finish writing is removed; malformed counts, a missing count, a missing chat or
     provider field and a --handoff with a newline are unknown; a tuned config moves the
     thresholds, and a second lane for another harness and provider works the same way
-  - the pickup record is usable: its fields, its ack, and verify-pickup passing custody to a
-    successor that quotes the ack with its own id, in a line naming that id and the record id
+  - the pickup record is usable: its fields, its ack, and verify-pickup reporting CUSTODY:
+    successor for a successor that quotes the ack with its own id, in a line naming that id and
+    the record id
   - admit: an empty list admits; another active chat refuses (no); a handoff to a successor with
     the predecessor idle admits; a settled predecessor (a replayed handoff) refuses (no); a busy
     predecessor gives wait (exit 1), with an ALSO OVER line only when another limit would still
@@ -32,8 +33,8 @@ Checked (each name below is printed with ok or FAIL):
     id, a list that isn't a list and an unreadable list are unknown (exit 2); an option admit
     doesn't take (--caller-is-predecessor) is a usage error (unknown); a launch on no lane
     admits; every admit result, unknown and a usage error included, ends with the CLOSES:
-    nothing line; the reason texts dv:handoff quotes (settled predecessor, capacity, wait,
-    missing predecessor, unknown state) are checked as printed
+    nothing line; the reasons dv:handoff quotes (settled predecessor, capacity, wait,
+    missing predecessor, unknown state) are compared with the whole first line printed
   - verify-pickup: another successor's id, the predecessor as its own successor, the ack inside
     a longer line and no ack keep custody with the predecessor (exit 1); a record whose ack
     doesn't match, a record of another kind, a record with no saved handoff (null), an extra or
@@ -126,7 +127,7 @@ def test_remind(tmp: Path) -> None:
     check("remind: turn threshold is due", code == 0 and out[0].startswith("REMINDER: due - 100 assistant turns reach 100"), out)
     check("remind: turn threshold hands off at the next safe seam", out[1:2] == ["HANDOFF: at the next safe seam"], out)
     check("remind: note line says this chat keeps custody",
-          out[2:3] == ["NOTE: this chat keeps custody of its work until verify-pickup reports the successor; "
+          out[2:3] == ["NOTE: this chat keeps custody of its work until a person confirms the pickup; "
                        "nothing closes or moves it"], out)
     record = json.loads(rec.read_text(encoding="utf-8")) if rec.exists() else {}
     check("remind: pickup record written as a new file", rec.exists() and f"PICKUP RECORD: {rec}" in out, out)
@@ -142,7 +143,7 @@ def test_remind(tmp: Path) -> None:
     check("pickup record: ack", record.get("ack") == f"PICKUP {rid} FROM ses_pilot_turns", record)
     reply = write(tmp / "reply.txt", f"Picked up the handoff.\n{record.get('ack')} BY ses_successor\n")
     code, out = run("verify-pickup", "--record", rec, "--reply", reply, "--successor", "ses_successor")
-    check("pickup record: verify-pickup passes custody to the successor, naming it and the record",
+    check("pickup record: verify-pickup reports CUSTODY: successor, naming it and the record",
           code == 0 and out[0].startswith(f"CUSTODY: successor - ses_successor acknowledged record {rid} "), out)
 
     rec2 = tmp / "context.json"
@@ -264,19 +265,22 @@ def admit(tmp: Path, chats, *extra, harness="opencode", provider="opencode-go"):
 
 
 def test_admit(tmp: Path) -> None:
-    def case(name, chats, want_code, want_first, *extra, **kw):
+    def case(name, chats, want_code, want_first, *extra, exact=False, **kw):
         code, out = admit(tmp, chats, *extra, **kw)
-        ok = code == want_code and bool(out) and out[0].startswith(want_first) and out[-1] == CLOSES
+        first_ok = bool(out) and (out[0] == want_first if exact else out[0].startswith(want_first))
+        ok = code == want_code and first_ok and out[-1] == CLOSES
         check(f"admit: {name}", ok, out)
         return out
 
     case("empty list admits", [], 0, "ADMIT: yes - lane opencode-go: 1 active and 0 idle")
     case("another active chat refuses", [chat("ses_1", "active")], 1,
-         "ADMIT: no - 2 active chats after the launch, max_active 1")
+         "ADMIT: no - 2 active chats after the launch, max_active 1. "
+         "A person decides which chat to settle or close, by hand", exact=True)
     case("successor with an idle predecessor admits", [chat("ses_p", "idle")], 0,
          "ADMIT: yes - lane opencode-go: 1 active and 1 idle", "--predecessor", "ses_p")
     out = case("busy predecessor waits", [chat("ses_p", "active")], 1,
-               "ADMIT: wait - predecessor ses_p is active", "--predecessor", "ses_p")
+               "ADMIT: wait - predecessor ses_p is active; launch after it goes idle. "
+               "It keeps custody, and nothing interrupts it", "--predecessor", "ses_p", exact=True)
     check("admit: busy predecessor alone breaks no other limit",
           not any(line.startswith("ALSO OVER") for line in out), out)
     out = case("busy predecessor and another active chat", [chat("ses_p", "active"), chat("ses_2", "active")],
@@ -284,10 +288,11 @@ def test_admit(tmp: Path) -> None:
     check("admit: wait names the other limit",
           "ALSO OVER: 2 active chats after the launch, max_active 1" in out, out)
     case("a second idle chat refuses", [chat("ses_p", "idle"), chat("ses_old", "idle")], 1,
-         "ADMIT: no - 2 idle chats after the launch, max_idle 1", "--predecessor", "ses_p")
+         "ADMIT: no - 2 idle chats after the launch, max_idle 1. "
+         "A person decides which chat to settle or close, by hand", "--predecessor", "ses_p", exact=True)
     case("settled predecessor refuses (a replayed handoff)", [chat("ses_p", "settled")], 1,
-         "ADMIT: no - predecessor ses_p is settled: its work already passed to a successor",
-         "--predecessor", "ses_p")
+         "ADMIT: no - predecessor ses_p is settled: its work already passed to a successor, "
+         "so this launch would take over nothing", "--predecessor", "ses_p", exact=True)
     case("settled chats are not counted", [chat("ses_p", "idle"), chat("ses_s1", "settled"), chat("ses_s2", "settled")],
          0, "ADMIT: yes", "--predecessor", "ses_p")
     case("other harnesses and providers are not counted",
@@ -296,14 +301,15 @@ def test_admit(tmp: Path) -> None:
          0, "ADMIT: yes")
     for name, state in (("an Orca state", "waiting"), ("a null state", None)):
         case(f"unknown state ({name})", [chat("ses_1", state)], 2,
-             "ADMIT: unknown - chat list entry 1 (ses_1) on lane opencode-go has state")
+             f"ADMIT: unknown - chat list entry 1 (ses_1) on lane opencode-go has state {state!r}, "
+             "not one of active, idle, settled", exact=True)
     missing = chat("ses_1", "idle")
     del missing["state"]
     case("unknown state (missing)", [missing], 2, "ADMIT: unknown")
     case("null provider on the lane's harness", [chat("ses_1", "idle", provider=None)], 2, "ADMIT: unknown")
     case("predecessor missing from the list", [chat("ses_1", "idle")], 2,
          "ADMIT: unknown - predecessor ses_p is not a chat of lane opencode-go in the list",
-         "--predecessor", "ses_p")
+         "--predecessor", "ses_p", exact=True)
     case("predecessor on another lane", [chat("ses_p", "idle", harness="claude", provider="anthropic")], 2,
          "ADMIT: unknown", "--predecessor", "ses_p")
     case("repeated chat id", [chat("ses_1", "idle"), chat("ses_1", "settled")], 2, "ADMIT: unknown")

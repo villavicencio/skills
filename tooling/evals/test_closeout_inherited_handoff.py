@@ -8,9 +8,10 @@ checkout. Closeout's Step 4 used to refuse any HANDOFF.md that did not name this
 worktree, so a finished worktree that only inherited that file was kept forever. Step 4 now
 leaves such a file in place when it proves the default branch keeps it, and the Director's
 recheck makes the same proof on its own reads. These checks run the fenced bash blocks the
-skills ship (closeout's first block under "### Step 4", and the first block after director-mode's
-"**The handoff check.**"), never a copy, against a scratch origin, main checkout and linked
-worktree made here, the worktree's ticket work merged into main and pushed:
+skills ship (closeout's archive block, the first block under "### Step 4" that is not its
+read-only block, and the first block after director-mode's "**The handoff check.**"), never a
+copy, against a scratch origin, main checkout and linked worktree made here, the worktree's
+ticket work merged into main and pushed:
 
   1. pass: the inherited file is the same regular file, mode 100644, with the same bytes in the
      worktree, the index, HEAD and main at origin's tip. Step 4 prints `left in place:`, leaves
@@ -87,8 +88,9 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 
 def bash_block_after(md: str, starts: Callable[[str], bool], what: str,
-                     stop_at_heading: bool) -> str:
-    """The first ```bash block after the first line for which starts() holds."""
+                     stop_at_heading: bool, skip_marker: str | None = None) -> str:
+    """The first ```bash block after the first line for which starts() holds, passing over a
+    block whose first line starts with skip_marker (closeout's Step 4 read-only block)."""
     lines = md.splitlines()
     start = next((i for i, l in enumerate(lines) if starts(l)), None)
     if start is None:
@@ -104,6 +106,9 @@ def bash_block_after(md: str, starts: Callable[[str], bool], what: str,
             inside, indent = True, m.group(1)
             continue
         if inside and m and not m.group(2):
+            if skip_marker and body and body[0].startswith(skip_marker):
+                inside, body = False, []
+                continue
             return "\n".join(body) + "\n"
         if inside:
             body.append(line[len(indent):] if line.startswith(indent) else line)
@@ -660,7 +665,8 @@ def main() -> int:
     closeout_md = Path(sys.argv[1]) if len(sys.argv) > 1 else CLOSEOUT_MD
     director_md = Path(sys.argv[2]) if len(sys.argv) > 2 else DIRECTOR_MD
     step4 = bash_block_after(closeout_md.read_text(), lambda l: l.startswith("### Step 4"),
-                             "'### Step 4' section", stop_at_heading=True)
+                             "'### Step 4' section", stop_at_heading=True,
+                             skip_marker="# Step 4, read-only block.")
     recheck = bash_block_after(director_md.read_text(),
                                lambda l: l.startswith("**The handoff check.**"),
                                "'**The handoff check.**' paragraph", stop_at_heading=True)

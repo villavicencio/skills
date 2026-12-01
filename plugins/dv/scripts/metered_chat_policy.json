@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "lanes": [
+    {
+      "name": "opencode-go",
+      "harness": "opencode",
+      "provider": "opencode-go",
+      "max_active": 1,
+      "max_idle": 1,
+      "remind_assistant_turns": 100,
+      "remind_context_tokens": 150000
+    }
+  ]
+}

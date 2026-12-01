@@ -99,6 +99,16 @@ checkout.
   With `--plugin-dir` outside the throwaway clone, the headless session can't Read the plugin's
   own reference files (both VIL-1239 live checks were denied `references/ticket-format.md`,
   2026-11-27); add `--add-dir <worktree>/plugins/dv` so it can.
+  `dv:closeout`'s archive block (Step 4) was refused headless with `--permission-mode bypassPermissions`
+  and no `--allowed-tools` (Claude Code 2.1.332, 2 of 2 runs, VIL-1264, 2026-11-28: "Claude Code
+  can't be sure it read this command the way the shell will, so it can't rule out a dangerous
+  removal"); the read-only block ran 3 of 3 times, and a refusal that is intermittent makes a clean
+  run weak evidence. In probes before the merge, the `mv`, `cp` and `mkdir` text was not needed to
+  trip it: the block with all three replaced by `true` was still refused, with or without its
+  comment lines. The archive block differs from the read-only block by the archive section (the
+  `dest` loop, the `mkdir` check and the `cp`/`mv` if-chains, `ANAMES`) and by the `rest` loop
+  after the per-file loop; any of these, or none, may be the trigger, and the probes did not
+  narrow it further.
   Every dv skill first runs `dv-latest-check` (`plugins/dv/scripts/dv_latest_check.py`, VIL-1083).
   A `--plugin-dir` copy is a development copy: the check compares its `metadata.version` with the
   latest stable release and passes when the branch's version is at or above it. To see the
@@ -127,6 +137,7 @@ checkout.
 
 ## Conventions
 - Head: Head of Skills, Orca address `bot:Head of Skills`, Linear handle `head-of-skills`, chat reuse: on. The Head opted in to settled-chat reuse on 2026-11-28 (VIL-1271, his comment 66a36902), so a follow-up question for a ticket goes to a settled chat that carried that ticket's earlier question, as `dv:director-mode` ("Reuse a settled chat") says. He runs this department for David, the CEO; `dv:director-mode`, `dv:manager-mode` and `dv:groom` (only in forks-only mode from a worktree session) route escalations to him as `dv:director-mode` ("The Head and the CEO's 1%") says, his answers advisory until verified Head decision delivery ships (VIL-1193), and `dv:closeout` gives each open item of its note to a Director its probe verified, or mails it to him when that fails, and counts an item delivered only once one of those reads back (`dv:closeout`, "With a Head").
+- Worktree setup: plain process. A Director's ordinary start (`dv:director-mode`, step 2b's plain-setup start) creates a ticket's worktree with Orca's setup skipped, runs `orca.yaml`'s `scripts.setup` there as a plain process (`plugins/dv/skills/director-mode/scripts/plain_setup.py`, no terminal and no model), saves the result under the worktree's git directory (`dv-setup/`), and starts the Manager chat only when setup passed, so Orca leaves no Setup tab (VIL-1325). Orca still opens its ordinary default shell in the new worktree; after a passing setup and a structured launch, the start closes it under the guards that step names (Director decision Q4), so it is opened, then closed. Remove this line to go back to Orca's own setup.
 - Push to main is NOT pre-authorized on this repo — confirm before `git push origin main`
 - All file paths in docs are repo-relative
 - Apache-2.0 root LICENSE; no per-skill LICENSE/CHANGELOG in v0.1.0

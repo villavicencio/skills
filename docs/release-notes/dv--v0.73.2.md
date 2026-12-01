@@ -1,6 +1,6 @@
-# dv — v0.69.0
+# dv — v0.73.2
 
-Minor release. Each build-output line `dv:closeout`'s Step 1 prints now ends with a kinds hash
+Patch release. Each build-output line `dv:closeout`'s Step 1 prints now ends with a kinds hash
 after its fingerprint: the first 12 hex digits of a hash over each of the line's entries, its kind
 (same as the main checkout, only here, different, not examined) with its path. Both rechecks that
 compare that line word for word, closeout's own ("Recheck in every later turn") and
@@ -8,7 +8,7 @@ compare that line word for word, closeout's own ("Recheck in every later turn") 
 changes to the main checkout's copies that offset each other and leave every per-kind count as it
 was. The fingerprint keeps its meaning: it still covers only the worktree's own paths, file
 contents and symlink targets. Only `dv:closeout` and `dv:director-mode` change. The other fourteen
-skills have no behaviour changes; their version moves to `0.69.0` only because the suite is
+skills have no behaviour changes; their version moves to `0.73.2` only because the suite is
 released as one plugin (and `head_wait.py`'s `VERSION` with it).
 
 For example, test case r's `.venv/` line before and after the main checkout loses `a.py` (same
@@ -18,9 +18,7 @@ in both) and gains a copy of `b.py` (only in the worktree); only the kinds hash 
 
 `.venv/ (any depth): 2 entries in 1 directory: 1 same as the main checkout, 1 only here, 0 different, 0 not examined; fingerprint ebf8627df5a7; kinds hash 5b730ca15e6d`
 
-Numbering: 0.69.0 is the number the Director assigned this release; main is at 0.64.0 (skills PR
-145, merged), and open PRs claim numbers up to 0.68.0. If a version above 0.69.0 merges first, this
-version is picked again at the merge, since a release can't go below the highest one.
+Numbering: 0.73.2 is the next patch after main's 0.73.1 (renumbered from 0.69.0 when this branch was brought up to date with main).
 
 Why: the per-kind counts are totals for each build-output name, and the fingerprint reads only the
 worktree. When the main checkout lost a copy that was the same as the worktree's (that entry now
@@ -50,7 +48,7 @@ yes. dv 0.61.0 named this as a known limit. VIL-1290.
   paragraph says the comparison covers the kinds hash, and that a move between kinds changes it
   even when another entry's move the other way leaves the per-kind counts as they were. The known
   limit on offsetting changes to two or more entries is gone.
-- **`README.md`.** dv's version reads `0.69.0`, and dv:closeout's entry names the kinds hash.
+- **`README.md`.** dv's version reads `0.73.2`, and dv:closeout's entry names the kinds hash.
 
 ## Known limit (unchanged)
 

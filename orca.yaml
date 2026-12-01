@@ -11,7 +11,9 @@ scripts:
       echo "uv not found; install it, then run: uv venv --python 3.12 .venv" >&2
       exit 1
     fi
-    uv venv --quiet --python 3.12 .venv
+    # --allow-existing: a rerun after a failed setup (dv:director-mode's plain-setup retry)
+    # reuses the .venv that run began; uv refuses an existing one without it.
+    uv venv --quiet --allow-existing --python 3.12 .venv
     uv pip install --quiet --python .venv/bin/python 'skills-ref==0.1.1'
     .venv/bin/agentskills --help > /dev/null
     echo "ready: .venv/bin/agentskills validate plugins/dv/skills/<name>"

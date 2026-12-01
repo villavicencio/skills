@@ -4,7 +4,7 @@ description: "Groom one Linear ticket before anyone works it. Checks it against 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.69.0"
+  version: "0.73.2"
 ---
 
 # /groom — groom a Linear ticket before work starts
@@ -668,7 +668,10 @@ Then, for the parts below, the result is either an edit-list item (step 7) or an
   the interview with that as one of the options.
 - **Current rules.** For each rule the ticket relies on or changes, read the instruction files
   that apply as they stand today: the global instructions the session has, and the target repo's
-  `AGENTS.md` or `CLAUDE.md` (follow a pointer to another file). Where they conflict with the
+  `AGENTS.md` and `CLAUDE.md`, each read by its fixed path at the repo's top level and never found
+  with a listing of the top level or of any directory (follow a pointer to another file). Each of
+  those two paths, and each path a pointer in either file names, goes through "Paths in your own
+  reads" above before it is read. Where the instruction files conflict with the
   ticket or with each other, look for when each changed (`git log -1 --format=%ci -- <file>` in a
   repo you can read) against the ticket's creation date. A conflict is an open decision: do not
   quietly prefer the ticket or one of the files. If you cannot tell when a rule changed, say so.
@@ -886,7 +889,9 @@ that changes no value needs none), unless a step below stops it, in this order:
    about it goes in the reply, the report or Linear, not its name and not that a name was left out.
    Each name left that the ticket does not name may hold a copy the change misses: report it as an
    in-ticket improvement, with the spellings searched and the commit's short id as its evidence,
-   within the cap below.
+   within the cap below. A name left is a path relative to the top level of the repo searched.
+   Before any read of its file, it goes through step 3's "Paths in your own reads" as a path taken
+   from the text would, its link tests and its bare-repository test included.
 
 When the search is not run, a copy in a file you did not read is not checked: list the search in
 the report (step 8) under what was not checked, as "scouting search: not run: <reason>", with the

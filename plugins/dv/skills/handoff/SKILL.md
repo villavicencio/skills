@@ -4,7 +4,7 @@ description: "Write a HANDOFF.md serializing this session — what shipped, deci
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.71.0"
+  version: "0.72.0"
 ---
 
 # /handoff — Generate Session Handoff Doc
@@ -290,6 +290,88 @@ After writing, reply with:
 - A 2-sentence plain-English summary of session state — what shipped and what's in flight
 - If there are immediate blockers: "⚠️ Before next session: [specific thing]"
 - If Step 1c found work running over 30 minutes, add the line "⚠️ Still running in the background: [what, how long]"
+
+## Metered chats: a saved handoff to a fresh chat
+
+A metered chat pays for its whole context again on every turn: a long-lived OpenCode Go chat
+re-read about 130k cached tokens a wake (VIL-1367). On a metered lane the default is therefore a
+saved handoff to a fresh chat at a safe seam, not one chat kept for ever. A chat on no lane skips
+this section.
+
+The policy is `metered_chat_policy.py` in the plugin's `scripts/` (`<base directory>/../../scripts/`;
+its header is the full contract), and its lanes and limits are in `metered_chat_policy.json`
+beside it. Each lane is one harness and one provider. The shipped lane is the OpenCode Go pilot:
+harness `opencode`, provider `opencode-go`, one active work chat plus at most one idle, and a
+reminder at 100 assistant turns or 150,000 context tokens. These are pilot settings: tune them,
+or add a lane for another harness or provider, in that file (or pass `--config <file>`), not in
+the skill. One more pilot default needs no setting: targeted source reads. Read what a step needs
+(a search, a line range, one function), not whole files, logs or histories, and let a fresh chat
+start from the handoff and its pickup record, not from the old chat.
+
+**When.** At each safe seam (the work is committed or recorded and no step is half done), and
+whenever the chat's counts are known, write its chat record (chat id, harness, provider,
+`assistant_turns`, `context_tokens`; the script's header says how; the caller supplies the
+counts) to a file outside the repo, and run:
+
+```bash
+python3 -I "<base directory>/../../scripts/metered_chat_policy.py" remind --chat "<chat record file>" --seam
+```
+
+Leave out `--seam` when the chat is not at a seam. Act on the `HANDOFF:` line:
+
+- `not needed` or `not yet`: carry on.
+- `at the next safe seam`: finish the step under way, then run it again at the seam with `--seam`.
+- `now` or `allowed now` (a normal seam can hand off before the thresholds): save the handoff
+  (Steps 1 to 4 in a repo; elsewhere, the same sections in a file), then write its pickup record:
+
+  ```bash
+  python3 -I "<base directory>/../../scripts/metered_chat_policy.py" remind --chat "<chat record file>" --seam --handoff "<the saved handoff's path or message id>" --record-out "<a new file outside the repo>"
+  ```
+
+  The pickup record is the file `--record-out` names. Then do the four steps below in order.
+
+1. **Admission.** Write the chat list: every chat on this host you know of on this lane, with its
+   state (`active`, `idle` or `settled`, as the script's header defines them), this chat
+   included. Then:
+
+   ```bash
+   python3 -I "<base directory>/../../scripts/metered_chat_policy.py" admit --harness "<harness>" --provider "<provider>" --chats "<chat list file>" --predecessor "<this chat's id>" --caller-is-predecessor
+   ```
+
+   Start the successor only on `ADMIT: yes`. On `wait`, `no` or `unknown`, start nothing, keep
+   the work, and report the line to whoever directs this chat.
+2. **Start the successor** through the launch path this chat already uses, with the saved
+   handoff and the pickup record in its first message, and ask it to put the record's `ack`
+   value, then ` BY ` and its own chat id, on a line of its first reply (`dv:pickup`, "Metered
+   chats"). A bot chat starts a fresh chat on its own bot with `orca orchestration send --to
+   "bot:<its name>" --chat new --type handoff --subject "<title>" --body-file "<file>"`; Orca
+   mails the new chat's reply back. After the launch this chat takes no new work.
+3. **Verify the pickup.** Save the successor's first reply to a file and run:
+
+   ```bash
+   python3 -I "<base directory>/../../scripts/metered_chat_policy.py" verify-pickup --record "<pickup record>" --reply "<reply file>" --successor "<the reply's sender chat id>"
+   ```
+
+   Take the successor's id from the reply's sender (for Orca mail, the `<id>` in its sender
+   `orca_session_id:<id>`), never from the reply's text. On `CUSTODY: successor`, reply to the
+   successor with that line, which tells it to start the work, and route new work to it. On
+   anything else this chat keeps the work: say so to whoever directs it, and carry on here.
+4. **Close nothing.** Neither this skill nor the script closes, stops or moves this chat or any
+   other. After a verified pickup this chat is idle; a person closes it when they choose.
+
+**Enforced and advisory.** The script enforces its own decisions on the inputs it is given: the
+thresholds and limits, `unknown` for an unreadable or malformed input, a state it doesn't know
+or a null provider on the lane, `wait` for a busy predecessor, and custody passing only on the
+exact ack from the named successor. It runs no process and opens no connection, so it can't
+close or move a chat. Everything else is advisory: the counts and the chat list are the caller's
+word, nothing makes a chat run `remind`, and nothing stops a launch that skips `admit` (the Orca
+UI, `orca agent launch`, `orca orchestration send --chat new`). Orca's `orca agent list --json`
+gives each chat's harness (`agent`) and a state, but not its provider, and not whether a finished
+chat still holds work, so it can't fill the chat list alone. That is the enforcement gap. Orca
+1.4.277 documents a plugin hook that can refuse a launch (`agent.launch.before`), but for an
+agent CLI started in a terminal, with no provider in its event; whether a chat or a bot's new
+chat fires it was not checked, and a trusted plugin needs David's approval to install, so this
+pilot does not use it.
 
 ## Notes
 - Overwrites existing HANDOFF.md — it's always current-session state, not a history log. A

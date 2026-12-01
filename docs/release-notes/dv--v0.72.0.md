@@ -1,0 +1,61 @@
+# dv — v0.72.0
+
+Minor release. Metered agent chats default to a saved handoff: on a metered lane, `dv:handoff`
+gains a "Metered chats" section that hands a long-lived chat off to a fresh chat at a safe seam,
+and `dv:pickup` gains the successor's side. A new shared script decides when to hand off,
+whether the successor may start, and when custody passes; it never closes, stops or moves a
+chat. Only `dv:handoff` and `dv:pickup` change; the other fourteen skills have no behaviour
+changes, and their version moves to `0.72.0` only because the suite is released as one plugin
+(with the `VERSION` in `head_wait.py`, `head_request_check.py` and `owner_start_check.py`).
+
+Numbering: 0.72.0 follows 0.71.0, the highest dv version on main when this branch was cut.
+
+Why: a long-lived metered chat pays for its whole context again on every wake; OpenCode Go bot
+chats re-read about 130k cached tokens a turn. A handoff to a fresh chat cuts the per-turn
+context. OpenCode Go is the first lane; its numbers are configuration. VIL-1367.
+
+## Added
+
+- **`plugins/dv/scripts/metered_chat_policy.py`** (stdlib; reads only the files named on its
+  command line: no chat store, credentials, network or Orca call). Its header is the full
+  contract.
+  - `remind --chat <record>`: `REMINDER: due` when the chat's assistant turns or context tokens
+    reach the lane's threshold (count >= threshold), else `REMINDER: none`; a `HANDOFF:` line
+    (`not needed`, `not yet`, `allowed now` at a safe seam before the thresholds, `at the next
+    safe seam`, `now`); and, for the last three, a pickup record (written as a new file with
+    `--record-out`) carrying a random record id and the ack line the successor must quote.
+  - `admit`: may a new chat start on this harness and provider? `yes`, `wait` (the predecessor
+    is active and is not the caller: launch after it goes idle; it keeps custody), `no` (the
+    lane's active or idle limit would break; a person decides which chat to settle or close, by
+    hand) or `unknown` (an unreadable or malformed input, a state it doesn't know, a null
+    provider on the lane, or a predecessor missing from the list). Anything but `yes` starts
+    nothing. Every result ends `CLOSES: nothing`.
+  - `verify-pickup`: custody passes to the successor only when a line of its first reply is
+    exactly `<ack> BY <successor id>`, the id taken from the reply's sender; otherwise the
+    predecessor keeps it.
+- **`plugins/dv/scripts/metered_chat_policy.json`**: the lanes. One ships, the OpenCode Go pilot
+  (harness `opencode`, provider `opencode-go`): one active work chat plus at most one idle,
+  reminders at 100 assistant turns or 150,000 context tokens. Tune these, or add a lane for
+  another harness or provider, here or with `--config`.
+- **`dv:handoff`, "Metered chats"**: when to run `remind`, then on a handoff: save the handoff,
+  `admit` (with this chat as predecessor and caller), start the successor through the launch
+  path the chat already uses (a bot chat: `orca orchestration send --to "bot:<its name>" --chat
+  new --type handoff`), `verify-pickup`, and close nothing. Targeted source reads are the other
+  pilot default. The section says what is enforced and what is advisory.
+- **`dv:pickup`, "Metered chats"**: a successor with a pickup record puts the ack line with its
+  own id in its first reply, and starts the work only when the predecessor's `CUSTODY:
+  successor` line arrives.
+- Tests: `tooling/evals/test_metered_chat_policy.py` (stdlib, made-up fixtures in
+  `tooling/evals/fixtures/metered_chat_policy/`), run by `validate` with the other
+  `tooling/evals/test_*.py`.
+
+## Known limit
+
+Enforcement is advisory outside the script. The counts and the chat list are the caller's word,
+nothing makes a chat run `remind`, and nothing stops a launch that skips `admit`. `orca agent list
+--json` shows each chat's harness and a state, but not its provider or whether a finished chat
+still holds work. Orca 1.4.277 documents a plugin hook that can refuse a launch
+(`agent.launch.before`), for an agent CLI started in a terminal, with no provider in its event;
+whether a chat or a bot's new chat fires it was not checked, and a trusted plugin needs David's
+approval to install, so this release does not use it. The trial readout (fewer repeated cache
+reads per completed comparable task) comes after release.

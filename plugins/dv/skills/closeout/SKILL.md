@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.73.1"
+  version: "0.73.2"
 ---
 
 # /closeout — close out a finished worktree session
@@ -185,16 +185,23 @@ else
       # unopenable bare repos). Checking only those candidates avoids a process per directory.
       # Each one is listed as a nested repo, except an initialized submodule's (those have
       # their own checks below); one git already listed is listed once.
-      # Each build-output line ends with a fingerprint: the first 12 hex digits of a hash over the
-      # line's entries, one line each in the order git lists them (sorted by path, byte by byte):
+      # Each build-output line ends with a fingerprint, then a kinds hash (below). The fingerprint
+      # is the first 12 hex digits of a hash over the line's entries, one line each in the order
+      # git lists them (sorted by path, byte by byte):
       # the entry's path with the hash of its regular file's contents or of its symlink's target
       # (as readlink prints it, into a temp file; the link is never followed), or with neither for
       # an entry not examined. One xargs run of git hash-object --no-filters hashes them all. A
       # path with a newline, shown with "?", also adds all its bytes in hex (od -v, so repeated
       # rows are not shortened to "*"), so it never matches the same path written with "?". A file edited, replaced or renamed in place, or a symlink
       # pointed elsewhere, changes it even when every count stays the same; file modes and times
-      # are not part of it. Every fingerprint is worked out before any line is printed: if anything
-      # cannot be hashed, they all read "unknown" and the check is listed as not run.
+      # are not part of it. After the fingerprint comes a kinds hash: the first 12 hex digits of a
+      # hash over the same entries in the same order, each one's kind (same, only here, different,
+      # not examined) with its path (and the same hex for a path with a newline). The fingerprint
+      # reads only the worktree, so a change only to the main checkout's copy that moves an entry
+      # between kinds leaves it as it was; the kinds hash changes, even when another entry's move
+      # the other way leaves every per-kind count as it was. Every fingerprint and kinds hash is
+      # worked out before any line is printed: if anything cannot be hashed, they all read
+      # "unknown" and the check is listed as not run.
       # The case patterns open with "(" (bash 3.2 needs that inside a command substitution).
       BOL=".venv/venv/node_modules/__pycache__/.pytest_cache/.mypy_cache/.ruff_cache"
       NRF=""; SUBP=""
@@ -261,19 +268,19 @@ else
         : > "$FPD/hashes"
         if [ -s "$FPD/paths" ]; then xargs -0 git hash-object --no-filters -- < "$FPD/paths" > "$FPD/hashes" || FPOK=""; fi
         # awk exits 2 when the loop did not run, and 3 when it printed the listing but a
-        # fingerprint is unknown. LC_ALL=C keeps it reading bytes, so the fingerprint does not
-        # depend on the locale.
+        # fingerprint or kinds hash is unknown. LC_ALL=C keeps it reading bytes, so neither
+        # depends on the locale.
         IGNOUT=$(BOL="$BOL" FPD="$FPD" FPOK="$FPOK" LC_ALL=C awk '
         BEGIN { nb=split(ENVIRON["BOL"], bn, "/")
                 for (i=1; i<=nb; i++) { isb[bn[i]]=1; gi[bn[i]]=i }
                 fpd=ENVIRON["FPD"]; hs=fpd "/hashes"; if (ENVIRON["FPOK"] == "") fpbad=1 }
         # The kind and the fingerprint part come before the first two tabs; the path is all of the
-        # rest, tabs included.
+        # rest, tabs included. nx is the hex of a path with a newline, or empty.
         { j=index($(0), "\t"); k=substr($(0), 1, j - 1); rest=substr($(0), j + 1)
           j=index(rest, "\t"); t=substr(rest, 1, j - 1); path=substr(rest, j + 1)
           if (k == "end") { ended=1; next }
           nrec++
-          tc=substr(t, 1, 1)
+          tc=substr(t, 1, 1); nx=substr(t, 2)
           if (tc == "F" || tc == "L") { h=""; if ((getline h < hs) <= 0 || length(h) < 40 || h ~ /[^0-9a-f]/) fpbad=1
             t=(tc == "F" ? "f " : "l ") h substr(t, 2) }
           if (k == "listed") { print "  " path; next }
@@ -286,7 +293,9 @@ else
             # disagree, or its link could not be read; a hex name part must be there in full.
             if (k == "not-examined") { if (t !~ /^-( [0-9a-f]+)?$/) fpbad=1 }
             else if (t !~ /^[fl] [0-9a-f]+( [0-9a-f]+)?$/) fpbad=1
-            print t "\t" path > (fpd "/" gi[g]); next }
+            print t "\t" path > (fpd "/" gi[g])
+            # The record the kinds hash takes from this entry, kept in order until END.
+            kr[g, ++kn[g]]=k nx "\t" path; next }
           top=path; if (index(top, "/")) top=substr(top, 1, index(top, "/")); n[top]++; c[top, k]++
           if (k == "nested-repo") ex[++shown]=k ": " path
           else if (k != "same" && k != "only-here" && capped < 10) { capped++; ex[++shown]=k ": " path } }
@@ -297,11 +306,17 @@ else
                 close(fpd "/" i); fp=""; cmd="git hash-object --stdin < \"$FPD/" i "\""
                 if ((cmd | getline fp) <= 0 || length(fp) < 40 || fp ~ /[^0-9a-f]/) fpbad=1
                 else fps[g]=substr(fp, 1, 12)
+                close(cmd); if (fpbad) continue
+                kf=fpd "/k" i; for (e=1; e<=kn[g]; e++) print kr[g, e] > kf
+                close(kf); kh=""; cmd="git hash-object --stdin < \"$FPD/k" i "\""
+                if ((cmd | getline kh) <= 0 || length(kh) < 40 || kh ~ /[^0-9a-f]/) fpbad=1
+                else khs[g]=substr(kh, 1, 12)
                 close(cmd) }
               for (i=1; i<=nb; i++) { g=bn[i]; if (!(g in bn_n)) continue
-                printf "  %s/ (any depth): %d entr%s in %d director%s: %d same as the main checkout, %d only here, %d different, %d not examined; fingerprint %s\n",
+                printf "  %s/ (any depth): %d entr%s in %d director%s: %d same as the main checkout, %d only here, %d different, %d not examined; fingerprint %s; kinds hash %s\n",
                   g, bn_n[g], (bn_n[g] == 1 ? "y" : "ies"), bn_d[g], (bn_d[g] == 1 ? "y" : "ies"),
-                  bn_c[g,"same"], bn_c[g,"only-here"], bn_c[g,"different"], bn_c[g,"not-examined"], (fpbad ? "unknown" : fps[g]) }
+                  bn_c[g,"same"], bn_c[g,"only-here"], bn_c[g,"different"], bn_c[g,"not-examined"],
+                  (fpbad ? "unknown" : fps[g]), (fpbad ? "unknown" : khs[g]) }
               for (t in n) printf "  %s  %d entries: %d same as the main checkout, %d only here, %d different, %d not examined, %d nested git repos\n",
                 t, n[t], c[t,"same"], c[t,"only-here"], c[t,"different"], c[t,"not-examined"], c[t,"nested-repo"]
               for (i=1; i<=shown; i++) print "    " ex[i]
@@ -309,7 +324,7 @@ else
       fi
       if [ "$ARC" = 0 ] || [ "$ARC" = 3 ]; then
         printf '%s\n' "$IGNOUT"
-        [ "$ARC" = 3 ] && FAILS="$FAILS- fingerprinting the build output failed: a fingerprint is unknown, so a file edited in place may go unnoticed$NL"
+        [ "$ARC" = 3 ] && FAILS="$FAILS- fingerprinting the build output failed: a fingerprint or kinds hash is unknown, so a file edited in place, or an entry whose kind changed, may go unnoticed$NL"
       else
         FAILS="$FAILS- grouping the ignored entries failed: ignored files unknown$NL"
         echo "(not listed — see the checks that did not run)"
@@ -561,14 +576,17 @@ top-level line and by path, and any one of them rules this verdict out. And comm
 reachable only from this worktree's HEAD reflog or ORIG_HEAD (usually commits amended or reset away; removal ends their recovery path).
 The verdict names every build-output line Step 1 printed, whole and word for word as printed:
 its name, entry count, directory count, every per-kind count (same as the main checkout, only
-here, different, not examined) and its fingerprint, for example
-`__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d`.
-The per-kind counts are in it because a change only to the main checkout's copy that moves an
-entry between same, only here and different leaves the fingerprint as it was: a later recheck
-that compares this line word for word (Step 5's, and `dv:director-mode`'s against the note's
-Worktree line) sees that move only through them. A change to the main checkout's copy that leaves
-the entry's kind as it was (a copy already different, edited again) shows in neither; the
-worktree's copy it would lose is the one this line already counts.
+here, different, not examined), its fingerprint and its kinds hash, for example
+`__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d; kinds hash 8c41d07e5a93`.
+The per-kind counts and the kinds hash are in it because a change only to the main checkout's
+copy that moves an entry between same, only here and different leaves the fingerprint as it was:
+a later recheck that compares this line word for word (Step 5's, and `dv:director-mode`'s against
+the note's Worktree line) sees that move only through them. The kinds hash covers each entry's
+path and kind, so it changes even when two such moves offset each other (one entry moving from
+same to only here while another moves from only here to same) and leave every per-kind count as
+it was. A change to the main checkout's copy that leaves the entry's kind as it was (a copy
+already different, edited again) shows in none of them; the worktree's copy it would lose is the
+one this line already counts.
 The verdict also names the reflog-only commits with their count, list id and the commits as listed (all of them, or the
 first 50 when there are more). It is not "safe" until my answer for them is given: my yes, or a
 standing yes that covers every one ("A standing yes for the losses", below). Nothing in Steps 4
@@ -1132,7 +1150,7 @@ them out:
 
 ```
 CLOSEOUT NOTE from <branch or "detached"> at <worktree path>, <date and time with zone>
-Worktree: <safe to delete | safe once you accept losing: <each build-output line whole, as Step 1 printed it, per-kind counts and fingerprint included; reflog-only commits with count and list id> | NOT safe to delete: what would be lost, each nested git repo by path | not confirmed safe: what is unverified>, by these checks
+Worktree: <safe to delete | safe once you accept losing: <each build-output line whole, as Step 1 printed it, per-kind counts, fingerprint and kinds hash included; reflog-only commits with count and list id> | NOT safe to delete: what would be lost, each nested git repo by path | not confirmed safe: what is unverified>, by these checks
 Not checked: <the fixed list from Step 2>
 Standing yes for <the loss as the Worktree line names it>: "<my words that name it and state its conditions, quoted>" (<source file>, <the date the words give for the yes, or else the file's modified date, saying which>); conditions: <each, with what in this run showed it>; still to be met at removal: <that this session has ended, or none>
 
@@ -1399,8 +1417,8 @@ listed: that is not safe), I have not said yes yet, and no standing yes covers e
 the note says the losses wait on my yes (Step 3, "The note
 follows Step 4", case 3). With a Head this question is not asked: it is an open item ("With a
 Head", "The losses"). Otherwise end the reply with one plain question that names what would be lost:
-each build-output line whole, as Step 1 printed it, per-kind counts and fingerprint included, for example
-`__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d`,
+each build-output line whole, as Step 1 printed it, per-kind counts, fingerprint and kinds hash included, for example
+`__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d; kinds hash 8c41d07e5a93`,
 and the reflog-only commits with their count and list id. Accept losing them? On my yes, recheck first
 (below), then run Step 4, then write the note again with Step 3 (a new copy that follows this
 Step 4), then, only if Step 4 confirmed the archive, name the removal command (or make the Orca
@@ -1411,11 +1429,13 @@ since the verdict. Before acting on any yes (accepting losses, archiving, removi
 block again and apply Step 2 to its output. Act only if the verdict is the same and, for "safe
 once you accept losing", every build-output line is the same as printed, word for word: its
 name, entry count, directory count, every per-kind count (same, only here, different, not
-examined) and its fingerprint. The fingerprint covers each entry's path and a regular file's
+examined), its fingerprint and its kinds hash. The fingerprint covers each entry's path and a regular file's
 contents or a symlink's target, so a build-output file edited, replaced or renamed in place, or a
 symlink pointed elsewhere, changes it even when every count stays the same; file modes and times
-are not part of it. A fingerprint that reads `unknown` comes with a check that did not run, so
-the verdict is not the same. The reflog-only commit count and list id must be the same too, and
+are not part of it. The kinds hash covers each entry's path and kind, so a change only to the
+main checkout's copy that moves any entry between same, only here and different changes it, even
+when another entry's move the other way leaves every count as it was. A fingerprint or kinds hash
+that reads `unknown` comes with a check that did not run, so the verdict is not the same. The reflog-only commit count and list id must be the same too, and
 no nested git repo may be listed. If anything changed, act on nothing: report the new verdict,
 write the note again with Step 3 if the saved one no longer holds (a new copy, after Step 4 only
 when its gate allows it for the new verdict: safe to delete, or a standing yes that covers every
@@ -1426,7 +1446,7 @@ Reply in this order, short:
 
 1. One line: the verdict as the note's Worktree line gives it (Step 3, "The note follows
    Step 4"): safe to delete; safe once you accept losing (each build-output line whole, as Step 1
-   printed it, per-kind counts and fingerprint included, and the reflog-only commits); not safe to delete (and what
+   printed it, per-kind counts, fingerprint and kinds hash included, and the reflog-only commits); not safe to delete (and what
    would be lost, each nested git repo by path); or not confirmed safe (and which check is
    missing, that the handoff archive is not confirmed, or that the listed losses wait on my yes).
    Then the Not checked list from Step 2.
@@ -1888,7 +1908,7 @@ and an item under "What no default decides" settles only as that bullet says.
 for the losses"), there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
 case 1 note quotes it (Step 3). A losses item already open for those losses closes once Step 4's last line is one of its two
 success lines. Otherwise the item reads `Accept losing <each build-output line whole, as Step 1 printed
-it, per-kind counts and fingerprint included, and the reflog-only commits with their count and
+it, per-kind counts, fingerprint and kinds hash included, and the reflog-only commits with their count and
 list id>?`, with the options `1. Accept losing them` and `2. Keep them`, this session's
 recommendation, `Reversible: no`, `CEO's 1%: yes` and a request for an `Approved by:` field. Its
 way forward is option 2: Step 4 doesn't run, and no removal command is named. It settles only on

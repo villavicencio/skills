@@ -34,20 +34,28 @@ main repo and a linked worktree made here:
      edited in place (same size, every count unchanged), a symlink pointed elsewhere (also to a
      target that differs only by a tab against "?"), a file renamed in its directory, a file with
      a newline in its name edited or renamed to the same name with "?", or a long, repetitive
-     newline name renamed, changes that line's fingerprint and nothing else; a change to the main checkout's copy alone changes no
+     newline name renamed, changes that line's fingerprint and none of its counts; a change to the main checkout's copy alone changes no
      fingerprint
-  n. when hashing fails, in the batch or for one line after another line's succeeded, every
-     fingerprint reads "unknown" and the check is listed as not run
+  n. when hashing fails, in the batch or for a hash after another one succeeded, every
+     fingerprint and kinds hash reads "unknown" and the check is listed as not run
   o. no run leaves a file or folder behind in TMPDIR
   p. a change only to the main checkout's copy of a build-output entry (deleted, then put back
      with other contents) changes the line the recheck compares, the whole build-output line as
      Step 1 printed it, through its per-kind counts, while that line's fingerprint stays the same;
-     the line with its per-kind counts cut off would not change, so the case is not vacuous
+     the line with its per-kind counts and kinds hash cut off would not change, so the case is
+     not vacuous
   q. the prose states the line the recheck compares as Step 1 prints it: every backticked span
      in SKILL.md outside code blocks that looks like a build-output line (its `(any depth):`
      marker, its entry or directory count, or a fingerprint) is a whole Step 1 line, per-kind
-     counts and fingerprint included, there is at least one, and no "without the per-kind
-     counts" remains
+     counts, fingerprint and kinds hash included, there is at least one, and no "without the
+     per-kind counts" remains
+  r. two changes to the main checkout's copies of build-output entries that offset each other
+     change the line the recheck compares: file A in both checkouts with the same contents and
+     file B only in the worktree, then A deleted from the main checkout and a copy of B (the
+     worktree's contents) added there, leave the worktree and its fingerprint as they were, but
+     A is now only here and B is the same; the whole `.venv/` line differs between the runs,
+     through its kinds hash (a hash over each entry's path and kind): the fingerprint stays the
+     same, and the line with its kinds hash cut off would not change, so the case is not vacuous
 
 Step 1 also calls gh and git fetch. A gh shim that always fails keeps the run off the network
 (the block then lists "gh missing" among the checks that did not run, which these checks
@@ -64,7 +72,8 @@ Stdlib only, no network.
 
 Exits non-zero on any failure. The optional path lets you prove the test is load-bearing:
 point it at the pre-change SKILL.md and it fails (the SKILL.md of dv 0.55.0, whose verdict
-left the per-kind counts out, fails q; p checks Step 1's output, which that change did not touch).
+left the per-kind counts out, fails q; p checks Step 1's output, which that change did not touch;
+the SKILL.md of dv 0.63.1, whose Step 1 printed no kinds hash, fails r and every format check).
 """
 
 from __future__ import annotations
@@ -251,11 +260,11 @@ def run_steps(shell: str, path_env: str, block: str, main_files: dict[str, str],
 
 
 BUILD_LINE = re.compile(r"^  (\S+/) \(any depth\): ")
-FINGERPRINT = re.compile(r"; fingerprint ([0-9a-f]{12}|unknown)$")
+FINGERPRINT = re.compile(r"; fingerprint ([0-9a-f]{12}|unknown); kinds hash ([0-9a-f]{12}|unknown)$")
 
 
 def unprinted(sec: list[str]) -> list[str]:
-    """The section with the fingerprint cut off each build-output line."""
+    """The section with the fingerprint and kinds hash cut off each build-output line."""
     return [FINGERPRINT.sub("", l) if BUILD_LINE.match(l) else l for l in sec]
 
 
@@ -269,10 +278,21 @@ def fingerprints(sec: list[str]) -> dict[str, str]:
     return out
 
 
+def kinds_hashes(sec: list[str]) -> dict[str, str]:
+    """Build-output name -> the kinds hash its line prints."""
+    out = {}
+    for l in sec:
+        b, f = BUILD_LINE.match(l), FINGERPRINT.search(l)
+        if b and f:
+            out[b.group(1)] = f.group(2)
+    return out
+
+
 # A whole build-output line as Step 1 prints it, without its two-space indent.
 WHOLE_LINE = re.compile(
     r"\S+/ \(any depth\): \d+ entr(y|ies) in \d+ director(y|ies): \d+ same as the main checkout, "
-    r"\d+ only here, \d+ different, \d+ not examined; fingerprint ([0-9a-f]{12}|unknown)")
+    r"\d+ only here, \d+ different, \d+ not examined; fingerprint ([0-9a-f]{12}|unknown); "
+    r"kinds hash ([0-9a-f]{12}|unknown)")
 PER_KIND = re.compile(r": \d+ same as the main checkout, \d+ only here, \d+ different, "
                       r"\d+ not examined;")
 
@@ -283,9 +303,18 @@ def compared(sec: list[str]) -> dict[str, str]:
     return {b.group(1): l[2:] for l in sec if (b := BUILD_LINE.match(l))}
 
 
+KINDS_HASH = re.compile(r"; kinds hash ([0-9a-f]{12}|unknown)$")
+
+
 def without_per_kind(line: str) -> str:
-    """The line with its per-kind counts cut off, as the verdict named it before dv 0.61.0."""
-    return PER_KIND.sub(";", line)
+    """The line with its per-kind counts and kinds hash cut off, as the verdict named it before
+    dv 0.61.0."""
+    return without_kinds_hash(PER_KIND.sub(";", line))
+
+
+def without_kinds_hash(line: str) -> str:
+    """The line with its kinds hash cut off, as Step 1 printed it before dv 0.69.0."""
+    return KINDS_HASH.sub("", line)
 
 
 # A backticked span that looks like part of a build-output line: its marker, its counts or its
@@ -344,9 +373,11 @@ def scenario(shell: str, awk_label: str, path_env: str, block: str) -> None:
         if sec is None:
             failures.append(f"{tag} {name}: no 'Ignored entries' section in the output\n     {detail}")
             return sec, detail
-        # Every build-output line carries a fingerprint; the checks below compare the rest.
-        check(f"{tag} {name}. every build-output line ends with a 12-digit fingerprint",
-              all(re.search(r"; fingerprint [0-9a-f]{12}$", l) for l in sec if BUILD_LINE.match(l)),
+        # Every build-output line carries a fingerprint and a kinds hash; the checks below
+        # compare the rest.
+        check(f"{tag} {name}. every build-output line ends with a 12-digit fingerprint and kinds hash",
+              all(re.search(r"; fingerprint [0-9a-f]{12}; kinds hash [0-9a-f]{12}$", l)
+                  for l in sec if BUILD_LINE.match(l)),
               detail)
         return unprinted(sec), detail
 
@@ -582,6 +613,43 @@ def scenario(shell: str, awk_label: str, path_env: str, block: str) -> None:
               None not in lines and len({without_per_kind(l) for l in lines}) == 1,
               f"{lines}\n     {p_detail}")
 
+    # r. Two changes to the main checkout's copies that offset each other (VIL-1290): A was the
+    # same and is now only here; B was only here and is now the same. The totals and the
+    # worktree's own entries are as they were, so a line built from totals and a fingerprint of
+    # the worktree's entries alone stays the same. The recheck must still see a change, so the
+    # whole line is compared, not any one field of it; the kinds hash is what changes it.
+    def swap_in_main(main: Path, wt: Path) -> None:
+        delete(".venv/lib/a.py", where="main")(main, wt)
+        edit(".venv/lib/b.py", "only here\n", where="main")(main, wt)
+
+    r_runs = run_steps(
+        shell, path_env, block,
+        {".venv/lib/a.py": "same\n"},
+        {".venv/lib/a.py": "same\n", ".venv/lib/b.py": "only here\n"},
+        steps=(("A deleted from the main checkout, a copy of B added there", swap_in_main),),
+        label=f"{tag} r")
+    r_secs = [sec for sec, _ in r_runs]
+    r_detail = "\n     ".join(d for _, d in r_runs)
+    if any(sec is None for sec in r_secs):
+        failures.append(f"{tag} r: no 'Ignored entries' section in some run\n     {r_detail}")
+    else:
+        r_lines = [compared(sec).get(".venv/") for sec in r_secs]
+        check(f"{tag} r. offsetting changes to the main checkout's copies change the compared "
+              ".venv/ line",
+              None not in r_lines and r_lines[0] != r_lines[1],
+              f"before: {r_lines[0]!r}\n     after:  {r_lines[1]!r}\n     {r_detail}")
+        r_fps = [fingerprints(sec).get(".venv/") for sec in r_secs]
+        check(f"{tag} r. the worktree is as it was, so the fingerprint stays the same",
+              all(fp and re.fullmatch(r"[0-9a-f]{12}", fp) for fp in r_fps) and len(set(r_fps)) == 1,
+              f"{r_fps}\n     {r_detail}")
+        r_khs = [kinds_hashes(sec).get(".venv/") for sec in r_secs]
+        check(f"{tag} r. the kinds hash changes",
+              all(kh and re.fullmatch(r"[0-9a-f]{12}", kh) for kh in r_khs) and len(set(r_khs)) == 2,
+              f"{r_khs}\n     {r_detail}")
+        check(f"{tag} r. without its kinds hash the line would not change (not vacuous)",
+              None not in r_lines and len({without_kinds_hash(l) for l in r_lines}) == 1,
+              f"{r_lines}\n     {r_detail}")
+
 
 def main() -> int:
     skill = Path(sys.argv[1]) if len(sys.argv) > 1 else SKILL_MD
@@ -592,7 +660,7 @@ def main() -> int:
     check("q. SKILL.md gives at least one backticked build-output line", bool(examples))
     for ex in examples:
         check("q. a backticked build-output line in SKILL.md is a whole Step 1 line, per-kind "
-              "counts and fingerprint included", WHOLE_LINE.fullmatch(ex) is not None, ex)
+              "counts, fingerprint and kinds hash included", WHOLE_LINE.fullmatch(ex) is not None, ex)
     check('q. SKILL.md no longer leaves out "the per-kind counts"',
           "without the per-kind counts" not in md)
     if "=== Ignored entries" not in block:
@@ -647,35 +715,44 @@ def main() -> int:
                                    block, {}, {".venv/ordinary.py": "x\n",
                                                "node_modules/a.js": "y\n"},
                                    label=f"[{shell}] failed hashing")
-            check(f"[{shell}] n. failed hashing prints every fingerprint as unknown",
+            check(f"[{shell}] n. failed hashing prints every fingerprint and kinds hash as unknown",
                   sec is not None and fingerprints(sec) == {".venv/": "unknown",
-                                                            "node_modules/": "unknown"}, detail)
+                                                            "node_modules/": "unknown"}
+                  and kinds_hashes(sec) == {".venv/": "unknown", "node_modules/": "unknown"},
+                  detail)
             check(f"[{shell}] n. failed hashing makes safety unconfirmed",
                   "- fingerprinting the build output failed" in detail, detail)
-        # n. The second line's hash fails after the first line's succeeded: both read unknown.
+        # n. One hash fails after an earlier one succeeded: every hash reads unknown. Step 1
+        # hashes each line's fingerprint, then its kinds hash, line by line, so the second call
+        # is the first line's kinds hash and the third is the second line's fingerprint.
         real_git = shutil.which("git") or "git"
-        git_dir = os.path.join(shim_root, "second-hash-fails")
+        git_dir = os.path.join(shim_root, "later-hash-fails")
         os.mkdir(git_dir)
         with open(os.path.join(git_dir, "git"), "w") as f:
             f.write('#!/bin/sh\n'
                     'if [ "$1" = hash-object ] && [ "$2" = --stdin ]; then\n'
                     '  echo x >> "$HASH_CALLS"\n'
-                    '  [ "$(grep -c x "$HASH_CALLS")" -ge 2 ] && exit 1\n'
+                    '  [ "$(grep -c x "$HASH_CALLS")" -ge "$HASH_FAIL_AT" ] && exit 1\n'
                     'fi\n'
                     'exec "$REAL_GIT" "$@"\n')
         os.chmod(os.path.join(git_dir, "git"), 0o755)
-        for shell in shells:
-            calls = os.path.join(shim_root, f"hash-calls-{shell}")
-            sec, detail = run_steps(shell, git_dir + os.pathsep + gh_dir + os.pathsep + base,
-                                    block, {}, {".venv/ordinary.py": "x\n",
-                                                "node_modules/a.js": "y\n"},
-                                    extra_env={"REAL_GIT": real_git, "HASH_CALLS": calls},
-                                    label=f"[{shell}] second line's hash fails")[0]
-            check(f"[{shell}] n. a later line's failed hash makes every fingerprint unknown",
-                  sec is not None and fingerprints(sec) == {".venv/": "unknown",
-                                                            "node_modules/": "unknown"}, detail)
-            check(f"[{shell}] n. a later line's failed hash makes safety unconfirmed",
-                  "- fingerprinting the build output failed" in detail, detail)
+        for fail_at, what in (("2", "the first line's kinds hash"),
+                              ("3", "the second line's fingerprint")):
+            for shell in shells:
+                calls = os.path.join(shim_root, f"hash-calls-{shell}-{fail_at}")
+                sec, detail = run_steps(shell, git_dir + os.pathsep + gh_dir + os.pathsep + base,
+                                        block, {}, {".venv/ordinary.py": "x\n",
+                                                    "node_modules/a.js": "y\n"},
+                                        extra_env={"REAL_GIT": real_git, "HASH_CALLS": calls,
+                                                   "HASH_FAIL_AT": fail_at},
+                                        label=f"[{shell}] {what} fails")[0]
+                check(f"[{shell}] n. {what} failing makes every fingerprint and kinds hash unknown",
+                      sec is not None and fingerprints(sec) == {".venv/": "unknown",
+                                                                "node_modules/": "unknown"}
+                      and kinds_hashes(sec) == {".venv/": "unknown", "node_modules/": "unknown"},
+                      detail)
+                check(f"[{shell}] n. {what} failing makes safety unconfirmed",
+                      "- fingerprinting the build output failed" in detail, detail)
     finally:
         shutil.rmtree(shim_root, ignore_errors=True)
 

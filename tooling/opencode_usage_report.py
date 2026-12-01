@@ -179,6 +179,9 @@ def parse_length(text: str) -> dt.timedelta:
     match = re.fullmatch(r"\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*", text)
     if not match or not any(match.groups()):
         raise ReportError(f"length {text!r} is not like 5h, 6h, 90m or 1h30m")
+    if any(g and len(g.lstrip("0")) > 7 for g in match.groups()):
+        # Checked before int(): Python 3.11+ refuses to convert very long digit strings.
+        raise ReportError(f"length {text[:20]!r}... is longer than 366 days")
     hours, minutes = (int(g) if g else 0 for g in match.groups())
     total = hours * 60 + minutes
     if total <= 0:

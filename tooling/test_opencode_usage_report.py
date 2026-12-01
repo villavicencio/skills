@@ -159,6 +159,7 @@ class WindowTests(FixtureCase):
             (["--tz", "Mars/Olympus_Mons", "--start", "2030-01-15T09:00", "--length", "5h"], "unknown timezone"),
             (["--tz", "UTC", "--start", "yesterday", "--length", "5h"], "not an ISO 8601 time"),
             (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "99999999999999999999h"], "longer than 366 days"),
+            (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "1" + "0" * 5000 + "m"], "longer than 366 days"),
             (["--tz", "UTC", "--start", "2030-01-15T17:00:00.000500", "--length", "5h"], "to the whole second"),
             (["--tz", "UTC", "--start", "2030-01-15T17:00", "--end", "2030-01-15T22:00:00.500"], "to the whole second"),
             (["--tz", "America/Los_Angeles", "--start", "9999-12-31T23:00", "--length", "1h"], "outside the dates"),

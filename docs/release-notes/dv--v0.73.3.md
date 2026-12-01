@@ -20,9 +20,11 @@ died with their sessions. VIL-1387.
   project's docs goes into the skill, `AGENTS.md` or docs through a hire and a pull request; a
   lesson that needs its own work becomes a ticket filed with `dv:ticket` after a duplicate search,
   or a comment on an existing ticket. A ticket is filed without David's yes only where "Filing
-  without my confirmation" allows it (exception (b)); any other is written out as a draft in the
-  highlight, marked "pending your yes", and its id is reported once filed. The ids go in the
-  highlight to David. A lesson that fits none of these is said so and dropped, never left
+  without my confirmation" allows it (exception (b)); for any other the highlight stays one or two
+  lines and says a draft is "pending your yes", naming its title, while the full draft goes to
+  David in a separate message in `dv:ticket`'s draft form (step 6, with its filing question), and
+  its id is reported in a highlight once filed. The ids of filed tickets go in the highlight to
+  David. A lesson that fits none of these is said so and dropped, never left
   unplaced.
 - **`README.md`.** dv's version reads `0.73.3`.
 

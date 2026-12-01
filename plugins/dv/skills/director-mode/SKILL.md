@@ -134,8 +134,10 @@ the two ever disagree, say so to me.
   - A lesson that needs its own work becomes a ticket, filed with `dv:ticket` after a duplicate
     search, or a comment on an existing ticket. A ticket is filed without my yes only where
     "Filing without my confirmation" allows it (exception (b), a closeout item from a note's
-    "NOTICED, NOT FILED" list). Any other is written out as a draft in your highlight, marked
-    "pending your yes", and its id is reported once filed.
+    "NOTICED, NOT FILED" list). For any other, your highlight stays one or two lines
+    and says a draft is "pending your yes", naming its title. The full draft goes to me in a
+    separate message in `dv:ticket`'s draft form (step 6, with its filing question), and its id is
+    reported in a highlight once it is filed.
   - Name the ids in your highlight to me. A lesson that fits none of these is said so in the
     highlight and dropped; never leave one unplaced.
 

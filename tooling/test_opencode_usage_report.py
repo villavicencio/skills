@@ -149,6 +149,11 @@ class WindowTests(FixtureCase):
         r = self.report_json("--tz", "America/Los_Angeles", "--start", "2030-11-03T00:30", "--end", "2030-11-03T01:30-08:00")
         self.assertEqual(r["window"]["length_seconds"], 7200)
 
+    def test_length_allows_unicode_whitespace(self):
+        r = self.report_json("--tz", "UTC", "--start", "2030-01-15T17:00", "--length", "5h" + chr(0x00A0))
+        self.assertEqual(r["window"]["length_seconds"], 18000)
+        self.assertEqual(r["total"], metrics(8, 0, 1260, 19600, 126))
+
     def test_window_input_errors_fail_visibly(self):
         cases = [
             (["--tz", "America/Los_Angeles", "--start", "2030-03-10T02:30", "--length", "5h"], "ambiguous or does not exist"),
@@ -161,6 +166,7 @@ class WindowTests(FixtureCase):
             (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "99999999999999999999h"], "longer than 366 days"),
             (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "1" + "0" * 5000 + "m"], "longer than 366 days"),
             (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", chr(0xFF15) + "h"], "is not like"),
+            (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", chr(0x0665) + "h"], "is not like"),
             (["--tz", "UTC", "--start", "2030-01-15T17:00:00.000500", "--length", "5h"], "to the whole second"),
             (["--tz", "UTC", "--start", "2030-01-15T17:00", "--end", "2030-01-15T22:00:00.500"], "to the whole second"),
             (["--tz", "America/Los_Angeles", "--start", "9999-12-31T23:00", "--length", "1h"], "outside the dates"),

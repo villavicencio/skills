@@ -176,8 +176,8 @@ def _epoch_ms(moment: dt.datetime) -> int:
 
 def parse_length(text: str) -> dt.timedelta:
     """Parse a window length such as `5h`, `6h`, `90m` or `1h30m`."""
-    # re.ASCII: \d would otherwise match any Unicode decimal digit.
-    match = re.fullmatch(r"\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*", text, re.ASCII)
+    # [0-9], not \d: \d would match any Unicode decimal digit. \s stays Unicode-aware.
+    match = re.fullmatch(r"\s*(?:([0-9]+)h)?\s*(?:([0-9]+)m)?\s*", text)
     if not match or not any(match.groups()):
         raise ReportError(f"length {text!r} is not like 5h, 6h, 90m or 1h30m")
     if any(g and len(g.lstrip("0")) > 7 for g in match.groups()):

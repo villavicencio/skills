@@ -33,8 +33,10 @@ What it reads, and nothing else (an SQLite authorizer denies every other table):
 The window is frozen once: a turn counts when its completed time is at or after
 the start and before the end, and every group and total uses that one set of
 turns, each turn once. In-window turns from other providers are left out and
-counted in the notes. The output carries no prompts, responses, tool output,
-titles, directories, chat or message ids, or credentials; chats are labelled
+counted in the notes. Neither the report nor its error messages carry
+prompts, responses, tool output, titles, directories (the store's, or the
+`--db` and `--bakeoff-marker` arguments), chat or message ids, or
+credentials; chats are labelled
 `chat-01`, `chat-02`, ... by rank in this report. Token figures are local
 estimates from the store's counters, never provider quota consumed; provider
 headroom and reset print as `unknown` because nothing here asks the provider.
@@ -85,6 +87,8 @@ REQUIRED_COLUMNS = {
 ALLOWED_TABLES = frozenset({"session_message", "session_v2"})
 UNKNOWN_MODEL = "(no model recorded)"
 DEFAULT_PROVIDER = "opencode-go"
+DEFAULT_BAKEOFF_MARKER = "tools/bakeoff"
+MAX_LENGTH_MINUTES = 366 * 24 * 60
 BASIS = (
     "Token figures are local estimates from the per-turn counters OpenCode "
     "stored, not provider quota consumed."
@@ -172,16 +176,18 @@ def parse_length(text: str) -> dt.timedelta:
     if not match or not any(match.groups()):
         raise ReportError(f"length {text!r} is not like 5h, 6h, 90m or 1h30m")
     hours, minutes = (int(g) if g else 0 for g in match.groups())
-    length = dt.timedelta(hours=hours, minutes=minutes)
-    if length <= dt.timedelta(0):
+    total = hours * 60 + minutes
+    if total <= 0:
         raise ReportError(f"length {text!r} must be positive")
-    return length
+    if total > MAX_LENGTH_MINUTES:
+        raise ReportError(f"length {text!r} is longer than 366 days")
+    return dt.timedelta(minutes=total)
 
 
 def _zone(name: str) -> dt.tzinfo:
     try:
         return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
         raise ReportError(f"unknown timezone {name!r}") from exc
 
 
@@ -209,13 +215,16 @@ def resolve_window(start: str, end: str | None, length: str | None, tz_name: str
     if (end is None) == (length is None):
         raise ReportError("give exactly one of --end or --length")
     tz = _zone(tz_name)
-    start_at = parse_moment(start, tz, "start")
-    if end is not None:
-        end_at = parse_moment(end, tz, "end")
-    else:
-        # Add elapsed time in UTC: adding to local time would follow the wall
-        # clock, giving a 4h or 6h window for --length 5h across a clock change.
-        end_at = (start_at.astimezone(dt.timezone.utc) + parse_length(length)).astimezone(tz)
+    try:
+        start_at = parse_moment(start, tz, "start")
+        if end is not None:
+            end_at = parse_moment(end, tz, "end")
+        else:
+            # Add elapsed time in UTC: adding to local time would follow the wall
+            # clock, giving a 4h or 6h window for --length 5h across a clock change.
+            end_at = (start_at.astimezone(dt.timezone.utc) + parse_length(length)).astimezone(tz)
+    except OverflowError as exc:
+        raise ReportError("the window falls outside the dates this script can represent") from exc
     # Compare instants, not wall-clock times: two times in the same zone compare
     # by local clock, so 01:30 PDT and 01:30 PST would look equal.
     if _epoch_ms(end_at) <= _epoch_ms(start_at):
@@ -237,11 +246,15 @@ def refuse_live_store(db_path: Path, live_dir: Path) -> None:
     db = db_path.resolve()
     live = live_dir.resolve()
     live_db = live / "opencode.db"
-    hard_link = db.is_file() and live_db.is_file() and os.path.samefile(db, live_db)
+    try:
+        hard_link = db.is_file() and live_db.is_file() and os.path.samefile(db, live_db)
+    except OSError as exc:
+        raise ReportError("cannot check whether the --db file is OpenCode's live database") from exc
+    # No path in the message: error output is held to the same redaction as the report.
     if db == live or live in db.parents or hard_link:
         raise ReportError(
-            f"refusing to open a file inside OpenCode's live data directory ({live}); "
-            "copy opencode.db, opencode.db-wal and opencode.db-shm elsewhere and pass the copy"
+            "refusing to open a file inside OpenCode's live data directory, or a hard link to its "
+            "database; copy opencode.db, opencode.db-wal and opencode.db-shm elsewhere and pass the copy"
         )
 
 
@@ -274,7 +287,7 @@ def open_snapshot(
     """Open a snapshot copy read-only, with reads limited to ALLOWED_TABLES."""
     refuse_live_store(db_path, live_dir if live_dir is not None else default_live_dir())
     if not db_path.is_file():
-        raise ReportError(f"no database file at {db_path}")
+        raise ReportError("no database file at the --db path")
     uri = db_path.resolve().as_uri() + "?mode=ro"
     try:
         con = sqlite3.connect(uri, uri=True)
@@ -284,7 +297,7 @@ def open_snapshot(
         con.set_authorizer(_authorizer(read_log))
         con.execute("PRAGMA table_info(session_message)").fetchall()
     except sqlite3.DatabaseError as exc:
-        raise ReportError(f"cannot read {db_path.name} as an SQLite database: {exc}") from exc
+        raise ReportError(f"cannot read the --db file as an SQLite database: {exc}") from exc
     return con
 
 
@@ -540,7 +553,8 @@ def build_report(snapshot: Snapshot, window: Window, top_n: int, bakeoff_marker:
             "cache_read": "$.tokens.cache.read",
             "output": "$.tokens.output",
             "model": "$.model.providerID/$.model.id of each turn",
-            "bakeoff_marker": bakeoff_marker,
+            # A custom marker is the caller's own path fragment, so only the default is shown.
+            "bakeoff_marker": bakeoff_marker if bakeoff_marker == DEFAULT_BAKEOFF_MARKER else "(custom, not shown)",
         },
         "chats": chats,
         "models": models,
@@ -640,7 +654,7 @@ def render_text(report: dict) -> str:
     lines += [
         "Aggregation: turn = " + agg["turn"] + "; chat = " + agg["chat"] + ";",
         f"  fresh input = {agg['fresh_input']}, cache reads = {agg['cache_read']}, output = {agg['output']};",
-        f"  model = {agg['model']}; bake-off = directory has the segments {agg['bakeoff_marker']!r}.",
+        f"  model = {agg['model']}; bake-off = directory has the segments {agg['bakeoff_marker']}.",
     ]
     cov = report["store_coverage"]
     lines.append(
@@ -666,7 +680,7 @@ def run(argv: list[str] | None = None, *, live_dir: Path | None = None) -> str:
     group.add_argument("--end", help="window end (exclusive), ISO 8601")
     group.add_argument("--length", help="window length, e.g. 5h, 6h, 90m")
     parser.add_argument("--top", type=int, default=3, help="N for the top-N cache-read share (default 3)")
-    parser.add_argument("--bakeoff-marker", default="tools/bakeoff", help="directory segments that mark the bake-off cohort")
+    parser.add_argument("--bakeoff-marker", default=DEFAULT_BAKEOFF_MARKER, help="directory segments that mark the bake-off cohort")
     parser.add_argument("--provider", default=DEFAULT_PROVIDER, help=f"$.model.providerID to report (default {DEFAULT_PROVIDER})")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)

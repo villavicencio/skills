@@ -79,9 +79,12 @@ class FixtureCase(unittest.TestCase):
         con.close()
 
     def run_cli(self, *args: str):
+        return self.run_cli_with_db(self.db, *args)
+
+    def run_cli_with_db(self, db: Path, *args: str):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = report.main(["--db", str(self.db), *args])
+            code = report.main(["--db", str(db), *args])
         return code, out.getvalue(), err.getvalue()
 
     def report_json(self, *args: str) -> dict:
@@ -155,6 +158,9 @@ class WindowTests(FixtureCase):
             (["--tz", "America/Los_Angeles", "--start", "2030-01-15T09:00", "--length", "0h"], "must be positive"),
             (["--tz", "Mars/Olympus_Mons", "--start", "2030-01-15T09:00", "--length", "5h"], "unknown timezone"),
             (["--tz", "UTC", "--start", "yesterday", "--length", "5h"], "not an ISO 8601 time"),
+            (["--tz", "UTC", "--start", "2030-01-15T09:00", "--length", "99999999999999999999h"], "longer than 366 days"),
+            (["--tz", "America/Los_Angeles", "--start", "9999-12-31T23:00", "--length", "1h"], "outside the dates"),
+            (["--tz", "Asia/Tokyo", "--start", "0001-01-01T00:00", "--length", "1h"], "outside the dates"),
         ]
         for args, needle in cases:
             with self.subTest(args=args):
@@ -380,6 +386,32 @@ class MissingDataTests(FixtureCase):
 
 
 class SafetyTests(FixtureCase):
+    def test_error_messages_carry_no_paths(self):
+        absent = Path(self.tmp.name) / "SENTINEL-DIR-ab12" / "opencode.db"
+        code, out, err = self.run_cli_with_db(absent, *FIVE_HOURS)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("no database file", err)
+        self.assertNotIn(self.tmp.name, err)
+        self.assertNotIn("SENTINEL", err)
+        live = Path(self.tmp.name) / "SENTINEL-LIVE-cd34" / "opencode"
+        live.mkdir(parents=True)
+        shutil.copy(self.db, live / "opencode.db")
+        with self.assertRaises(report.ReportError) as caught:
+            report.run(["--db", str(live / "opencode.db"), *FIVE_HOURS], live_dir=live)
+        self.assertNotIn(self.tmp.name, str(caught.exception))
+        self.assertNotIn("SENTINEL", str(caught.exception))
+
+    def test_custom_bakeoff_marker_is_not_echoed(self):
+        marker = "/synthetic/work/tools/bakeoff"  # the fixture's own path, given as a marker
+        for fmt in ("text", "json"):
+            with self.subTest(fmt=fmt):
+                code, out, err = self.run_cli(*FIVE_HOURS, "--bakeoff-marker", marker, "--format", fmt)
+                self.assertEqual(code, 0, err)
+                self.assertNotIn("synthetic", out + err)
+                self.assertIn("(custom, not shown)", out)
+        r = self.report_json(*FIVE_HOURS)
+        self.assertEqual(r["aggregation"]["bakeoff_marker"], "tools/bakeoff")
+
     def test_output_is_redacted(self):
         for args in (FIVE_HOURS, SIX_HOURS):
             for fmt in ("text", "json"):
@@ -455,6 +487,27 @@ class SafetyTests(FixtureCase):
             report.run(["--db", str(linked), *FIVE_HOURS], live_dir=live)
         # A copy elsewhere opens.
         self.assertIn("Provider headroom", report.run(["--db", str(self.db), *FIVE_HOURS], live_dir=live))
+
+    def test_copy_taken_while_a_writer_holds_uncheckpointed_wal_data(self):
+        # The documented workflow: copy db, -wal and -shm while OpenCode is writing.
+        live = Path(self.tmp.name) / "live" / "opencode.db"
+        live.parent.mkdir()
+        writer = sqlite3.connect(live)
+        try:
+            writer.execute("PRAGMA journal_mode = WAL")
+            writer.execute("PRAGMA wal_autocheckpoint = 0")
+            writer.executescript(FIXTURE.read_text())
+            writer.commit()
+            wal = live.with_name("opencode.db-wal")
+            self.assertGreater(wal.stat().st_size, 0, "the fixture rows should still be in the WAL")
+            snap = Path(self.tmp.name) / "snap"
+            snap.mkdir()
+            for name in ("opencode.db", "opencode.db-wal", "opencode.db-shm"):
+                shutil.copy(live.with_name(name), snap / name)
+        finally:
+            writer.close()
+        r = json.loads(report.run(["--db", str(snap / "opencode.db"), *FIVE_HOURS, "--format", "json"]))
+        self.assertEqual(r["total"], metrics(8, 0, 1260, 19600, 126))
 
     def test_snapshot_data_is_not_changed(self):
         before = self.db.read_bytes()

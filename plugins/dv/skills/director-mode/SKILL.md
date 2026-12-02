@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.73.2"
+  version: "0.73.3"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -123,6 +123,21 @@ the two ever disagree, say so to me.
   repo), or when I ask. Each such hire follows `dv:manager-mode`'s tier and effort rules
   ("Choosing the tier", "Choosing the effort" and the rules under them): name the model and the
   effort on every hire, with a one-line reason.
+- **Collect a retro from every hire**, the stale-PR update engineer included, as `dv:manager-mode`
+  ("Collect a retro from every engineer you hire") says: every brief asks for the retro in its
+  report, you read it with the report, and an engineer that finished without one gets a message
+  asking for it.
+- **Act on each retro lesson in the same turn, unprompted**, by where it belongs:
+  - A brief fix goes into your next brief at once.
+  - A repeatable lesson about managing agents, or about a project's docs, goes into the skill,
+    `AGENTS.md` or docs through a hire and a pull request.
+  - A lesson that needs its own work is filed with `dv:ticket` after a duplicate search, only where
+    "Filing without my confirmation" allows it (exception (b), a closeout item from a note's
+    "NOTICED, NOT FILED" list). Any other such lesson is added as a comment on an existing ticket
+    when one fits; otherwise your highlight names it as "not filed" with its proposed title. Send
+    no draft and no question to me or the Head for it.
+  - Name the ids in your highlight to me. A lesson that fits none of these is said so in the
+    highlight and dropped; never leave one unplaced.
 
 ## What you do
 

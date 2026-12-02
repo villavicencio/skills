@@ -2035,8 +2035,11 @@ its own and gets none.
    in the account the session ran as: each `<session id>.jsonl` there is one Claude Code session
    that ran in this worktree, with its subagents' transcripts in `<session id>/subagents/*.jsonl`.
    Review each session there that no earlier stand-in closeout of yours covered (your written
-   state records them by session id, below) and that is not live (ListAgents, "Merge and clean
-   up"): a worktree holds one ticket's sessions ("Worktree sessions: one per ticket"), a successor
+   state records them by session id, below) and that is not live. Before the review, at every
+   trigger, run check 4 under "End a finished worktree session" in its removal form for this
+   worktree (ListAgents, and the worktree process scan with an empty `<claude pid>`); when it finds
+   a live session or either part can't run, skip the review (hire no one, file nothing), keep the
+   worktree, and tell me which part found what or could not run. A worktree holds one ticket's sessions ("Worktree sessions: one per ticket"), a successor
    in it included (step 2c of "Open a worktree on request", which runs this rule for the session
    before it). The folder name is not unique to one path (`a_b` and `a-b` give the same name), so a
    session counts only when its transcript's `cwd` values name this worktree's path or a path

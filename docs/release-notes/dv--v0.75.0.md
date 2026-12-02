@@ -29,7 +29,9 @@ asking. VIL-1386.
     `<session id>/subagents/*.jsonl` files under
     `~/.claude/projects/<worktree path with each character other than a letter or digit turned into ->/`;
     each ended session in that worktree (all one ticket's) that no earlier stand-in closeout
-    covered, tracked by session id, and only when its transcript's `cwd` values name the worktree
+    covered, once check 4 in its removal form (ListAgents and the worktree process scan) finds no
+    live session there (when it finds one or can't run, the review is skipped and the worktree
+    kept), tracked by session id, and only when its transcript's `cwd` values name the worktree
     path or a path inside it (the folder name is not unique to one path).
   - A successor launch (step 2c) runs the stand-in closeout for the session that ended before it,
     and launches only after its filing is done, since the successor's own note would later hide

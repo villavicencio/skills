@@ -21,11 +21,13 @@ died with their sessions. VIL-1387.
   lesson that needs its own work becomes a ticket filed with `dv:ticket` after a duplicate search,
   or a comment on an existing ticket. A ticket is filed without David's yes only where "Filing
   without my confirmation" allows it (exception (b)); for any other the highlight stays one or two
-  lines and says a draft is "pending your yes", naming its title, while the full draft goes to
-  David in a separate message in `dv:ticket`'s draft form (step 6, with its filing question), and
-  its id is reported in a highlight once filed. The ids of filed tickets go in the highlight to
-  David. A lesson that fits none of these is said so and dropped, never left
-  unplaced.
+  lines and says a draft is "pending David's yes", naming its title. The full draft, in
+  `dv:ticket`'s draft form (step 6, with its filing question), goes in a separate message: to
+  David when the project has no Head, and to the Head when it has one, as a question marked the
+  CEO's 1% ("The Head and the CEO's 1%"). The ticket is filed only after David's own yes, verified
+  as "An approval travels in its own field" says (the Head may relay it); until then the draft
+  stays pending, and its id goes in a highlight once filed. The ids of filed tickets go in the
+  highlight. A lesson that fits none of these is said so and dropped, never left unplaced.
 - **`README.md`.** dv's version reads `0.73.3`.
 
 Numbering: 0.73.3 is the next patch after 0.73.2.

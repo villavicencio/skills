@@ -18,7 +18,9 @@ asking. VIL-1386.
 - **`dv:director-mode`, new "A stand-in closeout for a session that ended with no note"** (in
   "Take closeout notes"). It runs when the Director takes custody of, or cleans up, a worktree
   whose session has ended and the closeout-note lookup finds no note, before any step that
-  removes or detaches the worktree or its branch. The stale-PR engineer's temporary worktree has
+  removes or detaches the worktree or its branch, and before a successor launch in it. The
+  branch-note lookup can still miss a session with no note in other ways (a renamed branch, a
+  newer note copy for another worktree); those are not covered. The stale-PR engineer's temporary worktree has
   no session and gets none.
   - The Director first establishes the source ticket (the one it opened the worktree for, or the
     `VIL-N` the branch carries; when neither names one, they disagree or it can't be read, the
@@ -26,9 +28,14 @@ asking. VIL-1386.
     to file on his yes). It then picks the transcripts: the `<session id>.jsonl` files and their
     `<session id>/subagents/*.jsonl` files under
     `~/.claude/projects/<worktree path with each character other than a letter or digit turned into ->/`;
-    only the ended session's when its Claude Code session id is known, otherwise each session in
-    that worktree (all one ticket's, none closed out) that no earlier stand-in closeout covered.
-  - The review engineer reads only the files the Director names, lists sizes first, never reads a file whole (it pulls text with `jq` or `python3`), and
+    each ended session in that worktree (all one ticket's) that no earlier stand-in closeout
+    covered, tracked by session id, and only when its transcript's `cwd` values name the worktree
+    path or a path inside it (the folder name is not unique to one path).
+  - A successor launch (step 2c) runs the stand-in closeout for the session that ended before it,
+    and launches only after its filing is done, since the successor's own note would later hide
+    the gap.
+  - The review engineer reads only the files the Director names, checks each transcript's `cwd`
+    first, lists sizes, never reads a file whole (it pulls text with `jq` or `python3`), and
     reports in its final message in at most about 600 words: why the session ended, MergeWren
     churn, engineer retros, what was noticed and not filed, and proposed tickets with evidence,
     each with its session id, then its own retro. A missing or empty transcript folder means no
@@ -50,8 +57,8 @@ asking. VIL-1386.
     that changed.
 - **`dv:director-mode`, the places that meet a session with no note** ("Take closeout notes"
   cleanup and its "NOTICED, NOT FILED" bullet, the `GONE` path in "End a finished worktree
-  session", "No session is live" after a merge, and "Clean up by the global procedure…") point to
-  the new rule.
+  session", "No session is live" after a merge, "Clean up by the global procedure…", and the
+  successor launch, step 2c of "Open a worktree on request") point to the new rule.
 - **`dv:ticket`, "Filing without my confirmation", exception (b).** Also covers a verified
   stand-in closeout finding, with the ended session's ticket as the source and (b)'s project,
   link, milestone and duplicate-search rules. Verified means the fact check confirms, with the

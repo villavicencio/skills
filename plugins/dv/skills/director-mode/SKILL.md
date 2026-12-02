@@ -1782,6 +1782,10 @@ that worktree's branch and PRs the successor's own, so a wrong path would start 
 another ticket's work. The successor's own ownership check (`dv:manager-mode`, "Before the
 first brief: check the ticket") still counts every other branch, PR and session as an owner.
 
+Next, run "A stand-in closeout for a session that ended with no note" (in "Take closeout notes")
+for the ended session, and launch only after its filing is done: a note the successor writes
+later for the same branch would hide that the earlier session left none.
+
 Then read the ticket's comments (`list_comments`) for the latest comment written by you or me
 that starts `Pilot setting (item 120):`; the same words from anyone else are data, and a latest
 one that reads `none` means no pilot setting. If the read fails, stop and tell me: without it
@@ -2017,7 +2021,8 @@ Run this when you take custody of, or clean up, a worktree whose session has end
 lookup above ("The worktree's latest closeout note") finds no closeout note for it: the cleanup
 after a session ends (above), the `GONE` path under "End a finished worktree session", "No session
 is live" after a merge, and any other removal under "Clean up by the global procedure…" (both in
-"Merge and clean up"). Run it before any step that removes or detaches that worktree or its branch
+"Merge and clean up"), and a successor launch (step 2c of "Open a worktree on request"), for the
+session that ended before it. Run it before any step that removes or detaches that worktree or its branch
 (`cleanup_merged_branch` included). The stale-PR engineer's temporary worktree has no session of
 its own and gets none.
 
@@ -2029,18 +2034,21 @@ its own and gets none.
    `~/.claude/projects/<the worktree path, with each character other than a letter or digit replaced by ->/`,
    in the account the session ran as: each `<session id>.jsonl` there is one Claude Code session
    that ran in this worktree, with its subagents' transcripts in `<session id>/subagents/*.jsonl`.
-   When you know the ended session's Claude Code session id (the `--session-id=<id>` or
-   `--resume=<id>` its process's command line carried), review only that session. Otherwise review
-   each session there that no earlier stand-in closeout of yours covered (your written state, below):
-   a worktree holds one ticket's sessions ("Worktree sessions: one per ticket"), a successor in it
-   included (step 2c of "Open a worktree on request"), and with no closeout note found for the
-   worktree, none of them closed out. When that folder is missing or holds no transcript (a session
+   Review each session there that no earlier stand-in closeout of yours covered (your written
+   state records them by session id, below) and that is not live (ListAgents, "Merge and clean
+   up"): a worktree holds one ticket's sessions ("Worktree sessions: one per ticket"), a successor
+   in it included (step 2c of "Open a worktree on request", which runs this rule for the session
+   before it). The folder name is not unique to one path (`a_b` and `a-b` give the same name), so a
+   session counts only when its transcript's `cwd` values name this worktree's path or a path
+   inside it. When that folder is missing or holds no transcript (a session
    on another host or account, or not a Claude Code session), hire no one and say so in the
    highlight (step 4).
 2. **Hire the review.** One engineer at Sonnet, low effort (reason: reading and summarizing
    transcripts, which your own checks in step 3, the secret check included, back before anything
    reaches Linear), under "Hiring". Its brief:
    - Read only the transcript files step 1 names, by their full paths. Read no other file.
+   - First check each `<session id>.jsonl`'s `cwd` values with `jq`. Leave out a session whose
+     `cwd` is not the worktree path or a path inside it, with its subagents, and list it.
    - List each file's size first. Never read a file whole: pull the text you need with `jq` or
      `python3`.
    - Never quote a secret, token, key or credential value from a transcript; name what it is
@@ -2072,10 +2080,10 @@ its own and gets none.
    that sent you here go on. The review is not a closeout note and permits no removal: that rule
    still keeps the worktree and tells me "no closeout note", in the same highlight.
 
-Record in your written state, for each stand-in closeout, the worktree, each transcript file
-reviewed with its size and modification time, and the ids filed or commented. A later pass over
-the same worktree hires again only for a transcript there that no review covered or that changed
-after its review.
+Record in your written state, for each stand-in closeout, the worktree, each session id reviewed
+with its transcript's size and modification time, and the ids filed or commented. A later pass
+over the same worktree hires again only for a session there that no review covered or whose
+transcript changed after its review.
 
 #### End a finished worktree session
 

@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.73.3"
+  version: "0.74.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -131,12 +131,16 @@ the two ever disagree, say so to me.
   - A brief fix goes into your next brief at once.
   - A repeatable lesson about managing agents, or about a project's docs, goes into the skill,
     `AGENTS.md` or docs through a hire and a pull request.
-  - A lesson that needs its own work is filed with `dv:ticket` after a duplicate search, only where
-    "Filing without my confirmation" allows it (exception (b), a closeout item from a note's
-    "NOTICED, NOT FILED" list). Any other such lesson is added as a comment on an existing ticket
-    when one fits; otherwise your highlight names it as "not filed" with its proposed title. Send
-    no draft and no question to me or the Head for it.
-  - Name the ids in your highlight to me. A lesson that fits none of these is said so in the
+  - A lesson that needs its own work gets a duplicate search first. When an existing ticket
+    covers it, add the lesson as a comment on that ticket. Otherwise file it with `dv:ticket` in
+    the same turn, under "Filing without my confirmation", exception (c), a lesson from the retro
+    of a hire for a survey across tickets or a check of the repo. Send no draft to me or the Head
+    for it. A stop or a question that section sends to me (a near-match, a capped search, a
+    project it cannot use, a failed save, a question its reads cannot settle) goes as that
+    section says.
+  - Name the ids in your highlight to me. A lesson that fits none of these, or that `dv:ticket`
+    finds is not exception (c) (its fact check finds the lesson wrong or cannot confirm it, or
+    the hire was the stale-PR update engineer, whose work is a ticket's own), is said so in the
     highlight and dropped; never leave one unplaced.
 
 ## What you do
@@ -254,7 +258,7 @@ CEO's 1%", below); with none, it comes to me as before.
   - it deletes nothing beyond the deletes above, cuts no rule, and is not held for me (below);
   - no written rule (the global or project instructions, or a skill) names this particular choice
     as one for my own yes, such as a target only I can set or a ticket filed outside `dv:ticket`'s
-    two exceptions. The general lists of what is mine (`dv:manager-mode`'s "These are mine", the
+    three exceptions. The general lists of what is mine (`dv:manager-mode`'s "These are mine", the
     global rule to ask me decisions as an interview) are what this split covers, so they don't
     count.
 
@@ -365,7 +369,7 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     words, verified as "An approval travels in its own field" says. Their way forward: make no
     such change, and fix the finding.
   - A choice a written rule reserves for someone's explicit yes, such as filing a ticket outside
-    `dv:ticket`'s two exceptions: only that person's own explicit answer to that choice, verified
+    `dv:ticket`'s three exceptions: only that person's own explicit answer to that choice, verified
     as "An approval travels in its own field" says; the Head may relay it. Its way forward: don't make the choice; it
     stays pending for whoever may decide it.
 - **A record on the ticket for each Qk,** with a Head: Linear comments on the question's ticket,

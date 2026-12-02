@@ -3,8 +3,10 @@
 Minor release. When a worktree session ends with no closeout note, `dv:director-mode` now runs a
 stand-in closeout: before it goes on with the worktree's removal rules, it hires one engineer
 (Sonnet, low effort) to review the transcripts of that worktree's sessions, then files the review's findings in
-the same turn without a yes. `dv:ticket`'s exception (b) is widened to cover those findings. The
-other fourteen skills have no behaviour changes; their version moves to `0.75.0` only because the
+the same turn without a yes. `dv:ticket`'s exception (b) is widened to cover those findings.
+`dv:closeout`'s note now names the session that wrote it, and the Director counts a worktree's
+latest note only when no later session ran in the worktree, so an older session's note never
+stands for a later one that left none. The other thirteen skills have no behaviour changes; their version moves to `0.75.0` only because the
 suite is released as one plugin (and the `VERSION` in `owner_start_check.py`,
 `head_request_check.py` and `head_wait.py` with it).
 
@@ -17,7 +19,8 @@ asking. VIL-1386.
 
 - **`dv:director-mode`, new "A stand-in closeout for a session that ended with no note"** (in
   "Take closeout notes"). It runs when the Director takes custody of, or cleans up, a worktree
-  whose session has ended and the closeout-note lookup finds no note, before any step that
+  whose session has ended and the closeout-note lookup finds no note, or one that "The note's
+  session check" outdates, before any step that
   removes or detaches the worktree or its branch, and before a successor launch in it. The
   branch-note lookup can still miss a session with no note in other ways (a renamed branch, a
   newer note copy for another worktree); those are not covered. The stale-PR engineer's temporary worktree has
@@ -57,6 +60,33 @@ asking. VIL-1386.
     written state records each reviewed transcript's size and modification time and the ids
     filed or commented; a later pass hires again only for a transcript no review covered or one
     that changed.
+- **`dv:director-mode`, new "The note's session check"** (in "Take closeout notes"). Wherever
+  the Director reads a worktree's latest closeout note after its session has ended, the note
+  counts only when this block prints `RESULT: pass`. It reads the note's `Session:` line and
+  lists the `*.jsonl` files in the worktree's transcript folder, reading none of them, and
+  compares each one's modification time with the note's time from its file name. A transcript
+  changed at or after the note, other than the named session's, is a later session: `RESULT:
+  later session` lists it, the note counts as no note (the worktree is kept), and the stand-in
+  closeout reviews the listed sessions. A note with no `Session:` line (written before 0.75.0) or
+  `Session: unknown` counts only when exactly one transcript changed at or after it and that
+  file was created before the note, since its own session can't be told apart; a file created
+  after the note, or two or more changed, are all later. `RESULT: cannot run` (no transcript
+  folder, the named session with no transcript there, nothing changed after a note with no
+  session named, no file creation time on the system for that case (Linux), a bad file name,
+  header or Session value, a symlinked entry) makes it a note the Director can't read: the
+  worktree is kept and the stand-in closeout still runs. Known limits: the check sees only Claude
+  Code transcripts of the Director's account on its host, so a later Codex, other-account or
+  other-host session is not seen, and a note written by such a session can't pass (kept for
+  David); a resumed note's own session (`--resume`) counts as that session; an engineer session
+  that writes to its top-level transcript after the Manager's note outdates the note, which keeps
+  the worktree; and if `CLAUDE_CODE_SESSION_ID` does not change across `/clear` (not verified),
+  the session after the clear is listed as later, which also keeps the worktree.
+- **`dv:closeout`, Step 3.** The note's second line is `Session: <id>`, the value of
+  `CLAUDE_CODE_SESSION_ID` in the closing session (set by Claude Code for its Bash tool; observed
+  in 2.1.332), or `unknown`.
+- **`tooling/evals/test_director_note_session.py`.** Runs the shipped block on fixtures: the
+  older-note case (a later session with no note gives `RESULT: later session`), a note that
+  counts, notes with no session named, each cannot-run case, and the note's own second.
 - **`dv:director-mode`, the places that meet a session with no note** ("Take closeout notes"
   cleanup and its "NOTICED, NOT FILED" bullet, the `GONE` path in "End a finished worktree
   session", "No session is live" after a merge, "Clean up by the global procedure…", and the
@@ -70,7 +100,8 @@ asking. VIL-1386.
   confirm, is not filed. The frontmatter description, File step 2b's milestone note, step
   6's list of exceptions, "Project and link" and the Rules bullet say the same.
 - **`plugin.json` description.** The `dv:ticket` clause names the stand-in closeout finding.
-- **`README.md`.** The `dv:ticket` and `dv:director-mode` entries name the stand-in closeout;
-  dv's version reads `0.75.0`.
+- **`README.md`.** The `dv:ticket` and `dv:director-mode` entries name the stand-in closeout and
+  the note's session check, the `dv:closeout` entry the `Session:` line; dv's version reads
+  `0.75.0`.
 
 Numbering: 0.75.0 is the next minor after 0.74.0, the highest dv version on main.

@@ -2000,7 +2000,11 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   this worktree; a first line that is not a `CLOSEOUT NOTE` header makes it a note you can't read.
   A note this lookup can't find counts as no note, so the worktree is kept: one saved before the
   branch was renamed or HEAD detached, or one hidden by a newer copy for another worktree on the
-  same branch.
+  same branch. Wherever this text reads the worktree's latest closeout note after its session has
+  ended, the note it finds counts only when "The note's session check" (below) prints `RESULT:
+  pass`: on `RESULT: later session` there is no closeout note for the worktree (it is kept, and
+  the stand-in closeout below runs for the sessions it lists), and on `RESULT: cannot run` it is
+  a note you can't read (it is kept, and the stand-in closeout below still runs).
 - A session you started supervised (step 2a of "Open a worktree on request") you don't ask me to
   close: "End a finished worktree session" releases its chat through Orca once the checks there
   pass, and falls back to me when one fails or the release's outcome can't be confirmed. A
@@ -2010,6 +2014,87 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
 - Report the cleanup as a highlight: what was removed, and what the procedure kept and why.
 - Then run the seam check above.
 
+#### The note's session check
+
+A worktree can hold more than one session on its ticket (a successor after an earlier one,
+step 2c of "Open a worktree on request"), and the lookup above finds the newest note for the
+branch, whoever wrote it. So an older session's note could stand for a later session that ended
+with no note of its own. Each note's second line, `Session: <id>`, names the Claude Code session
+that wrote it (`dv:closeout`, "The Session line"); a note written before that line existed, or
+one whose line reads `unknown`, names none. Run the block below with the worktree path and the
+path of the note the lookup found. It reads no transcript's contents: it lists the `*.jsonl`
+files in the worktree's transcript folder (see "The transcript test") and compares each one's
+modification time with the note's time, from its file name. A transcript changed at or after the
+note, other than the note's own session's, is a later session. With no session named, the note's
+own session can't be told apart, so one transcript changed at or after the note counts as its
+own only when the file was created before the note (it is later otherwise), and two or more all
+count as later; none changed then, a system that gives no file creation time for that one, a
+missing folder, the named session with no transcript there, or a note that is not a `CLOSEOUT
+NOTE` makes the check unable to run. It sees only Claude Code transcripts of this account on this
+host: a later session that left none here (Codex, another account or host) is not seen, and a
+resumed note's own session (`--resume`) counts as that session. Write each value on its own line
+as it is, with no quotes or escapes; if a value has a line break in it, don't run the block: the
+check can't run.
+
+```bash
+{ IFS= read -r W; IFS= read -r N; } <<'VALUES'
+<worktree path>
+<note path>
+VALUES
+python3 -I - "$W" "$N" <<'PY'
+import datetime, os, re, stat, sys
+W, N = sys.argv[1:3]
+UTC = datetime.timezone.utc
+def stop(why):
+    print("RESULT: cannot run (%s)" % why); sys.exit(2)
+if not W.startswith("/"): stop("the worktree path is not absolute")
+m = re.fullmatch(r".+\.(\d{8}T\d{6}Z)(?:-[0-9]+)?\.txt", os.path.basename(N))
+if not m: stop("the note's file name has no YYYYMMDDTHHMMSSZ time")
+try: note = datetime.datetime.strptime(m.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).timestamp()
+except ValueError: stop("the note's file name has no valid time")
+try:
+    with open(N, encoding="utf-8") as f: head = [f.readline().rstrip("\n") for _ in range(2)]
+except (OSError, UnicodeError) as e: stop("can't read the note: %s" % e.__class__.__name__)
+if not head[0].startswith("CLOSEOUT NOTE from "): stop("the note's first line is not a CLOSEOUT NOTE header")
+S = None
+if head[1].startswith("Session: "):
+    v = head[1][len("Session: "):]
+    if v != "unknown":
+        if not re.fullmatch(r"[A-Za-z0-9-]+", v): stop("the note's Session line is not a session id or unknown")
+        S = v
+D = os.path.join(os.path.expanduser("~"), ".claude", "projects",
+                 re.sub(r"[^A-Za-z0-9]", "-", W.rstrip("/") or "/"))
+try: names = sorted(e for e in os.listdir(D) if e.endswith(".jsonl"))
+except OSError as e: stop("can't list the transcript folder %s: %s" % (D, e.__class__.__name__))
+later = []
+for e in names:
+    try: st = os.lstat(os.path.join(D, e))
+    except OSError as x: stop("can't read %s: %s" % (e, x.__class__.__name__))
+    if not stat.S_ISREG(st.st_mode): stop("%s is not a regular file" % e)
+    if st.st_mtime >= note: later.append((e[:-len(".jsonl")], st.st_mtime, st))
+if S is not None:
+    if S + ".jsonl" not in names: stop("the note's session %s has no transcript in %s" % (S, D))
+    others = [x for x in later if x[0] != S]
+else:
+    if not later: stop("no transcript in %s changed at or after the note, so its session can't be found" % D)
+    born = getattr(later[0][2], "st_birthtime", None)
+    if len(later) == 1 and born is None: stop("this system gives no file creation time, so the note's session can't be told apart")
+    others = later if len(later) > 1 or born >= note else []
+print("SESSION", S or "unknown")
+for s, t, _ in others:
+    print("LATER", s, datetime.datetime.fromtimestamp(t, UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+if others: print("RESULT: later session"); sys.exit(1)
+print("RESULT: pass")
+PY
+```
+
+`RESULT: pass` (exit 0): no later session, so the note counts for the worktree. `RESULT: later
+session` (exit 1): each `LATER` line is a session that ran in the worktree after the note and
+left no note of its own; the note counts as no closeout note for the worktree. `RESULT: cannot
+run` (exit 2), or output with no `RESULT:` line, makes it a note you can't read, and the stand-in
+closeout still runs. Either way it
+never permits a removal: only `RESULT: pass` lets the rules above go on with the note.
+
 #### A stand-in closeout for a session that ended with no note
 
 A worktree session that ends without `dv:closeout` leaves no note, so what it noticed and did not
@@ -2018,7 +2103,9 @@ Why: on 2026-12-01 the lessons of two such sessions were filed only because I as
 transcript review (VIL-1386).
 
 Run this when you take custody of, or clean up, a worktree whose session has ended and the
-lookup above ("The worktree's latest closeout note") finds no closeout note for it: the cleanup
+lookup above ("The worktree's latest closeout note") finds no closeout note for it, or finds one
+that "The note's session check" doesn't let count (`RESULT: later session` or `RESULT: cannot
+run`): the cleanup
 after a session ends (above), the `GONE` path under "End a finished worktree session", "No session
 is live" after a merge, and any other removal under "Clean up by the global procedure…" (both in
 "Merge and clean up"), and a successor launch (step 2c of "Open a worktree on request"), for the
@@ -2035,7 +2122,9 @@ its own and gets none.
    in the account the session ran as: each `<session id>.jsonl` there is one Claude Code session
    that ran in this worktree, with its subagents' transcripts in `<session id>/subagents/*.jsonl`.
    Review each session there that no earlier stand-in closeout of yours covered (your written
-   state records them by session id, below) and that is not live. Before the review, at every
+   state records them by session id, below) and that is not live; after `RESULT: later session`,
+   only the sessions it listed as `LATER`, and otherwise (no note, `RESULT: cannot run`, or step
+   2c) every one. Before the review, at every
    trigger, run check 4 under "End a finished worktree session" in its removal form for this
    worktree (ListAgents, and the worktree process scan with an empty `<claude pid>`); when it finds
    a live session or either part can't run, skip the review (hire no one, file nothing), keep the

@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.74.0"
+  version: "0.75.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -1942,7 +1942,9 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   note).
 - File each item under
   "NOTICED, NOT FILED" with `dv:ticket`, under its exception (b) ("Filing without my
-  confirmation"), and name the new ids in your reply to me.
+  confirmation"), and name the new ids in your reply to me. A session that ended with no note gets
+  a stand-in closeout instead, whose findings (b) covers too ("A stand-in closeout for a session
+  that ended with no note", below).
 - Reply to a SendMessage note with one line saying you received it (with a Head, the
   acknowledgement below; with no Head, followed by a `Confirmed` line for each open decision
   whose closing record you confirm, below), sent to the note's `from` address with `notify_when_idle: true` (check
@@ -1980,6 +1982,8 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   differs or can't run), keep the worktree and its branch, remove nothing, and tell me as a
   highlight: the worktree folder, the note's path and its Worktree line word for word (the
   verdict and its reason), or that there is no note, and what the recheck found when it failed.
+  When there is no note, first run "A stand-in closeout for a session that ended with no note"
+  (below), and tell me in its highlight.
   The note can keep a worktree; it never permits a removal. You never signal or stop a session's
   process.
   The worktree's latest closeout note is the newest copy saved for its branch under
@@ -2001,6 +2005,62 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   act, and you act on it with the idle notice.
 - Report the cleanup as a highlight: what was removed, and what the procedure kept and why.
 - Then run the seam check above.
+
+#### A stand-in closeout for a session that ended with no note
+
+A worktree session that ends without `dv:closeout` leaves no note, so what it noticed and did not
+file, its engineers' retros and its MergeWren churn are lost unless someone reads its transcripts.
+Why: on 2026-12-01 the lessons of two such sessions were filed only because I asked for a
+transcript review (VIL-1386).
+
+Run this when you take custody of, or clean up, a worktree whose session has ended and the
+lookup above ("The worktree's latest closeout note") finds no closeout note for it: the cleanup
+after a session ends (above), the `GONE` path under "End a finished worktree session", "No session
+is live" after a merge, and any other removal under "Clean up by the global procedure…" (both in
+"Merge and clean up"). Run it before any step that removes or detaches that worktree or its branch
+(`cleanup_merged_branch` included). The stale-PR engineer's temporary worktree has no session of
+its own and gets none.
+
+1. **Hire the review.** One engineer at Sonnet, low effort (reason: reading and summarizing
+   transcripts, which your own checks, the secret check in step 2 included, back before anything
+   is filed), under "Hiring". Its
+   brief:
+   - Read only that session's transcripts: the `*.jsonl` files in
+     `~/.claude/projects/<the worktree path, with each character other than a letter or digit replaced by ->/`
+     and the `<session id>/subagents/*.jsonl` files under it, in the account the session ran as.
+     Read no other file.
+   - List each file's size first. Never read a file whole: pull the text you need with `jq` or
+     `python3`.
+   - Never quote a secret, token, key or credential value from a transcript; name what it is
+     instead (for example "a Linear API key").
+   - Report in your final message, not in a file, in at most about 600 words: why the session
+     ended; its MergeWren churn; its engineers' retros; what it noticed and did not file; and
+     proposed tickets, each with its evidence (the transcript file and what it shows); then your
+     own retro, as "Hiring" asks of every hire.
+
+   When that folder is missing or holds no transcript (a session on another host or account, or
+   not a Claude Code session), hire no one and say so in the highlight (step 3).
+2. **File each finding in the same turn, unprompted.** A finding is each proposed ticket, and each
+   noticed-not-filed item or lesson from the ended session's engineers' retros that needs its own
+   work. The reviewer's own retro goes as "Hiring" says. Its source
+   ticket is the ended session's ticket: the one you opened the worktree for, or the `VIL-N` its
+   branch name carries. Search for a duplicate first. When an existing ticket covers the finding,
+   add the evidence as a comment there. Otherwise file it with `dv:ticket` under "Filing without
+   my confirmation", exception (b), as a stand-in closeout finding. Send no draft to me or the
+   Head for it, and never wait to be asked; a stop or a question that section sends to me goes
+   as it says. When no ticket can be told, the two disagree, or the source ticket can't be read,
+   (b) does not apply: bring the findings to me in the highlight, to file as usual on my yes.
+   Never quote a secret in Linear or in a highlight: check each finding's evidence before you
+   file it or comment, file no finding and post no comment whose evidence quotes a secret,
+   token, key or credential value, and name what it is instead.
+3. **Then the highlight, then the removal rule.** Name the new ids and the comments in your
+   highlight, with each finding not filed and why. Only after the filing is done does the rule
+   that sent you here go on. The review is not a closeout note and permits no removal: that rule
+   still keeps the worktree and tells me "no closeout note", in the same highlight.
+
+Run it once per ended session: record in your written state the worktree, the transcript files
+reviewed and the ids filed, and don't hire again for that worktree unless one of its transcripts
+changed after the review.
 
 #### End a finished worktree session
 
@@ -2027,7 +2087,8 @@ names; a note with no `from` address ends nothing) in place of both pids. If it 
 check 1's verdict rule to the worktree's latest closeout note and then run the closeout recheck
 (below) against that note, as "Take closeout notes" says for a session that has ended. When the
 note fails the rule, there is no note you can read, or the recheck differs or can't run, keep the
-worktree and tell me why, as "Take closeout notes" says; when both pass, remove the worktree by the global
+worktree and tell me why, as "Take closeout notes" says (with no note, after "A stand-in closeout
+for a session that ended with no note"); when both pass, remove the worktree by the global
 procedure with check 4 in its removal form. If it doesn't print `GONE`, run checks 1, 3 and 4,
 then "Before asking me to close it", then "Asking me to close it".
 
@@ -2997,7 +3058,9 @@ session never does.
     fails the rule, the recheck differs or can't run, there is no note, or its latest copy or
     `<git-common-dir>/closeouts/` can't be read, keep the worktree and its branch (skip
     `cleanup_merged_branch` for that branch) and tell me as "Take closeout notes" says: the
-    folder, and the note's path and Worktree line, or "no closeout note". When no worktree has
+    folder, and the note's path and Worktree line, or "no closeout note". With no note, first
+    run "A stand-in closeout for a session that ended with no note" (in "Take closeout notes").
+    When no worktree has
     the branch checked out, clean up the branch by the global procedure (the bullet "Clean up by the
     global procedure…" below). For a stale-PR
     repair, also consider only the exact temporary path and full HEAD the engineer handed back.
@@ -3027,7 +3090,9 @@ session never does.
   same bullets, the stale-PR engineer's temporary worktree included; before such a removal of a
   worktree, read that worktree's latest closeout note and remove or keep it as "No session is live"
   after the merge says, keeping one with no note, unless it is the stale-PR temporary worktree
-  identified there by its exact path and full HEAD. The procedure keeps what
+  identified there by its exact path and full HEAD. For one with no note whose session has ended,
+  first run "A stand-in closeout for a session that ended with no note" (in "Take closeout
+  notes"). The procedure keeps what
   fails a check or cannot be checked; tell me what it kept and why. For its "no other session
   still in it", which names no command, run check 4 under "End a finished worktree session"
   in its removal form: ListAgents lists no live session for the worktree (the test above), and

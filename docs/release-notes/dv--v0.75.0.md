@@ -1,0 +1,57 @@
+# dv — v0.75.0
+
+Minor release. When a worktree session ends with no closeout note, `dv:director-mode` now runs a
+stand-in closeout: before it goes on with the worktree's removal rules, it hires one engineer
+(Sonnet, low effort) to review that session's transcripts, then files the review's findings in
+the same turn without a yes. `dv:ticket`'s exception (b) is widened to cover those findings. The
+other fourteen skills have no behaviour changes; their version moves to `0.75.0` only because the
+suite is released as one plugin (and the `VERSION` in `owner_start_check.py`,
+`head_request_check.py` and `head_wait.py` with it).
+
+Why: a Manager session that ends without `dv:closeout` leaves nothing that reports what it noticed
+and didn't file, its engineers' retros or its MergeWren churn. On 2026-12-01 two such sessions'
+lessons were filed only because David asked for a transcript review; he wants it done without
+asking. VIL-1386.
+
+## Changed
+
+- **`dv:director-mode`, new "A stand-in closeout for a session that ended with no note"** (in
+  "Take closeout notes"). It runs when the Director takes custody of, or cleans up, a worktree
+  whose session has ended and the closeout-note lookup finds no note, before any step that
+  removes or detaches the worktree or its branch. The stale-PR engineer's temporary worktree has
+  no session and gets none.
+  - The review engineer reads only that session's `*.jsonl` transcripts and their
+    `<session id>/subagents/*.jsonl` files under
+    `~/.claude/projects/<worktree path with each character other than a letter or digit turned into ->/`,
+    lists sizes first, never reads a file whole (it pulls text with `jq` or `python3`), and
+    reports in its final message in at most about 600 words: why the session ended, MergeWren
+    churn, engineer retros, what was noticed and not filed, and proposed tickets with evidence,
+    then its own retro. A missing or empty transcript folder means no hire, said in the highlight.
+  - Secrets: the brief says never quote a secret, token, key or credential value from a
+    transcript and name what it is instead; the Director files no finding and posts no comment
+    (and relays nothing in a highlight) whose evidence quotes one.
+  - The Director searches for a duplicate first and comments the evidence on an existing ticket
+    that covers the finding; otherwise it files the finding with `dv:ticket` under exception (b),
+    with the ended session's ticket as the source. It names the new ids in its highlight. When no
+    source ticket can be told or read, the findings go to David in the highlight, to file on his
+    yes. The reviewer's own retro goes by "Hiring".
+  - The review is not a closeout note and permits no removal: the existing rules still keep a
+    worktree with no note, and say so in the same highlight, after the filing is done. It runs
+    once per ended session unless a transcript changes later.
+- **`dv:director-mode`, the places that meet a session with no note** ("Take closeout notes"
+  cleanup and its "NOTICED, NOT FILED" bullet, the `GONE` path in "End a finished worktree
+  session", "No session is live" after a merge, and "Clean up by the global procedure…") point to
+  the new rule.
+- **`dv:ticket`, "Filing without my confirmation", exception (b).** Also covers a verified
+  stand-in closeout finding, with the ended session's ticket as the source and (b)'s project,
+  link, milestone and duplicate-search rules. Verified means the fact check confirms, with the
+  filing session's own reads, each fact about the repo, a ticket, a PR or another system the
+  finding rests on; what the ended session did or said is the review's evidence, cited by
+  transcript file and filed as reported. A finding the fact check finds wrong, or cannot
+  confirm, is not filed. The frontmatter description, File step 2b's milestone note, step
+  6's list of exceptions, "Project and link" and the Rules bullet say the same.
+- **`plugin.json` description.** The `dv:ticket` clause names the stand-in closeout finding.
+- **`README.md`.** The `dv:ticket` and `dv:director-mode` entries name the stand-in closeout;
+  dv's version reads `0.75.0`.
+
+Numbering: 0.75.0 is the next minor after 0.74.0, the highest dv version on main.

@@ -2021,46 +2021,61 @@ is live" after a merge, and any other removal under "Clean up by the global proc
 (`cleanup_merged_branch` included). The stale-PR engineer's temporary worktree has no session of
 its own and gets none.
 
-1. **Hire the review.** One engineer at Sonnet, low effort (reason: reading and summarizing
-   transcripts, which your own checks, the secret check in step 2 included, back before anything
-   is filed), under "Hiring". Its
-   brief:
-   - Read only that session's transcripts: the `*.jsonl` files in
-     `~/.claude/projects/<the worktree path, with each character other than a letter or digit replaced by ->/`
-     and the `<session id>/subagents/*.jsonl` files under it, in the account the session ran as.
-     Read no other file.
+1. **Pick the source ticket and the transcripts.** The source ticket is the ended session's
+   ticket: the one you opened the worktree for, or the `VIL-N` its branch name carries. When
+   neither names one, the two disagree, or it can't be read, (b) does not apply: still run the
+   review, but make no Linear write for it, and bring its findings to me in the highlight, to file
+   as usual on my yes. The transcripts are in
+   `~/.claude/projects/<the worktree path, with each character other than a letter or digit replaced by ->/`,
+   in the account the session ran as: each `<session id>.jsonl` there is one Claude Code session
+   that ran in this worktree, with its subagents' transcripts in `<session id>/subagents/*.jsonl`.
+   When you know the ended session's Claude Code session id (the `--session-id=<id>` or
+   `--resume=<id>` its process's command line carried), review only that session. Otherwise review
+   each session there that no earlier stand-in closeout of yours covered (your written state, below):
+   a worktree holds one ticket's sessions ("Worktree sessions: one per ticket"), a successor in it
+   included (step 2c of "Open a worktree on request"), and with no closeout note found for the
+   worktree, none of them closed out. When that folder is missing or holds no transcript (a session
+   on another host or account, or not a Claude Code session), hire no one and say so in the
+   highlight (step 4).
+2. **Hire the review.** One engineer at Sonnet, low effort (reason: reading and summarizing
+   transcripts, which your own checks in step 3, the secret check included, back before anything
+   reaches Linear), under "Hiring". Its brief:
+   - Read only the transcript files step 1 names, by their full paths. Read no other file.
    - List each file's size first. Never read a file whole: pull the text you need with `jq` or
      `python3`.
    - Never quote a secret, token, key or credential value from a transcript; name what it is
      instead (for example "a Linear API key").
    - Report in your final message, not in a file, in at most about 600 words: why the session
      ended; its MergeWren churn; its engineers' retros; what it noticed and did not file; and
-     proposed tickets, each with its evidence (the transcript file and what it shows); then your
-     own retro, as "Hiring" asks of every hire.
-
-   When that folder is missing or holds no transcript (a session on another host or account, or
-   not a Claude Code session), hire no one and say so in the highlight (step 3).
-2. **File each finding in the same turn, unprompted.** A finding is each proposed ticket, and each
+     proposed tickets, each with its evidence (the session id, the transcript file and what it
+     shows); then your own retro, as "Hiring" asks of every hire.
+3. **File each finding in the same turn, unprompted.** A finding is each proposed ticket, and each
    noticed-not-filed item or lesson from the ended session's engineers' retros that needs its own
-   work. The reviewer's own retro goes as "Hiring" says. Its source
-   ticket is the ended session's ticket: the one you opened the worktree for, or the `VIL-N` its
-   branch name carries. Search for a duplicate first. When an existing ticket covers the finding,
-   add the evidence as a comment there. Otherwise file it with `dv:ticket` under "Filing without
-   my confirmation", exception (b), as a stand-in closeout finding. Send no draft to me or the
-   Head for it, and never wait to be asked; a stop or a question that section sends to me goes
-   as it says. When no ticket can be told, the two disagree, or the source ticket can't be read,
-   (b) does not apply: bring the findings to me in the highlight, to file as usual on my yes.
-   Never quote a secret in Linear or in a highlight: check each finding's evidence before you
-   file it or comment, file no finding and post no comment whose evidence quotes a secret,
-   token, key or credential value, and name what it is instead.
-3. **Then the highlight, then the removal rule.** Name the new ids and the comments in your
+   work. The reviewer's own retro goes as "Hiring" says. Before any Linear write for a finding, in
+   this order:
+   - Run `dv:ticket`'s fact check (File step 5) on each fact about the repo, a ticket, a PR or
+     another system that the finding rests on, as its exception (b) says. A finding the check
+     finds wrong, or cannot confirm, gets no comment and no ticket: name it in the highlight with
+     why.
+   - Never quote a secret in Linear or in a highlight: file no finding and post no comment whose
+     evidence quotes a secret, token, key or credential value; name what it is instead.
+   - Skip a finding already filed or commented by an earlier stand-in closeout of yours (the ids
+     in your written state, and the comments already on those tickets).
+   - Search for a duplicate. When an existing ticket covers the finding, add the evidence as a
+     comment there. Otherwise file it with `dv:ticket` under "Filing without my confirmation",
+     exception (b), as a stand-in closeout finding.
+
+   Send no draft to me or the Head for it, and never wait to be asked; a stop or a question that
+   section sends to me goes as it says.
+4. **Then the highlight, then the removal rule.** Name the new ids and the comments in your
    highlight, with each finding not filed and why. Only after the filing is done does the rule
    that sent you here go on. The review is not a closeout note and permits no removal: that rule
    still keeps the worktree and tells me "no closeout note", in the same highlight.
 
-Run it once per ended session: record in your written state the worktree, the transcript files
-reviewed and the ids filed, and don't hire again for that worktree unless one of its transcripts
-changed after the review.
+Record in your written state, for each stand-in closeout, the worktree, each transcript file
+reviewed with its size and modification time, and the ids filed or commented. A later pass over
+the same worktree hires again only for a transcript there that no review covered or that changed
+after its review.
 
 #### End a finished worktree session
 

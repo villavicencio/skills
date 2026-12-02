@@ -131,16 +131,11 @@ the two ever disagree, say so to me.
   - A brief fix goes into your next brief at once.
   - A repeatable lesson about managing agents, or about a project's docs, goes into the skill,
     `AGENTS.md` or docs through a hire and a pull request.
-  - A lesson that needs its own work becomes a ticket, filed with `dv:ticket` after a duplicate
-    search, or a comment on an existing ticket. A ticket is filed without my yes only where
+  - A lesson that needs its own work is filed with `dv:ticket` after a duplicate search, only where
     "Filing without my confirmation" allows it (exception (b), a closeout item from a note's
-    "NOTICED, NOT FILED" list). For any other, your highlight stays one or two lines
-    and says a draft is "pending your yes", naming its title. The full draft, in `dv:ticket`'s
-    draft form (step 6, with its filing question), goes in a separate message: to me when there is
-    no Head, and to the Head when there is one, as "The Head and the CEO's 1%" says, as a question
-    marked the CEO's 1% (it is a choice reserved for my explicit yes). File it only after my own
-    yes, verified as "An approval travels in its own field" says; with a Head he may relay it.
-    Until then the draft stays pending. Report its id in a highlight once it is filed.
+    "NOTICED, NOT FILED" list). Any other such lesson is added as a comment on an existing ticket
+    when one fits; otherwise your highlight names it as "not filed" with its proposed title. Send
+    no draft and no question to me or the Head for it.
   - Name the ids in your highlight to me. A lesson that fits none of these is said so in the
     highlight and dropped; never leave one unplaced.
 

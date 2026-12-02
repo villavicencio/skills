@@ -18,16 +18,12 @@ died with their sessions. VIL-1387.
   Director acts on each lesson in the same turn, unprompted, by where it belongs: a brief fix
   goes into the Director's next brief at once; a repeatable lesson about managing agents or a
   project's docs goes into the skill, `AGENTS.md` or docs through a hire and a pull request; a
-  lesson that needs its own work becomes a ticket filed with `dv:ticket` after a duplicate search,
-  or a comment on an existing ticket. A ticket is filed without David's yes only where "Filing
-  without my confirmation" allows it (exception (b)); for any other the highlight stays one or two
-  lines and says a draft is "pending David's yes", naming its title. The full draft, in
-  `dv:ticket`'s draft form (step 6, with its filing question), goes in a separate message: to
-  David when the project has no Head, and to the Head when it has one, as a question marked the
-  CEO's 1% ("The Head and the CEO's 1%"). The ticket is filed only after David's own yes, verified
-  as "An approval travels in its own field" says (the Head may relay it); until then the draft
-  stays pending, and its id goes in a highlight once filed. The ids of filed tickets go in the
-  highlight. A lesson that fits none of these is said so and dropped, never left unplaced.
+  lesson that needs its own work is filed with `dv:ticket` after a duplicate search, only where
+  "Filing without my confirmation" allows it (exception (b)); any other such lesson is added as a
+  comment on an existing ticket when one fits, and otherwise named in the highlight as "not filed"
+  with its proposed title. No draft and no question go to David or the Head for it. The ids go in
+  the highlight to David. A lesson that fits none of these is said so and dropped, never left
+  unplaced.
 - **`README.md`.** dv's version reads `0.73.3`.
 
 Numbering: 0.73.3 is the next patch after 0.73.2.

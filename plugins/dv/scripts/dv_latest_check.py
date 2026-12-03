@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """dv-latest-check: is the dv this skill was loaded from the latest stable dv release?
 
-    python3 -I dv_latest_check.py <skill base directory>
+    python3 -I dv_latest_check.py <skill base directory> [--pr <number>]
 
 Every dv skill runs this as its first step, passing the directory the client gave when it loaded
 the skill (Claude Code: "Base directory for this skill: ..."; Codex: the directory of the SKILL.md
@@ -25,18 +25,38 @@ it read). It reads three versions:
              version directory in <home>/plugins/cache/<marketplace>/dv/. A development copy:
              unknown.
 
+--pr <number> names the session's own PR in villavicencio/skills (which sessions may pass it is
+the skill's first step's rule; this check can't tell who merged). It is read only when the loaded
+version is behind the latest release.
+
 The first printed line starts with the outcome, and the exit code matches it:
 
   dv-latest-check: current ...        exit 0  go on
+  dv-latest-check: patch-behind ...   exit 3  go on up to the next seam, then reload: the
+                                              loaded version is among the releases read and
+                                              the latest release has its major and minor and a
+                                              higher patch (names loaded, latest and installed)
+  dv-latest-check: own-release ...    exit 4  go on up to the next seam, then reload: with
+                                              --pr, the loaded version is among the releases
+                                              read, no release lies between it and the latest,
+                                              the PR is merged, the latest release's tag is a
+                                              plain tag on its merge commit, and dv's version
+                                              at that commit's first parent (main just before
+                                              the merge) is the loaded one (names the release,
+                                              the PR and the commit). Any of these reads
+                                              failing or not matching gives stale, or
+                                              patch-behind for a patch release.
   dv-latest-check: stale ...          exit 1  hold dv-dependent actions (names loaded, latest
                                               and installed, and whether a fresh session is
                                               enough, the install itself is behind, or the
                                               installed version is unknown: update if behind,
-                                              then start a fresh session)
+                                              then start a fresh session; with --pr, why the
+                                              release is not that PR's own)
   dv-latest-check: not verified ...   exit 2  hold dv-dependent actions until a rerun says
                                               current (release or base path unreadable, or the
                                               loaded or installed version of an installed
-                                              plugin ahead of every stable release)
+                                              plugin ahead of every stable release, or the
+                                              arguments malformed)
 
 DV_LATEST_CHECK_GH, when set, names the gh binary to run instead of the one on PATH: a stand-in for
 tests and live checks (a Codex shell rebuilds PATH from the login profile, so PATH alone can't).
@@ -46,6 +66,8 @@ Stdlib only; runs on Python 3.9 or later. Tests: tooling/evals/test_dv_latest_ch
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import re
@@ -56,16 +78,22 @@ from pathlib import Path
 REPO = "villavicencio/skills"
 PLUGIN = "dv"
 GH_TIMEOUT_SECONDS = 30
-SEMVER = r"(\d+)\.(\d+)\.(\d+)"
+# Bounded digit runs, so int() never meets a string past Python's 4300-digit conversion limit.
+SEMVER = r"(\d{1,9})\.(\d{1,9})\.(\d{1,9})"
 TAG_RE = re.compile(r"^dv--v" + SEMVER + r"$")
 VERSION_RE = re.compile(r"^" + SEMVER + r"$")
 CACHE_RE = re.compile(
     r"^(?P<home>.+)/plugins/cache/(?P<marketplace>[^/]+)/dv/(?P<version>" + SEMVER + r")"
     r"/skills/(?P<skill>[^/]+)$"
 )
+SHA_RE = re.compile(r"[0-9a-f]{40}")
+PR_RE = re.compile(r"[1-9][0-9]{0,9}")
+MANIFEST = "plugins/dv/.claude-plugin/plugin.json"
 PREFIX = "dv-latest-check:"
 
-EXIT_CURRENT, EXIT_STALE, EXIT_NOT_VERIFIED = 0, 1, 2
+EXIT_CURRENT, EXIT_STALE, EXIT_NOT_VERIFIED, EXIT_PATCH_BEHIND, EXIT_OWN_RELEASE = 0, 1, 2, 3, 4
+GO_ON = "Go on up to the next seam, as the skill's first step says, then reload."
+USAGE = "usage: dv_latest_check.py <skill base directory> [--pr <number>]"
 
 
 class CheckError(Exception):
@@ -81,6 +109,15 @@ def parse_version(text: str) -> tuple:
 
 def fmt(version: tuple) -> str:
     return ".".join(str(part) for part in version)
+
+
+def is_file(path: Path) -> bool:
+    """Path.is_file(), but False for a path the OS refuses to stat (a name too long, say), which
+    Python before 3.14 raises as an error."""
+    try:
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
 
 
 def skill_md_version(skill_dir: Path) -> tuple:
@@ -124,7 +161,7 @@ def read_loaded(arg: str) -> dict:
         # The version is in the path the client reported. An update can remove that copy while
         # a session still runs on it (Codex replaces the cache directory), so a missing
         # directory doesn't make the loaded version unknown.
-        gone = not (path / "SKILL.md").is_file()
+        gone = not is_file(path / "SKILL.md")
         return {
             "version": parse_version(m.group("version")),
             "home": Path(m.group("home")),
@@ -132,7 +169,7 @@ def read_loaded(arg: str) -> dict:
             "source": "plugin cache, no longer on disk" if gone else "plugin cache",
             "path": path,
         }
-    if not (path / "SKILL.md").is_file():
+    if not is_file(path / "SKILL.md"):
         raise CheckError(f"base path {path} has no readable SKILL.md")
     try:
         version = skill_md_version(path)
@@ -142,41 +179,134 @@ def read_loaded(arg: str) -> dict:
             "source": "development copy", "path": path}
 
 
-def read_latest(repo: str = REPO) -> tuple:
-    """The highest dv--v<version> tag among stable releases, via gh."""
+def run_gh(args: list, what: str) -> str:
+    """stdout of `gh <args>`; any failure raises CheckError naming `what`."""
     gh = os.environ.get("DV_LATEST_CHECK_GH") or "gh"
-    cmd = [gh, "release", "list", "-R", repo, "--exclude-drafts", "--exclude-pre-releases",
-           "--limit", "100", "--json", "tagName,isDraft,isPrerelease"]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=GH_TIMEOUT_SECONDS)
+        proc = subprocess.run([gh] + args, capture_output=True, text=True,
+                              timeout=GH_TIMEOUT_SECONDS)
     except FileNotFoundError:
         raise CheckError(f"{gh} is not installed or not on PATH")
     except subprocess.TimeoutExpired:
-        raise CheckError(f"gh release list did not answer within {GH_TIMEOUT_SECONDS} s")
+        raise CheckError(f"{what} did not answer within {GH_TIMEOUT_SECONDS} s")
     except OSError as exc:
-        raise CheckError(f"gh release list could not run: {exc}")
+        raise CheckError(f"{what} could not run: {exc}")
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip().splitlines()
         reason = detail[0] if detail else "no output"
-        raise CheckError(f"gh release list exited {proc.returncode}: {reason}")
+        raise CheckError(f"{what} exited {proc.returncode}: {reason}")
+    return proc.stdout
+
+
+def read_releases(repo: str = REPO) -> list:
+    """Every dv--v<version> tag among the newest 100 stable releases, as versions, via gh."""
+    out = run_gh(["release", "list", "-R", repo, "--exclude-drafts", "--exclude-pre-releases",
+                  "--limit", "100", "--json", "tagName,isDraft,isPrerelease"], "gh release list")
     try:
-        releases = json.loads(proc.stdout)
+        releases = json.loads(out)
     except ValueError:
         raise CheckError("gh release list did not return JSON")
     if not isinstance(releases, list):
         raise CheckError("gh release list did not return a list")
-    best = None
+    versions = []
     for rel in releases:
         if not isinstance(rel, dict) or rel.get("isDraft") or rel.get("isPrerelease"):
             continue
         m = TAG_RE.match(str(rel.get("tagName", "")))
         if m:
-            version = tuple(int(part) for part in m.groups())
-            if best is None or version > best:
-                best = version
-    if best is None:
+            versions.append(tuple(int(part) for part in m.groups()))
+    if not versions:
         raise CheckError(f"no stable dv--v<version> release found in {repo}")
-    return best
+    return versions
+
+
+def read_json(args: list, what: str):
+    """`gh <args>` parsed as JSON; any failure raises CheckError naming `what`."""
+    out = run_gh(args, what)
+    try:
+        return json.loads(out)
+    except ValueError:
+        raise CheckError(f"{what} did not return JSON")
+
+
+def read_pr_merge_commit(pr: int, repo: str = REPO) -> str:
+    """The merge commit of a merged PR, via gh."""
+    data = read_json(["pr", "view", str(pr), "-R", repo, "--json", "number,state,mergeCommit"],
+                     f"gh pr view {pr}")
+    number = data.get("number") if isinstance(data, dict) else None
+    if type(number) is not int or number != pr:
+        raise CheckError(f"gh pr view {pr} did not describe PR {pr}")
+    if data.get("state") != "MERGED":
+        raise CheckError(f"PR {pr} is not merged (state {data.get('state')!r})")
+    commit = data.get("mergeCommit")
+    oid = commit.get("oid") if isinstance(commit, dict) else None
+    if not isinstance(oid, str) or not SHA_RE.fullmatch(oid):
+        raise CheckError(f"PR {pr} has no readable merge commit")
+    return oid
+
+
+def read_tag_commit(tag: str, repo: str = REPO) -> str:
+    """The commit a tag points at, via gh. A tag that is not a plain (lightweight) tag on a
+    commit is an error: the release workflow's own tags are plain, and none is peeled here."""
+    data = read_json(["api", f"repos/{repo}/git/ref/tags/{tag}"], f"gh api for tag {tag}")
+    obj = data.get("object") if isinstance(data, dict) else None
+    if not isinstance(obj, dict) or data.get("ref") != f"refs/tags/{tag}":
+        raise CheckError(f"gh api did not describe tag {tag}")
+    if obj.get("type") != "commit":
+        raise CheckError(f"tag {tag} points at a {obj.get('type')!r}, not a commit")
+    sha = obj.get("sha")
+    if not isinstance(sha, str) or not SHA_RE.fullmatch(sha):
+        raise CheckError(f"tag {tag} has no readable commit")
+    return sha
+
+
+def read_version_before(merge: str, repo: str = REPO) -> tuple:
+    """dv's plugin.json version at a merge commit's first parent (main just before the merge)."""
+    data = read_json(["api", f"repos/{repo}/commits/{merge}"], f"gh api for commit {merge}")
+    parents = data.get("parents") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or data.get("sha") != merge:
+        raise CheckError(f"gh api did not describe commit {merge}")
+    parent = (parents[0].get("sha") if isinstance(parents, list) and parents
+              and isinstance(parents[0], dict) else None)
+    if not isinstance(parent, str) or not SHA_RE.fullmatch(parent):
+        raise CheckError(f"commit {merge} has no readable first parent")
+    what = f"gh api for dv's plugin.json at {parent}"
+    data = read_json(["api", f"repos/{repo}/contents/{MANIFEST}?ref={parent}"], what)
+    try:
+        if data.get("encoding") != "base64":
+            raise ValueError("not base64")
+        manifest = json.loads(base64.b64decode(data["content"]).decode("utf-8"))
+        return parse_version(str(manifest["version"]))
+    except (AttributeError, KeyError, TypeError, ValueError, binascii.Error) as exc:
+        raise CheckError(f"dv's version at {parent} can't be read ({exc})")
+
+
+def own_release(loaded: tuple, latest: tuple, versions: list, pr: int, repo: str = REPO):
+    """(commit, why not): the latest release's commit when PR <pr>'s merge is where that release
+    came from and no other release or version lies between the loaded version and it: the
+    release is tagged at the PR's merge commit, main carried the loaded version just before that
+    merge, and no stable release lies between. Otherwise None and the reason."""
+    between = sorted(v for v in versions if loaded < v < latest)
+    if between:
+        which = "release" if len(between) == 1 else "releases"
+        verb = "lies" if len(between) == 1 else "lie"
+        return None, (f"{which} {', '.join(fmt(v) for v in between)} {verb} between loaded "
+                      f"{fmt(loaded)} and {fmt(latest)}")
+    tag = f"dv--v{fmt(latest)}"
+    try:
+        merge = read_pr_merge_commit(pr, repo)
+        tagged = read_tag_commit(tag, repo)
+        if tagged != merge:
+            return None, f"{tag} is tagged at {tagged}, not at PR {pr}'s merge commit {merge}"
+        before = read_version_before(merge, repo)
+    except CheckError as exc:
+        return None, str(exc)
+    if before != loaded:
+        # Main carried another version just before the merge: another PR's version change (or
+        # none from this PR) is in the release too.
+        return None, (f"dv's version just before PR {pr}'s merge was {fmt(before)}, not the "
+                      f"loaded {fmt(loaded)}")
+    return tagged, ""
 
 
 def active_entry_version(entries, manifest: Path, marketplace: str, cwd: str | None = None):
@@ -241,7 +371,7 @@ def read_installed(loaded: dict):
     if home is None:
         return None, "not an installed plugin"
     manifest = home / "plugins" / "installed_plugins.json"
-    if manifest.is_file():
+    if is_file(manifest):
         try:
             data = json.loads(manifest.read_text(encoding="utf-8"))
             entries = (data.get("plugins", data) or {}).get(f"{PLUGIN}@{marketplace}")
@@ -270,8 +400,8 @@ def read_installed(loaded: dict):
     return max(versions), "Codex"
 
 
-def check(arg: str, repo: str = REPO):
-    """Returns (exit code, lines to print)."""
+def check(arg: str, repo: str = REPO, pr: int | None = None):
+    """Returns (exit code, lines to print). pr: the session's own PR (--pr), or None."""
     try:
         loaded = read_loaded(arg)
     except CheckError as exc:
@@ -284,13 +414,14 @@ def check(arg: str, repo: str = REPO):
     installed_text = fmt(installed) if installed else "unknown"
     where = f"loaded from {loaded['path']} ({loaded['source']}; client: {client})"
     try:
-        latest = read_latest(repo)
+        versions = read_releases(repo)
     except CheckError as exc:
         return EXIT_NOT_VERIFIED, [
             f"{PREFIX} not verified: loaded dv {loaded_v}, installed {installed_text}, latest "
             f"release unreadable ({exc}). Hold every dv-dependent action until a rerun of this "
             "check says current; work that doesn't depend on dv can continue.",
             where]
+    latest = max(versions)
     latest_v = fmt(latest)
     if loaded["version"] > latest and loaded["home"] is not None:
         # An installed copy above every stable release isn't a released version (a merge whose
@@ -325,21 +456,44 @@ def check(arg: str, repo: str = REPO):
     else:
         fix = ("The installed version is unknown: update dv on this machine if it is behind, "
                "then start a fresh session.")
+    why_held = ""
+    if loaded["version"] not in versions:
+        # Nothing ties this copy to a release (a version never released, or one older than the
+        # newest 100 releases read), so no newer release is counted as a patch or an own release.
+        why_held = (f" Loaded dv {loaded_v} is not among the stable releases read, so no newer "
+                   "release counts as a patch or as your own.")
+    elif pr is not None:
+        commit, why_not = own_release(loaded["version"], latest, versions, pr, repo)
+        if commit:
+            return EXIT_OWN_RELEASE, [
+                f"{PREFIX} own-release: loaded dv {loaded_v}, latest release {latest_v} "
+                f"(dv--v{latest_v}) is tagged at {commit}, PR {pr}'s merge commit, which moved "
+                f"dv from the loaded version with no release between; installed "
+                f"{installed_text}. {GO_ON} {fix}",
+                where]
+        why_held = f" Not PR {pr}'s own release: {why_not}."
+    if loaded["version"] in versions and loaded["version"][:2] == latest[:2]:
+        return EXIT_PATCH_BEHIND, [
+            f"{PREFIX} patch-behind: loaded dv {loaded_v}, latest release {latest_v}, only patch "
+            f"releases newer; installed {installed_text}. {GO_ON} {fix}",
+            where]
     return EXIT_STALE, [
         f"{PREFIX} stale: loaded dv {loaded_v}, latest release {latest_v}, installed "
-        f"{installed_text}. Hold every dv-dependent action. {fix}",
+        f"{installed_text}. Hold every dv-dependent action.{why_held} {fix}",
         where]
 
 
 def main(argv) -> int:
-    if len(argv) != 1 or argv[0] in ("-h", "--help"):
-        if argv and argv[0] in ("-h", "--help"):
-            print(__doc__)
-            return EXIT_CURRENT
-        print(f"{PREFIX} not verified: usage: dv_latest_check.py <skill base directory>. Hold "
-              "every dv-dependent action.")
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return EXIT_CURRENT
+    pr = None
+    if len(argv) == 3 and argv[1] == "--pr" and PR_RE.fullmatch(argv[2]):
+        pr = int(argv[2])
+    elif len(argv) != 1:
+        print(f"{PREFIX} not verified: {USAGE}. Hold every dv-dependent action.")
         return EXIT_NOT_VERIFIED
-    code, lines = check(argv[0])
+    code, lines = check(argv[0], pr=pr)
     for line in lines:
         print(line)
     return code

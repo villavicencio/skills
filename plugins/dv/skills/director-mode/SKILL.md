@@ -217,7 +217,8 @@ into one plain-language readout and send it there. This is the one copy of the r
   was already forwarded or relayed, by any Director: send and relay nothing again, even when the
   message is marked `Re-sent: yes`, and reply from it (`sent` or a receipt comment, the forwarded
   reply with its forward id and `Delivery`, a receipt comment's being `not yet read back`;
-  `relayed`, the relayed reply; `failed` or `unclear`, the failed reply with the comment's id).
+  `relayed`, the relayed reply; `failed` or `unclear`, the failed reply with the comment's id; a key you wrote as failed with no
+  record, the relayed line again), and send nothing.
   Otherwise send (or relay), then post the record, then reply. There is no claim: Linear has no
   atomic one, so a repeat that finds no record and no receipt comment (because a Director died
   between its send and its record, or because neither could be posted) may send once more,
@@ -251,9 +252,11 @@ into one plain-language readout and send it there. This is the one copy of the r
      send, no `--chat new`, no `--chat <id>`. Post the record at `failed` (an error) or `unclear`
      (a result you can't read) with the Head's mention at its start, which carries the readout
      to the ticket, and reply with the failed reply. When that record can't be posted, relay the
-     readout to me once, as the no-Head bullet gives it, and reply with the relayed line (`the ticket record couldn't be
-     posted`); write the key as failed in your written state and send nothing for it again from
-     this session.
+     readout to me once, as the no-Head bullet gives it, and reply with the relayed line (`no
+     ticket record could be posted`); write the key as failed in your written state and send
+     nothing for it again from this session. When the Manager's repeat reaches you for that key,
+     reply with the relayed line again, relay nothing more and send nothing. Nothing is on the
+     ticket then, so another Director that gets a repeat may send once more (the limit above).
 - **With no Head,** there is no forward and no forward id. When no record counts, relay the
   lessons to me in this chat as the readout's three paragraphs (a highlight, "Relay highlights
   to me", the ticket as a link; this one is exempt from the one-or-two-line limit), then post one
@@ -266,11 +269,12 @@ into one plain-language readout and send it there. This is the one copy of the r
   - Failed or unclear: `Retro on ticket, VIL-N, Rk: <the record comment's id>. The forward failed or can't be confirmed; the readout and the Head's mention are on the ticket.`
 - **Relay.** With a Head, also relay one line to me as a highlight: the ticket as a link, `retro
   forwarded to the Head` with the forward's message id, `retro readout on the ticket, forward
-  failed` with the comment's id, or `retro relayed to you, no ticket record posted`. A repeat that
-  replies from a record it found relays no new highlight.
+  failed` with the comment's id, or `retro relayed to you, no ticket record could be posted`. A repeat that
+  replies from a record it found, or from a key you wrote as failed, relays no new highlight.
 - **A retro that arrives after the session's closeout** (you already took its closeout note
   ("Take closeout notes"), or its session is no longer in ListAgents) is forwarded as usual under
-  the same record and relay, and its receipt goes only on the ticket, in the record. Reply only
+  the same record and relay, and its receipt goes only on the ticket, in the record (when the
+  record can't be posted, step 4's relayed fallback applies). Reply only
   if ListAgents still lists the sender; a session that has ended can't read one.
 
 ### Announce yourself to the worktree sessions

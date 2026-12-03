@@ -28,9 +28,10 @@ reply to a highlight"). VIL-1319.
     relays nothing again and replies from it, even for a re-sent message. With none, it sends
     (or relays) first and posts one record after. There is no claim, since Linear has none that
     is atomic, so a repeat that finds no record and no receipt comment (a Director died between
-    its send and its record, or neither could be posted) may send once more: one more readout
-    in Skills Home, with the same subject. A send that succeeded but whose record can't be posted leaves a receipt
-    comment;
+    its send and its record, or neither could be posted) may send once more, except the Director
+    that wrote the key as failed, which replies the relayed line: one more readout in Skills
+    Home, with the same subject. A send that succeeded but whose record can't be posted leaves a
+    receipt comment;
   - with a Head, sends the readout with
     `orca orchestration send --to "<his address>" --type status --subject "Retro readout, VIL-N, Rk, <8 characters of the Manager's session ID>" --body-file "<file>"`
     (no `--chat`, so it lands in his Home chat; `--type status` because it is information only,
@@ -48,7 +49,12 @@ reply to a highlight"). VIL-1319.
   - on a forward that fails or can't be read, never sends it again by any route (the
     failed-mail rule of "A record on the ticket for each Qk", step 3): it posts the record at
     `failed` or `unclear` with the readout in it and the Head's fallback mention at the start,
-    and the reply gives that comment's id (`Retro on ticket, VIL-N, Rk: <comment id>.`);
+    and the reply gives that comment's id (`Retro on ticket, VIL-N, Rk: <comment id>.`). When
+    that record itself can't be posted, it relays the readout to David and replies with the
+    relayed line; nothing is on the ticket, so it remembers the key as failed in its written
+    state and sends nothing for it again, and a repeat to the same Director gets the relayed
+    line again. A repeat that reaches another Director finds no record and may send once more
+    (the limit above);
   - on a retro that arrives after the session's closeout, forwards as usual and leaves the
     receipt on the ticket's record, replying only if the sender is still listed.
 - **`dv:director-mode`, "Relay highlights to me".** A message that starts `Retro, VIL-N,` is not a

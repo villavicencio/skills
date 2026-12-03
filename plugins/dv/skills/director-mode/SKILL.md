@@ -2031,10 +2031,10 @@ attributes each transcript it uses, the named session's and each one changed at 
 note, by its records' `cwd` fields, the only field it uses (it parses each line and prints none
 of them): the worktree's own when every `cwd` names this worktree's path or a path inside it,
 exactly; another worktree's when every `cwd` is an absolute path that is neither, even ignoring
-case; and unattributable otherwise (no `cwd`, a `cwd` that is not text, a relative `cwd`, one
-that matches only when case is ignored, a line that isn't JSON, a file it can't read as UTF-8,
-or `cwd` values of more than one kind). Another worktree's transcript changed at or after the
-note is left out and printed as `OTHER`; it is never a later session and never the note's
+case; and unattributable otherwise (no `cwd`, a `cwd` that is not text, an empty or relative
+`cwd`, one that matches only when case is ignored, a line that isn't JSON, a file it can't read
+as UTF-8, or `cwd` values of more than one kind). Another worktree's transcript changed at or
+after the note is left out and printed as `OTHER`; it is never a later session and never the note's
 own. A transcript of the worktree's own changed at or after the note, other than the note's own
 session's, is a later session. The check can't run when the note names no session, when a
 transcript changed at or after the note is unattributable, when the named session's transcript
@@ -2084,8 +2084,9 @@ def owner(p):
                 try: r = json.loads(line)
                 except ValueError: return "unattributable"
                 if isinstance(r, dict) and "cwd" in r:
-                    if not isinstance(r["cwd"], str): return "unattributable"
-                    cwds.add(r["cwd"].rstrip("/") or "/")
+                    c = r["cwd"]
+                    if not isinstance(c, str) or not c.startswith("/"): return "unattributable"
+                    cwds.add(c.rstrip("/") or "/")
     except (OSError, UnicodeError): return "unattributable"
     pre = WR.rstrip("/") + "/"
     if cwds and all(c == WR or c.startswith(pre) for c in cwds): return "ours"

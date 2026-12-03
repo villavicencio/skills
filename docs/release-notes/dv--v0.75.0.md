@@ -75,8 +75,9 @@ asking. VIL-1386.
   uses: the worktree's own when every `cwd` is exactly the worktree path or inside it, another
   worktree's when every `cwd` is an absolute path that is neither, even ignoring case (left out,
   printed as `OTHER`, never later and never the note's own), and unattributable otherwise (no
-  `cwd`, one that is not text or is relative, one that matches only when case is ignored, a line
-  that isn't JSON, text that isn't UTF-8, or more than one kind). A transcript of the worktree's own changed at or after the note,
+  `cwd`, one that is not text, is empty or is relative, one that matches only when case is
+  ignored, a line that isn't JSON, text that isn't UTF-8, or more than one kind). A transcript of
+  the worktree's own changed at or after the note,
   other than the named session's, is a later session: `RESULT: later session` lists it, the note
   counts as no note (the worktree is kept), and the stand-in closeout reviews the listed
   sessions. A note with no `Session:` line (written before 0.75.0) or `Session: unknown` names

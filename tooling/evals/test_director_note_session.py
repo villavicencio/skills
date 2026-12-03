@@ -27,7 +27,7 @@ times are set here:
   e. a transcript changed at the note's own second counts as at or after it
   f. the shared folder (`a_b` and `a-b` give one folder): another worktree's transcript is
      printed as OTHER and is never LATER, so a named session's note beside one still passes; a transcript changed after the
-     note with no `cwd`, a `cwd` that is not text, a relative `cwd`, this worktree's path in
+     note with no `cwd`, a `cwd` that is not text, an empty or relative `cwd`, this worktree's path in
      another case (one folder on a case-insensitive disk), a line that isn't JSON, text that is
      not UTF-8, or `cwd` values of more than one kind can't be attributed (RESULT: cannot run);
      and a named session whose transcript is another worktree's, or one with no `cwd`, can't run
@@ -117,6 +117,7 @@ NOT_JSON = object()
 BOTH = object()
 NON_STR = object()
 NOT_UTF8 = object()
+EMPTY = object()
 
 
 def body(cwd) -> str:
@@ -125,6 +126,8 @@ def body(cwd) -> str:
         return json.dumps({"type": "summary", "summary": "x"}) + "\n"
     if cwd is NOT_JSON:
         return json.dumps({"type": "user", "cwd": W}) + "\n" + "not json\n"
+    if cwd is EMPTY:
+        return json.dumps({"type": "user", "cwd": ""}) + "\n"
     if cwd is NON_STR:
         return json.dumps({"type": "user", "cwd": 7}) + "\n"
     if cwd is BOTH:
@@ -139,7 +142,7 @@ def setup(home: Path, transcripts: dict | None, note_lines: list[str] | None,
           note_name: str | None = None, folder: str = FOLDER, note_t: int = FUTURE) -> Path:
     """Write the transcripts and the note; return the note path. Each transcript is
     id -> seconds after the note, or id -> (seconds, cwd) where cwd is a path or NO_CWD,
-    NOT_JSON, BOTH, NON_STR or NOT_UTF8; a plain offset holds this worktree's records."""
+    NOT_JSON, BOTH, NON_STR, NOT_UTF8 or EMPTY; a plain offset holds this worktree's records."""
     shutil.rmtree(home / ".claude", ignore_errors=True)
     shutil.rmtree(home / "closeouts", ignore_errors=True)
     (home / ".claude" / "projects").mkdir(parents=True)
@@ -257,7 +260,7 @@ def scenario(shell: str, block: str, home: Path) -> None:
     check(f"{tag} f. that transcript is printed as OTHER", f"OTHER {B}" in r.stdout, r.stdout)
     for label, cwd in (("no cwd", NO_CWD), ("a line that isn't JSON", NOT_JSON),
                        ("cwd values of both kinds", BOTH), ("a cwd that is not text", NON_STR),
-                       ("text that is not UTF-8", NOT_UTF8),
+                       ("text that is not UTF-8", NOT_UTF8), ("an empty cwd", EMPTY),
                        ("this worktree's path in other case", W.upper()),
                        ("a relative cwd", "work/space/skills/vil-0000-example")):
         note = setup(home, {A: 30, B: (600, cwd)}, with_a)

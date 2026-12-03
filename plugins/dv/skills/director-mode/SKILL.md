@@ -75,24 +75,26 @@ or a cleanup also needs this session to be that main checkout, on the default br
 first check under "Merge and clean up" stops the work otherwise. The text lives here, in one
 copy; do not paste it into a project.
 
-**The previous Director's written state.** A Director keeps its written state in
-`<git-common-dir>/director-state-<session ID>.md`, with the session ID "A record on the ticket
-for each Qk" defines, and marks an item it owes and has not yet done with a line that starts
-`OWED`. A Director that has just turned the mode on in the main checkout does this after the
-announcement and before the sweep:
+**The previous Director's written state.** A Director keeps its written state, its state log,
+in `<git-common-dir>/director-state-<session ID>.md`, with the session ID "A record on the
+ticket for each Qk" defines, and marks an item it owes and has not yet done with a line that
+starts `OWED`. A Director that has just turned the mode on in the main checkout does this after
+the announcement and before the start-of-session sweep, and before it writes any state of its
+own:
 
-1. Read the newest `director-state-*.md` in the git common directory by modification time,
-   leaving out a file this session wrote, to its end: a later line can settle an earlier `OWED`
-   line. `ls -t "$(git rev-parse --path-format=absolute --git-common-dir)" | grep '^director-state-.*\.md$'`
+1. Read the newest `director-state-*.md` in the git common directory by modification time, to
+   its end: a later line can settle an earlier `OWED` line. The newest can carry your own session
+   ID when a restart kept it; it is still the previous Director's log.
+   `ls -t "$(git rev-parse --path-format=absolute --git-common-dir)" | grep '^director-state-.*\.md$'`
    lists them newest first. Read the main checkout's `HANDOFF.md` too. Where the two disagree,
-   the newer one by modification time is current. If neither exists, say so in one line; if one
-   can't be read, name it and the error.
+   the one written later is current (the handoff's `created_at`, the log's modification time).
+   If neither exists, say so in one line; if one can't be read, name it and the error.
 2. List each owed item in your first report: each `OWED` line that no later line in the log and
    no newer handoff settles, with the file it came from.
 3. Before you act on an item, read the system it is about (the ticket, the PR, the branch, the
    release): a log can be days old and the item already done. Report an item already done as
    done, with what showed it.
-4. Act on each item still owed before the sweep, or say why it waits: an action a rule holds
+4. Before the sweep, act on each item still owed, or say why it waits: an action a rule holds
    (such as a merge before MergeWren's verdict, or a dv-dependent action that
    "First step: dv-latest-check" holds), or a choice that needs my go.
 

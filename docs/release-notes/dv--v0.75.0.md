@@ -30,8 +30,8 @@ asking. VIL-1386.
   no session and gets none.
   - The Director first establishes the source ticket (the one it opened the worktree for, or the
     `VIL-N` the branch carries; when neither names one, they disagree or it can't be read, the
-    review still runs but makes no Linear write, and its findings go to David in the highlight
-    to file on his yes). It then picks the transcripts: the `<session id>.jsonl` files and their
+    review still runs but makes no Linear write, and its findings go to David (with a Head,
+    through him, as "The Head and the CEO's 1%" says) in the highlight to file on his yes). It then picks the transcripts: the `<session id>.jsonl` files and their
     `<session id>/subagents/*.jsonl` files under
     `~/.claude/projects/<worktree path with each character other than a letter or digit turned into ->/`;
     each ended session in that worktree (all one ticket's) that no earlier stand-in closeout
@@ -92,7 +92,8 @@ asking. VIL-1386.
   David); a resumed note's own session (`--resume`) counts as that session; an engineer session
   that writes to its top-level transcript after the Manager's note outdates the note, which keeps
   the worktree; and if `CLAUDE_CODE_SESSION_ID` does not change across `/clear` (not verified),
-  the session after the clear is listed as later, which also keeps the worktree.
+  work done after the clear under the same session id isn't detected, since the check skips the
+  note's own session id.
 - **`dv:closeout`, Step 3.** The note's second line is `Session: <id>`, the value of
   `CLAUDE_CODE_SESSION_ID` in the closing session (set by Claude Code for its Bash tool; observed
   in 2.1.332), or `unknown`.

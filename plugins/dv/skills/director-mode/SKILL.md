@@ -2146,8 +2146,8 @@ its own and gets none.
 1. **Pick the source ticket and the transcripts.** The source ticket is the ended session's
    ticket: the one you opened the worktree for, or the `VIL-N` its branch name carries. When
    neither names one, the two disagree, or it can't be read, (b) does not apply: still run the
-   review, but make no Linear write for it, and bring its findings to me in the highlight, to file
-   as usual on my yes. The transcripts are in
+   review, but make no Linear write for it, and bring its findings to me; with a Head, through
+   him, as "The Head and the CEO's 1%" says; in the highlight, to file as usual on my yes. The transcripts are in
    `~/.claude/projects/<the worktree path, with each character other than a letter or digit replaced by ->/`,
    in the account the session ran as: each `<session id>.jsonl` there is one Claude Code session
    that ran in this worktree, with its subagents' transcripts in `<session id>/subagents/*.jsonl`.

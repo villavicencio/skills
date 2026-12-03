@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.74.0"
+  version: "0.75.0"
 ---
 
 # /closeout — close out a finished worktree session
@@ -1150,6 +1150,7 @@ them out:
 
 ```
 CLOSEOUT NOTE from <branch or "detached"> at <worktree path>, <date and time with zone>
+Session: <this session's Claude Code session id, or "unknown">
 Worktree: <safe to delete | safe once you accept losing: <each build-output line whole, as Step 1 printed it, per-kind counts, fingerprint and kinds hash included; reflog-only commits with count and list id> | NOT safe to delete: what would be lost, each nested git repo by path | not confirmed safe: what is unverified>, by these checks
 Not checked: <the fixed list from Step 2>
 Standing yes for <the loss as the Worktree line names it>: "<my words that name it and state its conditions, quoted>" (<source file>, <the date the words give for the yes, or else the file's modified date, saying which>); conditions: <each, with what in this run showed it>; still to be met at removal: <that this session has ended, or none>
@@ -1171,6 +1172,16 @@ CLEANUP THE PARENT OWNS
 
 REPLY NEEDED: <no | yes: the question; with a Head, its Qk>
 ```
+
+**The Session line.** Write the value `printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-unknown}"` prints
+in this session (Claude Code sets that variable for its Bash tool), or `unknown` when it prints
+nothing or anything but letters, digits and `-`. The Director matches the note to the session
+that wrote it by this line, so an older session's note does not stand for a later session that
+left none, as far as the Director can see that later session: one that left a Claude Code
+transcript of its account on its host, attributed to this worktree by its `cwd`
+(`dv:director-mode`, "The note's session check", which states its limits). A note that names no
+session (`unknown`) never lets the Director remove the worktree: its check can't run, so the
+worktree is kept for me.
 
 **Open decisions on the ticket.** Before you write WAITING ON, read the comments
 (`list_comments`) of the ticket and of each other ticket that this session, or an earlier one on
@@ -1288,7 +1299,8 @@ worktree and tells me instead of asking me to close the session or releasing it.
 ends anyway, the Director reads the worktree's latest saved note before it removes the worktree,
 a note that never reached it included, and keeps the worktree on those verdicts too, and when it
 finds no note (one saved before a branch rename or a detached HEAD, or hidden by a newer copy
-for another worktree, counts as none). Its recheck before a removal also needs the worktree's
+for another worktree, counts as none), or a note that a later session in the worktree, with no
+note of its own, outdates (`dv:director-mode`, "The note's session check"). Its recheck before a removal also needs the worktree's
 `HANDOFF.md`, if there is one, to match an archived copy in `handoffs/_done/`, byte for byte, or
 to be proven on its own reads the inherited file the default branch keeps, as Step 4 proves it
 (`dv:director-mode`, "Take closeout notes", "Merge and clean up" and "End a finished worktree

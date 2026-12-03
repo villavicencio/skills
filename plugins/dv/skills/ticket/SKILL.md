@@ -1,10 +1,10 @@
 ---
 name: ticket
-description: "File a Linear ticket in the agreed format. Filing turns a rough request into a full draft (reason, checkable Done means, type block for a bug, research or automation ticket), checks the facts the draft states, finds the right Linear project and labels live, and creates the ticket only after the user confirms, except for a spin-off filed by a session with dv:manager-mode on, and a closeout item or a lesson from the retro of its own survey or repo-check hire filed by a session with dv:director-mode on. `dv:ticket groom VIL-N` still works as a compatibility entry point that hands the ticket to dv:groom, which owns grooming. Use when the user says \"file a ticket\", \"create a Linear issue\", \"write this up as a ticket\" or \"make a ticket for\". NOT for grooming, checking, sizing or splitting an existing ticket (that is dv:groom), NOT for GitHub issues, NOT for starting the work on a ticket, NOT for a session handoff (that is dv:handoff)."
+description: "File a Linear ticket in the agreed format. Filing turns a rough request into a full draft (reason, checkable Done means, type block for a bug, research or automation ticket), checks the facts the draft states, finds the right Linear project and labels live, and creates the ticket only after the user confirms, except for a spin-off filed by a session with dv:manager-mode on, and a closeout item (a stand-in closeout finding included) or a lesson from the retro of its own survey or repo-check hire filed by a session with dv:director-mode on. `dv:ticket groom VIL-N` still works as a compatibility entry point that hands the ticket to dv:groom, which owns grooming. Use when the user says \"file a ticket\", \"create a Linear issue\", \"write this up as a ticket\" or \"make a ticket for\". NOT for grooming, checking, sizing or splitting an existing ticket (that is dv:groom), NOT for GitHub issues, NOT for starting the work on a ticket, NOT for a session handoff (that is dv:handoff)."
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.74.0"
+  version: "0.75.0"
 ---
 
 # /ticket — file a Linear ticket
@@ -120,8 +120,8 @@ Put the ticket in one of its project's milestones, under the shared rules, "Mile
   "No milestone", as the shared rules say). The milestone is created in step 7, and only on my
   yes to it.
 
-A spin-off or closeout item filed under "Filing without my confirmation" takes its source
-ticket's milestone instead, and a Director's retro lesson filed there takes only the milestone
+A spin-off or closeout item (a stand-in closeout finding included) filed under "Filing without my
+confirmation" takes its source ticket's milestone instead, and a Director's retro lesson filed there takes only the milestone
 this step's "One fits" case gives (see there). A child or spin-off that `dv:groom` files takes the
 milestone `dv:groom` gives it (`dv:groom` step 7, "Order of writes" item 2).
 
@@ -292,8 +292,8 @@ Show, in this order:
 - Any near-match or related tickets found in step 3. These are listed, not linked, unless I ask.
 
 Any interview question comes before the draft. Then end the draft with one plain question: file
-this? Create nothing in Linear before I say yes. The three exceptions are a spin-off, a "NOTICED,
-NOT FILED" item and a Director's retro lesson filed under "Filing without my confirmation" below,
+this? Create nothing in Linear before I say yes. The three exceptions are a spin-off, a closeout item (a
+"NOTICED, NOT FILED" item or a stand-in closeout finding) and a Director's retro lesson filed under "Filing without my confirmation" below,
 which skips this step. If I
 answer with changes, make them, re-check any
 new fact, and show the draft again.
@@ -346,7 +346,14 @@ is filed once the checks pass:
 - **(a) A spin-off.** A session with `dv:manager-mode` on files a spin-off of the ticket that
   session is working.
 - **(b) A closeout item.** A session with `dv:director-mode` on files an item from a closeout
-  note's "NOTICED, NOT FILED" list.
+  note's "NOTICED, NOT FILED" list, or a verified stand-in closeout finding: a finding of the
+  transcript review it ran for a worktree session that ended with no closeout note
+  (`dv:director-mode`, "A stand-in closeout for a session that ended with no note"), with that
+  ended session's ticket as the source. Verified means the fact check (step 5) confirms with your
+  own reads each fact about the repo, a ticket, a PR or another system that the finding rests
+  on; what the session did or said is the review's evidence, cited by its transcript file, and is
+  filed as reported. A finding the fact check finds wrong, or cannot confirm, is not this case:
+  file nothing, send no draft, and say why in the report.
 - **(c) A Director's retro lesson.** A session with `dv:director-mode` on files a lesson from the
   retro of one of its own hires for a survey across tickets or a check of the repo, not a
   ticket's own work (`dv:director-mode`, "Hiring"), when the lesson needs its own work, the fact
@@ -363,8 +370,9 @@ For all three:
   searches (step 3, and again just before step 7) all run. A question the draft cannot settle by
   reading (see "Before anything else", item 3) still goes to me; only the yes is skipped.
 - **Project and link.** For (a) and (b), the source ticket is the one the session is working
-  for (a), or the one the closeout note is about (b). If it cannot be read, or the note names
-  none, this is not one of the three cases: file as usual and wait for my yes. Otherwise the
+  for (a), or the one the closeout note is about (b), or for a stand-in closeout finding the ended
+  session's ticket (b). If it cannot be read, or the note or the Director names none, this is not
+  one of the three cases: file as usual and wait for my yes. Otherwise the
   ticket goes in the source ticket's project, and its `save_issue` call adds the source ticket to
   `relatedTo`, unless step 4 makes it a "Blocked by" (shared rules, "Prerequisites": one relation
   per pair). This overrides step 1 of "File": read the source ticket first, and use its project
@@ -408,7 +416,8 @@ groom from this skill.
 
 - This skill is for Linear. Do not open GitHub issues.
 - Nothing is created or edited in Linear without my confirmation, except a spin-off, a
-  "NOTICED, NOT FILED" item or a Director's retro lesson filed under "Filing without my
+  closeout item (a "NOTICED, NOT FILED" item or a stand-in closeout finding) or a Director's
+  retro lesson filed under "Filing without my
   confirmation". A ticket I ask for by
   hand still waits for my yes. A new milestone needs its own yes, and is never created under
   "Filing without my confirmation".

@@ -111,6 +111,15 @@ def fmt(version: tuple) -> str:
     return ".".join(str(part) for part in version)
 
 
+def is_file(path: Path) -> bool:
+    """Path.is_file(), but False for a path the OS refuses to stat (a name too long, say), which
+    Python before 3.14 raises as an error."""
+    try:
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
+
+
 def skill_md_version(skill_dir: Path) -> tuple:
     """metadata.version from the SKILL.md frontmatter, read without a YAML library."""
     text = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
@@ -152,7 +161,7 @@ def read_loaded(arg: str) -> dict:
         # The version is in the path the client reported. An update can remove that copy while
         # a session still runs on it (Codex replaces the cache directory), so a missing
         # directory doesn't make the loaded version unknown.
-        gone = not (path / "SKILL.md").is_file()
+        gone = not is_file(path / "SKILL.md")
         return {
             "version": parse_version(m.group("version")),
             "home": Path(m.group("home")),
@@ -160,7 +169,7 @@ def read_loaded(arg: str) -> dict:
             "source": "plugin cache, no longer on disk" if gone else "plugin cache",
             "path": path,
         }
-    if not (path / "SKILL.md").is_file():
+    if not is_file(path / "SKILL.md"):
         raise CheckError(f"base path {path} has no readable SKILL.md")
     try:
         version = skill_md_version(path)
@@ -362,7 +371,7 @@ def read_installed(loaded: dict):
     if home is None:
         return None, "not an installed plugin"
     manifest = home / "plugins" / "installed_plugins.json"
-    if manifest.is_file():
+    if is_file(manifest):
         try:
             data = json.loads(manifest.read_text(encoding="utf-8"))
             entries = (data.get("plugins", data) or {}).get(f"{PLUGIN}@{marketplace}")

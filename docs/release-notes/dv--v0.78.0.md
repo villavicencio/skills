@@ -24,9 +24,9 @@ told the new Director to read it. VIL-1411.
      (even one named with its own session ID, when a restart kept it), to its end, and the main
      checkout's `HANDOFF.md`; where they disagree, the one written later is current, by each
      file's modification time (not the handoff's `created_at`, which an edit leaves unchanged and
-     an older handoff lacks); if the newest state log or `HANDOFF.md` can't be read, it names
-     the file and the error and writes an `OWED` line into its own state log to re-read that
-     file, so the next Director still finds it; once it has read the file, it takes that file's
+     an older handoff lacks); if the newest state log or `HANDOFF.md` exists but can't be read,
+     it names the file and the error and writes an `OWED` line into its own state log to re-read
+     that file, so the next Director still finds it; once it has read the file, it takes that file's
      owed items through steps 2 to 4 and adds a later line that settles the re-read;
   2. lists each owed item (an `OWED` line no later line and no newer handoff settles) in its
      first report, with the file it came from;

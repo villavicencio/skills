@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.79.0"
+  version: "0.80.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -2142,11 +2142,14 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   closed the session), first read the worktree's latest closeout note (below). When its Worktree
   line passes check 1's verdict rule under "End a finished worktree session" (it starts
   `Worktree: safe to delete,`, or `Worktree: safe once you accept losing:` with every listed loss
-  covered by a standing yes of mine), run "The closeout recheck" there against that note, since
-  the worktree may have changed after the note was saved. When that passes too, remove the
-  worktree and its branch by the global removal procedure named there, run from the main
-  checkout; that procedure's checks then decide what is removed. Otherwise (`NOT safe to delete`,
-  `not confirmed safe`, a loss no standing yes covers, no note you can read, or a recheck that
+  covered by a standing yes of mine whose `Standing yes for` line's quoted words, `conditions:`
+  and `still to be met at removal:` parts pass check 1's reading of them in this turn, the
+  session's end they may name as still to be met having now come), run "The closeout recheck"
+  there against that note, since the worktree may have changed after the note was saved. When
+  that passes too, remove the worktree and its branch by the global removal procedure named
+  there, run from the main checkout; that procedure's checks then decide what is removed.
+  Otherwise (`NOT safe to delete`, `not confirmed safe`, a loss no standing yes covers, a covering
+  `Standing yes for` line that fails that reading, no note you can read, or a recheck that
   differs or can't run), keep the worktree and its branch, remove nothing, and tell me as a
   highlight: the worktree folder, the note's path and its Worktree line word for word (the
   verdict and its reason), or that there is no note, and what the recheck found when it failed.
@@ -2447,8 +2450,18 @@ carries no session id or more than one, ends nothing.
 1. **The note.** Its closeout note reached you, and the header names this worktree's path. Its
    Worktree verdict is `safe to delete`, or `safe once you accept losing: …` with every listed
    loss covered by a standing yes of mine (in the global instructions, this project's
-   instructions or memory). `NOT safe to delete` and `not confirmed safe` fail the check. The
-   section under its `WAITING ON` heading is `none`, and its `REPLY NEEDED` line reads
+   instructions or memory) whose conditions hold. Read each covering `Standing yes for` line: its
+   quoted words, its `conditions:` part and its `still to be met at removal:` part. Every condition
+   its quoted words state or its `conditions:` part lists must hold now (for the reflog-only
+   commits, for each commit), each shown by a read or command you run for it, not by the note's
+   word for it; a condition nothing you run shows does not hold (`dv:closeout`, "A standing yes
+   for the losses"). Only the condition that the session that wrote the note has ended, which its
+   `still to be met at removal:` part names, may wait: it can't hold while that session runs, so
+   it doesn't fail this check; it is met only once that session has ended, and every removal
+   waits for that (check 4 in its removal form runs before each). A condition that doesn't hold,
+   or a `still to be met at removal:` part that is neither `none` nor that one, fails the check.
+   `NOT safe to delete` and `not confirmed safe` fail the check. The section under its
+   `WAITING ON` heading is `none`, and its `REPLY NEEDED` line reads
    `REPLY NEEDED: no`. A decision waiting on me or the Head, or a question waiting for a reply, fails the
    check: the session may still be waiting for the answer, so do not ask me to close it, and tell me.
    With a Head, one exception: an item whose entry reads `Handed over: yes` (`dv:closeout`, "With

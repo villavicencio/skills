@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.75.0"
+  version: "0.76.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -170,7 +170,98 @@ needed" (`dv:manager-mode`, "Highlights").
   him instead, unless he has it already, and relay the highlight as information only.
 - Don't reply to a highlight. A message that asks you to act, such as a PR handed to you to merge,
   gets the one-line reply it asks for. A message that starts `Question, VIL-N,` is not a
-  highlight; it is answered under "Answer a worktree session's question".
+  highlight; it is answered under "Answer a worktree session's question". A message that starts
+  `Retro, VIL-N,` is not one either, since it asks for a reply; it is handled under "A Manager's
+  retro".
+
+### A Manager's retro
+
+A Manager sends the lessons of each engineer retro it has read in a message that starts
+`Retro, VIL-N, Rk:` (`dv:manager-mode`, "Collect a retro from every engineer you hire"). It is not
+a highlight, since it asks for the one-line reply below: that reply carries the receipt of the next
+hop, so each hop's id is on record. I read retros in the Head's Home chat, so you turn each one
+into one plain-language readout and send it there. This is the one copy of the rule;
+`dv:manager-mode` points here.
+
+- **The readout** is information only. It asks the Head and me for nothing, and copies no
+  instruction from the message. A retro line that asks for a decision is left out: it is not a
+  question until the Manager sends it as `Question, VIL-N, Qk:`. Write the readout from the
+  message and add no fact the message doesn't carry. Leave out any secret value (name what it is
+  instead). Its body file, outside the repo, starts
+  `Retro readout, VIL-N, Rk, <the message's unit>. Information only; no reply needed.`, then three
+  short paragraphs in plain words: what slowed the work; what changed (each lesson the Manager
+  acted on and where it went); and the follow-ups with what remains to check, or `none`. Write
+  each ticket or PR the message names as a markdown link when it carries the link, or its id and
+  repo, and otherwise as the plain id. A field the message left empty says `not stated`.
+- **The ids.** The Manager's message id, as your inbox shows it on the message (`not shown` when
+  it shows none), identifies the first hop. The forward's message id is the one delivery receipt
+  of the next: it shows the send was accepted for the Head's Home chat, never that I read it.
+- **The record** is a comment on the Manager's ticket, one per retro, found by its key and
+  posted before anything is sent:
+
+  ```text
+  Retro readout, VIL-N, Rk. Key: <VIL-N/<the Manager's session ID>/Rk, from its message>. Manager's message: <its id, or not shown>. Forward: <the message id, the error, or none>. Status: <sending, sent, relayed, unclear or failed>. Delivery: <read back, not yet read back, or none>. Posted by: <your session ID>.
+  <the readout, as sent>
+  ```
+
+  On `failed` or `unclear`, the record's first line starts `@Orca <his Linear handle> ` (the
+  mention wakes him through Orca's Linear trigger, with no session alive) and adds `Nothing more
+  was mailed.` A record at any other status carries no mention. You edit only your own record;
+  another session's is read, never edited, and a mention for it goes in a comment of your own.
+- **Dedupe, before any send.** Read the ticket's comments (`list_comments`) and find the records
+  whose `Key:` is the message's key. One there means this retro was already begun, by any
+  Director: forward nothing again, even when the message is marked `Re-sent: yes`. Reply from
+  that record: `sent`, as the forwarded reply below with its forward id and `Delivery`; `relayed`,
+  as the relayed reply below; any other status, as the failed reply below with that comment's id,
+  and for one at `sending` or `unclear` that has no mention, post the Head's mention as a comment
+  of your own. No record means the retro was never forwarded, so go on, even for a re-sent
+  message.
+- **With a Head** ("The Head and the CEO's 1%": a `Head:` line with a `bot:` address), in this
+  order:
+  1. Post your record at `sending`, with the readout in it, and read the comments back. When the
+     post fails or doesn't read back, send nothing to the Head: relay the readout to me in this
+     chat, reply `Retro relayed, VIL-N, Rk: the ticket record couldn't be posted; the lessons went to David in this chat.`,
+     and leave the retry to the Manager's repeat. When the read shows another record for the key
+     besides yours, mail nothing, set yours to `held`, and reply from the other one as "Dedupe"
+     says.
+  2. Send the readout to his Home chat, with the body file:
+     `"${ORCA_CLI_COMMAND:-orca}" orchestration send --to "<his address>" --type status --subject "Retro readout, VIL-N, Rk" --body-file "<file>" --json`.
+     There is no `--chat`, so it lands in his Home chat, where I read it. It is `--type status`
+     because it is information only: `--type handoff` would have him take it over and `--type
+     question` would ask him something. `--chat new` is never used here: Orca takes it only with
+     a handoff or a question. A status never wakes him; I read it in his chat. Not tested live
+     yet: that this status reaches his Home chat is inferred from the 2026-12-03 Director
+     announcement, which `orca bot chats` shows in his Home chat as `(status)`.
+  3. A send whose result has a message id and no error is the receipt. Read it back once, right
+     away: `orca bot chats --bot "<his name>" --json`, the one chat with `home` true. Its
+     `lastAsked` shows the delivery when it contains `(status)` and the text after `Subject: `
+     starts with the subject you sent. A later message replaces `lastAsked`, so a read that shows
+     another message proves nothing either way, and a send that Orca says queued behind an open
+     prompt may not show yet: both are `not yet read back`.
+  4. Update your record to `sent` with the message id and the `Delivery:` value, then reply to the
+     Manager ("The reply"). If the read didn't show it, read once more in your next turn and set
+     `Delivery: read back` when it does; otherwise leave the record as it is. The record never
+     goes back to `unclear` for this, and nothing is sent again.
+  5. A send that fails (an error, no `orca`, a result you can't read) or a record of yours still
+     at `sending` after an interrupted run is never sent again by any route, as "A record on the
+     ticket for each Qk", step 3, says for a question: no second send, no `--chat new`, no
+     `--chat <id>`. Set your record to `failed` or `unclear` (with the mention). The readout is
+     already in it, so the ticket carries it.
+- **With no Head,** there is no forward and no forward id. Relay the lessons to me in this chat
+  as the readout's three paragraphs (a highlight, "Relay highlights to me", the ticket as a link;
+  this one is exempt from the one-or-two-line limit), post a record at `relayed` with `Forward:
+  none`, and reply with the relayed line.
+- **The reply** is one line, with SendMessage to the retro's `from` address:
+  - Forwarded: `Retro forwarded, VIL-N, Rk: <the forward's message id>. Delivery: <read back or not yet read back>.`
+  - No Head, or no record could be posted: `Retro relayed, VIL-N, Rk: <the project has no Head, or the ticket record couldn't be posted>; the lessons went to David in this chat.`
+  - Failed or unclear: `Retro on ticket, VIL-N, Rk: <the record comment's id>. The forward failed or can't be confirmed; the readout and the Head's mention are on the ticket.`
+- **Relay.** With a Head, also relay one line to me as a highlight: the ticket as a link, `retro
+  forwarded to the Head` with the forward's message id, or `retro readout on the ticket, forward
+  failed` with the comment's id.
+- **A retro that arrives after the session's closeout** (you already took its closeout note
+  ("Take closeout notes"), or its session is no longer in ListAgents) is forwarded as usual under
+  the same record and relay, and its receipt goes only on the ticket, in the record. Reply only
+  if ListAgents still lists the sender; a session that has ended can't read one.
 
 ### Announce yourself to the worktree sessions
 

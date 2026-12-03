@@ -87,7 +87,8 @@ its own:
    ID when a restart kept it; it is still the previous Director's log.
    `ls -t "$(git rev-parse --path-format=absolute --git-common-dir)" | grep '^director-state-.*\.md$'`
    lists them newest first. Read the main checkout's `HANDOFF.md` too. Where the two disagree,
-   the one written later is current (the handoff's `created_at`, the log's modification time).
+   the one written later is current, by each file's modification time (not the handoff's
+   `created_at`, which an edit leaves unchanged and an older handoff lacks).
    If neither exists, say so in one line; if one can't be read, name it and the error.
 2. List each owed item in your first report: each `OWED` line that no later line in the log and
    no newer handoff settles, with the file it came from.

@@ -21,8 +21,9 @@ told the new Director to read it. VIL-1411.
   after the announcement and before the sweep, and before it writes any other state of its own:
   1. reads the newest `director-state-*.md` in the git common directory by modification time
      (even one named with its own session ID, when a restart kept it), to its end, and the main
-     checkout's `HANDOFF.md`; where they disagree, the one written later is current (the
-     handoff's `created_at`, the log's modification time);
+     checkout's `HANDOFF.md`; where they disagree, the one written later is current, by each
+     file's modification time (not the handoff's `created_at`, which an edit leaves unchanged and
+     an older handoff lacks);
   2. lists each owed item (an `OWED` line no later line and no newer handoff settles) in its
      first report, with the file it came from;
   3. reads the system an item is about before acting on it, since a log can be days old and the

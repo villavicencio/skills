@@ -2473,11 +2473,14 @@ carries no session id or more than one, ends nothing.
      directory `git -C "<worktree path>" rev-parse --git-dir` prints. Use the earlier of the
      two, and only when they are less than a minute apart: git expires old reflog entries
      (`gc.reflogExpire`), so the oldest one left can come after the creation, and then the two
-     differ. In a file git tracks, each line of the passage was last changed by a commit whose
-     committer time is before then (`git blame --porcelain` on the copy you read, in the repo
-     that holds it; a line not committed yet fails this). In any other file, the file's `ctime`
-     is before then; its modified time doesn't count, since a copy can keep an old one and
-     `touch` can set it back. Each symlink on the way to the file counts too, by its own
+     differ. In a file git tracks, the whole passage as you read it now is in that file, word for
+     word as above, at the newest commit on the first-parent history of the branch you read it
+     from that was committed before then:
+     `git rev-list -1 --first-parent --before=<that time> <tip>` for this project's file, and
+     `HEAD` in place of `<tip>` in the repo that holds any other tracked file. So words that
+     reached that branch after then fail, even from an older commit, and so do words not
+     committed yet. In any other file, the file's `ctime` is before then; its modified time
+     doesn't count, since a copy can keep an old one and `touch` can set it back. Each symlink on the way to the file counts too, by its own
      `ctime`. A yes you can't show all of this for doesn't cover the loss, as a condition
      nothing you run shows does not hold.
    - **What.** Its own words name that kind of loss, such as that build-output line's directory

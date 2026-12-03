@@ -22,17 +22,21 @@ name the loss could still let the Director remove a worktree holding David's dat
   - **Where:** it is in the global instructions, this project's `AGENTS.md` or `CLAUDE.md` as
     origin's default branch has them, or memory; not words only the worktree's branch has, or
     that the session that wrote the note wrote or changed. The line's source file and date are
-    that session's own claim, so the Director shows from the source itself that the words were
-    already there when the worktree was created. The creation time is the earlier of the
-    worktree's oldest HEAD reflog entry and the status change time (`ctime`) of its `commondir`
-    file, used only when the two are less than a minute apart (an expired reflog entry makes
-    them differ). In a file git tracks, the commit that last changed each line of the passage
-    has a committer time before then; in any other file, the file's `ctime` is before then, and
-    so is each symlink's on the way to it. A yes it can't show this for doesn't cover the loss.
-    Limits: these are the records a session would have to forge on purpose (a commit made with
-    an earlier committer time, a changed clock); a forged one is not detected. Words someone
-    else added after the worktree was created don't cover it either, so a yes recorded while a
-    worktree is open leaves that worktree's losses for David to answer.
+    that session's own claim, so the Director checks the source's own records for whether the
+    words were already there when the worktree was created, and counts the yes only when they
+    show it. The creation time is the earlier of the worktree's oldest HEAD reflog entry and the
+    status change time (`ctime`) of its `commondir` file, used only when the two are less than a
+    minute apart (an expired reflog entry makes them differ). In a file git tracks, the whole
+    passage must already be in the file at the newest commit on the first-parent history of the
+    branch it is read from that was committed before then, so words that reached that branch
+    later fail even when they come from an older commit. In any other file, the file's `ctime`
+    must be before then, and so must each symlink's on the way to it. A yes the records don't
+    show this for doesn't cover the loss.
+    Limits: the check trusts commit and `ctime` times, which a session could only falsify on
+    purpose (for example a commit made with an earlier committer time pushed to the branch, or a
+    changed clock); a falsified time is not detected. Words someone else added after the
+    worktree was created don't cover it either, so a yes recorded while a worktree is open
+    leaves that worktree's losses for David to answer.
   - **What:** its own words name that kind of loss.
   - **Conditions:** as in 0.80.0, now read from the passage in its source as well as the line's
     `conditions:` part.

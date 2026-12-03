@@ -78,7 +78,8 @@ from pathlib import Path
 REPO = "villavicencio/skills"
 PLUGIN = "dv"
 GH_TIMEOUT_SECONDS = 30
-SEMVER = r"(\d+)\.(\d+)\.(\d+)"
+# Bounded digit runs, so int() never meets a string past Python's 4300-digit conversion limit.
+SEMVER = r"(\d{1,9})\.(\d{1,9})\.(\d{1,9})"
 TAG_RE = re.compile(r"^dv--v" + SEMVER + r"$")
 VERSION_RE = re.compile(r"^" + SEMVER + r"$")
 CACHE_RE = re.compile(
@@ -86,7 +87,7 @@ CACHE_RE = re.compile(
     r"/skills/(?P<skill>[^/]+)$"
 )
 SHA_RE = re.compile(r"[0-9a-f]{40}")
-PR_RE = re.compile(r"[1-9][0-9]*")
+PR_RE = re.compile(r"[1-9][0-9]{0,9}")
 MANIFEST = "plugins/dv/.claude-plugin/plugin.json"
 PREFIX = "dv-latest-check:"
 

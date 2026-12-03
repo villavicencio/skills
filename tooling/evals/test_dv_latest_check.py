@@ -32,7 +32,8 @@ Checked (each name below is printed with ok or FAIL):
   not merged, unreadable, not JSON, another PR or no merge commit, a tag read failing, not JSON,
   annotated, another ref or no full SHA, the merge commit read failing, another commit or no
   readable first parent, dv's plugin.json before the merge unreadable, and dv's version before
-  the merge not the loaded one); and a malformed --pr or argument list not verified;
+  the merge not the loaded one); a malformed --pr or argument list not verified; digit runs past
+  Python's int-conversion limit (a --pr, a dv tag, a base path's version) with no traceback;
   a loaded copy that an update removed (the version still read from its path); base path
   unreadable or malformed (missing, relative, empty, an unfilled placeholder, a development copy
   with no metadata.version); and every dv SKILL.md runs the same first step before its first section,
@@ -565,6 +566,8 @@ def main() -> int:
             ("PR 0", "0.51.0", ["--pr", "0"]), ("a negative PR number", "0.51.0", ["--pr", "-5"]),
             ("a PR number with a suffix", "0.51.0", ["--pr", "163x"]),
             ("a PR number with a trailing newline", "0.51.0", ["--pr", "163\n"]),
+            ("a PR number of 11 digits", "0.51.0", ["--pr", "12345678901"]),
+            ("a PR number past Python's 4300-digit int limit", "0.51.0", ["--pr", "9" * 5000]),
             ("--pr with no number", "0.51.0", ["--pr"]),
             ("an unknown option", "0.51.0", ["--merged", "163"]),
             ("an extra argument", "0.51.0", ["--pr", "163", "164"]),
@@ -574,6 +577,15 @@ def main() -> int:
              [str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), version))] + extra,
              2, "not verified", ("usage", "--pr <number>"),
              setup=lambda sb: own(sb, ("dv--v0.52.0", "dv--v0.51.0"), "dv--v0.52.0"))
+    # Digit runs past Python's int-conversion limit never reach int(): no traceback.
+    case("latest: a dv tag with a 5000-digit part is ignored",
+         lambda sb: str(sb.skill(sb.claude_home("0.51.0"), "0.51.0")),
+         0, "current", ("latest release 0.51.0",), ("Traceback",),
+         setup=lambda sb: sb.set_releases(releases("dv--v0.51." + "9" * 5000, "dv--v0.51.0")))
+    case("not verified: a cache-shaped base path with a 5000-digit version",
+         lambda sb: str(sb.root / "claude/plugins/cache/villavicencio-skills/dv"
+                        / ("0.1." + "9" * 5000) / "skills/pickup"),
+         2, "not verified", ("loaded dv version can't be read",), ("Traceback",))
     case("not verified: --pr before the base directory",
          lambda sb: ["--pr", "163", str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), "0.51.0"))],
          2, "not verified", ("usage",),

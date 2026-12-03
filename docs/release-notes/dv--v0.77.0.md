@@ -38,7 +38,10 @@ cleanup of the PR it had just merged, and on 2026-12-02 a held session could not
   Every read for `own-release` that fails or doesn't match falls back to `stale`, or
   `patch-behind` for a patch release. A malformed `--pr` or argument list is `not verified`
   (exit 2). `--pr` is read only when the loaded version is behind, so `current` and every
-  `not verified` case are unchanged.
+  `not verified` case are unchanged. A PR number is read up to 10 digits and each version part
+  up to 9, so no input reaches Python's 4300-digit integer limit: a longer `--pr` is
+  `not verified`, a dv tag with a longer part is ignored, and a base path with one is
+  `not verified`.
 - **All sixteen skills, "First step: dv-latest-check".** After its own villavicencio/skills PR
   merged (one the session merged, at the head it checked, or, in a Manager session, its own PR),
   the session adds `--pr <its number>`. On `patch-behind` or `own-release` the session goes on up

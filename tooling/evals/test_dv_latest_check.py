@@ -37,7 +37,10 @@ Checked (each name below is printed with ok or FAIL):
   a loaded copy that an update removed (the version still read from its path); base path
   unreadable or malformed (missing, relative, empty, an unfilled placeholder, a development copy
   with no metadata.version); and every dv SKILL.md runs the same first step before its first section,
-  naming each outcome, --pr and the Manager's closeout limit, director-mode's merge step
+  naming each outcome, --pr and the Manager's closeout limit, director-mode's merge step;
+  a stale line that leads with the full hold and then names dv:handoff without its
+  default-branch commit and push and the line to a verified Director, the same two
+  exceptions named in every first step, and not verified naming neither (VIL-1405)
   passes --pr, and both modes' rerun lines hold at the reload seam.
 
 Stdlib only, no network.
@@ -398,6 +401,7 @@ def main() -> int:
          lambda sb: str(sb.skill(sb.claude_home("1.0.0", "1.0.0"), "0.51.0")),
          1, "stale", ("loaded dv 0.51.0", "latest release 1.0.0", "Hold every dv-dependent action"),
          ("next seam",), setup=lambda sb: sb.set_releases(releases("dv--v1.0.0", "dv--v0.51.0")))
+    check_stale_exceptions()
     case("stale: a major release with the same minor and a higher patch is not a patch",
          lambda sb: str(sb.skill(sb.claude_home("1.51.1", "1.51.1"), "0.51.0")),
          1, "stale", ("latest release 1.51.1",),
@@ -605,6 +609,10 @@ def main() -> int:
     case("not verified: gh missing",
          lambda sb: str(sb.skill(sb.claude_home("0.51.0"), "0.51.0")),
          2, "not verified", ("gh is not installed",), gh=False)
+    case("not verified: names no stale exception (the full hold stays)",
+         lambda sb: str(sb.skill(sb.claude_home("0.51.0"), "0.51.0")),
+         2, "not verified", ("Hold every dv-dependent action",),
+         ("dv:handoff", "verified Director", "Not held"), mode="fail")
     check_timeout()
     check_unknown_reasons()
     case("DV_LATEST_CHECK_GH names the gh to run when gh is not on PATH",
@@ -726,6 +734,29 @@ def check_unknown_reasons():
         sb.close()
 
 
+def check_stale_exceptions():
+    """A stale line leads with the full hold, then names the two things it does not hold (VIL-1405)."""
+    sb = Sandbox()
+    try:
+        sb.set_releases(releases("dv--v0.52.0", "dv--v0.51.0"))
+        rc, out, err = sb.run(str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), "0.51.0")))
+        first = out.splitlines()[0] if out else ""
+        at = [first.find(s) for s in (
+            "Hold every dv-dependent action.",
+            "dv:handoff through writing HANDOFF.md and its shared-store copy",
+            "its commit and push of HANDOFF.md on the default branch stay held",
+            "one line to a verified Director saying this session is held on stale dv",
+            "the loaded and latest versions, the PR it owns (if any), and the "
+            "uncommitted HANDOFF.md and its shared-store path")]
+        expect("stale: the line leads with the full hold, then names dv:handoff without its "
+               "default-branch commit and push, then the line to a verified Director",
+               rc == 1 and first.startswith("dv-latest-check: stale:") and at[0] > -1
+               and at == sorted(at) and len(set(at)) == len(at),
+               f"exit {rc}, positions {at}, first line {first!r}, stderr {err.strip()!r}")
+    finally:
+        sb.close()
+
+
 def check_skill_files():
     """Every dv SKILL.md runs the same first step, before its first section."""
     skills = sorted((REPO / "plugins" / "dv" / "skills").glob("*/SKILL.md"))
@@ -753,6 +784,16 @@ def check_skill_files():
     for word in words:
         expect(f"the first step names {word}", all(word in b for b in blocks.values()),
                ", ".join(sorted(n for n, b in blocks.items() if word not in b)))
+    flat = {n: " ".join(b.split()) for n, b in blocks.items()}
+    for phrase in ("On `stale` only, two things are not held",
+                   "`dv:handoff` through writing `HANDOFF.md` and its shared-store copy, with its "
+                   "commit and push of `HANDOFF.md` on the default branch held",
+                   "with a verified Director (`dv:manager-mode`, \"Highlights\"), one line to it",
+                   "held on stale dv, with the loaded and latest versions, the PR it owns (if any), "
+                   "and the uncommitted `HANDOFF.md` and its shared-store path"):
+        expect(f"the first step's stale exception names: {phrase[:60]}...",
+               all(phrase in b for b in flat.values()),
+               ", ".join(sorted(n for n, b in flat.items() if phrase not in b)))
     director = (REPO / "plugins" / "dv" / "skills" / "director-mode" / "SKILL.md").read_text(encoding="utf-8")
     expect("director-mode: the merge step passes --pr to later checks",
            "`--pr <N>` to your later dv-latest-check runs" in director)
@@ -760,6 +801,10 @@ def check_skill_files():
         text = (REPO / "plugins" / "dv" / "skills" / mode / "SKILL.md").read_text(encoding="utf-8")
         expect(f"{mode}: reruns the check before later dv-dependent actions",
                "Rerun dv-latest-check" in text)
+        expect(f"{mode}: a rerun on stale leaves the first step's two exceptions unheld (VIL-1405)",
+               "On `stale`, what the first step leaves unheld (`dv:handoff` short of its "
+               "default-branch commit and push, and the line to a verified Director) still goes "
+               "ahead." in " ".join(text.split()))
         expect(f"{mode}: a rerun holds on patch-behind or own-release at the reload seam",
                "or on `patch-behind` or `own-release` at the seam where the first step says to\nreload"
                in text or "or on `patch-behind` or `own-release` at the seam where the first step "

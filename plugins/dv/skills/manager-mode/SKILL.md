@@ -4,7 +4,7 @@ description: "Switch this session into Manager Mode: you work as an engineering 
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.78.0"
+  version: "0.79.0"
 ---
 
 # /manager-mode — you are the manager, not an engineer
@@ -41,8 +41,14 @@ reload. On `stale` (any other newer release, such as a minor or major one from a
 or `not verified` (the check can't run or read a version), hold every dv-dependent action (each
 step of this skill, and any commit, push, merge, hire, closeout, or Linear, GitHub or Orca write
 that dv's rules govern) and say why in that line's words; work that doesn't depend on dv can
-continue, and turning a mode `off` is never held. While a dv mode stays on, run the check again
-before each later dv-dependent action.
+continue, and turning a mode `off` is never held. On `stale` only, two things are not held, so
+that what only this session knows is saved before the reload: `dv:handoff` through writing
+`HANDOFF.md` and its shared-store copy, with its commit and push of `HANDOFF.md` on the default
+branch held; then, with a verified Director (`dv:manager-mode`, "Highlights"), one line to it:
+that this session is held on stale dv, with the loaded and latest versions, the PR it owns (if
+any), and the uncommitted `HANDOFF.md` and its shared-store path, so the successor or the
+Director can commit it after a reload. While a dv mode stays on, run the check again before each
+later dv-dependent action.
 
 ## On, off, and standing
 
@@ -239,7 +245,7 @@ If you cannot write a clear brief, you do not understand the task well enough ye
 
 ## Running the team
 
-- **Rerun dv-latest-check** ("First step" above) before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line.
+- **Rerun dv-latest-check** ("First step" above) before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line. On `stale`, what the first step leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a verified Director) still goes ahead.
 - **Parallel where independent, serial where not.** Units that touch different files or worktrees run at once. Anything that shares a resource (one merge at a time, a test-suite limit, a deploy) is sequenced by you, and you say so in the briefs.
 - **Author and reviewer are different agents.** Whoever built a change never reviews it. A reviewer gets the ticket and the diff, not the builder's reasoning.
 - **Do not duplicate delegated work.** Once a unit is with an engineer, wait for its report.

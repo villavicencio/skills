@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.78.0"
+  version: "0.79.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -41,8 +41,14 @@ reload. On `stale` (any other newer release, such as a minor or major one from a
 or `not verified` (the check can't run or read a version), hold every dv-dependent action (each
 step of this skill, and any commit, push, merge, hire, closeout, or Linear, GitHub or Orca write
 that dv's rules govern) and say why in that line's words; work that doesn't depend on dv can
-continue, and turning a mode `off` is never held. While a dv mode stays on, run the check again
-before each later dv-dependent action.
+continue, and turning a mode `off` is never held. On `stale` only, two things are not held, so
+that what only this session knows is saved before the reload: `dv:handoff` through writing
+`HANDOFF.md` and its shared-store copy, with its commit and push of `HANDOFF.md` on the default
+branch held; then, with a verified Director (`dv:manager-mode`, "Highlights"), one line to it:
+that this session is held on stale dv, with the loaded and latest versions, the PR it owns (if
+any), and the uncommitted `HANDOFF.md` and its shared-store path, so the successor or the
+Director can commit it after a reload. While a dv mode stays on, run the check again before each
+later dv-dependent action.
 
 ## On, off, and standing
 
@@ -196,7 +202,9 @@ the two ever disagree, say so to me.
 Rerun dv-latest-check ("First step" above) before each dv-dependent action you take later
 in this session: a merge, a closeout, ending a session, a hire, a Linear write. On `stale` or
 `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to
-reload, hold that action and tell me the check's first line.
+reload, hold that action and tell me the check's first line. On `stale`, what the first step
+leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a
+verified Director) still goes ahead.
 
 ### Relay highlights to me
 

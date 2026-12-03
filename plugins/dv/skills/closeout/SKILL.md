@@ -1176,8 +1176,10 @@ REPLY NEEDED: <no | yes: the question; with a Head, its Qk>
 **The Session line.** Write the value `printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-unknown}"` prints
 in this session (Claude Code sets that variable for its Bash tool), or `unknown` when it prints
 nothing or anything but letters, digits and `-`. The Director matches the note to the session
-that wrote it by this line, so an older session's note never stands for a later session that
-left none (`dv:director-mode`, "The note's session check").
+that wrote it by this line, so an older session's note does not stand for a later session that
+left none, as far as the Director can see that later session: one that left a Claude Code
+transcript of its account on its host, attributed to this worktree by its `cwd`
+(`dv:director-mode`, "The note's session check", which states its limits).
 
 **Open decisions on the ticket.** Before you write WAITING ON, read the comments
 (`list_comments`) of the ticket and of each other ticket that this session, or an earlier one on

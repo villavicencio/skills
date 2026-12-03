@@ -5,8 +5,9 @@ stand-in closeout: before it goes on with the worktree's removal rules, it hires
 (Sonnet, low effort) to review the transcripts of that worktree's sessions, then files the review's findings in
 the same turn without a yes. `dv:ticket`'s exception (b) is widened to cover those findings.
 `dv:closeout`'s note now names the session that wrote it, and the Director counts a worktree's
-latest note only when no later session ran in the worktree, so an older session's note never
-stands for a later one that left none. The other thirteen skills have no behaviour changes; their version moves to `0.75.0` only because the
+latest note only when no later Claude Code transcript of the worktree (as far as it can see:
+its own account and host) changed after it, so an older session's note does not
+stand for a later one that left none. The other thirteen skills have no behaviour changes; their version moves to `0.75.0` only because the
 suite is released as one plugin (and the `VERSION` in `owner_start_check.py`,
 `head_request_check.py` and `head_wait.py` with it).
 
@@ -62,19 +63,28 @@ asking. VIL-1386.
     that changed.
 - **`dv:director-mode`, new "The note's session check"** (in "Take closeout notes"). Wherever
   the Director reads a worktree's latest closeout note after its session has ended, the note
-  counts only when this block prints `RESULT: pass`. It reads the note's `Session:` line and
-  lists the `*.jsonl` files in the worktree's transcript folder, reading none of them, and
-  compares each one's modification time with the note's time from its file name. A transcript
-  changed at or after the note, other than the named session's, is a later session: `RESULT:
-  later session` lists it, the note counts as no note (the worktree is kept), and the stand-in
-  closeout reviews the listed sessions. A note with no `Session:` line (written before 0.75.0) or
-  `Session: unknown` counts only when exactly one transcript changed at or after it and that
-  file was created before the note, since its own session can't be told apart; a file created
-  after the note, or two or more changed, are all later. `RESULT: cannot run` (no transcript
-  folder, the named session with no transcript there, nothing changed after a note with no
-  session named, no file creation time on the system for that case (Linux), a bad file name,
-  header or Session value, a symlinked entry) makes it a note the Director can't read: the
-  worktree is kept and the stand-in closeout still runs. Known limits: the check sees only Claude
+  counts only when this block prints `RESULT: pass`. It reads the note's `Session:` line,
+  lists the `*.jsonl` files in the worktree's transcript folder and compares each one's
+  modification time with the note's time from its file name. The folder name is not unique to
+  one path (`a_b` and `a-b` share it), so each transcript it uses (the named session's, and each
+  changed at or after the note) is attributed by its records' `cwd` fields, the only field it
+  uses: the worktree's own when every `cwd` is exactly the worktree path or inside it, another
+  worktree's when every `cwd` is an absolute path that is neither, even ignoring case (left out,
+  printed as `OTHER`, never later and never the note's own), and unattributable otherwise (no
+  `cwd`, one that is not text or is relative, one that matches only when case is ignored, a line
+  that isn't JSON, text that isn't UTF-8, or more than one kind). A transcript of the worktree's own changed at or after the note,
+  other than the named session's, is a later session: `RESULT: later session` lists it, the note
+  counts as no note (the worktree is kept), and the stand-in closeout reviews the listed
+  sessions. A note with no `Session:` line (written before 0.75.0) or `Session: unknown` counts
+  only when exactly one transcript of the worktree's own changed at or after it and that file
+  was created before the note, since its own session can't be told apart; a file created after
+  the note, or two or more changed, are all later. `RESULT: cannot run` (no transcript folder,
+  the named session's transcript missing or not the worktree's own, an unattributable
+  transcript changed after the note, no transcript of the worktree's own changed after a note
+  with no session named, no file creation time on the system for that case (Linux), a bad file
+  name, header or Session value, a symlinked entry) makes it a note the Director can't read: the
+  worktree is kept and the stand-in closeout still runs. So a pass rests only on transcripts
+  attributed to the worktree. Known limits: the check sees only Claude
   Code transcripts of the Director's account on its host, so a later Codex, other-account or
   other-host session is not seen, and a note written by such a session can't pass (kept for
   David); a resumed note's own session (`--resume`) counts as that session; an engineer session
@@ -86,7 +96,11 @@ asking. VIL-1386.
   in 2.1.332), or `unknown`.
 - **`tooling/evals/test_director_note_session.py`.** Runs the shipped block on fixtures: the
   older-note case (a later session with no note gives `RESULT: later session`), a note that
-  counts, notes with no session named, each cannot-run case, and the note's own second.
+  counts, notes with no session named, each cannot-run case, the note's own second, and the
+  shared folder (a note with no session named whose writer left no transcript, beside another
+  worktree's transcript, does not pass) with each unattributable kind, and a control that turns
+  attribution off and must then pass a named note whose transcript is another worktree's, and,
+  where files have a creation time (macOS), the shared-folder case.
 - **`dv:director-mode`, the places that meet a session with no note** ("Take closeout notes"
   cleanup and its "NOTICED, NOT FILED" bullet, the `GONE` path in "End a finished worktree
   session", "No session is live" after a merge, "Clean up by the global procedure…", and the

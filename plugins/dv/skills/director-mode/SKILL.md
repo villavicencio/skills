@@ -2022,17 +2022,29 @@ branch, whoever wrote it. So an older session's note could stand for a later ses
 with no note of its own. Each note's second line, `Session: <id>`, names the Claude Code session
 that wrote it (`dv:closeout`, "The Session line"); a note written before that line existed, or
 one whose line reads `unknown`, names none. Run the block below with the worktree path and the
-path of the note the lookup found. It reads no transcript's contents: it lists the `*.jsonl`
-files in the worktree's transcript folder (see "The transcript test") and compares each one's
-modification time with the note's time, from its file name. A transcript changed at or after the
-note, other than the note's own session's, is a later session. With no session named, the note's
-own session can't be told apart, so one transcript changed at or after the note counts as its
-own only when the file was created before the note (it is later otherwise), and two or more all
-count as later; none changed then, a system that gives no file creation time for that one, a
-missing folder, the named session with no transcript there, or a note that is not a `CLOSEOUT
-NOTE` makes the check unable to run. It sees only Claude Code transcripts of this account on this
-host: a later session that left none here (Codex, another account or host) is not seen, and a
-resumed note's own session (`--resume`) counts as that session. Write each value on its own line
+path of the note the lookup found. It lists the `*.jsonl` files in the worktree's transcript
+folder (see "The transcript test") and compares each one's modification time with the note's
+time, from its file name. The folder name is not unique to one path (`a_b` and `a-b` give the
+same name, and on a case-insensitive disk so do paths that differ only in case), so it
+attributes each transcript it uses, the named session's and each one changed at or after the
+note, by its records' `cwd` fields, the only field it uses (it parses each line and prints none
+of them): the worktree's own when every `cwd` names this worktree's path or a path inside it,
+exactly; another worktree's when every `cwd` is an absolute path that is neither, even ignoring
+case; and unattributable otherwise (no `cwd`, a `cwd` that is not text, a relative `cwd`, one
+that matches only when case is ignored, a line that isn't JSON, a file it can't read as UTF-8,
+or `cwd` values of more than one kind). Another worktree's transcript changed at or after the
+note is left out and printed as `OTHER`; it is never a later session and never the note's
+own. A transcript of the worktree's own changed at or after the note, other than the note's own
+session's, is a later session. With no session named, the note's own session can't be told apart,
+so one such transcript counts as its own only when the file was created before the note (it is
+later otherwise), and two or more all count as later. The check can't run when a transcript
+changed at or after the note is unattributable, when the named session's transcript is missing
+or not the worktree's own, when no transcript of the worktree's own changed at or after a note
+that names no session, when the system gives no file creation time for that one, when the folder
+is missing, or when the note is not a `CLOSEOUT NOTE`. So a pass rests only on transcripts
+attributed to this worktree. It sees only Claude Code transcripts of this account on this host: a
+later session that left none here (Codex, another account or host) is not seen, and a resumed
+note's own session (`--resume`) counts as that session. Write each value on its own line
 as it is, with no quotes or escapes; if a value has a line break in it, don't run the block: the
 check can't run.
 
@@ -2042,7 +2054,7 @@ check can't run.
 <note path>
 VALUES
 python3 -I - "$W" "$N" <<'PY'
-import datetime, os, re, stat, sys
+import datetime, json, os, re, stat, sys
 W, N = sys.argv[1:3]
 UTC = datetime.timezone.utc
 def stop(why):
@@ -2062,19 +2074,46 @@ if head[1].startswith("Session: "):
     if v != "unknown":
         if not re.fullmatch(r"[A-Za-z0-9-]+", v): stop("the note's Session line is not a session id or unknown")
         S = v
-D = os.path.join(os.path.expanduser("~"), ".claude", "projects",
-                 re.sub(r"[^A-Za-z0-9]", "-", W.rstrip("/") or "/"))
+WR = W.rstrip("/") or "/"
+D = os.path.join(os.path.expanduser("~"), ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", WR))
 try: names = sorted(e for e in os.listdir(D) if e.endswith(".jsonl"))
 except OSError as e: stop("can't list the transcript folder %s: %s" % (D, e.__class__.__name__))
+if S is not None and S + ".jsonl" not in names: stop("the note's session %s has no transcript in %s" % (S, D))
+def owner(p):
+    cwds = set()
+    try:
+        with open(p, encoding="utf-8") as f:
+            for line in f:
+                if not line.strip(): continue
+                try: r = json.loads(line)
+                except ValueError: return "unattributable"
+                if isinstance(r, dict) and "cwd" in r:
+                    if not isinstance(r["cwd"], str): return "unattributable"
+                    cwds.add(r["cwd"].rstrip("/") or "/")
+    except (OSError, UnicodeError): return "unattributable"
+    pre = WR.rstrip("/") + "/"
+    if cwds and all(c == WR or c.startswith(pre) for c in cwds): return "ours"
+    if cwds and all(c.startswith("/") and c.casefold() != WR.casefold()
+                    and not c.casefold().startswith(pre.casefold()) for c in cwds): return "other"
+    return "unattributable"
 later = []
 for e in names:
     try: st = os.lstat(os.path.join(D, e))
     except OSError as x: stop("can't read %s: %s" % (e, x.__class__.__name__))
     if not stat.S_ISREG(st.st_mode): stop("%s is not a regular file" % e)
-    if st.st_mtime >= note: later.append((e[:-len(".jsonl")], st.st_mtime, st))
+    sid = e[:-len(".jsonl")]
+    if st.st_mtime < note and sid != S: continue
+    o = owner(os.path.join(D, e))
+    if sid == S:
+        if o != "ours": stop("the note's session %s is %s, not this worktree's own" % (S, o))
+        continue
+    if o == "other":
+        if not re.fullmatch(r"[A-Za-z0-9-]+", sid): stop("a transcript's name is not a session id")
+        print("OTHER", sid); continue
+    if o != "ours": stop("%s changed at or after the note and is unattributable" % e)
+    later.append((sid, st.st_mtime, st))
 if S is not None:
-    if S + ".jsonl" not in names: stop("the note's session %s has no transcript in %s" % (S, D))
-    others = [x for x in later if x[0] != S]
+    others = later
 else:
     if not later: stop("no transcript in %s changed at or after the note, so its session can't be found" % D)
     born = getattr(later[0][2], "st_birthtime", None)
@@ -2088,7 +2127,8 @@ print("RESULT: pass")
 PY
 ```
 
-`RESULT: pass` (exit 0): no later session, so the note counts for the worktree. `RESULT: later
+`RESULT: pass` (exit 0): no later session, so the note counts for the worktree. An `OTHER` line
+names a transcript of another worktree that shares the folder; it changes nothing. `RESULT: later
 session` (exit 1): each `LATER` line is a session that ran in the worktree after the note and
 left no note of its own; the note counts as no closeout note for the worktree. `RESULT: cannot
 run` (exit 2), or output with no `RESULT:` line, makes it a note you can't read, and the stand-in

@@ -6,8 +6,9 @@ The Director's lookup finds the newest closeout note for a worktree's branch, wh
 ended with no note of its own: the note's `Session:` line names the session that wrote it, and a
 transcript in the worktree's transcript folder changed at or after the note, other than that
 session's, is a later session. These checks run the fenced bash block the skill ships under
-"#### The note's session check", never a copy, under a stand-in HOME, with transcripts that are
-empty files whose modification times are set here (the block reads no transcript's contents):
+"#### The note's session check", never a copy, under a stand-in HOME, with transcripts written
+here, each holding records whose only field the block reads is `cwd`, and whose modification
+times are set here:
 
   a. the older-note case: session A's note, A's transcript changed after it (its own closing
      turn), and a later session B with no note changed after it too: RESULT: later session
@@ -23,6 +24,19 @@ empty files whose modification times are set here (the block reads no transcript
      name with no time, a first line that is not a CLOSEOUT NOTE header, a Session value that is
      not an id, a relative worktree path, and a transcript entry that is a symlink
   e. a transcript changed at the note's own second counts as at or after it
+  f. the shared folder (`a_b` and `a-b` give one folder): a note with no session named whose
+     writer left no transcript here, beside another worktree's transcript changed after it, does
+     not pass (RESULT: cannot run); another worktree's transcript is printed as OTHER and is never
+     LATER, so a named session's note beside one still passes; a transcript changed after the
+     note with no `cwd`, a `cwd` that is not text, a relative `cwd`, this worktree's path in
+     another case (one folder on a case-insensitive disk), a line that isn't JSON, text that is
+     not UTF-8, or `cwd` values of more than one kind can't be attributed (RESULT: cannot run);
+     and a named session whose transcript is another worktree's, or one with no `cwd`, can't run
+     either
+  g. a control, so f can't pass vacuously: the same block with its attribution turned off (every
+     transcript taken as the worktree's own) passes a named session's note whose transcript is
+     another worktree's, and, where files have a creation time (macOS), the shared-folder case
+     with no session named, both of which f refuses
 
 What it proves: the block's decision for each case, as shipped. What it can't: that Claude Code
 sets CLAUDE_CODE_SESSION_ID in every session that runs dv:closeout (observed in 2.1.332 on hal
@@ -41,6 +55,7 @@ it at another SKILL.md (the pre-change one has no such block) and it fails.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -101,18 +116,48 @@ def the_block(md: str) -> str:
     raise SystemExit(f"FAILED: no closed ```bash block under {ANCHOR}")
 
 
-def setup(home: Path, transcripts: dict[str, int] | None, note_lines: list[str] | None,
+OTHER_W = "/work/space/skills/vil_0000_example"  # another worktree whose folder is FOLDER too
+NO_CWD = object()
+NOT_JSON = object()
+BOTH = object()
+NON_STR = object()
+NOT_UTF8 = object()
+
+
+def body(cwd) -> str:
+    """A transcript's text: hand-written records, no real content."""
+    if cwd is NO_CWD:
+        return json.dumps({"type": "summary", "summary": "x"}) + "\n"
+    if cwd is NOT_JSON:
+        return json.dumps({"type": "user", "cwd": W}) + "\n" + "not json\n"
+    if cwd is NON_STR:
+        return json.dumps({"type": "user", "cwd": 7}) + "\n"
+    if cwd is BOTH:
+        return "".join(json.dumps({"type": "user", "cwd": c}) + "\n" for c in (W, OTHER_W))
+    return "".join(json.dumps(r) + "\n" for r in (
+        {"type": "queue-operation", "sessionId": "x"},
+        {"type": "user", "cwd": cwd, "message": {"role": "user", "content": "x"}},
+        {"type": "assistant", "cwd": cwd + "/plugins/dv", "message": {"content": "x"}}))
+
+
+def setup(home: Path, transcripts: dict | None, note_lines: list[str] | None,
           note_name: str | None = None, folder: str = FOLDER, note_t: int = FUTURE) -> Path:
-    """Write the transcripts (id -> seconds after the note) and the note; return the note path."""
+    """Write the transcripts and the note; return the note path. Each transcript is
+    id -> seconds after the note, or id -> (seconds, cwd) where cwd is a path or NO_CWD,
+    NOT_JSON or BOTH; a plain offset holds this worktree's records."""
     shutil.rmtree(home / ".claude", ignore_errors=True)
     shutil.rmtree(home / "closeouts", ignore_errors=True)
     (home / ".claude" / "projects").mkdir(parents=True)
     if transcripts is not None:
         d = home / ".claude" / "projects" / folder
         d.mkdir()
-        for sid, offset in transcripts.items():
+        for sid, v in transcripts.items():
+            offset, cwd = v if isinstance(v, tuple) else (v, W)
             p = d / f"{sid}.jsonl"
-            p.write_text("")
+            if cwd is NOT_UTF8:
+                p.write_bytes(b'{"type": "user", "cwd": "' + W.encode() + b'\xff"}\n')
+            else:
+                p.write_text(body(cwd))
             os.utime(p, (note_t + offset, note_t + offset))
     (home / "closeouts").mkdir()
     note = home / "closeouts" / (note_name or f"fix%2Fvil-0000-example.{stamp(note_t)}.txt")
@@ -213,6 +258,47 @@ def scenario(shell: str, block: str, home: Path) -> None:
     expect(f"{tag} e. a later session at the note's own second", run(shell, block, home, note),
            "RESULT: later session", 1, later=(B,))
 
+    # f. the shared folder: another worktree's transcripts, and ones that can't be attributed
+    for label, lines in (("no Session line", legacy), ("Session: unknown", unknown)):
+        note = setup(home, {B: (600, OTHER_W), E: -600}, lines)
+        r = run(shell, block, home, note)
+        expect(f"{tag} f. {label}, writer absent, another worktree's transcript after the note",
+               r, "RESULT: cannot run", 2, reason="can't be found")
+        check(f"{tag} f. {label}: the other worktree's transcript is printed as OTHER",
+              f"OTHER {B}" in r.stdout, r.stdout)
+    note = setup(home, {A: 30, B: (600, OTHER_W)}, with_a)
+    r = run(shell, block, home, note)
+    expect(f"{tag} f. named session beside another worktree's later transcript", r,
+           "RESULT: pass", 0, later=())
+    check(f"{tag} f. that transcript is printed as OTHER", f"OTHER {B}" in r.stdout, r.stdout)
+    for label, cwd in (("no cwd", NO_CWD), ("a line that isn't JSON", NOT_JSON),
+                       ("cwd values of both kinds", BOTH), ("a cwd that is not text", NON_STR),
+                       ("text that is not UTF-8", NOT_UTF8),
+                       ("this worktree's path in other case", W.upper()),
+                       ("a relative cwd", "work/space/skills/vil-0000-example")):
+        note = setup(home, {A: 30, B: (600, cwd)}, with_a)
+        expect(f"{tag} f. a later transcript with {label}", run(shell, block, home, note),
+               "RESULT: cannot run", 2, reason="unattributable")
+    for label, cwd in (("another worktree's", OTHER_W), ("one with no cwd", NO_CWD)):
+        note = setup(home, {A: (30, cwd)}, with_a)
+        expect(f"{tag} f. the named session's transcript is {label}",
+               run(shell, block, home, note), "RESULT: cannot run", 2,
+               reason="not this worktree's own")
+
+
+def control(shell: str, block: str, home: Path) -> None:
+    """g. With attribution turned off, the shared-folder cases pass, which f refuses."""
+    tag = Path(shell).name
+    off = block.replace("    o = owner(os.path.join(D, e))\n", "    o = \"ours\"\n")
+    check(f"{tag} g. the control could turn attribution off", off != block)
+    note = setup(home, {A: (30, OTHER_W)}, [HEADER, f"Session: {A}"])
+    expect(f"{tag} g. control: a named session's foreign transcript passes without attribution",
+           run(shell, off, home, note), "RESULT: pass", 0)
+    if BIRTHTIME:
+        note = setup(home, {B: (600, OTHER_W)}, [HEADER, "Worktree: safe to delete"])
+        expect(f"{tag} g. control: writer absent, another worktree's transcript passes without "
+               "attribution", run(shell, off, home, note), "RESULT: pass", 0)
+
 
 def main() -> int:
     skill_md = Path(sys.argv[1]) if len(sys.argv) > 1 else SKILL_MD
@@ -229,6 +315,7 @@ def main() -> int:
     try:
         for shell in shells:
             scenario(shell, block, home)
+            control(shell, block, home)
     finally:
         shutil.rmtree(home, ignore_errors=True)
     if failures:

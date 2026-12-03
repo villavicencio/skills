@@ -24,12 +24,18 @@ reply to a highlight"). VIL-1319.
     secret value, and leaving out any line that asks for a decision (the Manager sends that as a
     `Question`);
   - first looks on the Manager's ticket for a record with the message's key. The earliest
-    record controls: when one exists it forwards and relays nothing again, so a re-sent message
-    never forwards twice, and it replies from that record. A record left at `sending` by an
-    interrupted Head forward gets the Head's mention once (no second mention on a repeat, and
-    the reply claims it only when it read back). With none, it posts its own record at `sending`
-    before anything is sent or relayed, and holds, mailing nothing, if it finds an earlier
-    record than its own;
+    counting record controls: when one exists it forwards and relays nothing again, so a
+    re-sent message never forwards twice, and it replies from that record. Which records count,
+    and what each status means, is one list ("The statuses"): with a Head, a record left at
+    `sending` by an interrupted forward is never sent again, and the Head's mention goes on the
+    ticket once (an own record is edited to `unclear`, another session's gets one pickup note);
+    a send that succeeded but whose update to `sent` failed leaves a `Retro forward id` receipt
+    comment, which counts as `sent`; with no Head, an older `sending` record does not count and
+    the retro is relayed again, which costs David one more message. An attempt that finds an
+    earlier counting record than its own sets its own to `held` and replies from that record,
+    or to no one while that record is still at `sending`. With none, it posts its own record at `sending` before anything is
+    sent or relayed, and holds, mailing nothing, if it finds an earlier counting record than
+    its own;
   - with a Head, sends the readout with
     `orca orchestration send --to "<his address>" --type status --subject "Retro readout, VIL-N, Rk, <8 characters of the Manager's session ID>" --body-file "<file>"`
     (no `--chat`, so it lands in his Home chat; `--type status` because it is information only,
@@ -44,7 +50,7 @@ reply to a highlight"). VIL-1319.
     sets the record to `relayed` only then, and replies that the project has no Head. A relay
     interrupted before that leaves `sending`, which a repeat relays again (one more message to
     David is accepted). If its record can't be posted it sends nothing to the Head, relays to
-    David once and says so in the reply;
+    David once, with no record, and says so in the reply;
   - on a forward that fails, can't be read or was interrupted, never sends it again by any route
     (the failed-mail rule of "A record on the ticket for each Qk", step 3): the readout is
     already in the record, which gets the Head's fallback mention, and the reply gives the
@@ -60,9 +66,10 @@ reply to a highlight"). VIL-1319.
   highlight. The Manager records its own `msg_id` and, from the Director's reply, the next hop's
   receipt (the forward's id, the ticket comment's id, or "no Head"), and puts each in its report.
   With no reply it starts no new wait: it checks the ticket for the record with its key before it
-  closes out or reports, takes the receipt from a finished record (`sent`, `relayed`, `failed`,
-  `unclear`), and sends the message once more with `Re-sent: yes` when there is none or the
-  record is still at `sending` or `held`.
+  closes out or reports, ignores `held` records, takes the receipt from a finished record
+  (`sent`, `relayed`, `failed`, `unclear`, or a receipt comment), and sends the message once more with `Re-sent: yes`
+  when there is none or only `sending` remains. A repeat never sends the readout to the Head
+  twice.
   Held-while-no-Director and Codex behave as for a highlight. The sentence that left the later
   hops "to VIL-1319" is gone.
 - **`dv:manager-mode`, "Highlights".** The list of highlight moments no longer includes a

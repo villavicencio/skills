@@ -196,40 +196,71 @@ into one plain-language readout and send it there. This is the one copy of the r
 - **The ids.** The Manager's message id, as your inbox shows it on the message (`not shown` when
   it shows none), identifies the first hop. The forward's message id is the one delivery receipt
   of the next: it shows the send was accepted for the Head's Home chat, never that I read it.
-- **The record** is a comment on the Manager's ticket, one per retro, found by its key and
-  posted before anything is sent or relayed:
+- **The record** is a comment on the Manager's ticket, one per retro attempt that got past the
+  claim, found by its key and posted before anything is sent or relayed:
 
   ```text
   Retro readout, VIL-N, Rk. Key: <VIL-N/<the Manager's session ID>/Rk, from its message>. Manager's message: <its id, or not shown>. Forward: <the message id, the error, or none>. Status: <sending, sent, relayed, held, unclear or failed>. Delivery: <read back, not yet read back, or none>. Posted by: <your session ID>.
   <the readout, as sent>
   ```
 
-  On `failed` or `unclear`, the record's first line starts `@Orca <his Linear handle> ` (the
-  mention wakes him through Orca's Linear trigger, with no session alive) and adds `Nothing more
-  was mailed.` A record at any other status carries no mention. You edit only your own record;
-  another session's is read, never edited, and a mention for it goes in a comment of your own.
-- **Dedupe and the claim, before any send or relay.** Read the ticket's comments
-  (`list_comments`) and find the records whose `Key:` is the message's key; the **controlling**
-  one is the earliest by creation time (the smaller comment id on a tie). A record at `held`
-  never controls, and with no Head neither does one at `sending`: its relay may not have
-  happened, and a repeat costs David one more message, which is accepted.
-  1. A controlling record means this retro was already begun, by any Director: forward and relay
-     nothing again, even when the message is marked `Re-sent: yes`. Reply from it: `sent`, as the
-     forwarded reply below with its forward id and `Delivery`; `relayed`, as the relayed reply
-     below; any other status, as the failed reply below with that comment's id. A record at
-     `sending` (with a Head) or `unclear` is an interrupted or unconfirmed forward, and it gets
-     the Head's mention once: when no comment on the ticket for this key already carries
-     `@Orca <his Linear handle>`, set your own record to `unclear` with the mention at its start,
-     or, for another session's record, post the mention in a comment of your own, and read the
-     comments back to see it there. The failed reply says the mention is on the ticket only when
-     it read back. The Manager's repeat of a record left at `sending` reaches this step again and
-     posts nothing more.
-  2. No record means the retro was never forwarded, so go on, even for a re-sent message: post
-     your record at `sending` and read the comments back. When the post fails or doesn't read
-     back, send nothing to the Head: relay the readout to me in this chat, once, and reply with
-     the relayed line (`the ticket record couldn't be posted`); that relay has no record, so a
-     repeat relays it again, which is accepted. When the read shows a controlling record that isn't yours, mail and relay nothing, set yours
-     to `held`, and reply from the controlling one as step 1 says.
+  You edit only your own record; another session's is read, never edited. A record at `failed`
+  or `unclear` starts its first line with `@Orca <his Linear handle> ` (the mention wakes him
+  through Orca's Linear trigger, with no session alive) and adds `Nothing more was mailed.` No
+  other status carries a mention. A **pickup note** is the one other comment this rule posts: it
+  starts `@Orca <his Linear handle> Retro pickup, VIL-N, Rk. Key: <the key>. Nothing was mailed
+  for this note.` and is not a record. The Head's mention goes on the ticket at most once per
+  key: no pickup note, and no mention on an edit to `unclear`, when any comment for the key
+  already carries it. A **receipt comment** is the other: `Retro forward id, VIL-N, Rk. Key: <the
+  key>. Forward: <the message id>.`, posted only when a send succeeded but the update to `sent`
+  can't be written. It is not a record, and it counts as `sent` for anyone who finds it.
+- **The statuses.** Each row is the whole rule for that status; every other place points here.
+  A record the step 1 read below shows is **older**; one that first shows in the read after your
+  own post is **concurrent**. A record **counts** when it can control, and the **controlling**
+  record is the earliest counting one by creation time (the smaller comment id on a tie).
+  - `sending`, with a Head: written by an attempt after its claim, before the send; counts.
+    It ends `sent`, `failed` or `unclear`; when the send succeeded but the update to `sent` can't
+    be written, the record stays at `sending` and its owner posts a receipt comment. An older
+    one, with no receipt comment for the key, is an interrupted or unconfirmed
+    forward: never send again by any route; edit your own to `unclear` (the mention at its
+    start, unless one is on the ticket already), or, for another session's, leave it at
+    `sending` and post one pickup note (same exception); reply with the failed reply and that
+    record's comment id. A concurrent one that is earlier than yours makes yours `held`.
+  - `sent`, with a Head: written after a send returned a message id and no error; counts, and a
+    receipt comment for the key counts the same. Reply from it with the forwarded reply (from a
+    receipt comment, `Delivery: not yet read back`), send and relay nothing. Only its owner
+    edits it again, to set `Delivery: read back` after one more read in its next turn.
+  - `failed` or `unclear`, with a Head: written after the send errored (`failed`), or its result
+    can't be read, or its own `sending` record is found after an interrupted run (`unclear`);
+    each counts and is final. Reply with the failed reply and its comment id; the mention goes
+    on once, as above. Never sent again.
+  - `sending`, with no Head: written at the claim, before the relay. Your own and a concurrent
+    one count; an older one doesn't, since its relay may not have happened: post your own new
+    record at `sending`, relay again and leave the older record as it is. It ends `relayed`;
+    when that update can't be written, reply anyway, and the record stays at `sending`, so a
+    repeat relays again.
+  - `relayed`, with no Head: written only after the relay to me has been done; counts. Reply from
+    it with the relayed reply and relay nothing again.
+  - `held`, either way: written by an attempt whose claim read shows an earlier counting record
+    than its own. It never counts, carries no mention and sends nothing; reply from the
+    controlling record as its status says, and, when that record is still at `sending` (an
+    attempt in flight), reply to no one: the Manager's repeat rule finds the outcome.
+  - No record, because the post failed or didn't read back: relay the readout to me once, with
+    no record, and reply with the relayed line (`the ticket record couldn't be posted`). Nothing
+    is on the ticket, so a Manager's repeat relays it again, which is accepted.
+  With no Head, a repeat relay is accepted everywhere above: it costs me one more message. With
+  a Head, a second send is never accepted.
+- **Dedupe and the claim, before any send or relay.**
+  1. **The step 1 read.** Read the ticket's comments (`list_comments`) and find the records whose
+     `Key:` is the message's key, and any receipt comment for it. When one counts, this retro was already begun, by any
+     Director: forward and relay nothing again, even when the message is marked `Re-sent: yes`,
+     and act on it as "The statuses" says. Read the comments back after a pickup note or an edit
+     to see it there; the failed reply says the Head has the mention only when it read back.
+  2. **The claim.** With no counting record, the retro was never forwarded, so go on, even for a
+     re-sent message: post your record at `sending` and read the comments back. When the post
+     fails or doesn't read back, take the "No record" row above. When that read shows an earlier
+     counting record than yours, mail and relay nothing, set yours to `held`, and reply from the
+     controlling record. Otherwise yours controls and you go on.
 - **With a Head** ("The Head and the CEO's 1%": a `Head:` line with a `bot:` address), after your
   record stands as the controlling one:
   1. Send the readout to his Home chat, with the body file:
@@ -250,22 +281,22 @@ into one plain-language readout and send it there. This is the one copy of the r
      open prompt may not show yet. Each of those is `not yet read back`, as is an unset
      `ORCA_AGENT_SESSION_ID`.
   3. Update your record to `sent` with the message id and the `Delivery:` value, then reply to the
-     Manager ("The reply"). If that update fails, try it once more in your next turn; if it still
-     fails, post the forward's message id in a comment of your own, so the id is on the ticket.
+     Manager ("The reply"). If that update fails, post a receipt comment at once, so the id is on
+     the ticket.
      If the read didn't show the delivery, read once more in your next turn and set `Delivery:
      read back` when it does; otherwise leave the record as it is. The record never goes back to
      `unclear` for this, and nothing is sent again.
   4. A send that fails (an error, no `orca`, a result you can't read) or a record of yours still
-     at `sending` after an interrupted run is never sent again by any route, as "A record on the
+     at `sending` after an interrupted run, with no receipt comment for the key, is never sent
+     again by any route, as "A record on the
      ticket for each Qk", step 3, says for a question: no second send, no `--chat new`, no
-     `--chat <id>`. Set your record to `failed` or `unclear` (with the mention). The readout is
-     already in it, so the ticket carries it.
-- **With no Head,** there is no forward and no forward id. Once your record at `sending` stands
-  as the controlling one, relay the lessons to me in this chat as the readout's three paragraphs
-  (a highlight, "Relay highlights to me", the ticket as a link; this one is exempt from the
-  one-or-two-line limit), update your record to `relayed` (and no earlier: it shows the relay
-  happened), and reply with the relayed line. A relay interrupted before that update leaves the
-  record at `sending`, which the Manager's repeat relays again as "Dedupe" says.
+     `--chat <id>`. Set your record to `failed` or `unclear` as "The statuses" says. The readout
+     is already in it, so the ticket carries it.
+- **With no Head,** there is no forward and no forward id. Once your record at `sending` is the
+  controlling one, relay the lessons to me in this chat as the readout's three paragraphs (a
+  highlight, "Relay highlights to me", the ticket as a link; this one is exempt from the
+  one-or-two-line limit), then update your record to `relayed` (and no earlier: it shows the
+  relay happened), and reply with the relayed line.
 - **The reply** is one line, with SendMessage to the retro's `from` address:
   - Forwarded: `Retro forwarded, VIL-N, Rk: <the forward's message id>. Delivery: <read back or not yet read back>.`
   - No Head, or no record could be posted: `Retro relayed, VIL-N, Rk: <the project has no Head, or the ticket record couldn't be posted>; the lessons went to David in this chat.`

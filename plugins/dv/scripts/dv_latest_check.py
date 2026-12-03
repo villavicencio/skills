@@ -46,8 +46,11 @@ The first printed line starts with the outcome, and the exit code matches it:
                                               the PR and the commit). Any of these reads
                                               failing or not matching gives stale, or
                                               patch-behind for a patch release.
-  dv-latest-check: stale ...          exit 1  hold dv-dependent actions (names loaded, latest
-                                              and installed, and whether a fresh session is
+  dv-latest-check: stale ...          exit 1  hold dv-dependent actions, except dv:handoff
+                                              short of its default-branch commit and push,
+                                              and one line to a verified Director (names
+                                              both exceptions; names loaded, latest and
+                                              installed, and whether a fresh session is
                                               enough, the install itself is behind, or the
                                               installed version is unknown: update if behind,
                                               then start a fresh session; with --pr, why the
@@ -93,6 +96,13 @@ PREFIX = "dv-latest-check:"
 
 EXIT_CURRENT, EXIT_STALE, EXIT_NOT_VERIFIED, EXIT_PATCH_BEHIND, EXIT_OWN_RELEASE = 0, 1, 2, 3, 4
 GO_ON = "Go on up to the next seam, as the skill's first step says, then reload."
+# On stale (not on not verified), the two things the skill's first step does not hold.
+STALE_EXCEPTIONS = (
+    " Not held, so what only this session knows is saved before the reload: dv:handoff through "
+    "writing HANDOFF.md and its shared-store copy (its commit and push of HANDOFF.md on the "
+    "default branch stay held), then one line to a verified Director saying this session is "
+    "held on stale dv, with the loaded and latest versions, the PR it owns (if any), and the "
+    "uncommitted HANDOFF.md and its shared-store path.")
 USAGE = "usage: dv_latest_check.py <skill base directory> [--pr <number>]"
 
 
@@ -479,7 +489,7 @@ def check(arg: str, repo: str = REPO, pr: int | None = None):
             where]
     return EXIT_STALE, [
         f"{PREFIX} stale: loaded dv {loaded_v}, latest release {latest_v}, installed "
-        f"{installed_text}. Hold every dv-dependent action.{why_held} {fix}",
+        f"{installed_text}. Hold every dv-dependent action.{STALE_EXCEPTIONS}{why_held} {fix}",
         where]
 
 

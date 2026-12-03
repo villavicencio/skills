@@ -1179,7 +1179,9 @@ nothing or anything but letters, digits and `-`. The Director matches the note t
 that wrote it by this line, so an older session's note does not stand for a later session that
 left none, as far as the Director can see that later session: one that left a Claude Code
 transcript of its account on its host, attributed to this worktree by its `cwd`
-(`dv:director-mode`, "The note's session check", which states its limits).
+(`dv:director-mode`, "The note's session check", which states its limits). A note that names no
+session (`unknown`) never lets the Director remove the worktree: its check can't run, so the
+worktree is kept for me.
 
 **Open decisions on the ticket.** Before you write WAITING ON, read the comments
 (`list_comments`) of the ticket and of each other ticket that this session, or an earlier one on

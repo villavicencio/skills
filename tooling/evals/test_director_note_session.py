@@ -16,18 +16,17 @@ times are set here:
   b. the note counts (RESULT: pass, exit 0) when only its own session changed after it, with an
      engineer session that ended before the note in the same folder
   c. a note with no Session line (written before the line existed) and one whose line reads
-     `unknown`: one transcript changed at or after the note passes only when the file was created
-     before the note (a later session's file, created after it, is LATER), and two or more are
-     all LATER; on a system that gives no file creation time, the one-transcript case can't run
+     `unknown` names no writer, so the block can't run (RESULT: cannot run, exit 2) on every
+     system, whatever the folder holds: one transcript changed after the note, created before or
+     after it; the writer's transcript absent and an older unrelated session resumed after the
+     note; two changed; none changed; another worktree's transcript after it
   d. the block can't run (RESULT: cannot run, exit 2): no transcript folder, the named session
      with no transcript there, no Session line and no transcript changed after the note, a file
      name with no time, a first line that is not a CLOSEOUT NOTE header, a Session value that is
      not an id, a relative worktree path, and a transcript entry that is a symlink
   e. a transcript changed at the note's own second counts as at or after it
-  f. the shared folder (`a_b` and `a-b` give one folder): a note with no session named whose
-     writer left no transcript here, beside another worktree's transcript changed after it, does
-     not pass (RESULT: cannot run); another worktree's transcript is printed as OTHER and is never
-     LATER, so a named session's note beside one still passes; a transcript changed after the
+  f. the shared folder (`a_b` and `a-b` give one folder): another worktree's transcript is
+     printed as OTHER and is never LATER, so a named session's note beside one still passes; a transcript changed after the
      note with no `cwd`, a `cwd` that is not text, a relative `cwd`, this worktree's path in
      another case (one folder on a case-insensitive disk), a line that isn't JSON, text that is
      not UTF-8, or `cwd` values of more than one kind can't be attributed (RESULT: cannot run);
@@ -35,15 +34,12 @@ times are set here:
      either
   g. a control, so f can't pass vacuously: the same block with its attribution turned off (every
      transcript taken as the worktree's own) passes a named session's note whose transcript is
-     another worktree's, and, where files have a creation time (macOS), the shared-folder case
-     with no session named, both of which f refuses
+     another worktree's, which f refuses
 
 What it proves: the block's decision for each case, as shipped. What it can't: that Claude Code
 sets CLAUDE_CODE_SESSION_ID in every session that runs dv:closeout (observed in 2.1.332 on hal
 only), that a session's transcript is touched after its note is saved, or that the Director runs
-the block where the skill says to. Each run takes only one of case c's two branches: the
-creation-time cases where files have a creation time (macOS), the cannot-run case where they
-don't (CI's Linux).
+the block where the skill says to.
 
 Stdlib only, no network.
 
@@ -79,7 +75,6 @@ E = "00000000-0000-4000-8000-00000000000e"
 # where a case sets it an hour ago (a later session's transcript created after the note).
 FUTURE = int(time.time()) + 3600
 PAST = int(time.time()) - 3600
-BIRTHTIME = hasattr(os.stat(__file__), "st_birthtime")
 
 
 def stamp(t: int) -> str:
@@ -144,7 +139,7 @@ def setup(home: Path, transcripts: dict | None, note_lines: list[str] | None,
           note_name: str | None = None, folder: str = FOLDER, note_t: int = FUTURE) -> Path:
     """Write the transcripts and the note; return the note path. Each transcript is
     id -> seconds after the note, or id -> (seconds, cwd) where cwd is a path or NO_CWD,
-    NOT_JSON or BOTH; a plain offset holds this worktree's records."""
+    NOT_JSON, BOTH, NON_STR or NOT_UTF8; a plain offset holds this worktree's records."""
     shutil.rmtree(home / ".claude", ignore_errors=True)
     shutil.rmtree(home / "closeouts", ignore_errors=True)
     (home / ".claude" / "projects").mkdir(parents=True)
@@ -206,23 +201,19 @@ def scenario(shell: str, block: str, home: Path) -> None:
     expect(f"{tag} b. only the note's own session after it", run(shell, block, home, note),
            "RESULT: pass", 0, later=())
 
-    # c. no Session line, or unknown
+    # c. no Session line, or unknown: the writer can't be identified, whatever the folder holds
     for label, lines in (("no Session line", legacy), ("Session: unknown", unknown)):
-        note = setup(home, {A: 30, E: -600}, lines)
-        if BIRTHTIME:
-            expect(f"{tag} c. {label}, one transcript after the note, created before it",
-                   run(shell, block, home, note), "RESULT: pass", 0, later=())
-            # The note's writer left no transcript here; B, created after the note, is later.
-            note = setup(home, {B: 600}, lines, note_t=PAST)
-            expect(f"{tag} c. {label}, the one transcript was created after the note",
-                   run(shell, block, home, note), "RESULT: later session", 1, later=(B,))
-        else:
-            expect(f"{tag} c. {label}, one transcript after the note, no creation time",
-                   run(shell, block, home, note), "RESULT: cannot run", 2,
-                   reason="no file creation time")
-        note = setup(home, {A: 30, B: 600, E: -600}, lines)
-        expect(f"{tag} c. {label}, two transcripts after the note", run(shell, block, home, note),
-               "RESULT: later session", 1, later=(A, B))
+        for case, transcripts, note_t in (
+                ("one transcript after the note, created before it", {A: 30, E: -600}, FUTURE),
+                ("one transcript after the note, created after it", {B: 600}, PAST),
+                ("the writer left none; an older unrelated session resumed after the note",
+                 {B: 600}, FUTURE),
+                ("two transcripts after the note", {A: 30, B: 600, E: -600}, FUTURE),
+                ("nothing changed after the note", {E: -600}, FUTURE),
+                ("another worktree's transcript after the note", {B: (600, OTHER_W)}, FUTURE)):
+            note = setup(home, transcripts, lines, note_t=note_t)
+            expect(f"{tag} c. {label}, {case}", run(shell, block, home, note),
+                   "RESULT: cannot run", 2, later=(), reason="names no session")
 
     # d. can't run
     note = setup(home, None, with_a)
@@ -233,7 +224,7 @@ def scenario(shell: str, block: str, home: Path) -> None:
            "RESULT: cannot run", 2, reason="has no transcript")
     note = setup(home, {A: -30}, legacy)
     expect(f"{tag} d. no Session line and nothing changed after the note",
-           run(shell, block, home, note), "RESULT: cannot run", 2, reason="can't be found")
+           run(shell, block, home, note), "RESULT: cannot run", 2, reason="names no session")
     note = setup(home, {A: 30}, with_a, note_name="fix%2Fvil-0000-example.txt")
     expect(f"{tag} d. a file name with no time", run(shell, block, home, note),
            "RESULT: cannot run", 2, reason="no YYYYMMDDTHHMMSSZ time")
@@ -259,13 +250,6 @@ def scenario(shell: str, block: str, home: Path) -> None:
            "RESULT: later session", 1, later=(B,))
 
     # f. the shared folder: another worktree's transcripts, and ones that can't be attributed
-    for label, lines in (("no Session line", legacy), ("Session: unknown", unknown)):
-        note = setup(home, {B: (600, OTHER_W), E: -600}, lines)
-        r = run(shell, block, home, note)
-        expect(f"{tag} f. {label}, writer absent, another worktree's transcript after the note",
-               r, "RESULT: cannot run", 2, reason="can't be found")
-        check(f"{tag} f. {label}: the other worktree's transcript is printed as OTHER",
-              f"OTHER {B}" in r.stdout, r.stdout)
     note = setup(home, {A: 30, B: (600, OTHER_W)}, with_a)
     r = run(shell, block, home, note)
     expect(f"{tag} f. named session beside another worktree's later transcript", r,
@@ -294,10 +278,6 @@ def control(shell: str, block: str, home: Path) -> None:
     note = setup(home, {A: (30, OTHER_W)}, [HEADER, f"Session: {A}"])
     expect(f"{tag} g. control: a named session's foreign transcript passes without attribution",
            run(shell, off, home, note), "RESULT: pass", 0)
-    if BIRTHTIME:
-        note = setup(home, {B: (600, OTHER_W)}, [HEADER, "Worktree: safe to delete"])
-        expect(f"{tag} g. control: writer absent, another worktree's transcript passes without "
-               "attribution", run(shell, off, home, note), "RESULT: pass", 0)
 
 
 def main() -> int:

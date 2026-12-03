@@ -24,18 +24,17 @@ reply to a highlight"). VIL-1319.
     secret value, and leaving out any line that asks for a decision (the Manager sends that as a
     `Question`);
   - first looks on the Manager's ticket for a record with the message's key. The earliest
-    counting record controls: when one exists it forwards and relays nothing again, so a
+    counting record controls: when one exists it sends and relays nothing again, so a
     re-sent message never forwards twice, and it replies from that record. Which records count,
-    and what each status means, is one list ("The statuses"): with a Head, a record left at
-    `sending` by an interrupted forward is never sent again, and the Head's mention goes on the
-    ticket once (an own record is edited to `unclear`, another session's gets one pickup note);
-    a send that succeeded but whose update to `sent` failed leaves a `Retro forward id` receipt
-    comment, which counts as `sent`; with no Head, an older `sending` record does not count and
-    the retro is relayed again, which costs David one more message. An attempt that finds an
-    earlier counting record than its own sets its own to `held` and replies from that record,
-    or to no one while that record is still at `sending`. With none, it posts its own record at `sending` before anything is
-    sent or relayed, and holds, mailing nothing, if it finds an earlier counting record than
-    its own;
+    and what each status means, is one list ("The statuses"). With a Head, it posts its own
+    record at `sending` before anything is sent and holds, mailing nothing, if it finds an
+    earlier counting record than its own (it replies from that record, or to no one while it is
+    still at `sending`); a record left at `sending` by an interrupted forward
+    is never sent again, and the Head's mention goes on the ticket once (an own record is
+    edited to `unclear`, another session's gets one pickup note); a send that succeeded but
+    whose update to `sent` failed leaves a `Retro forward id` receipt comment, which counts as
+    `sent`; when the claim post fails, nothing is sent to the Head and the readout goes to
+    David once;
   - with a Head, sends the readout with
     `orca orchestration send --to "<his address>" --type status --subject "Retro readout, VIL-N, Rk, <8 characters of the Manager's session ID>" --body-file "<file>"`
     (no `--chat`, so it lands in his Home chat; `--type status` because it is information only,
@@ -46,11 +45,11 @@ reply to a highlight"). VIL-1319.
     Delivery: <read back or not yet read back>.`). The record holds the forward's id, and the
     Manager's message id when the Director's inbox shows one (`not shown` otherwise). The id
     proves the send was accepted for the Home chat, not that David read it;
-  - with no Head, posts its record at `sending`, relays the lessons to David in its own chat,
-    sets the record to `relayed` only then, and replies that the project has no Head. A relay
-    interrupted before that leaves `sending`, which a repeat relays again (one more message to
-    David is accepted). If its record can't be posted it sends nothing to the Head, relays to
-    David once, with no record, and says so in the reply;
+  - with no Head, relays the lessons to David in its own chat first, then posts one `relayed`
+    record as the receipt and replies that the project has no Head. There is no `sending`
+    claim and no `held` with no Head; a repeat relays again, which costs David one more message
+    and is accepted. If that record can't be posted, the reply says so (`Retro relayed ... the
+    ticket record couldn't be posted`);
   - on a forward that fails, can't be read or was interrupted, never sends it again by any route
     (the failed-mail rule of "A record on the ticket for each Qk", step 3): the readout is
     already in the record, which gets the Head's fallback mention, and the reply gives the
@@ -81,8 +80,9 @@ Known limits: that a `--type status` send from the Director's session lands in t
 chat is inferred from the 2026-12-03 Director announcement, which `orca bot chats` shows there as
 `(status)`. The read-back of that chat matches the latest message's sender, type and subject
 (`lastAsked`), so a later message can hide a delivered one (`not yet read back`) and it can't
-tell two sends with the same sender and subject apart. Two Directors that post a record at the
-same moment are settled by the earliest record. VIL-1319's live check after release reads both
+tell two sends with the same sender and subject apart. With a Head, two Directors that post a
+record at the same moment are settled by the earliest record; with no Head both relay, which
+costs David one more message. VIL-1319's live check after release reads both
 ids.
 
 Numbering: 0.76.0 is the next minor after 0.75.0, the highest dv version on main.

@@ -89,7 +89,10 @@ its own:
    lists them newest first. Read the main checkout's `HANDOFF.md` too. Where the two disagree,
    the one written later is current, by each file's modification time (not the handoff's
    `created_at`, which an edit leaves unchanged and an older handoff lacks).
-   If neither exists, say so in one line; if one can't be read, name it and the error.
+   If neither exists, say so in one line. If the newest state log or `HANDOFF.md` can't be read,
+   name it and the error, and write an `OWED` line into your own state log to re-read that file,
+   so the next Director still finds it. Once you have read it, take its owed items through steps
+   2 to 4, then add a later line that settles the re-read.
 2. List each owed item in your first report: each `OWED` line that no later line in the log and
    no newer handoff settles, with the file it came from.
 3. Before you act on an item, read the system it is about (the ticket, the PR, the branch, the

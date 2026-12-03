@@ -16,14 +16,18 @@ told the new Director to read it. VIL-1411.
   state".** A Director keeps its written state in
   `<git-common-dir>/director-state-<session ID>.md`, with the session ID that "A record on the
   ticket for each Qk" defines, and marks an item it owes and has not yet done with a line that
-  starts `OWED`. Beyond copying a waiting item forward (step 4), what a Director writes there is
-  not set by this release. A Director that has just turned the mode on in the main checkout,
-  after the announcement and before the sweep, and before it writes any other state of its own:
+  starts `OWED`. Beyond copying a waiting item forward (step 4) and recording a file it could not
+  read (step 1), what a Director writes there is not set by this release. A Director that has
+  just turned the mode on in the main checkout, after the announcement and before the sweep, and
+  before it writes any other state of its own:
   1. reads the newest `director-state-*.md` in the git common directory by modification time
      (even one named with its own session ID, when a restart kept it), to its end, and the main
      checkout's `HANDOFF.md`; where they disagree, the one written later is current, by each
      file's modification time (not the handoff's `created_at`, which an edit leaves unchanged and
-     an older handoff lacks);
+     an older handoff lacks); if the newest state log or `HANDOFF.md` can't be read, it names
+     the file and the error and writes an `OWED` line into its own state log to re-read that
+     file, so the next Director still finds it; once it has read the file, it takes that file's
+     owed items through steps 2 to 4 and adds a later line that settles the re-read;
   2. lists each owed item (an `OWED` line no later line and no newer handoff settles) in its
      first report, with the file it came from;
   3. reads the system an item is about before acting on it, since a log can be days old and the

@@ -801,6 +801,10 @@ def check_skill_files():
         text = (REPO / "plugins" / "dv" / "skills" / mode / "SKILL.md").read_text(encoding="utf-8")
         expect(f"{mode}: reruns the check before later dv-dependent actions",
                "Rerun dv-latest-check" in text)
+        expect(f"{mode}: a rerun on stale leaves the first step's two exceptions unheld (VIL-1405)",
+               "On `stale`, what the first step leaves unheld (`dv:handoff` short of its "
+               "default-branch commit and push, and the line to a verified Director) still goes "
+               "ahead." in " ".join(text.split()))
         expect(f"{mode}: a rerun holds on patch-behind or own-release at the reload seam",
                "or on `patch-behind` or `own-release` at the seam where the first step says to\nreload"
                in text or "or on `patch-behind` or `own-release` at the seam where the first step "

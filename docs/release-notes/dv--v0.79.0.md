@@ -24,13 +24,19 @@ held this way stopped with nothing saved and left merge-ready PRs with no owner.
   dv-dependent action." and now names the same two exceptions right after it. The `not verified`
   lines are unchanged. The module's outcome table says the same.
 - **`tooling/evals/test_dv_latest_check.py`.** New checks: a `stale` line leads with the full hold
-  and then names both exceptions in order; a `not verified` line names neither; and the first step
-  of every dv skill names both exceptions. These fail at 0.78.0.
+  and then names both exceptions in order; a `not verified` line names neither; the first step
+  of every dv skill names both exceptions; and both modes' reruns leave them unheld. These fail
+  at 0.78.0.
 - **`README.md`, `plugin.json`, every skill's `metadata.version`, and the `VERSION` in
   `owner_start_check.py`, `head_request_check.py` and `head_wait.py`** read `0.79.0`.
+- **`dv:manager-mode` ("Rerun dv-latest-check") and `dv:director-mode` ("What you do").** The
+  rerun before each later dv-dependent action still holds that action on `stale`, and now says
+  that what the first step leaves unheld (`dv:handoff` short of its default-branch commit and
+  push, and the line to a verified Director) still goes ahead, so a Manager's or Director's
+  rerun does not undo the exception.
+- **`README.md`** describes the two `stale` exceptions beside the hold.
 
-Not changed: the `patch-behind` and `own-release` results (dv 0.77.0), and the reruns that
-`dv:manager-mode` and `dv:director-mode` make before each later dv-dependent action.
+Not changed: the `patch-behind` and `own-release` results (dv 0.77.0).
 
 Numbering: 0.79.0 is the next minor after 0.78.0, the highest dv version on main. Minor, not
 patch, because this changes the hold gate every dv skill runs before it acts.

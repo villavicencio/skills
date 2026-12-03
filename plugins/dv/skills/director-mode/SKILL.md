@@ -202,7 +202,9 @@ the two ever disagree, say so to me.
 Rerun dv-latest-check ("First step" above) before each dv-dependent action you take later
 in this session: a merge, a closeout, ending a session, a hire, a Linear write. On `stale` or
 `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to
-reload, hold that action and tell me the check's first line.
+reload, hold that action and tell me the check's first line. On `stale`, what the first step
+leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a
+verified Director) still goes ahead.
 
 ### Relay highlights to me
 

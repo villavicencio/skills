@@ -4,7 +4,7 @@ description: "Write, test, and ship an Orca setup script (orca.yaml scripts.setu
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.76.0"
+  version: "0.77.0"
 ---
 
 # /orca-setup — An Orca setup script that works the first time
@@ -31,11 +31,20 @@ python3 -I "<base directory>/../../scripts/dv_latest_check.py" "<base directory>
 It calls `gh`, so it needs network access (in a Codex sandbox, run it with network allowed). If
 the script is gone because an update removed the loaded copy, run the newest
 `…/dv/<version>/scripts/dv_latest_check.py` in the same plugin cache, still passing this base
-directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`.
+directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
+own villavicencio/skills PR merged (one this session merged, at the head it checked, or, in a
+Manager session, its own PR), add `--pr <its number>`.
 
-On `current`, go on. On `stale` or `not verified`, hold every dv-dependent action (each step of
-this skill, and any commit, push, merge, hire, closeout, or Linear, GitHub or Orca write that
-dv's rules govern) and say why in that line's words; work that doesn't depend on dv can
+On `current`, go on. On `patch-behind` (only patch releases are newer) or `own-release` (the
+newer release came from your `--pr` PR's merge, with no release between), go on up to your next
+seam: `dv:handoff`, `dv:closeout`, a merge, or the end of the ticket; on `own-release`, the
+Manager whose PR it is goes on until its `dv:closeout` completes. There, hold dv-dependent
+actions until a fresh session loads the new dv (re-invoking a skill does not reload):
+`dv:handoff` and `dv:closeout` run to completion on this copy first, and a merge waits for the
+reload. On `stale` (any other newer release, such as a minor or major one from another merge)
+or `not verified` (the check can't run or read a version), hold every dv-dependent action (each
+step of this skill, and any commit, push, merge, hire, closeout, or Linear, GitHub or Orca write
+that dv's rules govern) and say why in that line's words; work that doesn't depend on dv can
 continue, and turning a mode `off` is never held. While a dv mode stays on, run the check again
 before each later dv-dependent action.
 

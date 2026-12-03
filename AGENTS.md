@@ -36,7 +36,10 @@ checkout.
   (plugin.json and every skill's `metadata.version`), write that notes file, and merge. Bump
   only when the change ships in a plugin (anything under `plugins/<plugin>/`). A change only to
   `tooling/`, `.github/` or `docs/` ships in no plugin, so it gets no bump and no notes file
-  (skills PR 117, VIL-924). Don't tag or create a release by hand for a version the workflow will release; that races it.
+  (skills PR 117, VIL-924). A fix to a guard on a safety boundary (deletes, secrets, closeout,
+  cleanup and removal checks) bumps the minor version, never the patch: `dv-latest-check` lets a
+  session on the older dv go on to its next seam past a patch release (`patch-behind`), not past
+  a minor release from another PR (VIL-1334). Don't tag or create a release by hand for a version the workflow will release; that races it.
   Logic and rules are in `tooling/release_plugins.py` (unit tests:
   `python3 tooling/test_release_plugins.py`, which both jobs run first). Its checks run before
   it creates anything; any of these fails the run with nothing tagged or released: a directory

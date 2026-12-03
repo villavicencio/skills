@@ -197,10 +197,10 @@ into one plain-language readout and send it there. This is the one copy of the r
   it shows none), identifies the first hop. The forward's message id is the one delivery receipt
   of the next: it shows the send was accepted for the Head's Home chat, never that I read it.
 - **The record** is a comment on the Manager's ticket, one per retro, found by its key and
-  posted before anything is sent:
+  posted before anything is sent or relayed:
 
   ```text
-  Retro readout, VIL-N, Rk. Key: <VIL-N/<the Manager's session ID>/Rk, from its message>. Manager's message: <its id, or not shown>. Forward: <the message id, the error, or none>. Status: <sending, sent, relayed, unclear or failed>. Delivery: <read back, not yet read back, or none>. Posted by: <your session ID>.
+  Retro readout, VIL-N, Rk. Key: <VIL-N/<the Manager's session ID>/Rk, from its message>. Manager's message: <its id, or not shown>. Forward: <the message id, the error, or none>. Status: <sending, sent, relayed, held, unclear or failed>. Delivery: <read back, not yet read back, or none>. Posted by: <your session ID>.
   <the readout, as sent>
   ```
 
@@ -208,49 +208,57 @@ into one plain-language readout and send it there. This is the one copy of the r
   mention wakes him through Orca's Linear trigger, with no session alive) and adds `Nothing more
   was mailed.` A record at any other status carries no mention. You edit only your own record;
   another session's is read, never edited, and a mention for it goes in a comment of your own.
-- **Dedupe, before any send.** Read the ticket's comments (`list_comments`) and find the records
-  whose `Key:` is the message's key. One there means this retro was already begun, by any
-  Director: forward nothing again, even when the message is marked `Re-sent: yes`. Reply from
-  that record: `sent`, as the forwarded reply below with its forward id and `Delivery`; `relayed`,
-  as the relayed reply below; any other status, as the failed reply below with that comment's id,
-  and for one at `sending` or `unclear` that has no mention, post the Head's mention as a comment
-  of your own. No record means the retro was never forwarded, so go on, even for a re-sent
-  message.
-- **With a Head** ("The Head and the CEO's 1%": a `Head:` line with a `bot:` address), in this
-  order:
-  1. Post your record at `sending`, with the readout in it, and read the comments back. When the
-     post fails or doesn't read back, send nothing to the Head: relay the readout to me in this
-     chat, reply `Retro relayed, VIL-N, Rk: the ticket record couldn't be posted; the lessons went to David in this chat.`,
-     and leave the retry to the Manager's repeat. When the read shows another record for the key
-     besides yours, mail nothing, set yours to `held`, and reply from the other one as "Dedupe"
-     says.
-  2. Send the readout to his Home chat, with the body file:
-     `"${ORCA_CLI_COMMAND:-orca}" orchestration send --to "<his address>" --type status --subject "Retro readout, VIL-N, Rk" --body-file "<file>" --json`.
+- **Dedupe and the claim, before any send or relay.** Read the ticket's comments
+  (`list_comments`) and find the records whose `Key:` is the message's key; the **controlling**
+  one is the earliest by creation time (the smaller comment id on a tie), and a record at `held`
+  never controls.
+  1. A controlling record means this retro was already begun, by any Director: forward and relay
+     nothing again, even when the message is marked `Re-sent: yes`. Reply from it: `sent`, as the
+     forwarded reply below with its forward id and `Delivery`; `relayed`, as the relayed reply
+     below; any other status, as the failed reply below with that comment's id, and for one at
+     `sending` or `unclear` that has no mention, post the Head's mention as a comment of your
+     own. A record left at `sending` is how an interrupted run shows, so the Manager's repeat
+     reaches this step and sends the Head's mention.
+  2. No record means the retro was never forwarded, so go on, even for a re-sent message: post
+     your record (`sending` with a Head, `relayed` with none) and read the comments back. When
+     the post fails or doesn't read back, send nothing to the Head: relay the readout to me in
+     this chat, once, and reply with the relayed line (`the ticket record couldn't be posted`).
+     When the read shows a controlling record that isn't yours, mail and relay nothing, set yours
+     to `held`, and reply from the controlling one as step 1 says.
+- **With a Head** ("The Head and the CEO's 1%": a `Head:` line with a `bot:` address), after your
+  record stands as the controlling one:
+  1. Send the readout to his Home chat, with the body file:
+     `"${ORCA_CLI_COMMAND:-orca}" orchestration send --to "<his address>" --type status --subject "Retro readout, VIL-N, Rk, <the first 8 characters of the Manager's session ID>" --body-file "<file>" --json`.
      There is no `--chat`, so it lands in his Home chat, where I read it. It is `--type status`
      because it is information only: `--type handoff` would have him take it over and `--type
      question` would ask him something. `--chat new` is never used here: Orca takes it only with
      a handoff or a question. A status never wakes him; I read it in his chat. Not tested live
      yet: that this status reaches his Home chat is inferred from the 2026-12-03 Director
      announcement, which `orca bot chats` shows in his Home chat as `(status)`.
-  3. A send whose result has a message id and no error is the receipt. Read it back once, right
+  2. A send whose result has a message id and no error is the receipt. Read it back once, right
      away: `orca bot chats --bot "<his name>" --json`, the one chat with `home` true. Its
-     `lastAsked` shows the delivery when it contains `(status)` and the text after `Subject: `
-     starts with the subject you sent. A later message replaces `lastAsked`, so a read that shows
-     another message proves nothing either way, and a send that Orca says queued behind an open
-     prompt may not show yet: both are `not yet read back`.
-  4. Update your record to `sent` with the message id and the `Delivery:` value, then reply to the
-     Manager ("The reply"). If the read didn't show it, read once more in your next turn and set
-     `Delivery: read back` when it does; otherwise leave the record as it is. The record never
-     goes back to `unclear` for this, and nothing is sent again.
-  5. A send that fails (an error, no `orca`, a result you can't read) or a record of yours still
+     `lastAsked` shows the delivery when it contains `(status)` and
+     `(orca_session_id:<your ORCA_AGENT_SESSION_ID>)` (compared ignoring case) and the text after
+     `Subject: ` starts with the subject you sent. The read can't tell your send from a later one
+     with the same sender and subject, and a later message replaces `lastAsked`, so a read that
+     shows another message proves nothing either way; a send that Orca says queued behind an
+     open prompt may not show yet. Each of those is `not yet read back`, as is an unset
+     `ORCA_AGENT_SESSION_ID`.
+  3. Update your record to `sent` with the message id and the `Delivery:` value, then reply to the
+     Manager ("The reply"). If that update fails, try it once more in your next turn; if it still
+     fails, post the forward's message id in a comment of your own, so the id is on the ticket.
+     If the read didn't show the delivery, read once more in your next turn and set `Delivery:
+     read back` when it does; otherwise leave the record as it is. The record never goes back to
+     `unclear` for this, and nothing is sent again.
+  4. A send that fails (an error, no `orca`, a result you can't read) or a record of yours still
      at `sending` after an interrupted run is never sent again by any route, as "A record on the
      ticket for each Qk", step 3, says for a question: no second send, no `--chat new`, no
      `--chat <id>`. Set your record to `failed` or `unclear` (with the mention). The readout is
      already in it, so the ticket carries it.
-- **With no Head,** there is no forward and no forward id. Relay the lessons to me in this chat
-  as the readout's three paragraphs (a highlight, "Relay highlights to me", the ticket as a link;
-  this one is exempt from the one-or-two-line limit), post a record at `relayed` with `Forward:
-  none`, and reply with the relayed line.
+- **With no Head,** there is no forward and no forward id. Once your record at `relayed` stands
+  as the controlling one, relay the lessons to me in this chat as the readout's three paragraphs
+  (a highlight, "Relay highlights to me", the ticket as a link; this one is exempt from the
+  one-or-two-line limit), and reply with the relayed line.
 - **The reply** is one line, with SendMessage to the retro's `from` address:
   - Forwarded: `Retro forwarded, VIL-N, Rk: <the forward's message id>. Delivery: <read back or not yet read back>.`
   - No Head, or no record could be posted: `Retro relayed, VIL-N, Rk: <the project has no Head, or the ticket record couldn't be posted>; the lessons went to David in this chat.`

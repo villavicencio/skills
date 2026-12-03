@@ -210,20 +210,25 @@ into one plain-language readout and send it there. This is the one copy of the r
   another session's is read, never edited, and a mention for it goes in a comment of your own.
 - **Dedupe and the claim, before any send or relay.** Read the ticket's comments
   (`list_comments`) and find the records whose `Key:` is the message's key; the **controlling**
-  one is the earliest by creation time (the smaller comment id on a tie), and a record at `held`
-  never controls.
+  one is the earliest by creation time (the smaller comment id on a tie). A record at `held`
+  never controls, and with no Head neither does one at `sending`: its relay may not have
+  happened, and a repeat costs David one more message, which is accepted.
   1. A controlling record means this retro was already begun, by any Director: forward and relay
      nothing again, even when the message is marked `Re-sent: yes`. Reply from it: `sent`, as the
      forwarded reply below with its forward id and `Delivery`; `relayed`, as the relayed reply
-     below; any other status, as the failed reply below with that comment's id, and for one at
-     `sending` or `unclear` that has no mention, post the Head's mention as a comment of your
-     own. A record left at `sending` is how an interrupted run shows, so the Manager's repeat
-     reaches this step and sends the Head's mention.
+     below; any other status, as the failed reply below with that comment's id. A record at
+     `sending` (with a Head) or `unclear` is an interrupted or unconfirmed forward, and it gets
+     the Head's mention once: when no comment on the ticket for this key already carries
+     `@Orca <his Linear handle>`, set your own record to `unclear` with the mention at its start,
+     or, for another session's record, post the mention in a comment of your own, and read the
+     comments back to see it there. The failed reply says the mention is on the ticket only when
+     it read back. The Manager's repeat of a record left at `sending` reaches this step again and
+     posts nothing more.
   2. No record means the retro was never forwarded, so go on, even for a re-sent message: post
-     your record (`sending` with a Head, `relayed` with none) and read the comments back. When
-     the post fails or doesn't read back, send nothing to the Head: relay the readout to me in
-     this chat, once, and reply with the relayed line (`the ticket record couldn't be posted`).
-     When the read shows a controlling record that isn't yours, mail and relay nothing, set yours
+     your record at `sending` and read the comments back. When the post fails or doesn't read
+     back, send nothing to the Head: relay the readout to me in this chat, once, and reply with
+     the relayed line (`the ticket record couldn't be posted`); that relay has no record, so a
+     repeat relays it again, which is accepted. When the read shows a controlling record that isn't yours, mail and relay nothing, set yours
      to `held`, and reply from the controlling one as step 1 says.
 - **With a Head** ("The Head and the CEO's 1%": a `Head:` line with a `bot:` address), after your
   record stands as the controlling one:
@@ -255,14 +260,16 @@ into one plain-language readout and send it there. This is the one copy of the r
      ticket for each Qk", step 3, says for a question: no second send, no `--chat new`, no
      `--chat <id>`. Set your record to `failed` or `unclear` (with the mention). The readout is
      already in it, so the ticket carries it.
-- **With no Head,** there is no forward and no forward id. Once your record at `relayed` stands
+- **With no Head,** there is no forward and no forward id. Once your record at `sending` stands
   as the controlling one, relay the lessons to me in this chat as the readout's three paragraphs
   (a highlight, "Relay highlights to me", the ticket as a link; this one is exempt from the
-  one-or-two-line limit), and reply with the relayed line.
+  one-or-two-line limit), update your record to `relayed` (and no earlier: it shows the relay
+  happened), and reply with the relayed line. A relay interrupted before that update leaves the
+  record at `sending`, which the Manager's repeat relays again as "Dedupe" says.
 - **The reply** is one line, with SendMessage to the retro's `from` address:
   - Forwarded: `Retro forwarded, VIL-N, Rk: <the forward's message id>. Delivery: <read back or not yet read back>.`
   - No Head, or no record could be posted: `Retro relayed, VIL-N, Rk: <the project has no Head, or the ticket record couldn't be posted>; the lessons went to David in this chat.`
-  - Failed or unclear: `Retro on ticket, VIL-N, Rk: <the record comment's id>. The forward failed or can't be confirmed; the readout and the Head's mention are on the ticket.`
+  - Failed or unclear: `Retro on ticket, VIL-N, Rk: <the record comment's id>. The forward failed or can't be confirmed; the readout is on the ticket, and <the Head's mention is too | the Head's mention couldn't be posted>.`
 - **Relay.** With a Head, also relay one line to me as a highlight: the ticket as a link, `retro
   forwarded to the Head` with the forward's message id, or `retro readout on the ticket, forward
   failed` with the comment's id.

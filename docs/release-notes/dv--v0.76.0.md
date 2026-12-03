@@ -25,10 +25,11 @@ reply to a highlight"). VIL-1319.
     `Question`);
   - first looks on the Manager's ticket for a record with the message's key. The earliest
     record controls: when one exists it forwards and relays nothing again, so a re-sent message
-    never forwards twice, and it replies from that record; a record left at `sending` by an
-    interrupted run gets the Head's mention. With none, it posts its own record before anything
-    is sent or relayed (`sending` with a Head, `relayed` without) and holds, mailing nothing, if
-    it finds an earlier record than its own;
+    never forwards twice, and it replies from that record. A record left at `sending` by an
+    interrupted Head forward gets the Head's mention once (no second mention on a repeat, and
+    the reply claims it only when it read back). With none, it posts its own record at `sending`
+    before anything is sent or relayed, and holds, mailing nothing, if it finds an earlier
+    record than its own;
   - with a Head, sends the readout with
     `orca orchestration send --to "<his address>" --type status --subject "Retro readout, VIL-N, Rk, <8 characters of the Manager's session ID>" --body-file "<file>"`
     (no `--chat`, so it lands in his Home chat; `--type status` because it is information only,
@@ -39,9 +40,11 @@ reply to a highlight"). VIL-1319.
     Delivery: <read back or not yet read back>.`). The record holds the forward's id, and the
     Manager's message id when the Director's inbox shows one (`not shown` otherwise). The id
     proves the send was accepted for the Home chat, not that David read it;
-  - with no Head, posts its record at `relayed`, then relays the lessons to David in its own chat
-    and replies that the project has no Head; if its record can't be posted it sends nothing to
-    the Head, relays to David once and says so in the reply;
+  - with no Head, posts its record at `sending`, relays the lessons to David in its own chat,
+    sets the record to `relayed` only then, and replies that the project has no Head. A relay
+    interrupted before that leaves `sending`, which a repeat relays again (one more message to
+    David is accepted). If its record can't be posted it sends nothing to the Head, relays to
+    David once and says so in the reply;
   - on a forward that fails, can't be read or was interrupted, never sends it again by any route
     (the failed-mail rule of "A record on the ticket for each Qk", step 3): the readout is
     already in the record, which gets the Head's fallback mention, and the reply gives the

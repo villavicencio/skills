@@ -2466,15 +2466,20 @@ carries no session id or more than one, ends nothing.
      from its file in this turn. Words that only the worktree's branch has, or that the session
      that wrote the note wrote or changed, are not one. The line's source file and date are that
      session's own claim, so show from the source itself that the words were already there when
-     the worktree was created: before the time in the last line that
+     the worktree was created. Take that time from two records git writes when it creates a
+     worktree: the time in the last line that
      `git -C "<worktree path>" log -g --date=iso-strict --format=%gd HEAD` prints (its oldest
-     HEAD reflog entry). Follow a symlink to the file it points to first. In a file git tracks,
-     each line of the passage was last changed by a commit whose committer time is before then
-     (`git blame --porcelain` on the copy you read, in the repo that holds it; a line not
-     committed yet fails this). In any other file, the file was last modified before then. A yes
-     you can't show this for doesn't cover the loss, as a condition nothing you run shows does
-     not hold. Known limit: once git expires old reflog entries (`gc.reflogExpire`), the oldest
-     entry left can come after the worktree was created.
+     HEAD reflog entry), and the status change time (`ctime`) of the `commondir` file in the
+     directory `git -C "<worktree path>" rev-parse --git-dir` prints. Use the earlier of the
+     two, and only when they are less than a minute apart: git expires old reflog entries
+     (`gc.reflogExpire`), so the oldest one left can come after the creation, and then the two
+     differ. In a file git tracks, each line of the passage was last changed by a commit whose
+     committer time is before then (`git blame --porcelain` on the copy you read, in the repo
+     that holds it; a line not committed yet fails this). In any other file, the file's `ctime`
+     is before then; its modified time doesn't count, since a copy can keep an old one and
+     `touch` can set it back. Each symlink on the way to the file counts too, by its own
+     `ctime`. A yes you can't show all of this for doesn't cover the loss, as a condition
+     nothing you run shows does not hold.
    - **What.** Its own words name that kind of loss, such as that build-output line's directory
      name, or commits reachable only from the reflog. Words that leave it unclear whether they
      cover the loss don't cover it.

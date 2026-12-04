@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.80.0"
+  version: "0.81.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -2142,15 +2142,17 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   closed the session), first read the worktree's latest closeout note (below). When its Worktree
   line passes check 1's verdict rule under "End a finished worktree session" (it starts
   `Worktree: safe to delete,`, or `Worktree: safe once you accept losing:` with every listed loss
-  covered by a standing yes of mine whose `Standing yes for` line's quoted words, `conditions:`
-  and `still to be met at removal:` parts pass check 1's reading of them in this turn, the
-  session's end they may name as still to be met having now come), run "The closeout recheck"
-  there against that note, since the worktree may have changed after the note was saved. When
-  that passes too, remove the worktree and its branch by the global removal procedure named
-  there, run from the main checkout; that procedure's checks then decide what is removed.
-  Otherwise (`NOT safe to delete`, `not confirmed safe`, a loss no standing yes covers, a covering
-  `Standing yes for` line that fails that reading, no note you can read, or a recheck that
-  differs or can't run), keep the worktree and its branch, remove nothing, and tell me as a
+  covered by a standing yes of mine that passes check 1's reading in this turn; that reading
+  re-reads the yes in its source and judges it there by Where, What and its conditions, not by
+  the note's quote of it, and the session's end that its `Standing yes for` line may name as
+  still to be met has now come), run "The closeout recheck" there against that
+  note, since the worktree may have changed after the note was saved. When that passes too,
+  remove the worktree and its branch by the global removal procedure named there, run from the
+  main checkout; that procedure's checks then decide what is removed. Otherwise
+  (`NOT safe to delete`, `not confirmed safe`, a loss no standing yes covers, a covering yes that
+  fails that reading in its source, its quoted words gone or changed there included, no note you
+  can read, or a recheck that differs or can't run), keep the worktree and its branch, remove
+  nothing, and tell me as a
   highlight: the worktree folder, the note's path and its Worktree line word for word (the
   verdict and its reason), or that there is no note, and what the recheck found when it failed.
   When there is no note, first run "A stand-in closeout for a session that ended with no note"
@@ -2449,18 +2451,66 @@ carries no session id or more than one, ends nothing.
 
 1. **The note.** Its closeout note reached you, and the header names this worktree's path. Its
    Worktree verdict is `safe to delete`, or `safe once you accept losing: …` with every listed
-   loss covered by a standing yes of mine (in the global instructions, this project's
-   instructions or memory) whose conditions hold. Read each covering `Standing yes for` line: its
-   quoted words, its `conditions:` part and its `still to be met at removal:` part. Every condition
-   its quoted words state or its `conditions:` part lists must hold now (for the reflog-only
-   commits, for each commit), each shown by a read or command you run for it, not by the note's
-   word for it; a condition nothing you run shows does not hold (`dv:closeout`, "A standing yes
-   for the losses"). Only the condition that the session that wrote the note has ended, which its
-   `still to be met at removal:` part names, may wait: it can't hold while that session runs, so
-   it doesn't fail this check; it is met only once that session has ended, and every removal
-   waits for that (check 4 in its removal form runs before each). A condition that doesn't hold,
-   or a `still to be met at removal:` part that is neither `none` nor that one, fails the check.
-   `NOT safe to delete` and `not confirmed safe` fail the check. The section under its
+   loss covered by a standing yes of mine that you judge in its own source by `dv:closeout`'s
+   rule ("A standing yes for the losses"), not by the note's quote of it. For each covering
+   `Standing yes for` line, read in this turn the source file the line names (for this project's
+   `AGENTS.md` or `CLAUDE.md`, the copy Where names, whatever path the line gives), find the
+   line's quoted words there word for word (a line break and the indentation after it count as
+   one space), and read the whole passage they belong to, its paragraph or list item, and the
+   rest of its section. The section runs from the nearest heading of level 1 or 2 (`#` or `##`)
+   above the passage to the next heading of level 1 or 2; with no such heading above it, or in
+   a memory file, it is the whole file. Run every git command in this check as
+   `GIT_GRAFT_FILE=/dev/null git --no-replace-objects …`, so no graft or replace ref stands in
+   for a commit. The loss is covered only when all three of these hold for that passage, and
+   for each such passage when the words appear in more than one:
+
+   - **Where.** It is in the global instructions, this project's `AGENTS.md` or `CLAUDE.md` as
+     origin's default branch has them now (`git show <tip>:AGENTS.md`, `<tip>` the tip
+     `git ls-remote --symref origin HEAD` names, fetched; not a checkout's copy), or memory, read
+     from its file in this turn. Words that only the worktree's branch has, or that the session
+     that wrote the note wrote or changed, are not one. The line's source file and date are that
+     session's own claim, so show from the source itself that the passage's section, as it reads
+     now, was already there when the worktree was created. Take the creation time from
+     two records git writes when it creates a worktree: the time in the last line that
+     `git -C "<worktree path>" log -g --date=iso-strict --format=%gd HEAD` prints (its oldest
+     HEAD reflog entry), and the status change time (`ctime`) of the `commondir` file in the
+     directory `git -C "<worktree path>" rev-parse --git-dir` prints. Use the earlier of the
+     two, and only when they are less than a minute apart: git expires old reflog entries
+     (`gc.reflogExpire`), so the oldest one left can come after the creation, and then the two
+     differ. A yes you can't show all of the following for doesn't cover the loss, as a
+     condition nothing you run shows does not hold:
+     - In a file git tracks, `<c>` is the commit the ref you read it from pointed to at the
+       creation time: the newest entry at or before then that
+       `git log -g --date=iso-strict --format='%H %gd' <ref>` prints, with `<ref>`
+       `refs/remotes/origin/<default branch>` in the main checkout for this project's file, or
+       `HEAD` in the repo that holds any other tracked file. The file at `<c>` has the same
+       section, word for word as above, with nothing added or taken out, and so does the file at
+       each commit that `git log --first-parent --format=%H <c>..<tip> -- <file>` lists (with
+       `HEAD` in place of `<tip>` for another repo's working copy); a list you can't read, or a
+       listed commit whose file you can't read, fails this. And each line of the
+       section, in `git blame --line-porcelain --first-parent --ignore-revs-file "" <tip> -- <file>`
+       (with no `<tip>` for another repo's working copy, so a change not committed yet shows,
+       blamed on no commit), is blamed on `<c>` or an ancestor of it
+       (`git merge-base --is-ancestor <commit> <c>`), with its `filename` the same file.
+     - In any other file, the file's `ctime` is before then; its modified time doesn't count,
+       since a copy can keep an old one and `touch` can set it back.
+     - Wherever it is, each symlink on the way to the file has a `ctime` before then.
+   - **What.** Its own words name that kind of loss, such as that build-output line's directory
+     name, or commits reachable only from the reflog, and nothing in the rest of its section
+     takes that kind of loss out. Words that leave it unclear whether they cover the loss don't
+     cover it.
+   - **Conditions.** Every condition its words or the rest of its section state, or the line's
+     `conditions:` part lists, holds now (for the reflog-only commits, for each commit), each
+     shown by a read or command you run for it, not by the note's word for it; a condition
+     nothing you run shows does not hold. Only the condition that the session that wrote the
+     note has ended, which the line's `still to be met at removal:` part names, may wait: it
+     can't hold while that session runs, so it doesn't fail this check; it is met only once that
+     session has ended, and every removal waits for that (check 4 in its removal form runs
+     before each).
+
+   Quoted words that are gone or changed in their source, a yes that fails Where, What or a
+   condition, or a `still to be met at removal:` part that is neither `none` nor that one, fails
+   the check. `NOT safe to delete` and `not confirmed safe` fail the check. The section under its
    `WAITING ON` heading is `none`, and its `REPLY NEEDED` line reads
    `REPLY NEEDED: no`. A decision waiting on me or the Head, or a question waiting for a reply, fails the
    check: the session may still be waiting for the answer, so do not ask me to close it, and tell me.

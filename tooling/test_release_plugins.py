@@ -869,6 +869,69 @@ class PrepareTest(PrepareFixture):
         self.assertIn("is not main on GitHub in o/r", err)
         self.assertFalse(runner.pushed_or_opened())
 
+    def push_side_branch(self, name: str, commit: bool = False):
+        """Put `refs/heads/<name>` on the stand-in for GitHub, at HEAD or at a new commit."""
+        if commit:
+            self.git(self.root, "switch", "-q", "-c", "side")
+            write(self.root, "side.txt", "side")
+            self.git(self.root, "add", "-A")
+            self.git(self.root, "commit", "-q", "-m", "side")
+        self.git(self.root, "push", "-q", "origin", f"HEAD:refs/heads/{name}")
+        if commit:
+            self.git(self.root, "switch", "-q", "main")
+            self.git(self.root, "branch", "-q", "-D", "side")
+
+    def ls_remote_stub(self, main_output: str):
+        """A runner whose `git ls-remote <url> refs/heads/main` answers `main_output`."""
+        class Stub(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if cmd[:2] == ["git", "ls-remote"] and cmd[-1] == "refs/heads/main":
+                    self.calls.append(list(cmd))
+                    return main_output
+                return super().__call__(cmd, cwd)
+        return Stub()
+
+    def test_a_branch_that_only_ends_in_the_release_branch_name_is_not_a_taken_name(self):
+        # ls-remote matches `release/dv-v0.87.0` at a slash boundary, so it lists this one too
+        self.push_side_branch("foo/release/dv-v0.87.0")
+        self.assertIn("refs/heads/foo/release/dv-v0.87.0",
+                      self.git(self.origin, "ls-remote", ".", "release/dv-v0.87.0"))
+        rc, _, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertTrue(runner.pushed_or_opened())
+
+    def test_a_ref_that_only_ends_in_refs_heads_main_does_not_change_the_compared_sha(self):
+        # it sorts before refs/heads/main and points at another commit
+        self.push_side_branch("a/refs/heads/main", commit=True)
+        listed = self.git(self.origin, "ls-remote", ".", "refs/heads/main")
+        self.assertIn("refs/heads/a/refs/heads/main", listed)
+        self.assertTrue(listed.splitlines()[0].endswith("refs/heads/a/refs/heads/main"))
+        rc, _, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertTrue(runner.pushed_or_opened())
+
+    def test_two_exact_main_lines_refuse_as_ambiguous_without_comparing_head(self):
+        head = self.git(self.root, "rev-parse", "HEAD").strip()
+        out = f"{head}\trefs/heads/main\n{'0' * 40}\trefs/heads/main\n"
+        before = self.state()
+        rc, _, err, runner = self.prepare(runner=self.ls_remote_stub(out))
+        self.assertEqual(rc, 1)
+        self.assertIn("main on GitHub in o/r is ambiguous", err)
+        self.assertNotIn("is not main on GitHub", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertFalse(runner.pushed_or_opened())
+        self.assertEqual(self.state(), before)
+
+    def test_an_empty_main_listing_refuses_as_unreadable(self):
+        for out in ("", f"{'a' * 40}\trefs/heads/other\n", "not-a-sha\trefs/heads/main\n"):
+            with self.subTest(out=out):
+                before = self.state()
+                rc, _, err, runner = self.prepare(runner=self.ls_remote_stub(out))
+                self.assertEqual(rc, 1)
+                self.assertIn("main on GitHub in o/r is unreadable", err)
+                self.assertFalse(runner.pushed_or_opened())
+                self.assertEqual(self.state(), before)
+
     def test_a_branch_name_already_taken_refuses(self):
         self.git(self.root, "branch", "release/dv-v0.87.0")
         before = self.state()

@@ -695,6 +695,20 @@ def pr_body(p: Prepared, plugin: str) -> str:
     )
 
 
+def ls_remote_shas(output: str, ref: str) -> list[str]:
+    """The SHA column of each `git ls-remote` line whose ref column is exactly `ref`.
+
+    ls-remote takes its ref arguments as patterns that also match at a slash boundary
+    (`refs/heads/main` matches `refs/heads/x/refs/heads/main`), so the ref is compared whole.
+    """
+    shas = []
+    for line in output.splitlines():
+        sha, tab, name = line.partition("\t")
+        if tab and name == ref:
+            shas.append(sha)
+    return shas
+
+
 def staging_problems(root: Path, files: list[str], delete: list[str],
                      runner: Callable[..., str] = run) -> list[str]:
     """Paths `git add` could not stage, found before anything is written or deleted.
@@ -775,16 +789,23 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
     if runner(["git", "status", "--porcelain"], cwd=root).strip():
         checkout.append("the working tree is not clean")
     head = runner(["git", "rev-parse", "HEAD"], cwd=root).strip()
-    remote_main = runner(["git", "ls-remote", url, "refs/heads/main"], cwd=root).split()
-    if not remote_main or remote_main[0] != head:
+    remote_main = ls_remote_shas(
+        runner(["git", "ls-remote", url, "refs/heads/main"], cwd=root), "refs/heads/main")
+    if len(remote_main) > 1:
+        checkout.append(f"main on GitHub in {repo} is ambiguous (ls-remote listed it "
+                        f"{len(remote_main)} times), so HEAD ({head[:12]}) was not compared")
+    elif not remote_main or not SHA_RE.fullmatch(remote_main[0]):
+        checkout.append(f"main on GitHub in {repo} is unreadable, so HEAD ({head[:12]}) "
+                        "was not compared")
+    elif remote_main[0] != head:
         checkout.append(
-            f"HEAD ({head[:12]}) is not main on GitHub in {repo} "
-            f"({remote_main[0][:12] if remote_main else 'unreadable'}); "
+            f"HEAD ({head[:12]}) is not main on GitHub in {repo} ({remote_main[0][:12]}); "
             f"run it from a checkout of {repo}'s main"
         )
     if runner(["git", "branch", "--list", branch], cwd=root).strip():
         checkout.append(f"local branch {branch} already exists")
-    if runner(["git", "ls-remote", "--heads", url, branch], cwd=root).strip():
+    if ls_remote_shas(runner(["git", "ls-remote", "--heads", url, branch], cwd=root),
+                      f"refs/heads/{branch}"):
         checkout.append(f"branch {branch} already exists on GitHub in {repo}")
 
     if problems:

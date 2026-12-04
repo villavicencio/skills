@@ -709,6 +709,8 @@ class PrepareFixture(unittest.TestCase):
         self.root = tmp / "work tree"  # a space, so every printed path must be quoted
         env = mock.patch.dict(os.environ, {
             **GIT_ENV, "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "2",
+            # say_error prints `::error::` instead of `error: ` under GitHub Actions
+            "GITHUB_ACTIONS": "",
             "GIT_CONFIG_KEY_0": f"url.{self.origin}.insteadOf", "GIT_CONFIG_VALUE_0": URL,
             # a stray use of the credential URL fails at once on this path, never on the network
             "GIT_CONFIG_KEY_1": f"url.{tmp / 'nowhere.git'}.insteadOf", "GIT_CONFIG_VALUE_1": OTHER_URL,

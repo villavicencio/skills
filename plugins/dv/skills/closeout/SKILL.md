@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.84.0"
+  version: "0.85.0"
 ---
 
 # /closeout — close out a finished worktree session
@@ -589,7 +589,7 @@ clone in `.venv/src/<pkg>/`; an initialized submodule is not one) is never build
 under a build-output name: it can hold unpushed commits, Step 1 lists it on its
 top-level line and by path, and any one of them rules this verdict out. And commits listed as
 reachable only from this worktree's HEAD reflog or ORIG_HEAD (usually commits amended or reset away; removal ends their recovery path).
-The verdict names every build-output line Step 1 printed, whole and word for word as printed:
+The verdict names every build-output line Step 1 printed, in Step 1's order, whole and word for word as printed:
 its name, entry count, directory count, every per-kind count (same as the main checkout, only
 here, different, not examined), its fingerprint and its kinds hash, for example
 `__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d; kinds hash 8c41d07e5a93`.
@@ -602,8 +602,16 @@ same to only here while another moves from only here to same) and leave every pe
 it was. A change to the main checkout's copy that leaves the entry's kind as it was (a copy
 already different, edited again) shows in none of them; the worktree's copy it would lose is the
 one this line already counts.
-The verdict also names the reflog-only commits with their count, list id and the commits as listed (all of them, or the
-first 50 when there are more). It is not "safe" until my answer for them is given: my yes, or a
+The verdict also names the reflog-only commits, after the build-output lines: `reflog-only commits: `
+and Step 1's line for them, `<n> commit(s); list id <12 hex>`, then `: <the commits as listed>`,
+or, when Step 1's line goes on with `; the first 50:` (more than 50 commits),
+`; the first 50: <the first 50 as listed>`. The commits as listed are Step 1's lines under that
+line, in its order, each without its leading spaces, joined by `; `. Nothing else wraps or
+rewords them: no parentheses, no `1 commit,` for `1 commit(s);`. Between
+`safe once you accept losing: ` and `, by these checks` the verdict holds only its losses, each
+two joined by `; ` (Step 3, "The losses on the Worktree line", gives the forms), so that the
+rechecks (Step 5's, and `dv:director-mode`'s against the note's Worktree line) and
+`dv:director-mode`'s pairing script read it word for word. It is not "safe" until my answer for them is given: my yes, or a
 standing yes that covers every one ("A standing yes for the losses", below). Nothing in Steps 4
 and 5 that needs "safe" runs before that answer, and when no standing yes covers them, the
 question that asks for it names the build-output lines and the reflog-only commits.
@@ -628,7 +636,12 @@ commits as one) only when all three of these hold, judged in this run and never 
   "Removal cleared"), and the note names it.
 
 It gives my answer only when every listed loss is covered, by one standing yes or several. If any
-loss is not covered, none is: all of them wait on my yes, as with no standing yes. Each run
+loss is not covered, none is: all of them wait on my yes, as with no standing yes. They wait the
+same way when the note that quotes it still fails Step 3's pairing check after its one fix (Step
+3, "The pairing check"): that run's note can't show the pairing `dv:director-mode`'s check 1
+needs, so for the rest of that run no standing yes covers the losses, wherever a step asks
+whether one does (Step 3's cases, Step 5's removal and its question, "With a Head"). The yes is
+not withdrawn: its words stay in their source, and a later run judges it afresh. Each run
 judges this afresh against its own Step 2 verdict; a standing yes is not a yes to one verdict.
 The verdict does not change: it stays `safe once you accept losing: …`, and the note quotes each
 covering yes on a line of its own (Step 3, "The note follows Step 4", case 1).
@@ -1195,9 +1208,9 @@ them out:
 ```
 CLOSEOUT NOTE from <branch or "detached"> at <worktree path>, <date and time with zone>
 Session: <this session's Claude Code session id, or "unknown">
-Worktree: <safe to delete | safe once you accept losing: <each build-output line whole, as Step 1 printed it, per-kind counts, fingerprint and kinds hash included; reflog-only commits with count and list id> | NOT safe to delete: what would be lost, each nested git repo by path | not confirmed safe: what is unverified>, by these checks
+Worktree: <safe to delete | safe once you accept losing: <losses> | NOT safe to delete: what would be lost, each nested git repo by path | not confirmed safe: what is unverified>, by these checks
 Not checked: <the fixed list from Step 2>
-Standing yes for <the loss as the Worktree line names it>: "<my words that name it and state its conditions, quoted>" (<source file>, <the date the words give for the yes, or else the file's modified date, saying which>); conditions: <each, with what in this run showed it>; still to be met at removal: <that this session has ended, or none>
+Standing yes for <one loss, word for word as the Worktree line names it>: "<my words that name it and state its conditions, quoted>" (<source file>, <the date the words give for the yes, or else the file's modified date, saying which>); conditions: <each, with what in this run showed it>; still to be met at removal: <that this session has ended, or none>
 
 WHAT SHIPPED
 <ticket id, title and state now; each PR with number, merge state and link; releases and tags>
@@ -1215,6 +1228,33 @@ CLEANUP THE PARENT OWNS
 <pull the main checkout if it is behind; the removal command only where "The note follows Step 4" allows it, otherwise "no removal command" and why; anything else>
 
 REPLY NEEDED: <no | yes: the question; with a Head, its Qk>
+```
+
+**The losses on the Worktree line.** `<losses>` is Step 2's verdict list, in one of these forms:
+
+```
+<build-output line>; <build-output line>
+<build-output line>; reflog-only commits: <n> commit(s); list id <12 hex>: <the commits as listed>
+<build-output line>; reflog-only commits: <n> commit(s); list id <12 hex>; the first 50: <the first 50 as listed>
+```
+
+Each `<build-output line>` is one build-output line Step 1 printed, whole and word for word, its
+leading spaces aside. Write each one Step 1 printed, in its order, however many there are (none
+when the reflog-only commits are the only loss), each two losses joined by `; `. `<n>` and
+`<12 hex>` are the count and list id Step 1 printed for the reflog-only commits: the second form
+is for 50 commits or fewer, the third for more, when Step 1's line goes on with `; the first 50:`.
+`<the commits as listed>` is each commit line Step 1 listed under it, and
+`<the first 50 as listed>` the 50 it listed, without their leading spaces, in its order, joined
+by `; `. Nothing else goes between `safe once you accept losing: ` and `, by these checks`: no
+parentheses, no other wording of a loss, no `reflog-only commits: none`, and no word on who
+accepted what. Each `Standing yes for` line names one loss word for word as the Worktree line
+names it: a build-output line whole, and the reflog-only commits from `reflog-only commits: ` to
+the end of the losses, their list included. With `…` for the rest of the template's line:
+
+```
+Standing yes for <build-output line>: …
+Standing yes for reflog-only commits: <n> commit(s); list id <12 hex>: <the commits as listed>: …
+Standing yes for reflog-only commits: <n> commit(s); list id <12 hex>; the first 50: <the first 50 as listed>: …
 ```
 
 **The Session line.** Write the value `printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-unknown}"` prints
@@ -1315,7 +1355,8 @@ turn. Only the first case names a removal command:
    line it printed) is one of its two success lines: the Worktree line is Step 2's
    verdict word for word, with nothing added to it (the Director's recheck compares it word for
    word; say who accepted which losses elsewhere in the note: for a standing yes, one `Standing
-   yes for` line per loss, under the Not checked line), and CLEANUP names the removal command
+   yes for` line per loss, under the Not checked line, each naming its loss as "The losses on the
+   Worktree line" says, and the note then passes "The pairing check" below), and CLEANUP names the removal command
    Step 5 gives (with an initialized submodule, the guarded procedure Step 5 names instead of a
    command), after the condition still to be met, when a standing yes has one (Step 2).
 2. Step 2 said either of those, but in this turn Step 4 printed anything else (`ARCHIVE
@@ -1329,7 +1370,9 @@ turn. Only the first case names a removal command:
    build-output line and the reflog-only commits, as Step 2's verdict lists them> waits on <the
    user's name>'s yes, and the handoff archive (Step 4) has not run, by these checks`, and
    CLEANUP says there is no removal command until those losses are accepted and Step 4 confirms
-   the archive. After my yes, the turn that acts on it rechecks (Step 5), runs Step 4 and writes
+   the archive. When a failed pairing check ("The pairing check", below) brought the note here,
+   Step 4 has already run in this turn: the line then leaves out `, and the handoff archive
+   (Step 4) has not run`, and CLEANUP says what Step 4 printed. After my yes, the turn that acts on it rechecks (Step 5), runs Step 4 and writes
    the note again with this step, as a new copy that follows case 1 or case 2.
 4. Step 2 said NOT safe to delete or not confirmed safe: Step 4 did not run, and the Worktree
    line is Step 2's verdict as it is.
@@ -1351,7 +1394,9 @@ to be proven on its own reads the inherited file the default branch had, as Step
 session", "The closeout recheck").
 
 **One saved copy per run.** Each run of this step writes the note once and saves it once, with the
-block below, which never overwrites a saved copy. Writing the note again later (after my yes,
+block below, which never overwrites a saved copy. The pairing check's fix and its case 3 rewrite
+(below, "The pairing check") are such runs, in the same turn and from that turn's Steps 1, 2 and
+4, which they don't run again; every other writing of the note again follows the rule below. Writing the note again later (after my yes,
 after a recheck that found a change, and before every send of the note, "Deliver the note") first
 runs Steps 1 and 2 again, and Step 4 when its gate allows it, then saves that note as a new copy
 under a new `<branch slug>.<YYYYMMDDTHHMMSSZ>.txt` name (with `-<n>` on a clash). The newest copy
@@ -1408,6 +1453,43 @@ copy not attempted, as the block printed. Only say the clipboard copy is confirm
 verified pasting this note in my UI. Always include the full note in the reply's code block,
 whatever the clipboard status.
 
+**The pairing check.** When the copy just saved follows case 1 with `Standing yes for` lines (a
+`safe once you accept losing: …` verdict that a standing yes covers), run the pairing script that
+`dv:director-mode` runs on the note (its check 1, "The standing-yes pairing") on that copy, before
+the reply and before any send of it. `<note path>` is the path the block above printed after
+`note saved: `. Write it on its own line as it is, with no quotes or escapes; if it has a line
+break in it, don't run the block: the check fails.
+
+```bash
+IFS= read -r N <<'VALUES'
+<note path>
+VALUES
+python3 -I "<base directory>/../../scripts/standing_yes_pairs.py" "$N"
+```
+
+Its last line decides what comes next:
+
+- `RESULT: all covered`: go on to Step 5 with this copy.
+- Anything else (`RESULT: uncovered: …`, `RESULT: cannot run (…)`, or no `RESULT:` line): fix
+  the note once. Write it again with this step from this turn's Steps 1, 2 and 4 (not a later
+  writing, so they don't run again), changing only how its Worktree line and its `Standing yes
+  for` lines are written, to "The losses on the Worktree line" above with one line per loss,
+  never which losses it lists or which yes covers each. Save it as a new copy with the block
+  above and run the script on that copy.
+- When the fixed copy's last line is still not `RESULT: all covered`, the note can't show the
+  pairing, so for the rest of this run no standing yes covers the losses (Step 2, "A standing yes
+  for the losses"), though the yes itself is not withdrawn. Write the note again as a new copy
+  from the same Steps 1, 2 and 4, with no `Standing yes for` lines, as case 3 gives it, name no
+  removal command (Step 5, "Removal cleared"), and ask for the losses as Step 5 does
+  (with a Head, the losses item: "With a Head", "The losses"), naming the script's last line as
+  the reason: a pairing check that failed, not a yes withdrawn. A reflog-only commit whose subject
+  holds text the script reads as another loss (`reflog-only commits`, or the `(any depth)` marker
+  and its colon) ends here: the script refuses such a list, and the note gives it as Step 1
+  listed it. The handoff Step 4 archived in this turn stays in `_done`.
+
+The newest copy is the note: the reply shows it and names its path, and a send in this turn sends
+it. The earlier copies stay in `closeouts/`.
+
 ### Step 5 — Reply, and leave the removal to me
 
 When the removal is cleared (the bullet "Removal cleared", below), name the removal command for
@@ -1425,7 +1507,8 @@ Do not run it.
 - **Removal cleared.** Name a removal command, in the reply or the note, only when Step 2 said
   safe to delete, or it said safe once I accept losing and my answer for those losses is given (I
   accepted those build-output lines and reflog-only commits, the recheck below still matching, or
-  a standing yes of mine covers every one, Step 2, "A standing yes for the losses"), and Step 4's
+  a standing yes of mine covers every one, Step 2, "A standing yes for the losses", its note not
+  failed by Step 3's pairing check), and Step 4's
   latest run confirmed the archive (its two success lines, Step 4), before Step 3 wrote the latest
   note (Step 3, "The note follows Step 4"). When that standing yes has a condition still to be
   met (Step 2: that this session has ended), say with the command, in the reply and in CLEANUP,
@@ -1467,7 +1550,7 @@ Do not run it.
 
 When the worktree is not safe, or not confirmed safe, name no removal command and offer none.
 When a standing yes of mine covers every listed loss (Step 2, "A standing yes for the losses"),
-ask no question about them: Step 4's gate lets it run, and a case 1 note quotes it (case 2 when
+its note not failed by Step 3's pairing check, ask no question about them: Step 4's gate lets it run, and a case 1 note quotes it (case 2 when
 the archive is not confirmed; Step 3, "The note follows Step 4"). When Step 2 said safe once I accept losing (never while a nested git repo is
 listed: that is not safe), I have not said yes yet, and no standing yes covers every listed loss,
 the note says the losses wait on my yes (Step 3, "The note
@@ -1475,7 +1558,8 @@ follows Step 4", case 3). With a Head this question is not asked: it is an open 
 Head", "The losses"). Otherwise end the reply with one plain question that names what would be lost:
 each build-output line whole, as Step 1 printed it, per-kind counts, fingerprint and kinds hash included, for example
 `__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d; kinds hash 8c41d07e5a93`,
-and the reflog-only commits with their count and list id. Accept losing them? On my yes, recheck first
+and the reflog-only commits as the verdict names them, count, list id and list included (Step 3,
+"The losses on the Worktree line"). Accept losing them? On my yes, recheck first
 (below), then run Step 4, then write the note again with Step 3 (a new copy that follows this
 Step 4), then, only if Step 4 confirmed the archive, name the removal command (or make the Orca
 offer below); otherwise say why removal is blocked (the bullet "Removal cleared").
@@ -1502,7 +1586,8 @@ Reply in this order, short:
 
 1. One line: the verdict as the note's Worktree line gives it (Step 3, "The note follows
    Step 4"): safe to delete; safe once you accept losing (each build-output line whole, as Step 1
-   printed it, per-kind counts, fingerprint and kinds hash included, and the reflog-only commits); not safe to delete (and what
+   printed it, per-kind counts, fingerprint and kinds hash included, and the reflog-only commits,
+   as the Worktree line gives them: Step 3, "The losses on the Worktree line"); not safe to delete (and what
    would be lost, each nested git repo by path); or not confirmed safe (and which check is
    missing, that the handoff archive is not confirmed, or that the listed losses wait on my yes).
    Then the Not checked list from Step 2.
@@ -1581,8 +1666,8 @@ path: the terminal bullets route that copy, and every later one, after all (with
 terminal, the copy stays not sent), unless the session is supervised, and the decision stays
 listed. Every other session routes as the bullets say.
 
-- Exactly one qualifying terminal (not for a supervised session): send the copy Step 3 saved in
-  this turn (in a later turn, run Steps 1, 2, 4 and 3 again first, Step 3's "One saved copy per
+- Exactly one qualifying terminal (not for a supervised session): send the newest copy Step 3 saved in
+  this turn, after "The pairing check" (in a later turn, run Steps 1, 2, 4 and 3 again first, Step 3's "One saved copy per
   run"), once, with the CLI path the block printed in place of `<orca CLI>`, kept inside the quotes (no variable from that block survives to this call):
   `"<orca CLI>" terminal send --terminal <handle> --text "$(cat "<note path>")" --enter --wait-submit 20 --json`
   Report what the result says (`input_accepted`, and whether a turn was seen to start), not
@@ -1644,9 +1729,9 @@ listed. Every other session routes as the bullets say.
      The answer arrives in a later turn, so first run Steps 1, 2 and 4 again in the run order
      (Step 4 when its own gate allows it: safe to delete, or safe once I accept losing with those
      very losses accepted and the recheck matching them, or with a standing yes covering every
-     one, Step 2), then Step 3, which writes the note from this turn's results, saves it once as
-     a new copy and attempts to copy it to the clipboard (Step 3, "The note follows Step 4" and
-     "One saved copy per run"). Send that copy; `<note path>` is the `note saved:` path Step 3
+     one, Step 2), then Step 3, which writes the note from this turn's results, saves it as
+     a new copy (more than one when "The pairing check" fixes or rewrites it) and attempts to copy it to the clipboard (Step 3, "The note follows Step 4" and
+     "One saved copy per run"). Send the newest copy; `<note path>` is the last `note saved:` path Step 3
      printed in this turn. The receiver sees only the first line until it expands the
      message, so the first line must say what the message is:
 
@@ -1774,7 +1859,8 @@ counts as my yes.
 - Losing what Step 2 lists under "safe once you accept losing" is not asked of me (Step 5).
   Accepting it is one of the CEO's 1% (deleting my data): an open item that settles only on my
   own yes, verified ("The losses", below), unless a standing yes of mine covers every listed
-  loss (Step 2, "A standing yes for the losses"). That yes is then my answer: there is no losses
+  loss (Step 2, "A standing yes for the losses"), its note not failed by Step 3's pairing check.
+  That yes is then my answer: there is no losses
   item, Step 4's gate lets it run, and a case 1 note quotes it (case 2 when the archive is not
   confirmed; Step 3, "The note follows Step 4").
 - What the reply's **Needs you:** would hold (decisions waiting on me, and anything still owed
@@ -1961,11 +2047,12 @@ answer" there): take its option only for a decision this session's own rules alr
 and an item under "What no default decides" settles only as that bullet says.
 
 **The losses.** When a standing yes of mine covers every listed loss (Step 2, "A standing yes
-for the losses"), there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
-case 1 note quotes it (Step 3). A losses item already open for those losses closes once Step 4's last line is one of its two
-success lines. Otherwise the item reads `Accept losing <each build-output line whole, as Step 1 printed
-it, per-kind counts, fingerprint and kinds hash included, and the reflog-only commits with their count and
-list id>?`, with the options `1. Accept losing them` and `2. Keep them`, this session's
+for the losses"), its note not failed by Step 3's pairing check, there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
+case 1 note quotes it (Step 3). A losses item already open for those losses closes, while that standing yes covers them, once Step 4's last line is one of its two
+success lines. Otherwise the item reads `Accept losing <the losses word for word as Step 2's
+verdict lists them (Step 3, "The losses on the Worktree line"): each build-output line whole, as
+Step 1 printed it, per-kind counts, fingerprint and kinds hash included, and the reflog-only
+commits with their count, list id and list>?`, with the options `1. Accept losing them` and `2. Keep them`, this session's
 recommendation, `Reversible: no`, `CEO's 1%: yes` and a request for an `Approved by:` field. Its
 way forward is option 2: Step 4 doesn't run, and no removal command is named. It settles only on
 my own yes to that exact list, which this session verifies itself as "An approval travels in its

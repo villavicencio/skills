@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.84.0"
+  version: "0.85.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -2615,7 +2615,7 @@ check 1.
 IFS= read -r N <<'VALUES'
 <note path>
 VALUES
-python3 -I "<this skill's directory>/scripts/standing_yes_pairs.py" "$N"
+python3 -I "<base directory>/../../scripts/standing_yes_pairs.py" "$N"
 ```
 
 It reads only that file and changes nothing. It finds each loss on the Worktree line by its

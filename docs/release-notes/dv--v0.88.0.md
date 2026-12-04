@@ -1,8 +1,8 @@
 # dv — v0.88.0
 
 Minor release. An engineer who brings a stale PR up to date now resolves conflicts hunk by hunk
-and, before the push, compares the PR's own diff before and after the merge, so a change the
-merge dropped is listed and the engineer accounts for it.
+and, before the push, compares the PR's own diff before and after the merge. The comparison is
+one the engineer reads and reports on; it is not a proof that nothing was lost.
 
 Why: on 2026-12-01 the engineer updating skills PR 150 resolved 19 conflicts by taking the
 default branch's side of each file whole. That dropped the PR's three wording edits in
@@ -13,18 +13,16 @@ points to it (David, 2026-12-04).
 ## Changed
 
 - **`dv:manager-mode`, "Update a stale PR" bullet.** The engineer resolves conflicts hunk by
-  hunk, takes the default branch's side only for version lines (in the dv plugin: `plugin.json`'s
-  `version`, each skill's `metadata.version`, the version number in the `dv` row of `README.md`,
-  the `VERSION` constant in the director-mode scripts, and the PR's release-notes file, which is
-  renamed when the bump moves), and never takes a whole file from either side. Before the push
-  it records `<old PR head>`, merges `origin/<default branch>`, commits the merge and the bump,
-  and compares `git diff origin/<default branch>...<old PR head>` with
-  `git diff origin/<default branch>...HEAD` using the one command the bullet gives. The command
-  lists each text line, binary file, and created, deleted, renamed or mode-changed file of the
-  old diff that the merged diff no longer shows, and counts only when it ends with `check done`.
-  A listed line is a version exception only when the merged copy differs by the version number
-  alone. The engineer reports the result with each exception and why. The check lists what
-  differs; it does not decide that dropping a change is safe.
+  hunk and does not take a whole file from either side. On a version line (in the dv plugin:
+  `plugin.json`'s `version`, each skill's `metadata.version`, the version number inside the `dv`
+  row of `README.md`, and the `VERSION` constant in the director-mode scripts) it takes the
+  default branch's number and bumps above it. On any other conflict it keeps both sides' changes,
+  and reports one it cannot reconcile before the push; a conflicted binary file or a delete/modify
+  conflict is reported too, not resolved by choosing a side. Before the push it compares
+  `git diff origin/<default branch>...<old PR head>` with `git diff origin/<default branch>...HEAD`
+  file by file, uses `git diff --raw` for a binary file or a mode change, and compares the
+  renamed release-notes file with `git diff -M`, naming both paths. The engineer reads the
+  comparison and reports each difference with why. There is no shell command in the skill.
 - **`dv:director-mode`, the "No session is live" item under the merge rules.** It points to that
   bullet for the conflict rule and the check, and has the engineer report the check's result to
   the Director. The rule is not restated there.

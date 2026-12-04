@@ -13,7 +13,6 @@ import errno
 import io
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -1000,29 +999,33 @@ class PrepareTest(PrepareFixture):
             rc = prepare_main(["--repo", "o/r", "--root", str(self.root)], runner=FakeGhRunner())
         return rc, err.getvalue()
 
-    def assert_write_phase_recovery(self, rc, msg):
+    def assert_write_phase_recovery(self, rc, msg, start):
+        """A write-phase failure prints facts only: branch, start commit, planned files."""
         self.assertEqual(rc, 1)
         self.assertNotIn("Traceback", msg)
-        self.assertIn("error: could not write or delete a file: [Errno 28] No space left on device", msg)
-        self.assertIn("is on the new branch release/dv-v0.87.0", msg)
-        self.assertIn("nothing was committed or pushed", msg)
+        self.assertIn("error: could not write or delete a file: ", msg)
+        self.assertIn("It created branch release/dv-v0.87.0 from commit " + start, msg)
+        self.assertIn("Nothing was committed or pushed.", msg)
+        for rel in ("docs/release-notes/dv--v0.87.0.md", "docs/release-notes/unreleased/VIL-1.md",
+                    "docs/release-notes/unreleased/VIL-2.md", "plugins/dv/.claude-plugin/plugin.json"):
+            self.assertIn(rel, msg)
+        # no command and no advice to run one: what is safe to discard depends on the checkout
+        for word in ("reset", "clean", "switch", "checkout", "restore", "branch -d", "branch -D",
+                     "run "):
+            self.assertNotIn(word, msg)
         self.assertEqual(self.git(self.origin, "branch", "--list").split(), ["*", "main"])
         self.assertEqual(self.git(self.root, "branch", "--show-current").strip(), "release/dv-v0.87.0")
         self.assertEqual(self.git(self.root, "rev-list", "--count", "main..HEAD").strip(), "0")
-        # the printed commands undo it: back on main, clean, and the branch gone
-        [cmd] = re.findall(r"`(git -C [^`]*reset --hard[^`]*)`", msg)
-        subprocess.run(cmd, shell=True, check=True, capture_output=True)
-        self.assertEqual(self.git(self.root, "branch", "--show-current").strip(), "main")
-        self.assertEqual(self.git(self.root, "status", "--porcelain"), "")
-        self.assertNotIn("release/dv-v0.87.0", self.git(self.root, "branch", "--list"))
 
-    def test_a_failed_write_after_the_branch_is_made_says_how_to_recover(self):
+    def test_a_failed_write_after_the_branch_is_made_says_what_state_it_is_in(self):
+        start = self.git(self.root, "rev-parse", "HEAD").strip()
         rc, msg = self.run_prepare_with_open_failing_on_write(2)  # one file is already rewritten
         self.assertTrue(self.git(self.root, "status", "--porcelain").strip(), "a partial change")
-        self.assert_write_phase_recovery(rc, msg)
-        self.assertIn(f"git -C {self.root.resolve()} reset --hard", msg)
+        self.assert_write_phase_recovery(rc, msg, start)
+        self.assertIn(f"in {self.root.resolve()}", msg)
 
-    def test_a_failed_fragment_delete_says_how_to_recover(self):
+    def test_a_failed_fragment_delete_says_what_state_it_is_in(self):
+        start = self.git(self.root, "rev-parse", "HEAD").strip()
         real_unlink = Path.unlink
 
         def flaky(path, *args, **kwargs):
@@ -1034,12 +1037,31 @@ class PrepareTest(PrepareFixture):
         with mock.patch.object(Path, "unlink", flaky), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             rc = prepare_main(["--repo", "o/r", "--root", str(self.root)], runner=FakeGhRunner())
-        msg = err.getvalue()
+        self.assertIn("Permission denied", err.getvalue())
+        self.assert_write_phase_recovery(rc, err.getvalue(), start)
+
+    def test_an_unreadable_start_commit_stops_before_anything_changes(self):
+        probe = FakeGhRunner()
+        self.prepare(runner=probe)
+        heads = [n for n, c in enumerate(probe.calls) if c[:3] == ["git", "rev-parse", "HEAD"]]
+        self.git(self.root, "switch", "-q", "main")
+        self.git(self.root, "branch", "-q", "-D", "release/dv-v0.87.0")
+        self.git(self.root, "push", "-q", "origin", "--delete", "release/dv-v0.87.0")
+
+        class Garbled(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if len(self.calls) == heads[-1]:
+                    self.calls.append(list(cmd))
+                    return "not a sha\n"
+                return super().__call__(cmd, cwd)
+
+        before = self.state()
+        rc, _, err, runner = self.prepare(runner=Garbled())
         self.assertEqual(rc, 1)
-        self.assertNotIn("Traceback", msg)
-        self.assertIn("Permission denied", msg)
-        self.assertIn("is on the new branch release/dv-v0.87.0", msg)
-        self.assertIn("nothing was committed or pushed", msg)
+        self.assertIn("git rev-parse HEAD gave 'not a sha', not a commit SHA", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertFalse(any(c[:2] == ["git", "switch"] for c in runner.calls))
+        self.assertEqual(self.state(), before)
 
     def test_a_missing_tool_before_any_write_says_prepare_changed_nothing(self):
         class NoGit(FakeGhRunner):

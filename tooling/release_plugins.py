@@ -94,8 +94,8 @@ One check runs later: before it commits, it compares the staged diff (renames
 off) with the planned files. A failure there comes after the local branch, the
 writes and the deletes, so it leaves those changes on the new local branch with
 nothing pushed. A failed write or delete (a full disk, say) leaves partly written
-changes on the new local branch, nothing committed or pushed, and prepare prints the
-commands that go back to main. A failure after the push (a failed `gh pr create`) leaves the
+changes on the new local branch, nothing committed or pushed; prepare prints the
+branch, the commit it started from and the planned files, and no commands. A failure after the push (a failed `gh pr create`) leaves the
 branch on GitHub and prints the command to open the PR. `--dry-run` prints the
 version and the files it would change and writes nothing. Run it from a
 checkout of `--repo`'s main:
@@ -637,19 +637,17 @@ def recovery_text(root: Path, repo: str, branch: str) -> str:
     )
 
 
-def write_recovery_text(root: Path, branch: str) -> str:
-    """What to run when a file write or delete failed after `git switch -c`. Shell-safe as printed.
+def write_recovery_text(root: Path, branch: str, start: str, paths: list[str]) -> str:
+    """What is known when a file write or delete failed after `git switch -c`: facts only.
 
-    prepare only starts on a clean checkout of main, so everything uncommitted in it now is
-    prepare's own partial work; nothing was committed or pushed.
+    It prints no commands: what is safe to discard depends on the checkout's state now, which
+    the text cannot know. Every path is shell-quoted.
     """
     r = shlex.quote(str(root))
+    files = ", ".join(shlex.quote(x) for x in sorted(paths))
     return (
-        f"prepare stopped while changing files: {r} is on the new branch {branch} with "
-        "uncommitted, possibly partly written changes, and nothing was committed or pushed. "
-        "To go back to main and drop that work (the checkout was clean when prepare began): "
-        f"`git -C {r} reset --hard && git -C {r} clean -fd && git -C {r} switch main "
-        f"&& git -C {r} branch -d {branch}`."
+        f"prepare stopped while changing files in {r}. It created branch {branch} from commit "
+        f"{start}, and was writing or deleting: {files}. Nothing was committed or pushed."
     )
 
 
@@ -831,6 +829,7 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
     root = Path(args.root).resolve()
     started = False  # True once a real run has begun writing
     prepared = None
+    start = ""  # the commit HEAD was at before the new branch was made
     repo = args.repo
     try:
         repo = args.repo or detect_repo(root)
@@ -855,6 +854,10 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
                 print(f"  D {rel}")
             print("Dry run: nothing was written or pushed.")
             return 0
+        # the commit the new branch starts from, recorded before anything changes
+        start = runner(["git", "rev-parse", "HEAD"], cwd=root).strip()
+        if not SHA_RE.fullmatch(start):
+            raise ReleaseError([f"git rev-parse HEAD gave {start!r}, not a commit SHA"])
         started = True
         print(apply_prepared(root, repo, prepared, runner))
         return 0
@@ -879,7 +882,8 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
         return 1
     except WritePhaseError as exc:
         say_error(redact(f"could not write or delete a file: {exc.cause}"))
-        print(write_recovery_text(root, prepared.branch), file=sys.stderr)
+        print(redact(write_recovery_text(
+            root, prepared.branch, start, [*prepared.files, *prepared.delete])), file=sys.stderr)
         return 1
     except OSError as exc:
         # the runner itself failed to start (git or gh missing, say), or a file operation outside

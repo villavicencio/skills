@@ -589,7 +589,7 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(self.git(self.root, "status", "--porcelain"), "")
         # one commit on top of main; the diff is exactly the version places, the notes, the fragments
         changed = dict(line.split("\t")[::-1] for line in
-                       self.git(self.root, "diff", "--name-status", "main..HEAD").splitlines())
+                       self.git(self.root, "diff", "--no-renames", "--name-status", "main..HEAD").splitlines())
         self.assertEqual(changed["docs/release-notes/dv--v0.87.0.md"], "A")
         self.assertEqual(changed["docs/release-notes/unreleased/VIL-1.md"], "D")
         self.assertEqual(changed["docs/release-notes/unreleased/VIL-2.md"], "D")
@@ -739,6 +739,24 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(self.state(), before)
         self.assertTrue((outside / "keep.md").exists())
         self.assertFalse(runner.pushed_or_opened())
+
+    def test_one_long_fragment_that_git_would_pair_with_the_notes_file_as_a_rename(self):
+        for p in (self.root / "docs/release-notes/unreleased").glob("*.md"):
+            p.unlink()
+        body = "\n".join(f"Release note line {i}: a fairly long sentence about one change." for i in range(12))
+        fragment(self.root, "VIL-7.md", f"bump: patch\n{body}\n")
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "one long fragment")
+        self.git(self.root, "push", "-q", "origin", "main")
+        rc, _, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertTrue(runner.pushed_or_opened())
+        # the fixture really is a rename for git when detection is on
+        status = self.git(self.root, "diff", "-M", "--name-status", "main..HEAD")
+        self.assertRegex(status, r"(?m)^R\d+\tdocs/release-notes/unreleased/VIL-7\.md\tdocs/release-notes/dv--v0\.86\.1\.md$")
+        changed = self.git(self.root, "diff", "--no-renames", "--name-status", "main..HEAD")
+        self.assertIn("D\tdocs/release-notes/unreleased/VIL-7.md", changed)
+        self.assertIn("A\tdocs/release-notes/dv--v0.86.1.md", changed)
 
     def test_a_failed_pr_create_after_the_push_says_how_to_recover(self):
         class Failing(FakeGhRunner):

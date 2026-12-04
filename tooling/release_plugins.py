@@ -654,8 +654,11 @@ def apply_prepared(root: Path, repo: str, p: Prepared, runner: Callable[..., str
     for rel in p.delete:
         (root / rel).unlink()
     runner(["git", "add", "--", *p.files, *p.delete], cwd=root)
-    # -z: git quotes unusual file names otherwise, and the sets would differ for no reason
-    staged = set(runner(["git", "diff", "--cached", "--name-only", "-z"], cwd=root).split("\0")) - {""}
+    # -z: git quotes unusual file names otherwise, and the sets would differ for no reason.
+    # --no-renames: a long lone fragment and the notes file can pair as a rename, which
+    # lists only the new name, and the planned set holds both.
+    staged = set(runner(["git", "diff", "--cached", "--name-only", "--no-renames", "-z"],
+                        cwd=root).split("\0")) - {""}
     expected = set(p.files) | set(p.delete)
     if staged != expected:
         raise ReleaseError([

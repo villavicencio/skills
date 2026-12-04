@@ -28,7 +28,7 @@ poll and a 56-second wait ended at 60 seconds). The bullet uses 480, which ends 
 - **`README.md`, `plugin.json` and every skill's `metadata.version`**, and the `VERSION` in
   `owner_start_check.py`, `head_request_check.py` and `head_wait.py`, read `0.86.0`.
 
-Not changed: dotfiles `docs/agents/code-review.md` and `bin/lib/mergewren-review.sh`, and every
-other bullet and skill.
+Not changed: dotfiles `docs/agents/code-review.md` and `bin/lib/mergewren-review.sh`, and the
+text of every other bullet and skill (their version lines are the only change).
 
 Numbering: 0.86.0 is the next minor after 0.85.0, the highest dv version on main.

@@ -9,9 +9,11 @@ Stdlib only, no network: GitHub state is passed in as sets.
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -980,6 +982,96 @@ class PrepareTest(PrepareFixture):
         self.assertIn("`VIL-1.md` (patch)", body)
         self.assertIn("Merging it publishes the release", body)
         self.assertNotIn("Fix one thing", msg)  # the PR body is not dumped into the error
+
+    def run_prepare_with_open_failing_on_write(self, which: int):
+        """Run a real prepare whose `which`th file write (1-based) raises ENOSPC."""
+        real_open, writes = open, []
+
+        def flaky(path, mode="r", *args, **kwargs):
+            if "w" in mode and Path(path).is_relative_to(self.root.resolve()):
+                writes.append(str(path))
+                if len(writes) == which:
+                    raise OSError(errno.ENOSPC, "No space left on device", str(path))
+            return real_open(path, mode, *args, **kwargs)
+
+        err = io.StringIO()
+        with mock.patch("builtins.open", flaky), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = prepare_main(["--repo", "o/r", "--root", str(self.root)], runner=FakeGhRunner())
+        return rc, err.getvalue()
+
+    def assert_write_phase_recovery(self, rc, msg):
+        self.assertEqual(rc, 1)
+        self.assertNotIn("Traceback", msg)
+        self.assertIn("error: could not write or delete a file: [Errno 28] No space left on device", msg)
+        self.assertIn("is on the new branch release/dv-v0.87.0", msg)
+        self.assertIn("nothing was committed or pushed", msg)
+        self.assertEqual(self.git(self.origin, "branch", "--list").split(), ["*", "main"])
+        self.assertEqual(self.git(self.root, "branch", "--show-current").strip(), "release/dv-v0.87.0")
+        self.assertEqual(self.git(self.root, "rev-list", "--count", "main..HEAD").strip(), "0")
+        # the printed commands undo it: back on main, clean, and the branch gone
+        [cmd] = re.findall(r"`(git -C [^`]*reset --hard[^`]*)`", msg)
+        subprocess.run(cmd, shell=True, check=True, capture_output=True)
+        self.assertEqual(self.git(self.root, "branch", "--show-current").strip(), "main")
+        self.assertEqual(self.git(self.root, "status", "--porcelain"), "")
+        self.assertNotIn("release/dv-v0.87.0", self.git(self.root, "branch", "--list"))
+
+    def test_a_failed_write_after_the_branch_is_made_says_how_to_recover(self):
+        rc, msg = self.run_prepare_with_open_failing_on_write(2)  # one file is already rewritten
+        self.assertTrue(self.git(self.root, "status", "--porcelain").strip(), "a partial change")
+        self.assert_write_phase_recovery(rc, msg)
+        self.assertIn(f"git -C {self.root.resolve()} reset --hard", msg)
+
+    def test_a_failed_fragment_delete_says_how_to_recover(self):
+        real_unlink = Path.unlink
+
+        def flaky(path, *args, **kwargs):
+            if path.name == "VIL-2.md":
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real_unlink(path, *args, **kwargs)
+
+        err = io.StringIO()
+        with mock.patch.object(Path, "unlink", flaky), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = prepare_main(["--repo", "o/r", "--root", str(self.root)], runner=FakeGhRunner())
+        msg = err.getvalue()
+        self.assertEqual(rc, 1)
+        self.assertNotIn("Traceback", msg)
+        self.assertIn("Permission denied", msg)
+        self.assertIn("is on the new branch release/dv-v0.87.0", msg)
+        self.assertIn("nothing was committed or pushed", msg)
+
+    def test_a_missing_tool_before_any_write_says_prepare_changed_nothing(self):
+        class NoGit(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if cmd[:2] == ["git", "status"]:  # during the checks, before any write
+                    self.calls.append(list(cmd))
+                    raise FileNotFoundError(errno.ENOENT, "No such file or directory", "git")
+                return super().__call__(cmd, cwd)
+
+        before = self.state()
+        rc, _, err, runner = self.prepare(runner=NoGit())
+        self.assertEqual(rc, 1)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("FileNotFoundError", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertEqual(self.state(), before)
+
+    def test_an_oserror_from_the_runner_after_the_start_names_the_branch(self):
+        class DiesAtCommit(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if cmd[:2] == ["git", "commit"]:
+                    self.calls.append(list(cmd))
+                    raise OSError(errno.EIO, "Input/output error")
+                return super().__call__(cmd, cwd)
+
+        rc, _, err, runner = self.prepare(runner=DiesAtCommit())
+        self.assertEqual(rc, 1)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("Input/output error", err)
+        self.assertIn("prepare stopped partway (branch release/dv-v0.87.0)", err)
+        self.assertIn(f"git -C {self.root.resolve()} status", err)
+        self.assertFalse(runner.pushed_or_opened())
 
     def test_old_invocation_is_not_routed_to_prepare(self):
         with mock.patch.object(release_plugins, "prepare_main") as pm, \

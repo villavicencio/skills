@@ -93,7 +93,9 @@ run also refuses when the working tree is not clean, HEAD is not main on GitHub 
 One check runs later: before it commits, it compares the staged diff (renames
 off) with the planned files. A failure there comes after the local branch, the
 writes and the deletes, so it leaves those changes on the new local branch with
-nothing pushed. A failure after the push (a failed `gh pr create`) leaves the
+nothing pushed. A failed write or delete (a full disk, say) leaves partly written
+changes on the new local branch, nothing committed or pushed, and prepare prints the
+commands that go back to main. A failure after the push (a failed `gh pr create`) leaves the
 branch on GitHub and prints the command to open the PR. `--dry-run` prints the
 version and the files it would change and writes nothing. Run it from a
 checkout of `--repo`'s main:
@@ -635,6 +637,30 @@ def recovery_text(root: Path, repo: str, branch: str) -> str:
     )
 
 
+def write_recovery_text(root: Path, branch: str) -> str:
+    """What to run when a file write or delete failed after `git switch -c`. Shell-safe as printed.
+
+    prepare only starts on a clean checkout of main, so everything uncommitted in it now is
+    prepare's own partial work; nothing was committed or pushed.
+    """
+    r = shlex.quote(str(root))
+    return (
+        f"prepare stopped while changing files: {r} is on the new branch {branch} with "
+        "uncommitted, possibly partly written changes, and nothing was committed or pushed. "
+        "To go back to main and drop that work (the checkout was clean when prepare began): "
+        f"`git -C {r} reset --hard && git -C {r} clean -fd && git -C {r} switch main "
+        f"&& git -C {r} branch -d {branch}`."
+    )
+
+
+class WritePhaseError(Exception):
+    """An OSError from writing or deleting a planned file; `.cause` is the original."""
+
+    def __init__(self, cause: OSError):
+        super().__init__(str(cause))
+        self.cause = cause
+
+
 @dataclass(frozen=True)
 class Prepared:
     base: str
@@ -754,12 +780,16 @@ def apply_prepared(root: Path, repo: str, p: Prepared, runner: Callable[..., str
     """
     url = github_url(repo)
     runner(["git", "switch", "-c", p.branch], cwd=root)
-    for rel, text in p.files.items():
-        # newline="" so the text's own line endings are kept as they are
-        with open(root / rel, "w", encoding="utf-8", newline="") as fh:
-            fh.write(text)
-    for rel in p.delete:
-        (root / rel).unlink()
+    try:
+        for rel, text in p.files.items():
+            # newline="" so the text's own line endings are kept as they are
+            with open(root / rel, "w", encoding="utf-8", newline="") as fh:
+                fh.write(text)
+        for rel in p.delete:
+            (root / rel).unlink()
+    except OSError as exc:
+        # tells prepare_main this is the write phase: the branch exists, nothing is committed
+        raise WritePhaseError(exc) from exc
     runner(["git", "add", "--", *p.files, *p.delete], cwd=root)
     # -z: git quotes unusual file names otherwise, and the sets would differ for no reason.
     # --no-renames: a long lone fragment and the notes file can pair as a rename, which
@@ -844,6 +874,23 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
             print(recovery_text(root, repo, prepared.branch), file=sys.stderr)
         else:
             print(f"prepare stopped partway; check `git -C {shlex.quote(str(root))} status` and "
+                  f"`git -C {shlex.quote(str(root))} branch` before running it again.",
+                  file=sys.stderr)
+        return 1
+    except WritePhaseError as exc:
+        say_error(redact(f"could not write or delete a file: {exc.cause}"))
+        print(write_recovery_text(root, prepared.branch), file=sys.stderr)
+        return 1
+    except OSError as exc:
+        # the runner itself failed to start (git or gh missing, say), or a file operation outside
+        # the write phase; which step it was is not known, so the generic advice applies
+        say_error(redact(f"{type(exc).__name__}: {exc}"))
+        if not started:
+            print("prepare changed nothing.", file=sys.stderr)
+        else:
+            print(f"prepare stopped partway"
+                  f"{f' (branch {prepared.branch})' if prepared is not None else ''}; check "
+                  f"`git -C {shlex.quote(str(root))} status` and "
                   f"`git -C {shlex.quote(str(root))} branch` before running it again.",
                   file=sys.stderr)
         return 1

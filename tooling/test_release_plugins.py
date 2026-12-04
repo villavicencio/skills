@@ -257,6 +257,28 @@ class ReadFragmentsTest(unittest.TestCase):
             self.assertTrue(any(name in p for p in cm.exception.problems), name)
         self.assertFalse(any("good.md" in p for p in cm.exception.problems))
 
+    def test_first_line_indentation_of_the_notes_is_kept(self):
+        fragment(self.root, "a.md", "bump: patch\n\n    code block first\n\nthen text\n\n\n")
+        [f] = read_fragments(self.root)
+        self.assertEqual(f.text, "    code block first\n\nthen text")
+
+    def test_a_symlinked_fragment_directory_or_file_is_refused(self):
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        outside = Path(other.name)
+        (outside / "x.md").write_text("bump: patch\ntext\n", encoding="utf-8")
+        (self.root / "docs/release-notes").mkdir(parents=True)
+        (self.root / "docs/release-notes/unreleased").symlink_to(outside)
+        with self.assertRaises(ReleaseError) as cm:
+            read_fragments(self.root)
+        self.assertIn("unreleased is a symlink", str(cm.exception))
+        (self.root / "docs/release-notes/unreleased").unlink()
+        (self.root / "docs/release-notes/unreleased").mkdir()
+        (self.root / "docs/release-notes/unreleased/y.md").symlink_to(outside / "x.md")
+        with self.assertRaises(ReleaseError) as cm:
+            read_fragments(self.root)
+        self.assertIn("y.md is a symlink", str(cm.exception))
+
     def test_no_directory_or_no_md_files_is_an_empty_list(self):
         self.assertEqual(read_fragments(self.root), [])
         write(self.root, "docs/release-notes/unreleased/.gitkeep", "")
@@ -382,11 +404,52 @@ class RewriteVersionsTest(unittest.TestCase):
         self.assertIn("plugins/dv/skills/director-mode/scripts/head_wait.py", msg)
         self.assertEqual(len(cm.exception.problems), 2)
 
+    def test_a_version_key_outside_metadata_is_not_taken_for_metadata_version(self):
+        # metadata.version has drifted; another mapping carries the old version.
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\ncompat:\n  version: "0.86.0"\nmetadata:\n  author: x\n'
+              '  version: "0.85.0"\n---\n\nBody.\n')
+        with self.assertRaises(ReleaseError) as cm:
+            rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn("plugins/dv/skills/beta/SKILL.md: expected metadata.version to read 0.86.0 once, found 0",
+                      str(cm.exception))
+
+    def test_the_version_under_metadata_changes_when_another_mapping_has_a_version_too(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\ncompat:\n  version: "0.86.0"\nmetadata:\n  author: x\n'
+              '  version: "0.86.0"\n---\n\nBody.\n')
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertEqual(out["plugins/dv/skills/beta/SKILL.md"],
+                         '---\nname: beta\ncompat:\n  version: "0.86.0"\nmetadata:\n  author: x\n'
+                         '  version: "0.87.0"\n---\n\nBody.\n')
+
+    def test_crlf_files_keep_their_line_endings(self):
+        for rel in ("plugins/dv/.claude-plugin/plugin.json", "plugins/dv/skills/alpha/SKILL.md",
+                    "plugins/dv/skills/director-mode/scripts/head_wait.py", "README.md"):
+            path = self.root / rel
+            path.write_bytes(path.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8"))
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        for rel in ("plugins/dv/.claude-plugin/plugin.json", "plugins/dv/skills/alpha/SKILL.md",
+                    "plugins/dv/skills/director-mode/scripts/head_wait.py", "README.md"):
+            old = (self.root / rel).read_bytes().decode("utf-8")
+            self.assertEqual(out[rel].replace("0.87.0", "0.86.0"), old, rel)
+            self.assertNotIn("\n", out[rel].replace("\r\n", ""), rel)  # every newline still CRLF
+
+    def test_a_symlinked_version_file_is_refused(self):
+        outside = self.root.parent / (self.root.name + "-outside.md")
+        outside.write_text("secret\n", encoding="utf-8")
+        self.addCleanup(outside.unlink)
+        (self.root / "README.md").unlink()
+        (self.root / "README.md").symlink_to(outside)
+        with self.assertRaises(ReleaseError) as cm:
+            rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn("README.md: README.md is a symlink", str(cm.exception))
+
     def test_a_skill_without_frontmatter_is_refused(self):
         write(self.root, "plugins/dv/skills/beta/SKILL.md", "# no frontmatter\n")
         with self.assertRaises(ReleaseError) as cm:
             rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
-        self.assertIn("no YAML frontmatter", str(cm.exception))
+        self.assertIn("cannot find where metadata.version lives", str(cm.exception))
 
 
 GIT_ENV = {
@@ -394,6 +457,20 @@ GIT_ENV = {
     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
     "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
 }
+
+
+class OpenReleasePrsTest(unittest.TestCase):
+    def test_every_page_is_read_and_only_release_branches_are_kept(self):
+        lines = "\n".join(json.dumps(x) for x in [
+            {"number": 3, "head": "feat/x"},
+            {"number": 4, "head": "release/dv-v0.87.0"},
+            {"number": 1200, "head": "release/dv-v1.0.0"},  # beyond the first 1000 PRs
+            {"number": 5, "head": "release/other-v1.0.0"},
+        ])
+        with mock.patch.object(release_plugins, "run", return_value=lines + "\n") as run:
+            self.assertEqual(release_plugins.open_release_prs("o/r"),
+                             [(4, "release/dv-v0.87.0"), (1200, "release/dv-v1.0.0")])
+        self.assertIn("--paginate", run.call_args[0][0])
 
 
 class FakeGhRunner:
@@ -604,6 +681,26 @@ class PrepareTest(unittest.TestCase):
         rc, _, err, _ = self.prepare()
         self.assertEqual((rc, err), (0, ""), err)
 
+    def test_a_symlinked_fragment_directory_refuses_before_any_branch_or_delete(self):
+        outside = Path(self._tmp.name) / "outside"
+        outside.mkdir()
+        (outside / "keep.md").write_text("bump: patch\nSomeone else's file.\n", encoding="utf-8")
+        frag_dir = self.root / "docs/release-notes/unreleased"
+        for p in frag_dir.glob("*.md"):
+            p.unlink()
+        frag_dir.rmdir()
+        frag_dir.symlink_to(outside)
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "symlink")
+        self.git(self.root, "push", "-q", "origin", "main")
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("unreleased is a symlink", err)
+        self.assertEqual(self.state(), before)
+        self.assertTrue((outside / "keep.md").exists())
+        self.assertFalse(runner.pushed_or_opened())
+
     def test_a_failed_pr_create_after_the_push_says_how_to_recover(self):
         class Failing(FakeGhRunner):
             def __call__(self, cmd, cwd=None):
@@ -618,6 +715,8 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         msg = err.getvalue()
         self.assertIn("pushed release/dv-v0.87.0 but did not open the PR", msg)
+        self.assertIn("gh pr create --repo o/r --base main --head release/dv-v0.87.0", msg)
+        self.assertNotIn("branch -D", msg)
         self.assertNotIn("Fix one thing", msg)  # the PR body is not dumped into the error
 
     def test_old_invocation_is_not_routed_to_prepare(self):

@@ -325,6 +325,20 @@ def say_error(message: str) -> None:
 # --- prepare: fragments -> release PR (VIL-1462) -------------------------------
 
 
+def symlink_problem(root: Path, rel: str) -> str | None:
+    """Why `rel` (repo-relative) can't be read, written or deleted safely, or None.
+
+    A symlink anywhere on the path could point outside the checkout, so prepare
+    refuses it before it creates a branch.
+    """
+    current = root
+    for part in Path(rel).parts:
+        current = current / part
+        if current.is_symlink():
+            return f"{rel}: {part} is a symlink; prepare reads and writes regular files in the checkout only"
+    return None
+
+
 @dataclass(frozen=True)
 class Fragment:
     name: str  # file name under docs/release-notes/unreleased/
@@ -336,15 +350,22 @@ def read_fragments(root: Path) -> list[Fragment]:
     """Read docs/release-notes/unreleased/*.md in file-name order.
 
     Each file's first line is `bump: patch|minor|major`; the rest is the notes
-    text, which must not be empty. Every bad fragment is named in one
+    text, which must not be blank. Every bad fragment is named in one
     ReleaseError. No directory, or no `.md` file in it, gives [].
     """
     directory = root / FRAGMENTS_DIR
-    files = sorted(directory.glob("*.md")) if directory.is_dir() else []
     fragments: list[Fragment] = []
     problems: list[str] = []
+    dir_problem = symlink_problem(root, FRAGMENTS_DIR)
+    if dir_problem:
+        raise ReleaseError([dir_problem])
+    files = sorted(directory.glob("*.md")) if directory.is_dir() else []
     for path in files:
         rel = f"{FRAGMENTS_DIR}/{path.name}"
+        link_problem = symlink_problem(root, rel)
+        if link_problem:
+            problems.append(link_problem)
+            continue
         try:
             raw = path.read_text(encoding="utf-8")
         except (OSError, ValueError) as exc:
@@ -358,8 +379,10 @@ def read_fragments(root: Path) -> list[Fragment]:
                 f"got {first!r}"
             )
             continue
-        text = rest.strip()
-        if not text:
+        # Drop blank lines before the text and trailing whitespace, but keep the first
+        # line's indentation: a Markdown code block starts with it.
+        text = re.sub(r"\A(?:[ \t]*\n)+", "", rest).rstrip()
+        if not text.strip():
             problems.append(f"{rel}: no notes text after the bump line")
             continue
         fragments.append(Fragment(name=path.name, bump=m[1], text=text))
@@ -408,10 +431,15 @@ def release_notes_text(plugin: str, version: str, base: str, bump: str,
     )
 
 
-def _skill_frontmatter_span(text: str) -> tuple[int, int] | None:
-    """Offsets of the YAML frontmatter body (between the first two `---` lines)."""
-    m = re.match(r"---[ \t]*\n(.*?\n)---[ \t]*(?:\n|$)", text, re.DOTALL)
-    return (m.start(1), m.end(1)) if m else None
+def _metadata_span(text: str) -> tuple[int, int] | None:
+    """Offsets of the `metadata:` mapping's indented lines in a SKILL.md's frontmatter."""
+    front = re.match(r"---[ \t]*\r?\n(.*?\n)---[ \t]*(?:\r?\n|$)", text, re.DOTALL)
+    if not front:
+        return None
+    meta = re.search(r"^metadata:[ \t]*\r?\n((?:[ \t]+[^\n]*\n|[ \t]*\r?\n)*)", front[1], re.MULTILINE)
+    if not meta:
+        return None
+    return front.start(1) + meta.start(1), front.start(1) + meta.end(1)
 
 
 def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, str]:
@@ -420,23 +448,35 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
     Returns {repo-relative path: new text} and writes nothing. Each place must
     hold `old` exactly once, or the whole call raises ReleaseError naming every
     place that does not, so no file is changed on a half-matching tree. Only the
-    version itself changes: plugin.json and README.md are not re-serialised.
+    version itself changes: plugin.json and README.md are not re-serialised, and
+    each file keeps its own line endings. A skill's version is the one under its
+    `metadata:` mapping.
     """
     esc = re.escape(old)
+    eol = r"(?=\r?$)"  # end of line, with or without a CR before the newline
     problems: list[str] = []
     out: dict[str, str] = {}
 
-    def sub_once(rel: str, pattern: str, what: str, flags: int = re.MULTILINE,
-                 span: tuple[int, int] | None = None) -> None:
-        path = root / rel
+    def sub_once(rel: str, pattern: str, what: str,
+                 span_of: Callable[[str], tuple[int, int] | None] | None = None) -> None:
+        link_problem = symlink_problem(root, rel)
+        if link_problem:
+            problems.append(link_problem)
+            return
         try:
-            text = path.read_text(encoding="utf-8")
+            # newline="": read the file's own line endings so the write puts them back
+            with open(root / rel, encoding="utf-8", newline="") as fh:
+                text = fh.read()
         except (OSError, ValueError) as exc:
             problems.append(f"{rel}: cannot read ({exc})")
             return
-        lo, hi = span if span else (0, len(text))
+        span = span_of(text) if span_of else (0, len(text))
+        if span is None:
+            problems.append(f"{rel}: cannot find where {what} lives (no frontmatter `metadata:` mapping)")
+            return
+        lo, hi = span
         region = text[lo:hi]
-        matches = list(re.finditer(pattern, region, flags))
+        matches = list(re.finditer(pattern, region, re.MULTILINE))
         if len(matches) != 1:
             problems.append(f"{rel}: expected {what} to read {old} once, found {len(matches)}")
             return
@@ -450,21 +490,12 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
     if not skill_files:
         problems.append(f"plugins/{plugin}/skills/ has no SKILL.md")
     for skill in skill_files:
-        rel = skill.relative_to(root).as_posix()
-        try:
-            text = skill.read_text(encoding="utf-8")
-        except (OSError, ValueError) as exc:
-            problems.append(f"{rel}: cannot read ({exc})")
-            continue
-        span = _skill_frontmatter_span(text)
-        if span is None:
-            problems.append(f"{rel}: no YAML frontmatter")
-            continue
-        sub_once(rel, rf'^([ \t]+version:[ \t]*["\']?)({esc})(["\']?[ \t]*$)',
-                 "metadata.version", span=span)
+        sub_once(skill.relative_to(root).as_posix(),
+                 rf'^([ \t]+version:[ \t]*["\']?)({esc})(["\']?[ \t]*){eol}',
+                 "metadata.version", span_of=_metadata_span)
     for script in ("head_wait.py", "head_request_check.py", "owner_start_check.py"):
         sub_once(f"plugins/{plugin}/skills/director-mode/scripts/{script}",
-                 rf'^(VERSION = ")({esc})(")$', "VERSION")
+                 rf'^(VERSION = ")({esc})(")' + eol, "VERSION")
     sub_once("README.md", rf"^(\| \[`{re.escape(plugin)}`\]\(plugins/{re.escape(plugin)}/\) \| `)({esc})(` \|)",
              f"the {plugin} row's version cell")
     if problems:
@@ -474,12 +505,13 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
 
 def open_release_prs(repo: str) -> list[tuple[int, str]]:
     """(number, head branch) of every open PR from a `release/dv-v*` branch."""
+    # --paginate reads every page, as fetch_releases does for releases
     out = run([
-        "gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "1000",
-        "--json", "number,headRefName",
+        "gh", "api", "--paginate", f"repos/{repo}/pulls?state=open&per_page=100",
+        "--jq", ".[] | {number, head: .head.ref}",
     ])
-    return [(pr["number"], pr["headRefName"]) for pr in json.loads(out)
-            if pr["headRefName"].startswith(RELEASE_BRANCH_PREFIX)]
+    prs = [json.loads(line) for line in out.splitlines() if line.strip()]
+    return [(pr["number"], pr["head"]) for pr in prs if pr["head"].startswith(RELEASE_BRANCH_PREFIX)]
 
 
 @dataclass(frozen=True)
@@ -579,6 +611,10 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
         return None, problems, checkout
     files[notes_rel] = release_notes_text(plugin.name, version, base, bump, fragments)
     delete = [f"{FRAGMENTS_DIR}/{f.name}" for f in fragments]
+    # every path a real run would write or delete, checked before it creates a branch
+    link_problems = [x for x in (symlink_problem(root, rel) for rel in [*files, *delete]) if x]
+    if link_problems:
+        return None, link_problems, checkout
     return Prepared(base, plugin.version, bump, version, branch, fragments, files, delete), \
         problems, checkout
 
@@ -624,6 +660,8 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
     args = ap.parse_args(argv)
     root = Path(args.root).resolve()
     started = False  # True once a real run has begun writing
+    prepared = None
+    repo = args.repo
     try:
         repo = args.repo or detect_repo(root)
         if not REPO_RE.fullmatch(repo):
@@ -663,15 +701,14 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
         say_error(f"{' '.join(exc.cmd[:3])} failed ({exc.returncode}): {(exc.stderr or '').strip()}")
         if not started:
             print("prepare changed nothing.", file=sys.stderr)
-        elif exc.cmd[:3] == ["gh", "pr", "create"]:
-            branch = exc.cmd[exc.cmd.index("--head") + 1]
-            print(f"prepare pushed {branch} but did not open the PR. Open it with `gh pr create "
-                  f"--base main --head {branch}`, or delete the branch (`git push origin --delete "
-                  f"{branch}` and `git branch -D {branch}` from another branch) and run prepare again.",
+        elif exc.cmd[:3] == ["gh", "pr", "create"] and prepared is not None:
+            print(f"prepare pushed {prepared.branch} but did not open the PR. Open it with "
+                  f"`gh pr create --repo {repo} --base main --head {prepared.branch} --fill`. "
+                  f"A new prepare run refuses while {prepared.branch} exists on origin.",
                   file=sys.stderr)
         else:
-            print("prepare stopped partway; check `git status` and `git branch` before running it "
-                  "again. A branch release/dv-v* may exist here and not on origin.", file=sys.stderr)
+            print(f"prepare stopped partway; check `git -C {root} status` and "
+                  f"`git -C {root} branch` before running it again.", file=sys.stderr)
         return 1
 
 

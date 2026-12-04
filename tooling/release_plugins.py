@@ -435,16 +435,17 @@ def release_notes_text(plugin: str, version: str, base: str, bump: str,
 def _metadata_span(text: str) -> tuple[int, int, str] | None:
     """(start, end, child indent) of the `metadata:` mapping in a SKILL.md's frontmatter.
 
-    The indent is that of the mapping's first key, so a version key nested deeper
-    (`metadata.compat.version`) is not taken for `metadata.version`.
+    The indent is that of the mapping's first key (blank and comment-only lines
+    don't count, and a comment line doesn't end the mapping), so a version key
+    nested deeper (`metadata.compat.version`) is not taken for `metadata.version`.
     """
     front = re.match(r"---[ \t]*\r?\n(.*?\n)---[ \t]*(?:\r?\n|$)", text, re.DOTALL)
     if not front:
         return None
-    meta = re.search(r"^metadata:[ \t]*\r?\n((?:[ \t]+[^\n]*\n|[ \t]*\r?\n)*)", front[1], re.MULTILINE)
+    meta = re.search(r"^metadata:[ \t]*(?:#[^\n]*)?\r?\n((?:[ \t]+[^\n]*\n|[ \t]*\r?\n|#[^\n]*\n)*)", front[1], re.MULTILINE)
     if not meta:
         return None
-    first_key = re.search(r"^([ \t]+)\S", meta[1], re.MULTILINE)
+    first_key = re.search(r"^([ \t]+)[^\s#]", meta[1], re.MULTILINE)
     if not first_key:
         return None
     return front.start(1) + meta.start(1), front.start(1) + meta.end(1), first_key[1]
@@ -461,7 +462,8 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
     `metadata:` mapping.
     """
     esc = re.escape(old)
-    eol = r"(?=\r?$)"  # end of line, with or without a CR before the newline
+    # end of line: optional trailing YAML/Python comment, then LF or CRLF
+    eol = r"(?=[ \t]*(?:#[^\n]*)?\r?$)"
     problems: list[str] = []
     out: dict[str, str] = {}
 

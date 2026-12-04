@@ -423,6 +423,21 @@ class RewriteVersionsTest(unittest.TestCase):
         self.assertIn("beta/SKILL.md: expected metadata.version to read 0.86.0 once, found 0",
                       str(cm.exception))
 
+    def test_comment_lines_do_not_set_the_indent_or_end_the_metadata_mapping(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\nmetadata:  # the mapping\n  # a note indented less than the keys\n'
+              '    author: x\n# a note at column 0\n\n    version: "0.86.0"  # bumped by prepare\n---\n')
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn('    version: "0.87.0"  # bumped by prepare\n', out["plugins/dv/skills/beta/SKILL.md"])
+        self.assertEqual(out["plugins/dv/skills/beta/SKILL.md"].count("0.87.0"), 1)
+
+    def test_a_trailing_comment_on_a_script_VERSION_line_is_kept(self):
+        write(self.root, "plugins/dv/skills/director-mode/scripts/head_wait.py",
+              'VERSION = "0.86.0"  # keep in step\n')
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertEqual(out["plugins/dv/skills/director-mode/scripts/head_wait.py"],
+                         'VERSION = "0.87.0"  # keep in step\n')
+
     def test_a_four_space_metadata_mapping_is_read_by_its_own_indent(self):
         write(self.root, "plugins/dv/skills/beta/SKILL.md",
               '---\nname: beta\nmetadata:\n    author: x\n    version: "0.86.0"\n---\n')

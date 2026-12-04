@@ -7,7 +7,8 @@ fetch need not update origin/HEAD, so after origin made another branch its defau
 compared against the old one: Step 2 could call the ticket's work merged while origin's default
 lacks it, and the Director's recheck, which reruns Step 1, could remove a worktree that is not
 safe to delete. Step 1 now takes the default branch from origin's own answer to `git ls-remote
---symref origin HEAD`, read with Step 4's dv_inherited_handoff awk program, and lists a check
+--symref origin HEAD`, read with the awk program Step 4's dv_inherited_handoff reads that answer
+with, and lists a check
 that did not run when that answer can't be read, names no single branch, or differs from the
 local guess. When origin names the branch, Step 1 compares at the tip origin reports for it,
 never at a local branch of that name, and lists a check that did not run when that tip is not in
@@ -41,9 +42,9 @@ pushed:
   6. origin's answer names no single branch: a detached HEAD on origin, a HEAD that names a tag,
      and a HEAD that names a branch origin does not have (no HEAD line at all); each is the only
      line listed
-  7. the awk program Step 1 reads origin's answer with is the one in dv_inherited_handoff, word
-     for word, in both of closeout's Step 4 blocks (the read-only block and the archive block),
-     so the two parses cannot drift apart
+  7. the awk program Step 1 reads origin's answer with is the one dv_inherited_handoff reads it
+     with (its one awk -F '\\t' program), word for word, in both of closeout's Step 4 blocks
+     (the read-only block and the archive block), so the two parses cannot drift apart
   8. every run of the block exits 0 and leaves nothing in TMPDIR
   9. the comparison is at the tip origin reports, with no local guess: a stale origin/trunk that
      still holds the ticket's merge (left by a fetch refspec that leaves trunk out) and a stale

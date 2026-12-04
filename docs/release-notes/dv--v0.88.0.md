@@ -1,7 +1,8 @@
 # dv — v0.88.0
 
 Minor release. An engineer who brings a stale PR up to date now resolves conflicts hunk by hunk
-and checks, before the push, that the PR's own changes survived the merge.
+and, before the push, compares the PR's own diff before and after the merge, so a change the
+merge dropped is listed and the engineer accounts for it.
 
 Why: on 2026-12-01 the engineer updating skills PR 150 resolved 19 conflicts by taking the
 default branch's side of each file whole. That dropped the PR's three wording edits in
@@ -15,10 +16,15 @@ points to it (David, 2026-12-04).
   hunk, takes the default branch's side only for version lines (in the dv plugin: `plugin.json`'s
   `version`, each skill's `metadata.version`, the version number in the `dv` row of `README.md`,
   the `VERSION` constant in the director-mode scripts, and the PR's release-notes file, which is
-  renamed when the bump moves), and never takes a whole file from either side. Before the push it records `<old PR head>`, merges `origin/<default branch>`, and
-  compares `git diff origin/<default branch>...<old PR head>` with
-  `git diff origin/<default branch>...HEAD` using the two commands the bullet gives. It reports
-  the result with each exception and why.
+  renamed when the bump moves), and never takes a whole file from either side. Before the push
+  it records `<old PR head>`, merges `origin/<default branch>`, commits the merge and the bump,
+  and compares `git diff origin/<default branch>...<old PR head>` with
+  `git diff origin/<default branch>...HEAD` using the one command the bullet gives. The command
+  lists each text line, binary file, and created, deleted, renamed or mode-changed file of the
+  old diff that the merged diff no longer shows, and counts only when it ends with `check done`.
+  A listed line is a version exception only when the merged copy differs by the version number
+  alone. The engineer reports the result with each exception and why. The check lists what
+  differs; it does not decide that dropping a change is safe.
 - **`dv:director-mode`, the "No session is live" item under the merge rules.** It points to that
   bullet for the conflict rule and the check, and has the engineer report the check's result to
   the Director. The rule is not restated there.

@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.87.0"
+  version: "0.88.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -3489,8 +3489,10 @@ session never does.
     "<temporary path>" "origin/<branch>"`, with the temporary path outside the main checkout;
     these change only the shared repository, not the main checkout's files or HEAD. In the
     temporary worktree it merges `origin/<default branch>` in, bumps the version in a repo that
-    versions its releases, and commits the merge and any bump. It pushes with `git push origin
-    HEAD:<branch>`, which only fast-forwards: if the push is rejected, it stops and reports,
+    versions its releases, and commits the merge and any bump. For the conflict rule and
+    the check before the push, it follows `dv:manager-mode`'s "Update a stale PR" bullet (under
+    "Decisions and escalation") and reports the check's result to you. It pushes with `git push
+    origin HEAD:<branch>`, which only fast-forwards: if the push is rejected, it stops and reports,
     never forces, and the temporary worktree, with its unpushed merge, comes to me as a
     leftover. After a successful push it hands you the PR number, the exact absolute temporary
     worktree path as recorded by `git worktree list --porcelain` and its full verified HEAD

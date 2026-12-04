@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.83.0"
+  version: "0.84.0"
 ---
 
 # /closeout — close out a finished worktree session
@@ -122,9 +122,9 @@ else
   echo "fetch from origin: $FETCH"
   [ "$FETCH" = ok ] || FAILS="$FAILS- fetch from origin ($FETCH): remote state is the last fetched copy$NL"
   # The default branch and its tip are the ones origin names itself, in one answer to git
-  # ls-remote --symref origin HEAD, read with the awk program of Step 4's dv_inherited_handoff,
-  # word for word. The local guess (the local origin/HEAD, which a fetch need not update, else a
-  # local main, else a local master) checks the branch. Each of these is listed as a check that
+  # ls-remote --symref origin HEAD, read with the awk program Step 4's dv_inherited_handoff reads
+  # that answer with, word for word. The local guess (the local origin/HEAD, which a fetch need
+  # not update, else a local main, else a local master) checks the branch. Each of these is listed as a check that
   # did not run: no remote named origin, an answer that can't be read or names no single branch
   # (the comparisons below then use the local guess), and a local guess that differs from
   # origin's answer (they use origin's). With no local guess, origin's answer stands alone. When
@@ -749,14 +749,19 @@ ST_END
   else
     RFAIL=""; LIST=""; FOUND=""
     # The proof that a HANDOFF.md naming another branch or worktree is the tracked file this
-    # worktree inherited, and that the default branch keeps it: one regular file at the path
+    # worktree inherited, and that the default branch had it: one regular file at the path
     # HANDOFF.md, mode 100644, with the same bytes (hashed with no filters) in the worktree, in a
-    # single plain index entry (stage 0, tag H: no assume-unchanged or skip-worktree flag), at
-    # HEAD, and at the tip of origin's default branch, a commit that must already be here. Origin
-    # names that branch and its tip itself, in one answer to git ls-remote --symref origin HEAD;
-    # the local origin/HEAD (a fetch need not update it) and local branches are not read. Each
-    # read is checked. It sets IHOK to what it proved, or IHWHY to the first thing it could not
-    # prove.
+    # single plain index entry (stage 0, tag H: no assume-unchanged or skip-worktree flag) and at
+    # HEAD, and the same mode and bytes at HANDOFF.md in a commit on the first-parent line of the
+    # tip of origin's default branch, a tip that must already be here. That commit can be the tip
+    # or an older one, also when the branch has since changed or removed the file; bytes that
+    # only a side branch merged into it had do not count. Origin names that branch and its tip
+    # itself, in one answer to git ls-remote --symref origin HEAD; the local origin/HEAD (a fetch
+    # need not update it) and local branches are not read. git rev-list --first-parent lists the
+    # commits on that line that changed HANDOFF.md (it compares a merge with its first parent
+    # only, so the walk stays on that line), git diff-tree gives the file each of them left, and
+    # the newest that left this file is read again with git ls-tree and named. Each read is
+    # checked. It sets IHOK to what it proved, or IHWHY to the first thing it could not prove.
     # The archive block and dv:director-mode's handoff check hold the same function, word for word.
     dv_inherited_handoff() {
       IHOK=""; IHWHY=""; IHF="$TOP/HANDOFF.md"; IHTAB=$(printf '\t'); IHNL='
@@ -790,10 +795,13 @@ ST_END
       if [ -z "$IHA" ]; then IHWHY="origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD)"; return; fi
       IHT=${IHA%% *}; IHD=${IHA#* }
       if ! git -C "$TOP" cat-file -e "$IHT^{commit}" 2>/dev/null; then IHWHY="origin's tip of $IHD ($IHT) is not in this repository yet (fetch, then check again)"; return; fi
-      if ! IHO=$(git -C "$TOP" ls-tree "$IHT" -- HANDOFF.md); then IHWHY="reading the tree of $IHD failed"; return; fi
-      if [ -z "$IHO" ]; then IHWHY="$IHD at origin's tip $IHT has no HANDOFF.md"; return; fi
-      if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHD at origin's tip $IHT holds a different HANDOFF.md (other bytes, mode or type)"; return; fi
-      IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index, HEAD and $IHD at origin's tip $IHT"
+      if ! IHV=$(git -C "$TOP" rev-list --first-parent "$IHT" -- HANDOFF.md); then IHWHY="listing the commits on the first-parent line of $IHD that changed HANDOFF.md failed (git rev-list)"; return; fi
+      if ! IHX=$(printf '%s\n' "$IHV" | git -C "$TOP" diff-tree --stdin --root -m --no-abbrev -- HANDOFF.md); then IHWHY="reading the HANDOFF.md each of those commits left failed (git diff-tree)"; return; fi
+      if ! IHC=$(printf '%s\n' "$IHX" | awk -v b="$IHB" '$(1) ~ /^[0-9a-f]+$/ { c = $(1); next } $(1) ~ /^:/ && NF == 6 && $(2) == "100644" && $(4) == b && $(6) == "HANDOFF.md" && c != "" && f == "" { f = c } END { print f }'); then IHWHY="reading the answer of git diff-tree failed"; return; fi
+      if [ -z "$IHC" ]; then IHWHY="no commit on the first-parent line of $IHD at origin's tip $IHT, as far back as this repository holds that line, had this file (mode 100644, blob $IHB) as HANDOFF.md"; return; fi
+      if ! IHO=$(git -C "$TOP" ls-tree "$IHC" -- HANDOFF.md); then IHWHY="reading the tree of $IHC failed"; return; fi
+      if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHC, found on the first-parent line of $IHD, does not hold this file (mode 100644, blob $IHB) as HANDOFF.md"; return; fi
+      IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index and HEAD, and was HANDOFF.md at $IHC, on the first-parent line of $IHD at origin's tip $IHT"
     }
     if [ -d "$STORE" ]; then
       if FL=$(find "$STORE" -maxdepth 1 -type f -name '*.md'); then
@@ -818,12 +826,12 @@ ST_END
       [ "$f" = "$STORE/$SLUG.md" ] && mine=1
       [ "$fw" = "$TOP" ] && [ "$fb" = "${B:-(detached)}" ] && mine=1
       # A HANDOFF.md that does not name this branch and worktree is left in place only when the
-      # proof above shows it is the inherited file the default branch keeps, as in the archive
+      # proof above shows it is the inherited file the default branch had, as in the archive
       # block; otherwise it fails, with the first thing the proof could not show.
       if [ -z "$mine" ] && [ "$f" = "$TOP/HANDOFF.md" ]; then
         dv_inherited_handoff
         if [ -n "$IHOK" ]; then echo "left in place: $f names another branch or worktree, and it is inherited: $IHOK"
-        else RFAIL="$RFAIL; $f does not name this branch and worktree, and it is not proven to be an inherited file the default branch keeps: $IHWHY; so it was not archived"; fi
+        else RFAIL="$RFAIL; $f does not name this branch and worktree, and it is not proven to be an inherited file the default branch had: $IHWHY; so it was not archived"; fi
         continue
       fi
       [ -n "$mine" ] || continue
@@ -935,14 +943,19 @@ ST_END
   else
     AFAIL=""; LIST=""; ANAMES=""
     # The proof that a HANDOFF.md naming another branch or worktree is the tracked file this
-    # worktree inherited, and that the default branch keeps it: one regular file at the path
+    # worktree inherited, and that the default branch had it: one regular file at the path
     # HANDOFF.md, mode 100644, with the same bytes (hashed with no filters) in the worktree, in a
-    # single plain index entry (stage 0, tag H: no assume-unchanged or skip-worktree flag), at
-    # HEAD, and at the tip of origin's default branch, a commit that must already be here. Origin
-    # names that branch and its tip itself, in one answer to git ls-remote --symref origin HEAD;
-    # the local origin/HEAD (a fetch need not update it) and local branches are not read. Each
-    # read is checked. It sets IHOK to what it proved, or IHWHY to the first thing it could not
-    # prove.
+    # single plain index entry (stage 0, tag H: no assume-unchanged or skip-worktree flag) and at
+    # HEAD, and the same mode and bytes at HANDOFF.md in a commit on the first-parent line of the
+    # tip of origin's default branch, a tip that must already be here. That commit can be the tip
+    # or an older one, also when the branch has since changed or removed the file; bytes that
+    # only a side branch merged into it had do not count. Origin names that branch and its tip
+    # itself, in one answer to git ls-remote --symref origin HEAD; the local origin/HEAD (a fetch
+    # need not update it) and local branches are not read. git rev-list --first-parent lists the
+    # commits on that line that changed HANDOFF.md (it compares a merge with its first parent
+    # only, so the walk stays on that line), git diff-tree gives the file each of them left, and
+    # the newest that left this file is read again with git ls-tree and named. Each read is
+    # checked. It sets IHOK to what it proved, or IHWHY to the first thing it could not prove.
     # dv:director-mode's handoff check holds the same function, word for word.
     dv_inherited_handoff() {
       IHOK=""; IHWHY=""; IHF="$TOP/HANDOFF.md"; IHTAB=$(printf '\t'); IHNL='
@@ -976,10 +989,13 @@ ST_END
       if [ -z "$IHA" ]; then IHWHY="origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD)"; return; fi
       IHT=${IHA%% *}; IHD=${IHA#* }
       if ! git -C "$TOP" cat-file -e "$IHT^{commit}" 2>/dev/null; then IHWHY="origin's tip of $IHD ($IHT) is not in this repository yet (fetch, then check again)"; return; fi
-      if ! IHO=$(git -C "$TOP" ls-tree "$IHT" -- HANDOFF.md); then IHWHY="reading the tree of $IHD failed"; return; fi
-      if [ -z "$IHO" ]; then IHWHY="$IHD at origin's tip $IHT has no HANDOFF.md"; return; fi
-      if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHD at origin's tip $IHT holds a different HANDOFF.md (other bytes, mode or type)"; return; fi
-      IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index, HEAD and $IHD at origin's tip $IHT"
+      if ! IHV=$(git -C "$TOP" rev-list --first-parent "$IHT" -- HANDOFF.md); then IHWHY="listing the commits on the first-parent line of $IHD that changed HANDOFF.md failed (git rev-list)"; return; fi
+      if ! IHX=$(printf '%s\n' "$IHV" | git -C "$TOP" diff-tree --stdin --root -m --no-abbrev -- HANDOFF.md); then IHWHY="reading the HANDOFF.md each of those commits left failed (git diff-tree)"; return; fi
+      if ! IHC=$(printf '%s\n' "$IHX" | awk -v b="$IHB" '$(1) ~ /^[0-9a-f]+$/ { c = $(1); next } $(1) ~ /^:/ && NF == 6 && $(2) == "100644" && $(4) == b && $(6) == "HANDOFF.md" && c != "" && f == "" { f = c } END { print f }'); then IHWHY="reading the answer of git diff-tree failed"; return; fi
+      if [ -z "$IHC" ]; then IHWHY="no commit on the first-parent line of $IHD at origin's tip $IHT, as far back as this repository holds that line, had this file (mode 100644, blob $IHB) as HANDOFF.md"; return; fi
+      if ! IHO=$(git -C "$TOP" ls-tree "$IHC" -- HANDOFF.md); then IHWHY="reading the tree of $IHC failed"; return; fi
+      if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHC, found on the first-parent line of $IHD, does not hold this file (mode 100644, blob $IHB) as HANDOFF.md"; return; fi
+      IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index and HEAD, and was HANDOFF.md at $IHC, on the first-parent line of $IHD at origin's tip $IHT"
     }
     TS=$(date -u +%Y%m%dT%H%M%SZ) && [ -n "$TS" ] || AFAIL="$AFAIL; date failed"
     # find alone, then sort, each checked: a pipe reports only its last command's status.
@@ -1010,12 +1026,12 @@ ST_END
       [ "$fw" = "$TOP" ] && [ "$fb" = "${B:-(detached)}" ] && mine=1
       # A HANDOFF.md in the worktree that does not name this branch and worktree would go with
       # the worktree unarchived. It is left in place, untouched, only when the proof above shows
-      # it is the inherited file the default branch keeps; otherwise it leaves the archive not
+      # it is the inherited file the default branch had; otherwise it leaves the archive not
       # confirmed, with the first thing the proof could not show.
       if [ -z "$mine" ] && [ "$f" = "$TOP/HANDOFF.md" ]; then
         dv_inherited_handoff
         if [ -n "$IHOK" ]; then echo "left in place: $f names another branch or worktree, and it is inherited: $IHOK"
-        else AFAIL="$AFAIL; $f does not name this branch and worktree, and it is not proven to be an inherited file the default branch keeps: $IHWHY; so it was not archived"; fi
+        else AFAIL="$AFAIL; $f does not name this branch and worktree, and it is not proven to be an inherited file the default branch had: $IHWHY; so it was not archived"; fi
         continue
       fi
       [ -n "$mine" ] || continue
@@ -1093,7 +1109,7 @@ its copy), when a `.md` entry at the store's top level is not a regular file (a 
 a here-doc it reads could not be read to its end (each block's three end with a sentinel line),
 when `cmp` errors (exit 2 or more) in the duplicate check, when a `HANDOFF.md` in the worktree does
 not name this branch and worktree and is not proven to be the inherited file the default branch
-keeps (the line gives the reason; "An inherited `HANDOFF.md`", below), and outside a git
+had (the line gives the reason; "An inherited `HANDOFF.md`", below), and outside a git
 repository; the read-only block also when this session's store file is there but was not read as
 its handoff, and the archive block also when a file it archived in this run is not a regular file
 in `_done` at the end or this session's store file is still there afterwards), `uncommitted
@@ -1111,7 +1127,9 @@ yes covers every one, Step 2), skip this step and say the handoff was left where
 **An inherited `HANDOFF.md`.** In a repo that tracks `HANDOFF.md`, `/handoff` commits it only on
 the default branch, so a new worktree checks out the default branch's copy, which names the
 default branch and the main checkout. That file is not this session's handoff, and removing the
-worktree loses nothing of it while the default branch holds the same bytes. This session's own
+worktree loses nothing of it while the default branch's history holds the same bytes, also after
+the home session commits a newer `HANDOFF.md` there or removes it, as a home session that
+commits it after each merge often does before a closeout. This session's own
 handoff in the store is archived as always when the proof holds (the read-only block reports it
 as found, and the archive block's loop takes the store's entries first). Each block leaves such a
 file in place, untouched, and can end with one of its two success lines (`archive complete: …`,
@@ -1119,17 +1137,27 @@ or `(no handoff for this session — nothing to archive)` when there was none to
 when the function `dv_inherited_handoff`, the same text in both blocks, proves all of this on
 reads made in this run: one regular file at the path `HANDOFF.md`, mode `100644`, with the same bytes
 (hashed with no filters) in the worktree, in a single plain index entry (stage 0, no
-assume-unchanged or skip-worktree flag), at HEAD and at the tip of origin's default branch, a
-commit already in this repository (a fetch, such as Step 1's, must have brought it). Origin
-names that branch and its tip itself, in one answer to `git ls-remote --symref origin HEAD` made
-in this run; the local `origin/HEAD`, which a fetch need not update, and local branches are not
-read. So the proof is about the branch origin named as its default at that read, and says
-nothing about the branch after it. A block that leaves the file in place prints a `left in
-place:` line naming the blob, that branch and its tip. That this branch's work is merged is Step 2's check, which Step 4 needs
+assume-unchanged or skip-worktree flag) and at HEAD, and the same mode and bytes at `HANDOFF.md`
+in a commit on the first-parent line of the tip of origin's default branch, that tip already in
+this repository (a fetch, such as Step 1's, must have brought it). That commit can be the tip
+itself or an older commit on that line, also when the default branch has since changed or removed
+the file. The line is the tip, its first parent, that commit's first parent and so on, so the
+commits of a side branch merged into the default branch are not on it, and bytes only they had
+do not count. The function lists the commits on that line that changed `HANDOFF.md`
+with `git rev-list --first-parent` (with that option git compares a merge with its first parent
+only, so the walk does not step onto a side branch), reads the file each of them left with `git
+diff-tree`, and reads the newest one that left this file once more with `git ls-tree`, so a pass
+rests on a direct read of the commit it names. In a shallow clone the line ends at the clone's
+boundary, and bytes only an older commit had are not found. Origin names that branch and its tip
+itself, in one answer to `git ls-remote --symref origin HEAD` made in this run; the local
+`origin/HEAD`, which a fetch need not update, and local branches are not read. So the proof is
+about the branch origin named as its default at that read, and says nothing about the branch
+after it. A block that leaves the file in place prints a `left in place:` line naming the blob,
+the commit on that line that had it, that branch and its tip. That this branch's work is merged is Step 2's check, which Step 4 needs
 before it runs: no commit here that is not on the default branch as Step 1 names it, at the tip
 origin reports for it. Step 1 takes that branch and its tip from origin too, in its own answer to
-`git ls-remote --symref origin HEAD`, read with this function's `awk` program word for word, and
-checks the branch against the local guess (the local `origin/HEAD`, else a local `main`, else a
+`git ls-remote --symref origin HEAD`, read with the `awk` program this function reads that answer
+with, word for word, and checks the branch against the local guess (the local `origin/HEAD`, else a local `main`, else a
 local `master`). It compares against `origin/<name>` when that remote-tracking ref is at that tip,
 and against the tip itself otherwise; it never uses a local branch of that name. No remote named
 `origin`, an answer that can't be read or names no single branch, a local guess that differs from
@@ -1140,8 +1168,9 @@ verdict is `not confirmed safe` and Step 4 does not run. With no local guess at 
 origin's answer alone. Only when origin's answer can't be used does Step 1 compare against the
 local guess, as `origin/<name>` when that ref exists and as the local branch otherwise, with the
 verdict already not confirmed safe. Anything else keeps the
-refusal: a staged or unstaged change, a file that branch at that tip lacks or holds with other
-bytes, mode or type, the owner-execute bit set in the worktree, a conflicted, flagged or missing
+refusal: a staged or unstaged change, bytes that no commit on that line had at `HANDOFF.md` with
+mode `100644` (the same bytes there as a symlink or with mode `100755` do not count), the
+owner-execute bit set in the worktree, a conflicted, flagged or missing
 index entry, an answer from origin that does not name one default branch with one tip (a
 detached `HEAD` on origin, say), a repo with no reachable origin, that tip not yet fetched, or a
 read that fails.
@@ -1317,7 +1346,7 @@ finds no note (one saved before a branch rename or a detached HEAD, or hidden by
 for another worktree, counts as none), or a note that a later session in the worktree, with no
 note of its own, outdates (`dv:director-mode`, "The note's session check"). Its recheck before a removal also needs the worktree's
 `HANDOFF.md`, if there is one, to match an archived copy in `handoffs/_done/`, byte for byte, or
-to be proven on its own reads the inherited file the default branch keeps, as Step 4 proves it
+to be proven on its own reads the inherited file the default branch had, as Step 4 proves it
 (`dv:director-mode`, "Take closeout notes", "Merge and clean up" and "End a finished worktree
 session", "The closeout recheck").
 

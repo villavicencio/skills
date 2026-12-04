@@ -35,9 +35,11 @@ finds a handoff. These checks run the fenced bash blocks the skill actually ship
   i. an inherited HANDOFF.md (VIL-1276: main's own handoff, tracked on main, which is origin's
      default branch): both blocks run the same dv_inherited_handoff, word for word. Proven, it is
      left in place by both, with the same "left in place:" line, alone (no handoff), beside this
-     session's store file (found, then archived without HANDOFF.md) or beside an earlier archive.
-     Not proven (an unstaged change, main no longer keeping it, an origin that cannot be read,
-     origin's tip not fetched here) both blocks print ARCHIVE INCOMPLETE with the same reason; with
+     session's store file (found, then archived without HANDOFF.md) or beside an earlier archive,
+     and after main dropped it (VIL-1335: an earlier commit on main's first-parent line had it).
+     Not proven (an unstaged change, bytes main's first-parent line never had, an origin that
+     cannot be read, origin's tip not fetched here) both blocks print ARCHIVE INCOMPLETE with the
+     same reason; with
      this session's store file there too, the read-only block stops before anything moves, while
      the archive block on its own moves the store file first (checked)
 
@@ -420,6 +422,13 @@ def inherited_dropped_on_main(fx: Fx) -> None:
     git(fx.env, fx.main, "push", "-q", "origin", "main")
 
 
+def inherited_never_on_main(fx: Fx) -> None:
+    """VIL-1335: bytes this branch committed, which no commit on main's first-parent line had."""
+    inherited(fx)
+    (fx.wt / "HANDOFF.md").write_text(handoff("main", str(fx.main), "only on this branch\n"))
+    git(fx.env, fx.wt, "commit", "-q", "-am", "a HANDOFF.md only this branch has")
+
+
 def inherited_origin_unreadable(fx: Fx) -> None:
     inherited(fx)
     git(fx.env, fx.main, "remote", "set-url", "origin", str(fx.root / "gone.git"))
@@ -484,8 +493,10 @@ CASES: list[tuple[str, Setup, object]] = [
      (COMPLETE, "/handoffs/_done")),
     ("i. an inherited HANDOFF.md with an unstaged change", inherited_edited,
      (INCOMPLETE, "its bytes differ from the index entry (an unstaged change)")),
-    ("i. an inherited HANDOFF.md main no longer keeps", inherited_dropped_on_main,
-     (INCOMPLETE, "has no HANDOFF.md")),
+    ("i. an inherited HANDOFF.md main has dropped since, proven from main's history",
+     inherited_dropped_on_main, NO_HANDOFF),
+    ("i. an inherited HANDOFF.md whose bytes main never had", inherited_never_on_main,
+     (INCOMPLETE, "as far back as this repository holds that line, had this file")),
     ("i. an inherited HANDOFF.md, origin unreadable", inherited_origin_unreadable,
      (INCOMPLETE, "asking origin for its default branch and that branch's tip failed")),
     ("i. an inherited HANDOFF.md, origin's tip not fetched", inherited_tip_not_fetched,

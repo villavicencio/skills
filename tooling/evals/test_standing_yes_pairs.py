@@ -24,7 +24,8 @@ Checked (each name below is printed with ok or FAIL):
     line that doesn't end `, by these checks`; one name twice; and a bad argument, a missing note
     or a note that isn't UTF-8
   - the joins notes use (`; `, ` / `, ` | `, `, and `, ` and `, `, `), a trailing
-    `reflog-only commits: none`, the reflog-only commits alone, `; the first 50:`, a yes line
+    `reflog-only commits: none`, the reflog-only commits alone, `; the first 50:` (with a yes
+    line naming the loss short, or in full as the Worktree line names it, list included), a yes line
     that also lists the commits, and CRLF line ends all pair
   - an indented `Standing yes for` line is not one; a control or format character, a line or
     paragraph separator and NEL print as `?`, so splitting the output on any line break gives
@@ -136,7 +137,7 @@ def expect_cannot_run(name: str, text, reason: str) -> None:
 def expect_all_covered(name: str, text, losses: list) -> None:
     code, out, err = run_text(text)
     ok = (code == 0 and out[-1:] == ["RESULT: all covered"] and len(out) == len(losses) + 1
-          and all(out[i].startswith(f"COVERED {loss}: Standing yes for {loss}: ")
+          and all(out[i].startswith(f"COVERED {loss}: Standing yes for {loss}")
                   for i, loss in enumerate(losses)) and not err)
     check(name, ok, f"exit {code}, out {out!r}, err {err!r}")
 
@@ -277,6 +278,13 @@ expect_all_covered("`; the first 50:` after the list id",
                    note(wt(f"{VENV}; {REFLOG.replace('2 commit', '60 commit')}; the first 50: {REFLOG_LIST}"),
                         [yes(VENV), yes(REFLOG.replace("2 commit", "60 commit"))]),
                    [VENV, REFLOG.replace("2 commit", "60 commit")])
+R60 = REFLOG.replace("2 commit", "60 commit")
+expect_all_covered("a yes line naming the >50 reflog loss in full, as the Worktree line names it",
+                   note(wt(f"{VENV}; {R60}; the first 50: {REFLOG_LIST}"),
+                        [yes(VENV), yes(f"{R60}; the first 50: {REFLOG_LIST}")]), [VENV, R60])
+expect_cannot_run("a yes line naming the >50 reflog loss with another list",
+                  note(wt(f"{VENV}; {R60}; the first 50: {REFLOG_LIST}"),
+                       [yes(VENV), yes(f"{R60}; the first 50: 0000000 another commit")]), NOT_ON)
 expect_all_covered("a yes line that also lists the commits after the list id",
                    note(wt(f"{VENV}; {REFLOG}: {REFLOG_LIST}"),
                         [yes(VENV), yes(f"{REFLOG}: {REFLOG_LIST}")]), [VENV, REFLOG])

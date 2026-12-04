@@ -37,8 +37,10 @@ covering when it isn't could let a worktree holding David's data be removed. VIL
   `no reflog-only commits` at the end are not losses. Losses may be joined by `; `, ` / `, ` | `,
   `, and `, ` and ` or `, `, the joins saved notes use, since closeout's format doesn't fix one.
   A `Standing yes for` line pairs with a loss only when it starts, at the line's first character,
-  `Standing yes for <that loss>: `, so a line whose count, fingerprint, kinds hash or list id
-  differs, or that names the loss by its directory name alone, pairs with none.
+  `Standing yes for <that loss>: `, or, for the reflog-only commits, `Standing yes for` and the
+  loss in full as the Worktree line names it (`; the first 50: ` and the list included), then
+  `: `, so a line whose count, fingerprint, kinds hash or list id differs, or that names the loss
+  by its directory name alone, pairs with none.
 - **`tooling/evals/test_standing_yes_pairs.py`**, which `validate`'s "Unit-test eval harness
   logic" step runs: notes where every loss is covered, where one is not, and where a
   `Standing yes for` line sits more than two lines below the Worktree line; one note for each

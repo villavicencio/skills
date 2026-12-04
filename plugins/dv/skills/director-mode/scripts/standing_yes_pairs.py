@@ -40,9 +40,11 @@ Anything else on the line can't be paired, and so can't a line that starts other
 `Worktree: safe once you accept losing: ` exactly. Lines end at `\n`, a `\r` just before it
 dropped (CRLF). A `Standing yes for` line is any line of the note, wherever it is, that starts
 with `Standing yes for` at its first character (an indented one is not one). It pairs with the loss
-it names word for word: it starts with `Standing yes for <loss>: `. So a line that names a count,
-fingerprint, kinds hash or list id other than the Worktree line's, or names the loss short (by its
-directory name alone), names no loss on the Worktree line.
+it names word for word: it starts with `Standing yes for <loss>: `, or, for the reflog-only
+commits, `Standing yes for <loss><the text after it on the Worktree line>: ` (the loss as the
+Worktree line names it in full, `; the first 50: ` and the list included). So a line that names
+a count, fingerprint, kinds hash or list id other than the Worktree line's, or names the loss
+short (by its directory name alone), names no loss on the Worktree line.
 
 Output, to stdout: for each loss, in the Worktree line's order, `COVERED <loss>: <line>` (the
 `Standing yes for` line whole) or `UNCOVERED <loss>`; then one last line:
@@ -107,13 +109,15 @@ def excerpt(text: str, width: int = 80) -> str:
     return text if len(text) <= width else text[:width] + "..."
 
 
-def parse_losses(body: str) -> list:
-    """The losses on the part of the Worktree line between the verdict and `, by these checks`."""
+def parse_losses(body: str) -> tuple:
+    """The losses on the part of the Worktree line between the verdict and `, by these checks`,
+    and the reflog-only commits' text after their list id there (empty when none)."""
     losses: list = []
+    reflog_tail = ""
     names: list = []
     pos = 0
     if not body:
-        return losses
+        return losses, reflog_tail
     while True:
         rest = body[pos:]
         if rest in NO_REFLOG_LOSS:
@@ -131,6 +135,7 @@ def parse_losses(body: str) -> list:
                 if any(a in listing for a in ANOTHER_LOSS_IN_LIST):
                     raise CannotRun("the reflog-only commits' list on the Worktree line holds text "
                                     "shaped like another loss, so it can't be told apart from one")
+                reflog_tail = after
             break
         m = BUILD_OUTPUT.match(body, pos)
         if not m:
@@ -152,7 +157,7 @@ def parse_losses(body: str) -> list:
             raise CannotRun("the Worktree line holds text that is no loss of a known shape, at: "
                             + excerpt(body[pos:]))
         pos += len(sep)
-    return losses
+    return losses, reflog_tail
 
 
 def pair(lines: list) -> tuple:
@@ -169,15 +174,21 @@ def pair(lines: list) -> tuple:
     verdict = line[len("Worktree: "):]
     if not verdict.endswith(TAIL):
         raise CannotRun("the Worktree line does not end with \", by these checks\"")
-    losses = parse_losses(verdict[len(VERDICT):-len(TAIL)])
+    losses, reflog_tail = parse_losses(verdict[len(VERDICT):-len(TAIL)])
     if not losses:
         raise CannotRun("no loss on the Worktree line")
 
+    # How a Standing yes line may name each loss: the loss itself, and for the reflog-only commits
+    # also the loss with the rest of it as the Worktree line gives it, word for word.
+    names: dict = {loss: [loss] for loss in losses}
+    if reflog_tail and REFLOG.fullmatch(losses[-1]):
+        names[losses[-1]].append(losses[-1] + reflog_tail)
     found: dict = {loss: [] for loss in losses}
     for i, text in enumerate(lines):
         if not text.startswith(YES_PREFIX):
             continue
-        named = [loss for loss in losses if text.startswith(YES_PREFIX + " " + loss + ": ")]
+        named = [loss for loss in losses
+                 if any(text.startswith(YES_PREFIX + " " + n + ": ") for n in names[loss])]
         if not named:
             raise CannotRun("a Standing yes for line names no loss on the Worktree line word for "
                             "word (line %d: %s)" % (i + 1, excerpt(text)))

@@ -8,26 +8,46 @@ Stdlib only, no network: GitHub state is passed in as sets.
 
 from __future__ import annotations
 
+import contextlib
+import errno
+import io
 import json
+import os
+import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import release_plugins  # noqa: E402
 from release_plugins import (  # noqa: E402
+    Fragment,
     Plugin,
     ReleaseError,
+    base_version,
     create_command,
     dispatch_command,
+    largest_bump,
+    next_version,
     plan,
+    prepare_main,
+    read_fragments,
     read_plugins,
+    release_notes_text,
+    rewrite_versions,
 )
 
 DV = Plugin(name="dv", version="0.14.2", manifest="plugins/dv/.claude-plugin/plugin.json")
 RELEASED = {"dv--v0.9.1", "dv--v0.14.1", "dv--v0.10.0", "pickup-handoff--v0.1.0"}
 SHA = "a" * 40
+FAKE_TOKEN = "ghp_FAKETOKEN123"
+OTHER_TOKEN = "ghp_OTHERTOKEN456"
+OTHER_URL = f"https://{FAKE_TOKEN}@github.com/other/repo.git"
+PUSH_URL = f"https://{OTHER_TOKEN}@github.com/another/repo.git"
 
 
 def notes_ok(_path: str) -> None:
@@ -183,6 +203,1190 @@ class ReadPluginsTest(unittest.TestCase):
     def test_name_must_match_directory(self):
         with self.assertRaises(ReleaseError):
             self.read("dv", {"name": "other", "version": "1.0.0"})
+
+
+# --- prepare (VIL-1462) -------------------------------------------------------
+
+
+def write(root: Path, rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="")
+
+
+def fragment(root: Path, name: str, text: str) -> None:
+    write(root, f"docs/release-notes/unreleased/{name}", text)
+
+
+class ReadFragmentsTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def test_each_bump_word_is_read_with_its_text(self):
+        for word in ("patch", "minor", "major"):
+            with self.subTest(bump=word):
+                fragment(self.root, f"{word}.md", f"bump: {word}\nFirst line.\n\nSecond.\n")
+        got = {f.name: f for f in read_fragments(self.root)}
+        self.assertEqual({n: f.bump for n, f in got.items()},
+                         {"major.md": "major", "minor.md": "minor", "patch.md": "patch"})
+        self.assertEqual(got["minor.md"].text, "First line.\n\nSecond.")
+
+    def test_fragments_come_back_in_file_name_order(self):
+        for name in ("b.md", "a.md", "c.md"):
+            fragment(self.root, name, "bump: patch\ntext\n")
+        self.assertEqual([f.name for f in read_fragments(self.root)], ["a.md", "b.md", "c.md"])
+
+    def test_crlf_and_trailing_spaces_on_the_bump_line(self):
+        fragment(self.root, "a.md", "bump: minor  \r\nBody.\r\n")
+        [f] = read_fragments(self.root)
+        self.assertEqual((f.bump, f.text), ("minor", "Body."))
+
+    def test_bad_first_lines_are_rejected_and_each_file_is_named(self):
+        bad = {
+            "unknown.md": "bump: huge\ntext\n",
+            "missing.md": "Just some notes.\n",
+            "empty.md": "",
+            "case.md": "Bump: patch\ntext\n",
+            "blank-first.md": "\nbump: patch\ntext\n",
+            "suffix.md": "bump: patch please\ntext\n",
+            "no-text.md": "bump: patch\n   \n",
+        }
+        for name, text in bad.items():
+            fragment(self.root, name, text)
+        fragment(self.root, "good.md", "bump: patch\ntext\n")
+        with self.assertRaises(ReleaseError) as cm:
+            read_fragments(self.root)
+        self.assertEqual(len(cm.exception.problems), len(bad))
+        for name in bad:
+            self.assertTrue(any(name in p for p in cm.exception.problems), name)
+        self.assertFalse(any("good.md" in p for p in cm.exception.problems))
+
+    def test_first_line_indentation_of_the_notes_is_kept(self):
+        fragment(self.root, "a.md", "bump: patch\n\n    code block first\n\nthen text\n\n\n")
+        [f] = read_fragments(self.root)
+        self.assertEqual(f.text, "    code block first\n\nthen text")
+
+    def test_a_symlinked_fragment_directory_or_file_is_refused(self):
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        outside = Path(other.name)
+        (outside / "x.md").write_text("bump: patch\ntext\n", encoding="utf-8")
+        (self.root / "docs/release-notes").mkdir(parents=True)
+        (self.root / "docs/release-notes/unreleased").symlink_to(outside)
+        with self.assertRaises(ReleaseError) as cm:
+            read_fragments(self.root)
+        self.assertIn("unreleased is a symlink", str(cm.exception))
+        (self.root / "docs/release-notes/unreleased").unlink()
+        (self.root / "docs/release-notes/unreleased").mkdir()
+        (self.root / "docs/release-notes/unreleased/y.md").symlink_to(outside / "x.md")
+        with self.assertRaises(ReleaseError) as cm:
+            read_fragments(self.root)
+        self.assertIn("y.md is a symlink", str(cm.exception))
+
+    def test_no_directory_or_no_md_files_is_an_empty_list(self):
+        self.assertEqual(read_fragments(self.root), [])
+        write(self.root, "docs/release-notes/unreleased/.gitkeep", "")
+        write(self.root, "docs/release-notes/unreleased/notes.txt", "bump: patch\nx\n")
+        self.assertEqual(read_fragments(self.root), [])
+
+
+class VersionMathTest(unittest.TestCase):
+    def test_each_bump_resets_what_is_below_it(self):
+        self.assertEqual(next_version("0.86.3", "patch"), "0.86.4")
+        self.assertEqual(next_version("0.86.3", "minor"), "0.87.0")
+        self.assertEqual(next_version("0.86.3", "major"), "1.0.0")
+
+    def test_numbers_are_compared_and_bumped_as_numbers(self):
+        self.assertEqual(next_version("0.9.9", "patch"), "0.9.10")
+        self.assertEqual(next_version("0.9.9", "minor"), "0.10.0")
+
+    def test_the_largest_bump_among_fragments_wins(self):
+        def frags(*bumps):
+            return [Fragment(f"{i}.md", b, "t") for i, b in enumerate(bumps)]
+        self.assertEqual(largest_bump(frags("patch")), "patch")
+        self.assertEqual(largest_bump(frags("patch", "minor", "patch")), "minor")
+        self.assertEqual(largest_bump(frags("minor", "major", "patch")), "major")
+
+    def test_base_is_main_when_it_is_the_highest(self):
+        self.assertEqual(base_version("0.87.0", {"dv--v0.86.0"}, "dv"), "0.87.0")
+
+    def test_base_is_the_highest_release_when_it_is_above_main(self):
+        self.assertEqual(base_version("0.86.0", {"dv--v0.9.0", "dv--v0.88.1"}, "dv"), "0.88.1")
+
+    def test_other_plugins_and_malformed_tags_are_ignored(self):
+        tags = {"dv-extra--v9.0.0", "other--v5.0.0", "dv--v1.x", "dv--v0.86.0"}
+        self.assertEqual(base_version("0.85.0", tags, "dv"), "0.86.0")
+
+    def test_main_version_not_yet_released_is_not_reused(self):
+        # main holds 0.87.0 with no release yet: the next minor is 0.88.0, not 0.87.0.
+        base = base_version("0.87.0", {"dv--v0.86.0"}, "dv")
+        self.assertEqual(next_version(base, "minor"), "0.88.0")
+
+    def test_notes_file_has_heading_every_fragment_and_numbering_line(self):
+        text = release_notes_text("dv", "0.87.0", "0.86.0", "minor",
+                                  [Fragment("a.md", "patch", "Alpha."),
+                                   Fragment("b.md", "minor", "Beta.\n\nMore.")])
+        self.assertTrue(text.startswith("# dv \u2014 v0.87.0\n\nAlpha.\n\nBeta.\n\nMore.\n\n"))
+        self.assertIn("Numbering: 0.87.0 is the next minor after 0.86.0", text)
+        self.assertTrue(text.endswith("\n"))
+
+
+def make_tree(root: Path, version: str = "0.86.0", skills=("alpha", "beta")) -> None:
+    """A dv plugin tree shaped like the repo's: every place a bump changes."""
+    write(root, "plugins/dv/.claude-plugin/plugin.json",
+          '{\n  "name": "dv",\n  "version": "%s",\n  "description": "Uses %s of the tool, \\"version\\" too.",\n'
+          '  "keywords": ["a"]\n}\n' % (version, version))
+    for skill in skills:
+        write(root, f"plugins/dv/skills/{skill}/SKILL.md",
+              f'---\nname: {skill}\ndescription: Mentions version: "{version}" in prose.\n'
+              f'metadata:\n  author: x\n  version: "{version}"\n---\n\n# {skill}\n\nBody says {version}.\n')
+    for script in ("head_wait.py", "head_request_check.py", "owner_start_check.py"):
+        write(root, f"plugins/dv/skills/director-mode/scripts/{script}",
+              f'"""Doc mentions {version}."""\nOTHER = "{version}"\nVERSION = "{version}"\nprint(VERSION)\n')
+    write(root, "plugins/dv/skills/director-mode/SKILL.md",
+          f'---\nname: director-mode\nmetadata:\n  version: "{version}"\n---\n\nBody.\n')
+    write(root, "README.md",
+          "# skills\n\n| Plugin | Version | Skills | Description |\n| --- | --- | --- | --- |\n"
+          f"| [`dv`](plugins/dv/) | `{version}` | `alpha`, `beta` | Mentions `{version}` in text. |\n"
+          f"| [`other`](plugins/other/) | `{version}` | `x` | Another plugin. |\n")
+
+
+class RewriteVersionsTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        make_tree(self.root)
+
+    def test_every_version_place_changes_and_nothing_else(self):
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertEqual(sorted(out), sorted([
+            "plugins/dv/.claude-plugin/plugin.json",
+            "plugins/dv/skills/alpha/SKILL.md",
+            "plugins/dv/skills/beta/SKILL.md",
+            "plugins/dv/skills/director-mode/SKILL.md",
+            "plugins/dv/skills/director-mode/scripts/head_wait.py",
+            "plugins/dv/skills/director-mode/scripts/head_request_check.py",
+            "plugins/dv/skills/director-mode/scripts/owner_start_check.py",
+            "README.md",
+        ]))
+        for rel, text in out.items():
+            old = (self.root / rel).read_text(encoding="utf-8")
+            # Exactly one spot differs: undoing the one replaced version gives the old text back.
+            self.assertEqual(text.count("0.87.0"), 1, rel)
+            self.assertEqual(text.replace("0.87.0", "0.86.0"), old, rel)
+
+    def test_it_writes_nothing(self):
+        before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}, before)
+
+    def test_prose_mentions_and_other_plugin_rows_are_left_alone(self):
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn('"description": "Uses 0.86.0 of the tool', out["plugins/dv/.claude-plugin/plugin.json"])
+        self.assertIn('Body says 0.86.0.', out["plugins/dv/skills/alpha/SKILL.md"])
+        self.assertIn('description: Mentions version: "0.86.0" in prose.',
+                      out["plugins/dv/skills/alpha/SKILL.md"])
+        self.assertIn('OTHER = "0.86.0"', out["plugins/dv/skills/director-mode/scripts/head_wait.py"])
+        readme = out["README.md"]
+        self.assertIn("| [`dv`](plugins/dv/) | `0.87.0` | `alpha`, `beta` | Mentions `0.86.0` in text. |", readme)
+        self.assertIn("| [`other`](plugins/other/) | `0.86.0` |", readme)
+
+    def test_plugin_json_is_not_reserialised(self):
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn('{\n  "name": "dv",\n  "version": "0.87.0",\n', out["plugins/dv/.claude-plugin/plugin.json"])
+        json.loads(out["plugins/dv/.claude-plugin/plugin.json"])
+
+    def test_a_place_that_does_not_hold_the_version_names_itself_and_nothing_is_returned(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\nmetadata:\n  version: "0.85.0"\n---\n')
+        write(self.root, "plugins/dv/skills/director-mode/scripts/head_wait.py", "print(1)\n")
+        with self.assertRaises(ReleaseError) as cm:
+            rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        msg = str(cm.exception)
+        self.assertIn("plugins/dv/skills/beta/SKILL.md", msg)
+        self.assertIn("plugins/dv/skills/director-mode/scripts/head_wait.py", msg)
+        self.assertEqual(len(cm.exception.problems), 2)
+
+    def test_a_version_key_outside_metadata_is_not_taken_for_metadata_version(self):
+        # metadata.version has drifted; another mapping carries the old version.
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\ncompat:\n  version: "0.86.0"\nmetadata:\n  author: x\n'
+              '  version: "0.85.0"\n---\n\nBody.\n')
+        with self.assertRaises(ReleaseError) as cm:
+            rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn("plugins/dv/skills/beta/SKILL.md: expected metadata.version to read 0.86.0 once, found 0",
+                      str(cm.exception))
+
+    def test_a_version_nested_deeper_under_metadata_is_not_taken_for_metadata_version(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\nmetadata:\n  author: x\n  version: "0.85.0"\n  compat:\n'
+              '    version: "0.86.0"\n---\n\nBody.\n')
+        with self.assertRaises(ReleaseError) as cm:
+            rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn("beta/SKILL.md: expected metadata.version to read 0.86.0 once, found 0",
+                      str(cm.exception))
+
+    def test_comment_lines_do_not_set_the_indent_or_end_the_metadata_mapping(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\nmetadata:  # the mapping\n  # a note indented less than the keys\n'
+              '    author: x\n# a note at column 0\n\n    version: "0.86.0"  # bumped by prepare\n---\n')
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn('    version: "0.87.0"  # bumped by prepare\n', out["plugins/dv/skills/beta/SKILL.md"])
+        self.assertEqual(out["plugins/dv/skills/beta/SKILL.md"].count("0.87.0"), 1)
+
+    def test_a_trailing_comment_on_a_script_VERSION_line_is_kept(self):
+        write(self.root, "plugins/dv/skills/director-mode/scripts/head_wait.py",
+              'VERSION = "0.86.0"  # keep in step\n')
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertEqual(out["plugins/dv/skills/director-mode/scripts/head_wait.py"],
+                         'VERSION = "0.87.0"  # keep in step\n')
+
+    def test_a_four_space_metadata_mapping_is_read_by_its_own_indent(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\nmetadata:\n    author: x\n    version: "0.86.0"\n---\n')
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn('    version: "0.87.0"', out["plugins/dv/skills/beta/SKILL.md"])
+
+    def test_the_version_under_metadata_changes_when_another_mapping_has_a_version_too(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\ncompat:\n  version: "0.86.0"\nmetadata:\n  author: x\n'
+              '  version: "0.86.0"\n---\n\nBody.\n')
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertEqual(out["plugins/dv/skills/beta/SKILL.md"],
+                         '---\nname: beta\ncompat:\n  version: "0.86.0"\nmetadata:\n  author: x\n'
+                         '  version: "0.87.0"\n---\n\nBody.\n')
+
+    def test_crlf_files_keep_their_line_endings(self):
+        for rel in ("plugins/dv/.claude-plugin/plugin.json", "plugins/dv/skills/alpha/SKILL.md",
+                    "plugins/dv/skills/director-mode/scripts/head_wait.py", "README.md"):
+            path = self.root / rel
+            path.write_bytes(path.read_text(encoding="utf-8").replace("\n", "\r\n").encode("utf-8"))
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        for rel in ("plugins/dv/.claude-plugin/plugin.json", "plugins/dv/skills/alpha/SKILL.md",
+                    "plugins/dv/skills/director-mode/scripts/head_wait.py", "README.md"):
+            old = (self.root / rel).read_bytes().decode("utf-8")
+            self.assertEqual(out[rel].replace("0.87.0", "0.86.0"), old, rel)
+            self.assertNotIn("\n", out[rel].replace("\r\n", ""), rel)  # every newline still CRLF
+
+    def test_a_symlinked_version_file_is_refused(self):
+        outside = self.root.parent / (self.root.name + "-outside.md")
+        outside.write_text("secret\n", encoding="utf-8")
+        self.addCleanup(outside.unlink)
+        (self.root / "README.md").unlink()
+        (self.root / "README.md").symlink_to(outside)
+        with self.assertRaises(ReleaseError) as cm:
+            rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn("README.md: README.md is a symlink", str(cm.exception))
+
+    def test_a_skill_without_frontmatter_is_refused(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md", "# no frontmatter\n")
+        with self.assertRaises(ReleaseError) as cm:
+            rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn("cannot find where metadata.version lives", str(cm.exception))
+
+
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
+}
+
+
+class GithubUrlTest(unittest.TestCase):
+    def test_the_url_is_built_from_a_checked_owner_and_name(self):
+        for repo, url in (("o/r", "https://github.com/o/r.git"),
+                          ("villavicencio/skills", "https://github.com/villavicencio/skills.git"),
+                          ("my-org/a.b-c_d", "https://github.com/my-org/a.b-c_d.git"),
+                          ("user_abc/x", "https://github.com/user_abc/x.git"),
+                          ("A1/..x", "https://github.com/A1/..x.git"),
+                          ("a" * 39 + "/" + "b" * 100, f"https://github.com/{'a' * 39}/{'b' * 100}.git")):
+            with self.subTest(repo=repo[:30]):
+                self.assertEqual(release_plugins.github_url(repo), url)
+
+    def test_anything_outside_github_s_characters_is_refused_and_not_echoed(self):
+        for repo in ("", "o", "o/", "/r", "o/r/x", "o/r.git", "o/.", "o/..", "-o/r", "_o/r", "o r/x",
+                     "o/r x", "o/r\n", "o\n/r", "o.x/r", "o/r?x=1", "o/r#x", "o/r%2fx", "o:p/r", "o@h/r",
+                     f"https://{FAKE_TOKEN}@github.com/o/r", f"{FAKE_TOKEN}@github.com:o/r",
+                     "a" * 40 + "/r", "o/" + "b" * 101, "o\u00e9/r", "o/r\u00e9"):
+            with self.subTest(repo=repo[:30]):
+                with self.assertRaises(ReleaseError) as cm:
+                    release_plugins.github_url(repo)
+                # one fixed sentence: nothing of the rejected value is in it
+                self.assertEqual(str(cm.exception), release_plugins.INVALID_REPO)
+
+
+class RedactTest(unittest.TestCase):
+    def test_userinfo_of_every_url_is_masked(self):
+        cases = {
+            f"fatal: unable to access 'https://{FAKE_TOKEN}@github.com/o/r.git/': 403":
+                "fatal: unable to access 'https://***@github.com/o/r.git/': 403",
+            "To https://user:pa55@github.com/o/r.git and ssh://git@github.com/o/r.git":
+                "To https://***@github.com/o/r.git and ssh://***@github.com/o/r.git",
+            "https://user:p@ss@github.com/o/r.git": "https://***@github.com/o/r.git",
+            "plain text and git@github.com:o/r.git and https://github.com/o/r.git":
+                "plain text and git@github.com:o/r.git and https://github.com/o/r.git",
+        }
+        for text, masked in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(release_plugins.redact(text), masked)
+
+
+class InputSymlinkTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name) / "root"
+        self.root.mkdir()
+        self.addCleanup(self._tmp.cleanup)
+        self.outside = Path(self._tmp.name) / "outside"
+        self.outside.mkdir()
+        make_tree(self.root)
+        fragment(self.root, "a.md", "bump: patch\ntext\n")
+
+    def test_a_clean_tree_has_no_problem(self):
+        self.assertEqual(release_plugins.input_symlink_problems(self.root), [])
+
+    def test_missing_directories_are_not_listed_and_are_not_a_problem(self):
+        import shutil
+        shutil.rmtree(self.root / "docs/release-notes/unreleased")
+        shutil.rmtree(self.root / "plugins/dv/skills/alpha")
+        self.assertEqual(release_plugins.input_symlink_problems(self.root), [])
+        shutil.rmtree(self.root / "plugins")
+        self.assertEqual(release_plugins.input_symlink_problems(self.root), [])
+
+    def test_each_input_kind_is_checked(self):
+        def link(rel: str, target: Path):
+            path = self.root / rel
+            if path.is_dir() and not path.is_symlink():
+                import shutil
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            path.symlink_to(target)
+
+        cases = {
+            "plugins/dv/.claude-plugin/plugin.json": self.outside / "m.json",
+            "plugins/dv/skills/alpha/SKILL.md": self.outside / "s.md",
+            "plugins/dv/skills/director-mode/scripts/head_wait.py": self.outside / "h.py",
+            "README.md": self.outside / "r.md",
+            "docs/release-notes/unreleased/a.md": self.outside / "f.md",
+        }
+        for rel, target in cases.items():
+            target.write_text("x\n", encoding="utf-8")
+            with self.subTest(rel=rel):
+                saved = (self.root / rel).read_bytes()
+                link(rel, target)
+                problems = release_plugins.input_symlink_problems(self.root)
+                self.assertTrue(any(rel in p for p in problems), problems)
+                (self.root / rel).unlink()
+                (self.root / rel).write_bytes(saved)
+
+    def test_a_symlinked_directory_is_refused_and_not_listed_through(self):
+        import shutil
+        listed: list[Path] = []
+        real_iterdir, real_glob = Path.iterdir, Path.glob
+
+        def iterdir(path):
+            listed.append(path)
+            return real_iterdir(path)
+
+        def glob(path, *args, **kwargs):
+            listed.append(path)
+            return real_glob(path, *args, **kwargs)
+
+        for rel in ("plugins/dv/skills/alpha", "plugins/dv/skills", "plugins/dv", "plugins",
+                    "docs/release-notes"):
+            with self.subTest(rel=rel):
+                backup = Path(self._tmp.name) / "backup"
+                shutil.rmtree(backup, ignore_errors=True)
+                shutil.move(self.root / rel, backup)
+                (self.root / rel).symlink_to(backup)
+                try:
+                    listed.clear()
+                    with mock.patch.object(Path, "iterdir", iterdir), mock.patch.object(Path, "glob", glob):
+                        problems = release_plugins.input_symlink_problems(self.root)
+                    self.assertTrue(problems, rel)
+                    self.assertTrue(any(f"{rel.split('/')[-1]} is a symlink" in p for p in problems), problems)
+                    # a directory is listed only when it and its parents are real: nothing at or
+                    # under the symlink (or reached through it) is listed
+                    through = [str(x) for x in listed
+                               if x == self.root / rel or (self.root / rel) in x.parents]
+                    self.assertEqual(through, [], rel)
+                finally:  # a failed subtest must not leave the tree broken for the next one
+                    (self.root / rel).unlink()
+                    shutil.move(backup, self.root / rel)
+
+    def test_a_symlinked_plugin_directory_other_than_dv_is_refused(self):
+        (self.root / "plugins/other").symlink_to(self.outside)
+        problems = release_plugins.input_symlink_problems(self.root)
+        self.assertTrue(any("plugins/other: other is a symlink" in p for p in problems), problems)
+
+
+class RecoveryTextTest(unittest.TestCase):
+    def test_the_checkout_path_is_shell_quoted(self):
+        import shlex
+        text = release_plugins.recovery_text(Path("/a b/c'd; rm -rf x"), "o/r", "release/dv-v1.0.0")
+        command = text.split("`")[1]
+        self.assertEqual(shlex.split(command)[:3], ["cd", "/a b/c'd; rm -rf x", "&&"])
+        self.assertEqual(shlex.split(command)[3:6], ["gh", "pr", "create"])
+
+
+class OpenReleasePrsTest(unittest.TestCase):
+    def test_every_page_is_read_and_only_release_branches_are_kept(self):
+        lines = "\n".join(json.dumps(x) for x in [
+            {"number": 3, "head": "feat/x"},
+            {"number": 4, "head": "release/dv-v0.87.0"},
+            {"number": 1200, "head": "release/dv-v1.0.0"},  # beyond the first 1000 PRs
+            {"number": 5, "head": "release/other-v1.0.0"},
+        ])
+        with mock.patch.object(release_plugins, "run", return_value=lines + "\n") as run:
+            self.assertEqual(release_plugins.open_release_prs("o/r"),
+                             [(4, "release/dv-v0.87.0"), (1200, "release/dv-v1.0.0")])
+        self.assertIn("--paginate", run.call_args[0][0])
+
+
+NETWORK_GIT = {"ls-remote", "push", "fetch", "pull", "clone", "remote"}
+URL = "https://github.com/o/r.git"  # what prepare targets for --repo o/r
+
+
+class FakeGhRunner:
+    """Runs git for real and answers `gh pr create`; records every command.
+
+    Refuses a network git command (ls-remote, push, fetch, pull, clone, remote) that does not
+    name the explicit URL, or that names `origin`: prepare must not read or use the remote's
+    config.
+    """
+
+    def __init__(self):
+        self.calls: list[list[str]] = []
+
+    def __call__(self, cmd, cwd=None):
+        self.calls.append(list(cmd))
+        if cmd[0] == "git" and cmd[1] in NETWORK_GIT:
+            if cmd[1] == "remote" or URL not in cmd or "origin" in cmd:
+                raise AssertionError(f"a network git call that does not go to {URL}: {cmd}")
+        if cmd[0] == "gh":
+            if cmd[1:3] == ["pr", "create"]:
+                return "https://github.com/o/r/pull/1\n"
+            raise AssertionError(f"unexpected gh call {cmd}")
+        return release_plugins.run(cmd, cwd=cwd)
+
+    def network_calls(self) -> list[list[str]]:
+        return [c for c in self.calls if c[0] == "git" and c[1] in NETWORK_GIT]
+
+    def pushed_or_opened(self) -> bool:
+        return any(c[:2] == ["git", "push"] or c[:3] == ["gh", "pr", "create"] for c in self.calls)
+
+
+class FailingRunner(FakeGhRunner):
+    """FakeGhRunner whose command starting with `fail_on` fails with `stderr`."""
+
+    def __init__(self, fail_on: list[str], stderr: str):
+        super().__init__()
+        self.fail_on, self.stderr = fail_on, stderr
+
+    def __call__(self, cmd, cwd=None):
+        if cmd[:len(self.fail_on)] == self.fail_on:
+            self.calls.append(list(cmd))
+            raise subprocess.CalledProcessError(128, cmd, stderr=self.stderr)
+        return super().__call__(cmd, cwd)
+
+
+class PrepareFixture(unittest.TestCase):
+    """prepare against a real temporary git repo and a fake gh. The bare repo `origin.git` stands
+    in for GitHub: git's `url.<base>.insteadOf` sends https://github.com/o/r.git to it, so the
+    explicit URL prepare uses reaches it without the network. The clone's own `origin` remote
+    also points at it until a test changes that.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        tmp = Path(self._tmp.name)
+        self.origin = tmp / "origin.git"
+        self.root = tmp / "work tree"  # a space, so every printed path must be quoted
+        env = mock.patch.dict(os.environ, {
+            **GIT_ENV, "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "2",
+            # say_error prints `::error::` instead of `error: ` under GitHub Actions
+            "GITHUB_ACTIONS": "",
+            "GIT_CONFIG_KEY_0": f"url.{self.origin}.insteadOf", "GIT_CONFIG_VALUE_0": URL,
+            # a stray use of the credential URL fails at once on this path, never on the network
+            "GIT_CONFIG_KEY_1": f"url.{tmp / 'nowhere.git'}.insteadOf", "GIT_CONFIG_VALUE_1": OTHER_URL,
+        })
+        env.start()
+        self.addCleanup(env.stop)
+        self.git(tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        self.git(tmp, "clone", "-q", str(self.origin), str(self.root))
+        self.git(self.root, "switch", "-q", "-c", "main")
+        make_tree(self.root)
+        fragment(self.root, "VIL-1.md", "bump: patch\nFix one thing.\n")
+        fragment(self.root, "VIL-2.md", "bump: minor\nAdd another.\n")
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "base")
+        self.git(self.root, "push", "-q", "origin", "main")
+        self.released = ({"dv--v0.86.0", "other--v9.0.0"}, set())
+        self.open_prs: list[tuple[int, str]] = []
+        for name, value in (
+            ("fetch_releases", lambda repo: self.released),
+            ("open_release_prs", lambda repo: self.open_prs),
+        ):
+            patcher = mock.patch.object(release_plugins, name, side_effect=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def git(self, cwd, *args) -> str:
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
+                              text=True).stdout
+
+    def prepare(self, *extra, runner=None, repo_args=("--repo", "o/r")):
+        runner = runner or FakeGhRunner()
+        err = io.StringIO()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = prepare_main([*repo_args, "--root", str(self.root), *extra], runner=runner)
+        return rc, out.getvalue(), err.getvalue(), runner
+
+    def state(self) -> tuple:
+        files = {p.relative_to(self.root).as_posix(): p.read_bytes()
+                 for p in self.root.rglob("*") if p.is_file() and ".git" not in p.parts}
+        return (self.git(self.root, "branch", "--list"), self.git(self.root, "rev-parse", "HEAD"),
+                self.git(self.root, "status", "--porcelain"), files,
+                self.git(self.origin, "branch", "--list"))
+
+
+class PrepareTest(PrepareFixture):
+    def test_real_run_branches_rewrites_commits_pushes_and_opens_the_pr(self):
+        rc, out, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertEqual(out.strip(), "https://github.com/o/r/pull/1")
+        self.assertEqual(self.git(self.root, "branch", "--show-current").strip(), "release/dv-v0.87.0")
+        self.assertIn("release/dv-v0.87.0", self.git(self.origin, "branch", "--list"))
+        self.assertEqual(self.git(self.root, "status", "--porcelain"), "")
+        # one commit on top of main; the diff is exactly the version places, the notes, the fragments
+        changed = dict(line.split("\t")[::-1] for line in
+                       self.git(self.root, "diff", "--no-renames", "--name-status", "main..HEAD").splitlines())
+        self.assertEqual(changed["docs/release-notes/dv--v0.87.0.md"], "A")
+        self.assertEqual(changed["docs/release-notes/unreleased/VIL-1.md"], "D")
+        self.assertEqual(changed["docs/release-notes/unreleased/VIL-2.md"], "D")
+        self.assertEqual(len(changed), 8 + 3)  # 8 version places (fixture), notes, 2 fragments
+        self.assertEqual(self.git(self.root, "rev-list", "--count", "main..HEAD").strip(), "1")
+        notes = (self.root / "docs/release-notes/dv--v0.87.0.md").read_text(encoding="utf-8")
+        self.assertIn("Fix one thing.", notes)
+        self.assertIn("Add another.", notes)
+        self.assertEqual(release_plugins.read_plugins(self.root)[0].version, "0.87.0")
+        [pr] = [c for c in runner.calls if c[:3] == ["gh", "pr", "create"]]
+        self.assertEqual(pr[pr.index("--head") + 1], "release/dv-v0.87.0")
+        self.assertEqual(pr[pr.index("--base") + 1], "main")
+        self.assertEqual(pr[pr.index("--title") + 1], "Release dv v0.87.0")
+        self.assertIn("VIL-1.md", pr[pr.index("--body") + 1])
+
+    def test_a_release_higher_than_main_raises_the_base(self):
+        self.released = ({"dv--v0.88.2"}, {"dv--v0.89.0"})  # a published one and a draft
+        rc, *_ = self.prepare()
+        self.assertEqual(rc, 0)
+        self.assertEqual(release_plugins.read_plugins(self.root)[0].version, "0.90.0")
+
+    def test_dry_run_prints_the_version_and_files_and_writes_nothing(self):
+        before = self.state()
+        rc, out, err, runner = self.prepare("--dry-run")
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("-> 0.87.0", out)
+        self.assertIn("release/dv-v0.87.0", out)
+        self.assertIn("Would change 11 files", out)
+        self.assertIn("  A docs/release-notes/dv--v0.87.0.md", out)
+        self.assertIn("  D docs/release-notes/unreleased/VIL-1.md", out)
+        self.assertIn("  M README.md", out)
+        self.assertEqual(self.state(), before)
+        self.assertFalse(runner.pushed_or_opened())
+        self.assertFalse([c for c in runner.calls if c[:2] in (["git", "switch"], ["git", "commit"])])
+
+    def test_refuses_with_no_fragments_and_changes_nothing(self):
+        for p in (self.root / "docs/release-notes/unreleased").glob("*.md"):
+            p.unlink()
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "no fragments")
+        self.git(self.root, "push", "-q", "origin", "main")
+        for extra in ((), ("--dry-run",)):
+            before = self.state()
+            rc, out, err, runner = self.prepare(*extra)
+            self.assertEqual(rc, 1)
+            self.assertIn("no release-notes fragments", err)
+            self.assertIn("prepare changed nothing", err)
+            self.assertEqual(self.state(), before)
+            self.assertFalse(runner.pushed_or_opened())
+
+    def test_refuses_when_a_release_pr_is_open_and_changes_nothing(self):
+        self.open_prs = [(41, "release/dv-v0.86.1")]
+        for extra in ((), ("--dry-run",)):
+            before = self.state()
+            rc, out, err, runner = self.prepare(*extra)
+            self.assertEqual(rc, 1)
+            self.assertIn("release PR is already open: #41 from release/dv-v0.86.1", err)
+            self.assertEqual(self.state(), before)
+            self.assertFalse(runner.pushed_or_opened())
+            self.assertFalse([c for c in runner.calls if c[:2] in (["git", "switch"], ["git", "commit"])])
+
+    def test_both_refusals_are_listed_together(self):
+        for p in (self.root / "docs/release-notes/unreleased").glob("*.md"):
+            p.unlink()
+        self.open_prs = [(41, "release/dv-v0.86.1")]
+        rc, _, err, _ = self.prepare("--dry-run")
+        self.assertEqual(rc, 1)
+        self.assertIn("no release-notes fragments", err)
+        self.assertIn("already open", err)
+
+    def test_a_bad_fragment_refuses_and_changes_nothing(self):
+        fragment(self.root, "VIL-3.md", "no bump line\n")
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "bad")
+        self.git(self.root, "push", "-q", "origin", "main")
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("VIL-3.md", err)
+        self.assertEqual(self.state(), before)
+        self.assertFalse(runner.pushed_or_opened())
+
+    def test_a_real_run_refuses_a_dirty_tree_or_a_checkout_behind_main(self):
+        write(self.root, "stray.txt", "x")
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("working tree is not clean", err)
+        self.assertEqual(self.state(), before)
+        # the same state is only a note under --dry-run
+        rc, out, _, _ = self.prepare("--dry-run")
+        self.assertEqual(rc, 0)
+        self.assertIn("note: a real run would refuse: the working tree is not clean", out)
+        (self.root / "stray.txt").unlink()
+        write(self.root, "docs/x.md", "x")
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "ahead of origin")
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("is not main on GitHub in o/r", err)
+        self.assertFalse(runner.pushed_or_opened())
+
+    def push_side_branch(self, name: str, commit: bool = False):
+        """Put `refs/heads/<name>` on the stand-in for GitHub, at HEAD or at a new commit."""
+        if commit:
+            self.git(self.root, "switch", "-q", "-c", "side")
+            write(self.root, "side.txt", "side")
+            self.git(self.root, "add", "-A")
+            self.git(self.root, "commit", "-q", "-m", "side")
+        self.git(self.root, "push", "-q", "origin", f"HEAD:refs/heads/{name}")
+        if commit:
+            self.git(self.root, "switch", "-q", "main")
+            self.git(self.root, "branch", "-q", "-D", "side")
+
+    def ls_remote_stub(self, main_output: str):
+        """A runner whose `git ls-remote <url> refs/heads/main` answers `main_output`."""
+        class Stub(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if cmd[:2] == ["git", "ls-remote"] and cmd[-1] == "refs/heads/main":
+                    self.calls.append(list(cmd))
+                    return main_output
+                return super().__call__(cmd, cwd)
+        return Stub()
+
+    def test_a_branch_that_only_ends_in_the_release_branch_name_is_not_a_taken_name(self):
+        # ls-remote matches `release/dv-v0.87.0` at a slash boundary, so it lists this one too
+        self.push_side_branch("foo/release/dv-v0.87.0")
+        self.assertIn("refs/heads/foo/release/dv-v0.87.0",
+                      self.git(self.origin, "ls-remote", ".", "release/dv-v0.87.0"))
+        rc, _, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertTrue(runner.pushed_or_opened())
+
+    def test_a_ref_that_only_ends_in_refs_heads_main_does_not_change_the_compared_sha(self):
+        # it sorts before refs/heads/main and points at another commit
+        self.push_side_branch("a/refs/heads/main", commit=True)
+        listed = self.git(self.origin, "ls-remote", ".", "refs/heads/main")
+        self.assertIn("refs/heads/a/refs/heads/main", listed)
+        self.assertTrue(listed.splitlines()[0].endswith("refs/heads/a/refs/heads/main"))
+        rc, _, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertTrue(runner.pushed_or_opened())
+
+    def test_two_exact_main_lines_refuse_as_ambiguous_without_comparing_head(self):
+        head = self.git(self.root, "rev-parse", "HEAD").strip()
+        out = f"{head}\trefs/heads/main\n{'0' * 40}\trefs/heads/main\n"
+        before = self.state()
+        rc, _, err, runner = self.prepare(runner=self.ls_remote_stub(out))
+        self.assertEqual(rc, 1)
+        self.assertIn("main on GitHub in o/r is ambiguous", err)
+        self.assertNotIn("is not main on GitHub", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertFalse(runner.pushed_or_opened())
+        self.assertEqual(self.state(), before)
+
+    def test_an_empty_main_listing_refuses_as_unreadable(self):
+        for out in ("", f"{'a' * 40}\trefs/heads/other\n", "not-a-sha\trefs/heads/main\n"):
+            with self.subTest(out=out):
+                before = self.state()
+                rc, _, err, runner = self.prepare(runner=self.ls_remote_stub(out))
+                self.assertEqual(rc, 1)
+                self.assertIn("main on GitHub in o/r is unreadable", err)
+                self.assertFalse(runner.pushed_or_opened())
+                self.assertEqual(self.state(), before)
+
+    def test_a_branch_name_already_taken_refuses(self):
+        self.git(self.root, "branch", "release/dv-v0.87.0")
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("local branch release/dv-v0.87.0 already exists", err)
+        self.assertEqual(self.state(), before)
+
+    def test_a_branch_name_already_on_github_refuses(self):
+        self.git(self.root, "push", "-q", "origin", "main:refs/heads/release/dv-v0.87.0")
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("branch release/dv-v0.87.0 already exists on GitHub in o/r", err)
+        self.assertEqual(self.state(), before)
+        self.assertFalse(runner.pushed_or_opened())
+
+    def test_a_version_place_that_does_not_match_refuses_before_any_write(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\nmetadata:\n  version: "0.85.0"\n---\n')
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "drift")
+        self.git(self.root, "push", "-q", "origin", "main")
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("plugins/dv/skills/beta/SKILL.md", err)
+        self.assertEqual(self.state(), before)
+
+    def test_unusual_file_names_do_not_trip_the_staged_diff_check(self):
+        fragment(self.root, "\u00e9t\u00e9.md", "bump: patch\nAccented name.\n")
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "accented")
+        self.git(self.root, "push", "-q", "origin", "main")
+        rc, _, err, _ = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+
+    def test_a_symlinked_fragment_directory_refuses_before_any_branch_or_delete(self):
+        outside = Path(self._tmp.name) / "outside"
+        outside.mkdir()
+        (outside / "keep.md").write_text("bump: patch\nSomeone else's file.\n", encoding="utf-8")
+        frag_dir = self.root / "docs/release-notes/unreleased"
+        for p in frag_dir.glob("*.md"):
+            p.unlink()
+        frag_dir.rmdir()
+        frag_dir.symlink_to(outside)
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "symlink")
+        self.git(self.root, "push", "-q", "origin", "main")
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("unreleased is a symlink", err)
+        self.assertEqual(self.state(), before)
+        self.assertTrue((outside / "keep.md").exists())
+        self.assertFalse(runner.pushed_or_opened())
+
+    def test_one_long_fragment_that_git_would_pair_with_the_notes_file_as_a_rename(self):
+        for p in (self.root / "docs/release-notes/unreleased").glob("*.md"):
+            p.unlink()
+        body = "\n".join(f"Release note line {i}: a fairly long sentence about one change." for i in range(12))
+        fragment(self.root, "VIL-7.md", f"bump: patch\n{body}\n")
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "one long fragment")
+        self.git(self.root, "push", "-q", "origin", "main")
+        rc, _, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertTrue(runner.pushed_or_opened())
+        # the fixture really is a rename for git when detection is on
+        status = self.git(self.root, "diff", "-M", "--name-status", "main..HEAD")
+        self.assertRegex(status, r"(?m)^R\d+\tdocs/release-notes/unreleased/VIL-7\.md\tdocs/release-notes/dv--v0\.86\.1\.md$")
+        changed = self.git(self.root, "diff", "--no-renames", "--name-status", "main..HEAD")
+        self.assertIn("D\tdocs/release-notes/unreleased/VIL-7.md", changed)
+        self.assertIn("A\tdocs/release-notes/dv--v0.86.1.md", changed)
+
+    def test_a_symlinked_manifest_of_another_plugin_refuses_before_read_plugins_opens_it(self):
+        other = self.root / "plugins/other/.claude-plugin"
+        other.mkdir(parents=True)
+        elsewhere = Path(self._tmp.name) / "elsewhere.json"
+        elsewhere.write_text('{"name": "other", "version": "1.0.0"}', encoding="utf-8")
+        (other / "plugin.json").symlink_to(elsewhere)
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "symlinked manifest")
+        self.git(self.root, "push", "-q", "origin", "main")
+        before = self.state()
+        with mock.patch.object(release_plugins, "read_plugins",
+                               side_effect=AssertionError("opened a manifest")) as rp:
+            rc, _, err, runner = self.prepare("--dry-run")
+            self.assertEqual(rc, 1)
+            rp.assert_not_called()
+        self.assertIn("plugins/other/.claude-plugin/plugin.json: plugin.json is a symlink", err)
+        self.assertEqual(self.state(), before)
+
+    def test_a_failed_pr_create_after_the_push_says_how_to_recover(self):
+        class Failing(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if cmd[:3] == ["gh", "pr", "create"]:
+                    self.calls.append(list(cmd))
+                    raise subprocess.CalledProcessError(1, cmd, stderr="boom")
+                return super().__call__(cmd, cwd)
+
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = prepare_main(["--repo", "o/r", "--root", str(self.root)], runner=Failing())
+        self.assertEqual(rc, 1)
+        msg = err.getvalue()
+        self.assertIn("pushed release/dv-v0.87.0 but did not open the PR", msg)
+        self.assertIn("gh pr create --repo o/r --base main --head release/dv-v0.87.0 --fill", msg)
+        self.assertNotIn("branch -D", msg)
+        # --fill rebuilds the PR from the commit, so the commit message holds the planned body
+        body = self.git(self.root, "log", "-1", "--format=%B")
+        self.assertTrue(body.startswith("Release dv v0.87.0\n\n"))
+        self.assertIn("`VIL-1.md` (patch)", body)
+        self.assertIn("Merging it publishes the release", body)
+        self.assertNotIn("Fix one thing", msg)  # the PR body is not dumped into the error
+
+    def ignore(self, pattern: str):
+        """Make git ignore `pattern` in the clone without a tracked file changing."""
+        with open(self.root / ".git/info/exclude", "a", encoding="utf-8") as fh:
+            fh.write(pattern + "\n")
+
+    def test_an_ignored_untracked_fragment_is_refused_before_anything_is_deleted(self):
+        fragment(self.root, "VIL-9.md", "bump: patch\nAn ignored one.\n")
+        self.ignore("docs/release-notes/unreleased/VIL-9.md")
+        self.assertEqual(self.git(self.root, "status", "--porcelain"), "")  # the tree is clean
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("docs/release-notes/unreleased/VIL-9.md would be deleted, but git does not "
+                      "track it", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertTrue((self.root / "docs/release-notes/unreleased/VIL-9.md").exists())
+        self.assertFalse(any(c[:2] == ["git", "switch"] for c in runner.calls))
+        self.assertEqual(self.state(), before)
+
+    def test_an_ignored_notes_target_is_refused_before_anything_is_deleted(self):
+        self.ignore("docs/release-notes/dv--v0.87.0.md")
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("docs/release-notes/dv--v0.87.0.md would be written, but git ignores it", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertFalse(any(c[:2] == ["git", "switch"] for c in runner.calls))
+        self.assertEqual(self.state(), before)
+        for name in ("VIL-1.md", "VIL-2.md"):
+            self.assertTrue((self.root / "docs/release-notes/unreleased" / name).exists())
+
+    def test_a_dry_run_prints_the_unstageable_files_as_notes(self):
+        fragment(self.root, "VIL-9.md", "bump: patch\nAn ignored one.\n")
+        self.ignore("docs/release-notes/unreleased/VIL-9.md")
+        self.ignore("docs/release-notes/dv--v0.87.0.md")
+        before = self.state()
+        rc, out, err, _ = self.prepare("--dry-run")
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("note: a real run would refuse: docs/release-notes/unreleased/VIL-9.md "
+                      "would be deleted, but git does not track it", out)
+        self.assertIn("note: a real run would refuse: docs/release-notes/dv--v0.87.0.md "
+                      "would be written, but git ignores it", out)
+        self.assertEqual(self.state(), before)
+
+    def test_a_path_with_a_space_is_quoted_in_the_refusal(self):
+        fragment(self.root, "VIL 9.md", "bump: patch\nA spaced one.\n")
+        self.ignore("docs/release-notes/unreleased/VIL 9.md")
+        rc, _, err, _ = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("'docs/release-notes/unreleased/VIL 9.md' would be deleted", err)
+
+    def test_tracked_files_that_match_an_ignore_rule_are_not_refused(self):
+        # tracked files are staged whatever the ignore rules say, so they must pass
+        self.ignore("docs/release-notes/unreleased/*.md")
+        self.ignore("plugins/dv/.claude-plugin/plugin.json")
+        rc, _, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertTrue(runner.pushed_or_opened())
+        self.assertFalse((self.root / "docs/release-notes/unreleased/VIL-1.md").exists())
+
+    def run_prepare_with_open_failing_on_write(self, which: int):
+        """Run a real prepare whose `which`th file write (1-based) raises ENOSPC."""
+        real_open, writes = open, []
+
+        def flaky(path, mode="r", *args, **kwargs):
+            if "w" in mode and Path(path).is_relative_to(self.root.resolve()):
+                writes.append(str(path))
+                if len(writes) == which:
+                    raise OSError(errno.ENOSPC, "No space left on device", str(path))
+            return real_open(path, mode, *args, **kwargs)
+
+        err = io.StringIO()
+        with mock.patch("builtins.open", flaky), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = prepare_main(["--repo", "o/r", "--root", str(self.root)], runner=FakeGhRunner())
+        return rc, err.getvalue()
+
+    def assert_write_phase_recovery(self, rc, msg, start):
+        """A write-phase failure prints facts only: branch, start commit, planned files."""
+        self.assertEqual(rc, 1)
+        self.assertNotIn("Traceback", msg)
+        self.assertIn("error: could not write or delete a file: ", msg)
+        self.assertIn("It created branch release/dv-v0.87.0 from commit " + start, msg)
+        self.assertIn("Nothing was committed or pushed.", msg)
+        root = shlex.quote(str(self.root.resolve()))
+        self.assertIn(f"prepare stopped while changing files in {root}.", msg)
+        files = ("docs/release-notes/dv--v0.87.0.md", "docs/release-notes/unreleased/VIL-1.md",
+                 "docs/release-notes/unreleased/VIL-2.md", "plugins/dv/.claude-plugin/plugin.json")
+        for rel in files:
+            self.assertIn(shlex.quote(rel), msg)
+        # no command and no advice to run one: what is safe to discard depends on the checkout.
+        # Only the wording around the checkout path and the file list is checked, since a path
+        # may hold any of these words.
+        [text] = [line for line in msg.splitlines() if line.startswith("prepare stopped")]
+        before_files, sep, rest = text.partition("was writing or deleting: ")
+        self.assertTrue(sep)
+        text = before_files.replace(root, "") + rest.rpartition(". Nothing")[2]
+        for word in ("reset", "clean", "switch", "checkout", "restore", "branch -d", "branch -D",
+                     "run "):
+            self.assertNotIn(word, text)
+        self.assertEqual(self.git(self.origin, "branch", "--list").split(), ["*", "main"])
+        self.assertEqual(self.git(self.root, "branch", "--show-current").strip(), "release/dv-v0.87.0")
+        self.assertEqual(self.git(self.root, "rev-list", "--count", "main..HEAD").strip(), "0")
+
+    def test_a_failed_write_after_the_branch_is_made_says_what_state_it_is_in(self):
+        start = self.git(self.root, "rev-parse", "HEAD").strip()
+        rc, msg = self.run_prepare_with_open_failing_on_write(2)  # one file is already rewritten
+        self.assertTrue(self.git(self.root, "status", "--porcelain").strip(), "a partial change")
+        self.assert_write_phase_recovery(rc, msg, start)
+
+    def test_a_failed_fragment_delete_says_what_state_it_is_in(self):
+        start = self.git(self.root, "rev-parse", "HEAD").strip()
+        real_unlink = Path.unlink
+
+        def flaky(path, *args, **kwargs):
+            if path.name == "VIL-2.md":
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real_unlink(path, *args, **kwargs)
+
+        err = io.StringIO()
+        with mock.patch.object(Path, "unlink", flaky), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = prepare_main(["--repo", "o/r", "--root", str(self.root)], runner=FakeGhRunner())
+        self.assertIn("Permission denied", err.getvalue())
+        self.assert_write_phase_recovery(rc, err.getvalue(), start)
+
+    def test_an_unreadable_start_commit_stops_before_anything_changes(self):
+        probe = FakeGhRunner()
+        self.prepare(runner=probe)
+        heads = [n for n, c in enumerate(probe.calls) if c[:3] == ["git", "rev-parse", "HEAD"]]
+        self.git(self.root, "switch", "-q", "main")
+        self.git(self.root, "branch", "-q", "-D", "release/dv-v0.87.0")
+        self.git(self.root, "push", "-q", "origin", "--delete", "release/dv-v0.87.0")
+
+        class Garbled(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if len(self.calls) == heads[-1]:
+                    self.calls.append(list(cmd))
+                    return "not a sha\n"
+                return super().__call__(cmd, cwd)
+
+        before = self.state()
+        rc, _, err, runner = self.prepare(runner=Garbled())
+        self.assertEqual(rc, 1)
+        self.assertIn("git rev-parse HEAD gave 'not a sha', not a commit SHA", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertFalse(any(c[:2] == ["git", "switch"] for c in runner.calls))
+        self.assertEqual(self.state(), before)
+
+    def test_a_missing_tool_before_any_write_says_prepare_changed_nothing(self):
+        class NoGit(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if cmd[:2] == ["git", "status"]:  # during the checks, before any write
+                    self.calls.append(list(cmd))
+                    raise FileNotFoundError(errno.ENOENT, "No such file or directory", "git")
+                return super().__call__(cmd, cwd)
+
+        before = self.state()
+        rc, _, err, runner = self.prepare(runner=NoGit())
+        self.assertEqual(rc, 1)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("FileNotFoundError", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertEqual(self.state(), before)
+
+    def test_an_oserror_from_the_runner_after_the_start_names_the_branch(self):
+        class DiesAtCommit(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if cmd[:2] == ["git", "commit"]:
+                    self.calls.append(list(cmd))
+                    raise OSError(errno.EIO, "Input/output error")
+                return super().__call__(cmd, cwd)
+
+        rc, _, err, runner = self.prepare(runner=DiesAtCommit())
+        self.assertEqual(rc, 1)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("Input/output error", err)
+        self.assertIn("prepare stopped partway (branch release/dv-v0.87.0)", err)
+        self.assertIn(f"git -C {shlex.quote(str(self.root.resolve()))} status", err)
+        self.assertFalse(runner.pushed_or_opened())
+
+    def test_old_invocation_is_not_routed_to_prepare(self):
+        with mock.patch.object(release_plugins, "prepare_main") as pm, \
+                mock.patch.object(release_plugins, "detect_repo", side_effect=ReleaseError(["stop"])), \
+                contextlib.redirect_stderr(io.StringIO()):
+            release_plugins.main(["--dry-run", "--root", str(self.root)])
+            pm.assert_not_called()
+            release_plugins.main(["prepare", "--dry-run"])
+            pm.assert_called_once_with(["--dry-run"])
+
+
+class RemoteUrlTest(PrepareFixture):
+    """The clone's origin has a credential in its fetch URL and two push URLs, all naming another
+    repository. prepare neither uses origin nor prints a URL or credential from any config."""
+
+    def setUp(self):
+        super().setUp()
+        self.git(self.root, "remote", "set-url", "origin", OTHER_URL)
+        self.git(self.root, "remote", "set-url", "--push", "origin", OTHER_URL)
+        self.git(self.root, "remote", "set-url", "--add", "--push", "origin", PUSH_URL)
+        self.remote_config = self.git(self.root, "config", "--get-regexp", r"^remote\.")
+
+    def publish_main(self, message):
+        """Commit everything and push main to the stand-in for GitHub (origin is unusable here)."""
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", message)
+        self.git(self.root, "push", "-q", str(self.origin), "main")
+
+    def assert_no_remote_text(self, out, err, passthrough=False):
+        """No credential and no raw configured URL; unless `passthrough` (the text of a failed
+        command, shown with its userinfo masked), none of their host or path either."""
+        text = out + err
+        for secret in (FAKE_TOKEN, OTHER_TOKEN, OTHER_URL, PUSH_URL):
+            self.assertNotIn(secret, text)
+        if not passthrough:
+            for part in ("other/repo", "another/repo", "@github.com"):
+                self.assertNotIn(part, text)
+
+    def refuses(self, expected, *extra, **kwargs):
+        before = self.state()
+        rc, out, err, runner = self.prepare(*extra, **kwargs)
+        self.assertEqual(rc, 1, err)
+        self.assertIn(expected, err)
+        self.assertEqual(self.state(), before)
+        self.assertFalse(runner.pushed_or_opened())
+        self.assert_no_remote_text(out, err)
+
+    def test_a_real_run_pushes_to_the_explicit_url_and_never_names_origin(self):
+        rc, out, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assert_no_remote_text(out, err)
+        branch = "release/dv-v0.87.0"
+        self.assertIn(branch, self.git(self.origin, "branch", "--list"))  # it landed where the URL points
+        self.assertEqual(
+            runner.network_calls(),
+            [["git", "ls-remote", URL, "refs/heads/main"],
+             ["git", "ls-remote", "--heads", URL, branch],
+             ["git", "push", URL, f"refs/heads/{branch}:refs/heads/{branch}"]])
+        self.assertFalse([c for c in runner.calls if "origin" in c or c[:2] == ["git", "remote"]])
+        [pr] = [c for c in runner.calls if c[:3] == ["gh", "pr", "create"]]
+        self.assertEqual(pr[pr.index("--repo") + 1], "o/r")
+        # no remote or upstream setting was written
+        self.assertEqual(self.git(self.root, "config", "--get-regexp", r"^remote\."), self.remote_config)
+        self.assertEqual(subprocess.run(["git", "config", f"branch.{branch}.remote"], cwd=self.root,
+                                        capture_output=True).returncode, 1)
+
+    def test_a_dry_run_reads_main_and_the_branch_name_from_the_explicit_url(self):
+        before = self.state()
+        rc, out, err, runner = self.prepare("--dry-run")
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("push it to o/r on GitHub", out)
+        self.assertEqual([c[:2] for c in runner.network_calls()], [["git", "ls-remote"]] * 2)
+        self.assertEqual(self.state(), before)
+        self.assert_no_remote_text(out, err)
+
+    def test_every_checkout_refusal_and_note_prints_no_remote_text(self):
+        write(self.root, "docs/x.md", "x")
+        self.publish_main("ahead of the pushed main")
+        self.git(self.root, "reset", "-q", "--hard", "HEAD~1")  # behind main on GitHub
+        self.git(self.root, "branch", "release/dv-v0.87.0")  # taken locally
+        self.git(self.origin, "branch", "release/dv-v0.87.0", "main")  # and on GitHub
+        write(self.root, "stray.txt", "x")  # dirty
+        expected = ("the working tree is not clean", "is not main on GitHub in o/r",
+                    "local branch release/dv-v0.87.0 already exists",
+                    "branch release/dv-v0.87.0 already exists on GitHub in o/r")
+        rc, out, err, _ = self.prepare("--dry-run")
+        self.assertEqual((rc, err), (0, ""), err)
+        notes = [line for line in out.splitlines() if line.startswith("note: a real run would refuse: ")]
+        self.assertEqual(len(notes), 4, out)
+        for line in expected:
+            self.assertTrue(any(line in note for note in notes), (line, notes))
+        self.assert_no_remote_text(out, err)
+        rc, out, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        for line in expected:
+            self.assertIn(line, err)
+        self.assertFalse(runner.pushed_or_opened())
+        self.assert_no_remote_text(out, err)
+
+    def test_the_preflight_refusals_print_no_remote_text(self):
+        self.open_prs = [(41, "release/dv-v0.86.1")]
+        self.refuses("release PR is already open: #41 from release/dv-v0.86.1")
+        self.refuses("release PR is already open: #41 from release/dv-v0.86.1", "--dry-run")
+
+    def test_no_fragments_prints_no_remote_text(self):
+        for p in (self.root / "docs/release-notes/unreleased").glob("*.md"):
+            p.unlink()
+        self.publish_main("no fragments")
+        self.refuses("no release-notes fragments")
+
+    def test_a_bad_fragment_prints_no_remote_text(self):
+        fragment(self.root, "VIL-3.md", "no bump line\n")
+        self.publish_main("bad")
+        self.refuses("VIL-3.md")
+
+    def test_a_version_place_that_does_not_match_prints_no_remote_text(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md", '---\nname: beta\nmetadata:\n  version: "0.85.0"\n---\n')
+        self.publish_main("drift")
+        self.refuses("plugins/dv/skills/beta/SKILL.md")
+
+    def test_a_symlink_prints_no_remote_text(self):
+        (self.root / "plugins/other").symlink_to(self.root)
+        self.publish_main("symlink")
+        self.refuses("plugins/other: other is a symlink")
+
+    def test_a_bad_repository_is_refused_without_being_echoed_wherever_it_comes_from(self):
+        cases = [
+            (("--repo", OTHER_URL), {}),
+            (("--repo", "o/r/x"), {}),
+            (("--repo", "o/r.git"), {}),
+            ((), {"GITHUB_REPOSITORY": OTHER_URL}),  # the environment
+        ]
+        for repo_args, env in cases:
+            with self.subTest(repo_args=repo_args, env=env), mock.patch.dict(os.environ, env):
+                rc, out, err, runner = self.prepare(repo_args=repo_args)
+                self.assertEqual(rc, 1)
+                self.assertIn("not a valid OWNER/NAME", err)
+                self.assertIn("prepare changed nothing", err)
+                self.assertEqual(runner.calls, [])  # no git command ran
+                self.assert_no_remote_text(out, err)
+        # the gh default
+        with mock.patch.object(release_plugins, "detect_repo", return_value=OTHER_URL):
+            rc, out, err, runner = self.prepare(repo_args=())
+        self.assertEqual((rc, runner.calls), (1, []))
+        self.assertIn("not a valid OWNER/NAME", err)
+        self.assert_no_remote_text(out, err)
+
+    def test_the_text_of_a_failed_command_is_shown_with_its_credentials_masked(self):
+        stderr = (f"fatal: unable to access '{OTHER_URL}/': The requested URL returned error: 403\n"
+                  f"To {PUSH_URL}\n ! [remote rejected] x -> x (denied)")
+        for fail_on in (["git", "ls-remote"], ["git", "push"], ["gh", "pr", "create"]):
+            with self.subTest(fail_on=fail_on):
+                self.setUp()  # a fresh repo: a failed push leaves its branch behind
+                rc, out, err, _ = self.prepare(runner=FailingRunner(fail_on, stderr))
+                self.assertEqual(rc, 1)
+                self.assertIn("https://***@github.com/other/repo.git/", err)  # shown, masked
+                self.assert_no_remote_text(out, err, passthrough=True)
+                if fail_on[0] == "gh":
+                    self.assertIn("pushed release/dv-v0.87.0 but did not open the PR", err)
 
 
 if __name__ == "__main__":

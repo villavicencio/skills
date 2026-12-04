@@ -13,6 +13,7 @@ import errno
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -705,7 +706,7 @@ class PrepareFixture(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         tmp = Path(self._tmp.name)
         self.origin = tmp / "origin.git"
-        self.root = tmp / "work"
+        self.root = tmp / "work tree"  # a space, so every printed path must be quoted
         env = mock.patch.dict(os.environ, {
             **GIT_ENV, "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "2",
             "GIT_CONFIG_KEY_0": f"url.{self.origin}.insteadOf", "GIT_CONFIG_VALUE_0": URL,
@@ -1006,13 +1007,22 @@ class PrepareTest(PrepareFixture):
         self.assertIn("error: could not write or delete a file: ", msg)
         self.assertIn("It created branch release/dv-v0.87.0 from commit " + start, msg)
         self.assertIn("Nothing was committed or pushed.", msg)
-        for rel in ("docs/release-notes/dv--v0.87.0.md", "docs/release-notes/unreleased/VIL-1.md",
-                    "docs/release-notes/unreleased/VIL-2.md", "plugins/dv/.claude-plugin/plugin.json"):
-            self.assertIn(rel, msg)
-        # no command and no advice to run one: what is safe to discard depends on the checkout
+        root = shlex.quote(str(self.root.resolve()))
+        self.assertIn(f"prepare stopped while changing files in {root}.", msg)
+        files = ("docs/release-notes/dv--v0.87.0.md", "docs/release-notes/unreleased/VIL-1.md",
+                 "docs/release-notes/unreleased/VIL-2.md", "plugins/dv/.claude-plugin/plugin.json")
+        for rel in files:
+            self.assertIn(shlex.quote(rel), msg)
+        # no command and no advice to run one: what is safe to discard depends on the checkout.
+        # Only the wording around the checkout path and the file list is checked, since a path
+        # may hold any of these words.
+        [text] = [line for line in msg.splitlines() if line.startswith("prepare stopped")]
+        before_files, sep, rest = text.partition("was writing or deleting: ")
+        self.assertTrue(sep)
+        text = before_files.replace(root, "") + rest.rpartition(". Nothing")[2]
         for word in ("reset", "clean", "switch", "checkout", "restore", "branch -d", "branch -D",
                      "run "):
-            self.assertNotIn(word, msg)
+            self.assertNotIn(word, text)
         self.assertEqual(self.git(self.origin, "branch", "--list").split(), ["*", "main"])
         self.assertEqual(self.git(self.root, "branch", "--show-current").strip(), "release/dv-v0.87.0")
         self.assertEqual(self.git(self.root, "rev-list", "--count", "main..HEAD").strip(), "0")
@@ -1022,7 +1032,6 @@ class PrepareTest(PrepareFixture):
         rc, msg = self.run_prepare_with_open_failing_on_write(2)  # one file is already rewritten
         self.assertTrue(self.git(self.root, "status", "--porcelain").strip(), "a partial change")
         self.assert_write_phase_recovery(rc, msg, start)
-        self.assertIn(f"in {self.root.resolve()}", msg)
 
     def test_a_failed_fragment_delete_says_what_state_it_is_in(self):
         start = self.git(self.root, "rev-parse", "HEAD").strip()
@@ -1092,7 +1101,7 @@ class PrepareTest(PrepareFixture):
         self.assertNotIn("Traceback", err)
         self.assertIn("Input/output error", err)
         self.assertIn("prepare stopped partway (branch release/dv-v0.87.0)", err)
-        self.assertIn(f"git -C {self.root.resolve()} status", err)
+        self.assertIn(f"git -C {shlex.quote(str(self.root.resolve()))} status", err)
         self.assertFalse(runner.pushed_or_opened())
 
     def test_old_invocation_is_not_routed_to_prepare(self):

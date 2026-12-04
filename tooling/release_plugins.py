@@ -50,6 +50,24 @@ run cannot tag a branch.
 Stdlib only; needs `git` and an authenticated `gh` (GH_TOKEN in Actions).
 
     python3 tooling/release_plugins.py [--dry-run] [--repo OWNER/NAME] [--root DIR]
+
+`prepare` (VIL-1462) makes the release PR for dv. Feature PRs carry a fragment,
+`docs/release-notes/unreleased/<name>.md`, whose first line is `bump: patch`,
+`bump: minor` or `bump: major` and whose remaining lines are the notes text.
+`prepare` reads every fragment, takes the higher of main's plugin.json version
+and dv's highest release (published or draft) as the base, raises it by the
+largest bump, writes the new version to every place a bump changes (plugin.json,
+each skill's `metadata.version`, the `VERSION` of the three director-mode
+scripts, the dv row of README.md's plugin table), joins the fragments into
+`docs/release-notes/dv--v<next>.md`, deletes them, commits that on the branch
+`release/dv-v<next>`, pushes it and opens the PR with `gh pr create`. All checks
+run before the first write: it refuses, changing nothing, when no fragment
+exists, when a PR from a `release/dv-v*` branch is open, or (in a real run) when
+the checkout is not clean and at origin's main. `--dry-run` prints the version
+and the files it would change and writes nothing. Run it from a checkout of
+origin's main:
+
+    python3 tooling/release_plugins.py prepare [--dry-run] [--repo OWNER/NAME] [--root DIR]
 """
 
 from __future__ import annotations
@@ -72,6 +90,11 @@ SHA_RE = re.compile(r"[0-9a-f]{40}")
 REPO_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 NOTES_DIR = "docs/release-notes"
+FRAGMENTS_DIR = f"{NOTES_DIR}/unreleased"
+RELEASE_PLUGIN = "dv"  # the plugin `prepare` releases
+RELEASE_BRANCH_PREFIX = f"release/{RELEASE_PLUGIN}-v"
+BUMP_ORDER = {"patch": 0, "minor": 1, "major": 2}
+FRAGMENT_BUMP_RE = re.compile(r"bump:[ \t]*(patch|minor|major)[ \t]*")
 
 
 class ReleaseError(Exception):
@@ -299,7 +322,364 @@ def say_error(message: str) -> None:
     print(f"{prefix}{message}", file=sys.stderr)
 
 
+# --- prepare: fragments -> release PR (VIL-1462) -------------------------------
+
+
+@dataclass(frozen=True)
+class Fragment:
+    name: str  # file name under docs/release-notes/unreleased/
+    bump: str  # "patch", "minor" or "major"
+    text: str  # the notes text, without the bump line
+
+
+def read_fragments(root: Path) -> list[Fragment]:
+    """Read docs/release-notes/unreleased/*.md in file-name order.
+
+    Each file's first line is `bump: patch|minor|major`; the rest is the notes
+    text, which must not be empty. Every bad fragment is named in one
+    ReleaseError. No directory, or no `.md` file in it, gives [].
+    """
+    directory = root / FRAGMENTS_DIR
+    files = sorted(directory.glob("*.md")) if directory.is_dir() else []
+    fragments: list[Fragment] = []
+    problems: list[str] = []
+    for path in files:
+        rel = f"{FRAGMENTS_DIR}/{path.name}"
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            problems.append(f"{rel}: cannot read ({exc})")
+            continue
+        first, _, rest = raw.replace("\r\n", "\n").partition("\n")
+        m = FRAGMENT_BUMP_RE.fullmatch(first)
+        if not m:
+            problems.append(
+                f"{rel}: first line must be `bump: patch`, `bump: minor` or `bump: major`, "
+                f"got {first!r}"
+            )
+            continue
+        text = rest.strip()
+        if not text:
+            problems.append(f"{rel}: no notes text after the bump line")
+            continue
+        fragments.append(Fragment(name=path.name, bump=m[1], text=text))
+    if problems:
+        raise ReleaseError(problems)
+    return fragments
+
+
+def largest_bump(fragments: Iterable[Fragment]) -> str:
+    return max((f.bump for f in fragments), key=BUMP_ORDER.__getitem__)
+
+
+def base_version(main_version: str, released_tags: Iterable[str], plugin: str) -> str:
+    """The higher of main's plugin.json version and the plugin's highest release.
+
+    released_tags is every release tag (published and draft); only `<plugin>--v<semver>`
+    ones count, so another plugin's releases do not.
+    """
+    prefix = f"{plugin}--v"
+    versions = [parse_version(main_version)] + [
+        parse_version(t[len(prefix):]) for t in released_tags if t.startswith(prefix)
+    ]
+    best = max(v for v in versions if v is not None)
+    return ".".join(map(str, best))
+
+
+def next_version(base: str, bump: str) -> str:
+    parsed = parse_version(base)
+    if parsed is None or bump not in BUMP_ORDER:
+        raise ValueError(f"cannot bump {base!r} by {bump!r}")
+    major, minor, patch = parsed
+    if bump == "major":
+        return f"{major + 1}.0.0"
+    if bump == "minor":
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def release_notes_text(plugin: str, version: str, base: str, bump: str,
+                       fragments: list[Fragment]) -> str:
+    body = "\n\n".join(f.text for f in fragments)
+    return (
+        f"# {plugin} \u2014 v{version}\n\n{body}\n\n"
+        f"Numbering: {version} is the next {bump} after {base}, the higher of main's "
+        f"plugin.json version and the highest {plugin} release.\n"
+    )
+
+
+def _skill_frontmatter_span(text: str) -> tuple[int, int] | None:
+    """Offsets of the YAML frontmatter body (between the first two `---` lines)."""
+    m = re.match(r"---[ \t]*\n(.*?\n)---[ \t]*(?:\n|$)", text, re.DOTALL)
+    return (m.start(1), m.end(1)) if m else None
+
+
+def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, str]:
+    """New text for every file that carries the plugin's version `old`.
+
+    Returns {repo-relative path: new text} and writes nothing. Each place must
+    hold `old` exactly once, or the whole call raises ReleaseError naming every
+    place that does not, so no file is changed on a half-matching tree. Only the
+    version itself changes: plugin.json and README.md are not re-serialised.
+    """
+    esc = re.escape(old)
+    problems: list[str] = []
+    out: dict[str, str] = {}
+
+    def sub_once(rel: str, pattern: str, what: str, flags: int = re.MULTILINE,
+                 span: tuple[int, int] | None = None) -> None:
+        path = root / rel
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            problems.append(f"{rel}: cannot read ({exc})")
+            return
+        lo, hi = span if span else (0, len(text))
+        region = text[lo:hi]
+        matches = list(re.finditer(pattern, region, flags))
+        if len(matches) != 1:
+            problems.append(f"{rel}: expected {what} to read {old} once, found {len(matches)}")
+            return
+        m = matches[0]
+        out[rel] = text[:lo] + region[:m.start(2)] + new + region[m.end(2):] + text[hi:]
+
+    sub_once(f"plugins/{plugin}/.claude-plugin/plugin.json",
+             rf'^(\s*"version":\s*")({esc})(")', '"version"')
+    skills_root = root / "plugins" / plugin / "skills"
+    skill_files = sorted(skills_root.glob("*/SKILL.md")) if skills_root.is_dir() else []
+    if not skill_files:
+        problems.append(f"plugins/{plugin}/skills/ has no SKILL.md")
+    for skill in skill_files:
+        rel = skill.relative_to(root).as_posix()
+        try:
+            text = skill.read_text(encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            problems.append(f"{rel}: cannot read ({exc})")
+            continue
+        span = _skill_frontmatter_span(text)
+        if span is None:
+            problems.append(f"{rel}: no YAML frontmatter")
+            continue
+        sub_once(rel, rf'^([ \t]+version:[ \t]*["\']?)({esc})(["\']?[ \t]*$)',
+                 "metadata.version", span=span)
+    for script in ("head_wait.py", "head_request_check.py", "owner_start_check.py"):
+        sub_once(f"plugins/{plugin}/skills/director-mode/scripts/{script}",
+                 rf'^(VERSION = ")({esc})(")$', "VERSION")
+    sub_once("README.md", rf"^(\| \[`{re.escape(plugin)}`\]\(plugins/{re.escape(plugin)}/\) \| `)({esc})(` \|)",
+             f"the {plugin} row's version cell")
+    if problems:
+        raise ReleaseError(problems)
+    return out
+
+
+def open_release_prs(repo: str) -> list[tuple[int, str]]:
+    """(number, head branch) of every open PR from a `release/dv-v*` branch."""
+    out = run([
+        "gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "1000",
+        "--json", "number,headRefName",
+    ])
+    return [(pr["number"], pr["headRefName"]) for pr in json.loads(out)
+            if pr["headRefName"].startswith(RELEASE_BRANCH_PREFIX)]
+
+
+@dataclass(frozen=True)
+class Prepared:
+    base: str
+    main_version: str
+    bump: str
+    version: str
+    branch: str
+    fragments: list[Fragment]
+    files: dict[str, str]  # path -> new text (version rewrites and the notes file)
+    delete: list[str]  # fragment paths to remove
+
+
+def pr_body(p: Prepared, plugin: str) -> str:
+    frags = "\n".join(f"- `{f.name}` ({f.bump})" for f in p.fragments)
+    return (
+        f"Release {plugin} v{p.version} ({p.bump}), made by "
+        f"`tooling/release_plugins.py prepare` from {len(p.fragments)} release-notes "
+        f"fragment(s):\n\n{frags}\n\n"
+        f"Base version {p.base}: the higher of main's plugin.json version "
+        f"({p.main_version}) and the highest {plugin} release. The PR sets the version "
+        f"in plugin.json, every skill's `metadata.version`, the `VERSION` of the three "
+        f"director-mode scripts and the {plugin} row of README.md; adds "
+        f"`{NOTES_DIR}/{tag_for(plugin, p.version)}.md`; deletes the fragments.\n\n"
+        "Merging it publishes the release through `release.yml`. Code that merged to main "
+        "after this PR opened ships under this version but is not in its notes: close this "
+        "PR, delete its branch and run `prepare` again before merging if anything has "
+        "merged since.\n"
+    )
+
+
+def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
+                   ) -> tuple[Prepared | None, list[str], list[str]]:
+    """Read everything, change nothing.
+
+    Returns (prepared, problems, checkout_problems). `problems` hold in any mode;
+    `checkout_problems` (dirty tree, HEAD not at origin's main, branch name taken)
+    stop a real run but only get printed by --dry-run. prepared is None when a
+    problem leaves the version unknown. `runner` covers the git calls; the GitHub
+    reads (fetch_releases, open_release_prs) call `run` directly.
+    """
+    problems: list[str] = []
+    checkout: list[str] = []
+    try:
+        plugin = next((p for p in read_plugins(root) if p.name == RELEASE_PLUGIN), None)
+    except ReleaseError as exc:
+        return None, exc.problems, checkout
+    if plugin is None:
+        return None, [f"no plugins/{RELEASE_PLUGIN}/ directory"], checkout
+
+    try:
+        fragments = read_fragments(root)
+        if not fragments:
+            problems.append(f"no release-notes fragments in {FRAGMENTS_DIR}/ (nothing to release)")
+    except ReleaseError as exc:
+        fragments = []
+        problems += exc.problems
+
+    prs = open_release_prs(repo)
+    for number, branch in prs:
+        problems.append(f"a release PR is already open: #{number} from {branch}; "
+                        "merge or close it first")
+    if not fragments:
+        return None, problems, checkout
+    published, drafts = fetch_releases(repo)
+    base = base_version(plugin.version, published | drafts, plugin.name)
+    bump = largest_bump(fragments)
+    version = next_version(base, bump)
+    branch = f"{RELEASE_BRANCH_PREFIX}{version}"
+
+    # checkout state: a real run builds the PR from HEAD, so HEAD must be origin's main
+    if runner(["git", "status", "--porcelain"], cwd=root).strip():
+        checkout.append("the working tree is not clean")
+    head = runner(["git", "rev-parse", "HEAD"], cwd=root).strip()
+    remote_main = runner(["git", "ls-remote", "origin", "refs/heads/main"], cwd=root).split()
+    if not remote_main or remote_main[0] != head:
+        checkout.append(
+            f"HEAD ({head[:12]}) is not origin's main "
+            f"({remote_main[0][:12] if remote_main else 'unreadable'}); "
+            "run it from a checkout of origin's main"
+        )
+    if runner(["git", "branch", "--list", branch], cwd=root).strip():
+        checkout.append(f"local branch {branch} already exists")
+    if runner(["git", "ls-remote", "--heads", "origin", branch], cwd=root).strip():
+        checkout.append(f"branch {branch} already exists on origin")
+
+    if problems:
+        return None, problems, checkout
+    try:
+        files = rewrite_versions(root, plugin.name, plugin.version, version)
+    except ReleaseError as exc:
+        return None, exc.problems, checkout
+    notes_rel = f"{NOTES_DIR}/{tag_for(plugin.name, version)}.md"
+    if (root / notes_rel).exists():
+        problems.append(f"{notes_rel} already exists")
+        return None, problems, checkout
+    files[notes_rel] = release_notes_text(plugin.name, version, base, bump, fragments)
+    delete = [f"{FRAGMENTS_DIR}/{f.name}" for f in fragments]
+    return Prepared(base, plugin.version, bump, version, branch, fragments, files, delete), \
+        problems, checkout
+
+
+def apply_prepared(root: Path, repo: str, p: Prepared, runner: Callable[..., str] = run) -> str:
+    """Branch, write, commit, push, open the PR. Returns the PR's URL line."""
+    runner(["git", "switch", "-c", p.branch], cwd=root)
+    for rel, text in p.files.items():
+        # newline="" so the text's own line endings are kept as they are
+        with open(root / rel, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+    for rel in p.delete:
+        (root / rel).unlink()
+    runner(["git", "add", "--", *p.files, *p.delete], cwd=root)
+    # -z: git quotes unusual file names otherwise, and the sets would differ for no reason
+    staged = set(runner(["git", "diff", "--cached", "--name-only", "-z"], cwd=root).split("\0")) - {""}
+    expected = set(p.files) | set(p.delete)
+    if staged != expected:
+        raise ReleaseError([
+            "the staged diff is not the planned set of files (extra: "
+            f"{sorted(staged - expected)}, missing: {sorted(expected - staged)}); "
+            f"nothing was pushed. The branch {p.branch} holds the changes."
+        ])
+    title = f"Release {RELEASE_PLUGIN} v{p.version}"
+    runner(["git", "commit", "-q", "-m", title], cwd=root)
+    runner(["git", "push", "-u", "origin", p.branch], cwd=root)
+    return runner([
+        "gh", "pr", "create", "--repo", repo, "--base", "main", "--head", p.branch,
+        "--title", title, "--body", pr_body(p, RELEASE_PLUGIN),
+    ], cwd=root).strip()
+
+
+def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
+    ap = argparse.ArgumentParser(
+        prog="release_plugins.py prepare",
+        description="Turn docs/release-notes/unreleased/*.md into a dv release PR "
+                    "(branch release/dv-v<next>, pushed, opened with gh pr create).",
+    )
+    ap.add_argument("--dry-run", action="store_true",
+                    help="print the next version and the files it would change; write and push nothing")
+    ap.add_argument("--repo", help="OWNER/NAME (default: GITHUB_REPOSITORY, else the gh default)")
+    ap.add_argument("--root", default=".", help="checkout of origin's main to read and change (default: .)")
+    args = ap.parse_args(argv)
+    root = Path(args.root).resolve()
+    started = False  # True once a real run has begun writing
+    try:
+        repo = args.repo or detect_repo(root)
+        if not REPO_RE.fullmatch(repo):
+            raise ReleaseError([f"repo {repo!r} is not OWNER/NAME"])
+        prepared, problems, checkout = prepare_checks(root, repo, runner)
+        if prepared is None or problems:
+            raise ReleaseError(problems or ["could not work out the release"])
+        if checkout and not args.dry_run:
+            raise ReleaseError(checkout)
+        if args.dry_run:
+            print(f"{RELEASE_PLUGIN}: main {prepared.main_version}, base {prepared.base}, "
+                  f"largest bump {prepared.bump} -> {prepared.version}")
+            for f in prepared.fragments:
+                print(f"fragment {f.name}: {f.bump}")
+            for note in checkout:
+                print(f"note: a real run would refuse: {note}")
+            print(f"Would create branch {prepared.branch}, push it and open a PR "
+                  f"titled \"Release {RELEASE_PLUGIN} v{prepared.version}\".")
+            print(f"Would change {len(prepared.files) + len(prepared.delete)} files:")
+            for rel in sorted(prepared.files):
+                print(f"  {'A' if rel.startswith(NOTES_DIR + '/' + RELEASE_PLUGIN + '--v') else 'M'} {rel}")
+            for rel in prepared.delete:
+                print(f"  D {rel}")
+            print("Dry run: nothing was written or pushed.")
+            return 0
+        started = True
+        print(apply_prepared(root, repo, prepared, runner))
+        return 0
+    except ReleaseError as exc:
+        for problem in exc.problems:
+            say_error(problem)
+        print("prepare changed nothing." if not started else
+              "prepare stopped partway; see the error above.", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as exc:
+        # first words only: `gh pr create` carries the whole PR body as an argument
+        say_error(f"{' '.join(exc.cmd[:3])} failed ({exc.returncode}): {(exc.stderr or '').strip()}")
+        if not started:
+            print("prepare changed nothing.", file=sys.stderr)
+        elif exc.cmd[:3] == ["gh", "pr", "create"]:
+            branch = exc.cmd[exc.cmd.index("--head") + 1]
+            print(f"prepare pushed {branch} but did not open the PR. Open it with `gh pr create "
+                  f"--base main --head {branch}`, or delete the branch (`git push origin --delete "
+                  f"{branch}` and `git branch -D {branch}` from another branch) and run prepare again.",
+                  file=sys.stderr)
+        else:
+            print("prepare stopped partway; check `git status` and `git branch` before running it "
+                  "again. A branch release/dv-v* may exist here and not on origin.", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0] == "prepare":
+        return prepare_main(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="print what would be published; change nothing")
     ap.add_argument("--repo", help="OWNER/NAME (default: GITHUB_REPOSITORY, else the gh default)")

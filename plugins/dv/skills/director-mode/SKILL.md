@@ -2484,7 +2484,10 @@ carries no session id or more than one, ends nothing.
        `git log -g --date=iso-strict --format='%H %gd' <ref>` prints, with `<ref>`
        `refs/remotes/origin/<default branch>` in the main checkout for this project's file, or
        `HEAD` in the repo that holds any other tracked file. The file at `<c>` has the same
-       section, word for word as above, with nothing added or taken out. And each line of the
+       section, word for word as above, with nothing added or taken out, and so does the file at
+       each commit that `git log --first-parent --format=%H <c>..<tip> -- <file>` lists (with
+       `HEAD` in place of `<tip>` for another repo's working copy); a list you can't read, or a
+       listed commit whose file you can't read, fails this. And each line of the
        section, in `git blame --line-porcelain --first-parent --ignore-revs-file "" <tip> -- <file>`
        (with no `<tip>` for another repo's working copy, so a change not committed yet shows,
        blamed on no commit), is blamed on `<c>` or an ancestor of it

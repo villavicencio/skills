@@ -33,13 +33,16 @@ and that a note still failing after one fix asks for the losses, on 2026-12-04. 
   `Standing yes for` lines, closeout runs `standing_yes_pairs.py` on that copy before the reply
   and before any send. On anything but `RESULT: all covered` it fixes the note once (only how the
   Worktree line and the `Standing yes for` lines are written), saves a new copy and runs the
-  script again. When that still fails, the note can't show the pairing, so this run treats the
-  losses as not covered (the standing yes itself stands in its source): the note is written again
-  as case 3, with no `Standing yes for` lines, and closeout asks for the losses as before (with a
-  Head, the losses item), naming the script's last line as the reason. Step 2's "A standing yes
-  for the losses" says so, and
-  case 3's Worktree line leaves out `, and the handoff archive (Step 4) has not run` when the
-  failed check came after Step 4 ran.
+  script again. When that still fails, the note can't show the pairing, so for the rest of the
+  run no standing yes covers the losses (the yes itself is not withdrawn; a later run judges it
+  afresh): the note is written again as case 3, with no `Standing yes for` lines and no removal
+  command, and closeout asks for the losses as before (with a Head, the losses item), naming the
+  script's last line as the reason. Step 2's "A standing yes for the losses" says so for every
+  step that asks whether a standing yes covers the losses, and case 3's Worktree line leaves out
+  `, and the handoff archive (Step 4) has not run` when the failed check came after Step 4 ran.
+- **`dv:closeout`, the gates that read a standing yes.** Step 5's "Removal cleared" and its
+  question, and "With a Head"'s "What changes in the steps" and "The losses", count a standing
+  yes only when its note was not failed by the pairing check.
 - **`dv:closeout`, Step 5's question and "With a Head"'s losses item** name the reflog-only
   commits as the verdict names them, list included, pointing to "The losses on the Worktree line".
 - **`standing_yes_pairs.py` moved** from `plugins/dv/skills/director-mode/scripts/` to

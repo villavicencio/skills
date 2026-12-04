@@ -638,8 +638,10 @@ commits as one) only when all three of these hold, judged in this run and never 
 It gives my answer only when every listed loss is covered, by one standing yes or several. If any
 loss is not covered, none is: all of them wait on my yes, as with no standing yes. They wait the
 same way when the note that quotes it still fails Step 3's pairing check after its one fix (Step
-3, "The pairing check"): the yes stands in its source, but that run's note can't show the pairing
-`dv:director-mode`'s check 1 needs, so the run treats every loss as not covered. Each run
+3, "The pairing check"): that run's note can't show the pairing `dv:director-mode`'s check 1
+needs, so for the rest of that run no standing yes covers the losses, wherever a step asks
+whether one does (Step 3's cases, Step 5's removal and its question, "With a Head"). The yes is
+not withdrawn: its words stay in their source, and a later run judges it afresh. Each run
 judges this afresh against its own Step 2 verdict; a standing yes is not a yes to one verdict.
 The verdict does not change: it stays `safe once you accept losing: …`, and the note quotes each
 covering yes on a line of its own (Step 3, "The note follows Step 4", case 1).
@@ -1473,9 +1475,10 @@ Its last line decides what comes next:
   never which losses it lists or which yes covers each. Save it as a new copy with the block
   above and run the script on that copy.
 - When the fixed copy's last line is still not `RESULT: all covered`, the note can't show the
-  pairing, and this run treats the losses as not covered (Step 2, "A standing yes for the
-  losses"); the standing yes itself stands in its source. Write the note again as a new copy
-  from the same Steps 1, 2 and 4, with no `Standing yes for` lines, as case 3 gives it, and ask for the losses as Step 5 does
+  pairing, so for the rest of this run no standing yes covers the losses (Step 2, "A standing yes
+  for the losses"), though the yes itself is not withdrawn. Write the note again as a new copy
+  from the same Steps 1, 2 and 4, with no `Standing yes for` lines, as case 3 gives it, name no
+  removal command (Step 5, "Removal cleared"), and ask for the losses as Step 5 does
   (with a Head, the losses item: "With a Head", "The losses"), naming the script's last line as
   the reason: a pairing check that failed, not a yes withdrawn. A reflog-only commit whose subject
   holds text the script reads as another loss (`reflog-only commits`, or the `(any depth)` marker
@@ -1502,7 +1505,8 @@ Do not run it.
 - **Removal cleared.** Name a removal command, in the reply or the note, only when Step 2 said
   safe to delete, or it said safe once I accept losing and my answer for those losses is given (I
   accepted those build-output lines and reflog-only commits, the recheck below still matching, or
-  a standing yes of mine covers every one, Step 2, "A standing yes for the losses"), and Step 4's
+  a standing yes of mine covers every one, Step 2, "A standing yes for the losses", its note not
+  failed by Step 3's pairing check), and Step 4's
   latest run confirmed the archive (its two success lines, Step 4), before Step 3 wrote the latest
   note (Step 3, "The note follows Step 4"). When that standing yes has a condition still to be
   met (Step 2: that this session has ended), say with the command, in the reply and in CLEANUP,
@@ -1544,7 +1548,7 @@ Do not run it.
 
 When the worktree is not safe, or not confirmed safe, name no removal command and offer none.
 When a standing yes of mine covers every listed loss (Step 2, "A standing yes for the losses"),
-ask no question about them: Step 4's gate lets it run, and a case 1 note quotes it (case 2 when
+its note not failed by Step 3's pairing check, ask no question about them: Step 4's gate lets it run, and a case 1 note quotes it (case 2 when
 the archive is not confirmed; Step 3, "The note follows Step 4"). When Step 2 said safe once I accept losing (never while a nested git repo is
 listed: that is not safe), I have not said yes yet, and no standing yes covers every listed loss,
 the note says the losses wait on my yes (Step 3, "The note
@@ -1853,7 +1857,8 @@ counts as my yes.
 - Losing what Step 2 lists under "safe once you accept losing" is not asked of me (Step 5).
   Accepting it is one of the CEO's 1% (deleting my data): an open item that settles only on my
   own yes, verified ("The losses", below), unless a standing yes of mine covers every listed
-  loss (Step 2, "A standing yes for the losses"). That yes is then my answer: there is no losses
+  loss (Step 2, "A standing yes for the losses"), its note not failed by Step 3's pairing check.
+  That yes is then my answer: there is no losses
   item, Step 4's gate lets it run, and a case 1 note quotes it (case 2 when the archive is not
   confirmed; Step 3, "The note follows Step 4").
 - What the reply's **Needs you:** would hold (decisions waiting on me, and anything still owed
@@ -2040,7 +2045,7 @@ answer" there): take its option only for a decision this session's own rules alr
 and an item under "What no default decides" settles only as that bullet says.
 
 **The losses.** When a standing yes of mine covers every listed loss (Step 2, "A standing yes
-for the losses"), there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
+for the losses"), its note not failed by Step 3's pairing check, there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
 case 1 note quotes it (Step 3). A losses item already open for those losses closes, while that standing yes covers them, once Step 4's last line is one of its two
 success lines. Otherwise the item reads `Accept losing <the losses word for word as Step 2's
 verdict lists them (Step 3, "The losses on the Worktree line"): each build-output line whole, as

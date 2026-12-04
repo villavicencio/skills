@@ -1173,8 +1173,8 @@ reflects any blocker the sweep moved to Done. At each one:
 I often ask from the Orca mobile app, which can't create a ticket-linked worktree. The command is
 exactly `open worktree VIL-N`, with one ticket id. It opens that ticket's worktree and starts its
 session on a kickoff prompt, and does nothing else, except that it posts the pilot comments
-step 2 asks for (its setting, and on the fallback a `none` comment). Opening the session is not
-hiring: the worktree session's own manager does the ticket's work.
+step 2 asks for (its setting, and on the fallback, when one is needed, a `none` comment). Opening
+the session is not hiring: the worktree session's own manager does the ticket's work.
 
 Any other wording ("start VIL-N", "kick off VIL-N", "go on N", "create a worktree for the billing
 fix") is not this command. Ask one line, such as "Do you mean `open worktree VIL-N`?", and create
@@ -1522,9 +1522,10 @@ finds when I ask again.
   | Docs-only, or small and mechanical | Opus | `medium` |
   | Any other ticket (the default) | Opus | `high` |
 
-  Opus is the model for every Manager: write `<id>` as a full Opus model ID, the form a system
-  prompt names (`dv:manager-mode` compares it with its own), never the bare word Opus. A ticket on
-  a safety boundary takes `xhigh` even when it is also docs-only or small. The selection applies
+  Opus is the model for every setting you select (a 2c launch may keep an earlier setting on
+  another model): write `<id>` as a full Opus model ID, the form a system prompt names
+  (`dv:manager-mode` compares it with its own), never the bare word Opus. A ticket on a safety
+  boundary takes `xhigh` even when it is also docs-only or small. The selection applies
   only once its record reads back as the latest pilot comment:
   - Before the launch, post the pilot comment on the ticket (`save_comment`):
     `Pilot setting (item 120): model <id>, effort <level>. Reason: <one line>.` The reason is one
@@ -1905,10 +1906,10 @@ With a pilot setting whose comment read back as the latest pilot comment, add
   - The retry is mine to ask for, once the cause is fixed: the `retry once the cause is fixed:`
     command the output printed (`plain_setup.py resume --worktree <path> --ticket VIL-N
     --prompt-file <file>`, with the pilot flags of the latest pilot comment, taken as 2c takes
-    them, and none only when it reads `none`, which only that start's fallback leaves), run after
-    the checks in "Before a resume" below, in one shell call after the same `PF` lines. Changing
-    nothing first, it checks the inputs and finds the worktree's top level, then takes the
-    worktree's lock and holds it to its end (`NOT STARTED lock: …` when it can't), then
+    them, and none only when there is none or it reads `none`, which only that start's fallback
+    leaves), run after the checks in "Before a resume" below, in one shell call after the same `PF`
+    lines. Changing nothing first, it checks the inputs and finds the worktree's top level, then
+    takes the worktree's lock and holds it to its end (`NOT STARTED lock: …` when it can't), then
     checks the gate, that Orca gives that worktree this ticket's link and this repo, and that
     `orca agent list` lists no agent there (a list it can read: every row names its session, and
     it says it is whole); then it reruns setup in the same worktree and launches only on `SETUP:

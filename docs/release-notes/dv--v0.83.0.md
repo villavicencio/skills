@@ -25,20 +25,21 @@ Director picks the setting for every Manager it launches. VIL-1420.
   | Docs-only, or small and mechanical | Opus | `medium` |
   | Any other ticket (the default) | Opus | `high` |
 
-  A ticket on a safety boundary takes `xhigh` even when it is also docs-only or small. `<id>` is
-  a full Opus model ID, the form a system prompt names, never the bare word Opus, since
-  `dv:manager-mode` compares it with its own model ID. The comment's reason names the row that applied (`safety boundary`, `docs-only or small` or
-  `default`). The post, read-back and fallback mechanics are unchanged; the bullet now names 2c's
-  `agent launch` line among the launch lines that take the flags, says the fallback is the only
-  launch with no selection, and says a 2c launch that keeps an earlier pick passes its flags once
-  that comment was read as the latest.
+  A ticket on a safety boundary takes `xhigh` even when it is also docs-only or small. `<id>` is a
+  full Opus model ID, the form a system prompt names, never the bare word Opus, since
+  `dv:manager-mode` compares it with its own model ID; a 2c launch may still keep an earlier
+  setting on another model. The comment's reason names the row that applied (`safety boundary`,
+  `docs-only or small` or `default`). The post, read-back and fallback mechanics are unchanged; the
+  bullet now names 2c's `agent launch` line among the launch lines that take the flags, says the
+  fallback is the only launch with no selection, and says a 2c launch that keeps an earlier pick
+  passes its flags once that comment was read as the latest.
 - **The same step's "Pass no `--model`…" and "Before any default launch" bullets** no longer
   describe a launch with no setting selected, or a retry with none, as a normal path: a launch
   with no pilot flags happens only on the "Pilot setting" fallback.
 - **Step 2b's plain-setup start** settles the pilot setting as the read-back of the Director's
   pilot comment, or, only on that fallback, the default-launch check. Its `resume` retry passes
-  the latest pilot comment's flags, and none only when it reads `none`, which only that start's
-  fallback leaves.
+  the latest pilot comment's flags, and none only when there is none or it reads `none`, which
+  only that start's fallback leaves.
 - **Step 2c.** When the latest pilot comment names a model and an effort, it is the pick for the
   launch: the Director selects and posts nothing. When there is none, or it reads `none`, the
   Director selects, posts and reads back as the "Pilot setting" bullet says, and launches on the
@@ -52,7 +53,8 @@ Director picks the setting for every Manager it launches. VIL-1420.
   selected one; for a selected setting it gives the table row; and it says the fallback is the
   only launch with no selection.
 - **The opening of "Open a worktree on request"** says the command posts the pilot comments step
-  2 asks for (its setting, and on the fallback a `none` comment), not that it may post one.
+  2 asks for (its setting, and on the fallback, when one is needed, a `none` comment), not that it
+  may post one.
 - **`README.md`'s `dv:director-mode` entry** describes the required pick, the table and 2c's rule.
 - **`README.md`, `plugin.json`, every skill's `metadata.version`, and the `VERSION` in
   `owner_start_check.py`, `head_request_check.py` and `head_wait.py`** read `0.83.0`.

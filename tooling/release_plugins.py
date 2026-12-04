@@ -60,12 +60,17 @@ largest bump, writes the new version to every place a bump changes (plugin.json,
 each skill's `metadata.version`, the `VERSION` of the three director-mode
 scripts, the dv row of README.md's plugin table), joins the fragments into
 `docs/release-notes/dv--v<next>.md`, deletes them, commits that on the branch
-`release/dv-v<next>`, pushes it and opens the PR with `gh pr create`. All checks
-run before the first write: it refuses, changing nothing, when no fragment
-exists, when a PR from a `release/dv-v*` branch is open, or (in a real run) when
-the checkout is not clean and at origin's main. `--dry-run` prints the version
-and the files it would change and writes nothing. Run it from a checkout of
-origin's main:
+`release/dv-v<next>`, pushes it and opens the PR with `gh pr create`. The
+preflight checks run before the first write: it refuses, changing nothing, when
+no fragment exists, when a PR from a `release/dv-v*` branch is open, when a
+planned path is a symlink, when a version place does not read the current
+version exactly once, or (in a real run) when the checkout is not clean, HEAD is
+not origin's main, or the branch name is taken. One check runs later: before it
+commits, it compares the staged diff with the planned files. A failure there
+comes after the local branch, the writes and the deletes, so it leaves those
+changes on the new local branch with nothing pushed. `--dry-run` prints the
+version and the files it would change and writes nothing. Run it from a checkout
+of origin's main:
 
     python3 tooling/release_plugins.py prepare [--dry-run] [--repo OWNER/NAME] [--root DIR]
 """

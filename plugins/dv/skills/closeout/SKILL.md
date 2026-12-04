@@ -1394,7 +1394,9 @@ to be proven on its own reads the inherited file the default branch had, as Step
 session", "The closeout recheck").
 
 **One saved copy per run.** Each run of this step writes the note once and saves it once, with the
-block below, which never overwrites a saved copy. Writing the note again later (after my yes,
+block below, which never overwrites a saved copy. The pairing check's fix and its case 3 rewrite
+(below, "The pairing check") are such runs, in the same turn and from that turn's Steps 1, 2 and
+4, which they don't run again; every other writing of the note again follows the rule below. Writing the note again later (after my yes,
 after a recheck that found a change, and before every send of the note, "Deliver the note") first
 runs Steps 1 and 2 again, and Step 4 when its gate allows it, then saves that note as a new copy
 under a new `<branch slug>.<YYYYMMDDTHHMMSSZ>.txt` name (with `-<n>` on a clash). The newest copy
@@ -1664,8 +1666,8 @@ path: the terminal bullets route that copy, and every later one, after all (with
 terminal, the copy stays not sent), unless the session is supervised, and the decision stays
 listed. Every other session routes as the bullets say.
 
-- Exactly one qualifying terminal (not for a supervised session): send the copy Step 3 saved in
-  this turn (in a later turn, run Steps 1, 2, 4 and 3 again first, Step 3's "One saved copy per
+- Exactly one qualifying terminal (not for a supervised session): send the newest copy Step 3 saved in
+  this turn, after "The pairing check" (in a later turn, run Steps 1, 2, 4 and 3 again first, Step 3's "One saved copy per
   run"), once, with the CLI path the block printed in place of `<orca CLI>`, kept inside the quotes (no variable from that block survives to this call):
   `"<orca CLI>" terminal send --terminal <handle> --text "$(cat "<note path>")" --enter --wait-submit 20 --json`
   Report what the result says (`input_accepted`, and whether a turn was seen to start), not
@@ -1727,9 +1729,9 @@ listed. Every other session routes as the bullets say.
      The answer arrives in a later turn, so first run Steps 1, 2 and 4 again in the run order
      (Step 4 when its own gate allows it: safe to delete, or safe once I accept losing with those
      very losses accepted and the recheck matching them, or with a standing yes covering every
-     one, Step 2), then Step 3, which writes the note from this turn's results, saves it once as
-     a new copy and attempts to copy it to the clipboard (Step 3, "The note follows Step 4" and
-     "One saved copy per run"). Send that copy; `<note path>` is the `note saved:` path Step 3
+     one, Step 2), then Step 3, which writes the note from this turn's results, saves it as
+     a new copy (more than one when "The pairing check" fixes or rewrites it) and attempts to copy it to the clipboard (Step 3, "The note follows Step 4" and
+     "One saved copy per run"). Send the newest copy; `<note path>` is the last `note saved:` path Step 3
      printed in this turn. The receiver sees only the first line until it expands the
      message, so the first line must say what the message is:
 

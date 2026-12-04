@@ -489,6 +489,85 @@ GIT_ENV = {
 }
 
 
+class GithubRepoOfTest(unittest.TestCase):
+    def test_https_and_ssh_forms_with_or_without_dot_git(self):
+        for url in ("https://github.com/o/r", "https://github.com/o/r.git", "https://github.com/o/r/",
+                    "https://tok@github.com/o/r.git", "git@github.com:o/r", "git@github.com:o/r.git",
+                    "ssh://git@github.com/o/r.git", " https://github.com/o/r.git\n"):
+            with self.subTest(url=url):
+                self.assertEqual(release_plugins.github_repo_of(url), "o/r")
+
+    def test_other_hosts_paths_and_odd_urls_do_not_resolve(self):
+        for url in ("https://gitlab.com/o/r.git", "https://github.com/o", "https://github.com/o/r/x",
+                    "/local/path.git", "file:///x/o/r.git", "https://github.com.evil.com/o/r", ""):
+            with self.subTest(url=url):
+                self.assertIsNone(release_plugins.github_repo_of(url))
+
+    def test_dots_and_dashes_in_names_survive(self):
+        self.assertEqual(release_plugins.github_repo_of("git@github.com:my-org/a.b-c.git"), "my-org/a.b-c")
+
+
+class InputSymlinkTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name) / "root"
+        self.root.mkdir()
+        self.addCleanup(self._tmp.cleanup)
+        self.outside = Path(self._tmp.name) / "outside"
+        self.outside.mkdir()
+        make_tree(self.root)
+        fragment(self.root, "a.md", "bump: patch\ntext\n")
+
+    def test_a_clean_tree_has_no_problem(self):
+        self.assertEqual(release_plugins.input_symlink_problems(self.root), [])
+
+    def test_each_input_kind_is_checked(self):
+        def link(rel: str, target: Path):
+            path = self.root / rel
+            if path.is_dir() and not path.is_symlink():
+                import shutil
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            path.symlink_to(target)
+
+        cases = {
+            "plugins/dv/.claude-plugin/plugin.json": self.outside / "m.json",
+            "plugins/dv/skills/alpha/SKILL.md": self.outside / "s.md",
+            "plugins/dv/skills/director-mode/scripts/head_wait.py": self.outside / "h.py",
+            "README.md": self.outside / "r.md",
+            "docs/release-notes/unreleased/a.md": self.outside / "f.md",
+        }
+        for rel, target in cases.items():
+            target.write_text("x\n", encoding="utf-8")
+            with self.subTest(rel=rel):
+                saved = (self.root / rel).read_bytes()
+                link(rel, target)
+                problems = release_plugins.input_symlink_problems(self.root)
+                self.assertTrue(any(rel in p for p in problems), problems)
+                (self.root / rel).unlink()
+                (self.root / rel).write_bytes(saved)
+
+    def test_a_symlinked_directory_is_refused_and_not_listed_through(self):
+        import shutil
+        for rel in ("plugins/dv/skills/alpha", "plugins/dv/skills", "plugins", "docs/release-notes"):
+            with self.subTest(rel=rel):
+                backup = Path(self._tmp.name) / "backup"
+                shutil.rmtree(backup, ignore_errors=True)
+                shutil.move(self.root / rel, backup)
+                (self.root / rel).symlink_to(backup)
+                problems = release_plugins.input_symlink_problems(self.root)
+                self.assertTrue(problems, rel)
+                self.assertTrue(any(f"{rel.split('/')[-1]} is a symlink" in p for p in problems), problems)
+                (self.root / rel).unlink()
+                shutil.move(backup, self.root / rel)
+
+    def test_a_symlinked_plugin_directory_other_than_dv_is_refused(self):
+        (self.root / "plugins/other").symlink_to(self.outside)
+        problems = release_plugins.input_symlink_problems(self.root)
+        self.assertTrue(any("plugins/other: other is a symlink" in p for p in problems), problems)
+
+
 class RecoveryTextTest(unittest.TestCase):
     def test_the_checkout_path_is_shell_quoted(self):
         import shlex
@@ -517,9 +596,14 @@ class FakeGhRunner:
 
     def __init__(self):
         self.calls: list[list[str]] = []
+        # what `git remote get-url origin` says; the real origin is a local bare repo
+        self.origin_url = "https://github.com/o/r.git"
+        self.push_url = None  # None: same as origin_url
 
     def __call__(self, cmd, cwd=None):
         self.calls.append(list(cmd))
+        if cmd[:3] == ["git", "remote", "get-url"]:
+            return ((self.push_url or self.origin_url) if "--push" in cmd else self.origin_url) + "\n"
         if cmd[0] == "gh":
             if cmd[1:3] == ["pr", "create"]:
                 return "https://github.com/o/r/pull/1\n"
@@ -565,8 +649,10 @@ class PrepareTest(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
                               text=True).stdout
 
-    def prepare(self, *extra):
+    def prepare(self, *extra, origin_url=None):
         runner = FakeGhRunner()
+        if origin_url:
+            runner.origin_url = origin_url
         err = io.StringIO()
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -757,6 +843,51 @@ class PrepareTest(unittest.TestCase):
         changed = self.git(self.root, "diff", "--no-renames", "--name-status", "main..HEAD")
         self.assertIn("D\tdocs/release-notes/unreleased/VIL-7.md", changed)
         self.assertIn("A\tdocs/release-notes/dv--v0.86.1.md", changed)
+
+    def test_origin_that_is_not_the_repo_refuses_before_any_write(self):
+        for url in ("git@github.com:other/r.git", "https://github.com/o/other", "/some/local/bare.git",
+                    "https://gitlab.com/o/r.git"):
+            with self.subTest(origin=url):
+                before = self.state()
+                rc, _, err, runner = self.prepare(origin_url=url)
+                self.assertEqual(rc, 1)
+                self.assertIn("must be the same repository", err)
+                self.assertEqual(self.state(), before)
+                self.assertFalse(runner.pushed_or_opened())
+                self.assertFalse([c for c in runner.calls if c[:2] in (["git", "switch"], ["git", "commit"])])
+        # a dry run only notes it
+        rc, out, _, _ = self.prepare("--dry-run", origin_url="git@github.com:other/r.git")
+        self.assertEqual(rc, 0)
+        self.assertIn("note: a real run would refuse: origin is", out)
+
+    def test_a_push_url_that_is_not_the_repo_refuses_even_when_the_fetch_url_is(self):
+        runner = FakeGhRunner()
+        runner.push_url = "git@github.com:other/r.git"
+        problem = release_plugins.origin_problem(self.root, "o/r", runner)
+        self.assertIn("origin (push) is", problem)
+        self.assertIsNone(release_plugins.origin_problem(self.root, "o/r", FakeGhRunner()))
+
+    def test_origin_given_in_another_url_form_or_case_is_accepted(self):
+        rc, _, err, _ = self.prepare(origin_url="git@github.com:O/R.git")
+        self.assertEqual((rc, err), (0, ""), err)
+
+    def test_a_symlinked_manifest_of_another_plugin_refuses_before_read_plugins_opens_it(self):
+        other = self.root / "plugins/other/.claude-plugin"
+        other.mkdir(parents=True)
+        elsewhere = Path(self._tmp.name) / "elsewhere.json"
+        elsewhere.write_text('{"name": "other", "version": "1.0.0"}', encoding="utf-8")
+        (other / "plugin.json").symlink_to(elsewhere)
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "symlinked manifest")
+        self.git(self.root, "push", "-q", "origin", "main")
+        before = self.state()
+        with mock.patch.object(release_plugins, "read_plugins",
+                               side_effect=AssertionError("opened a manifest")) as rp:
+            rc, _, err, runner = self.prepare("--dry-run")
+            self.assertEqual(rc, 1)
+            rp.assert_not_called()
+        self.assertIn("plugins/other/.claude-plugin/plugin.json: plugin.json is a symlink", err)
+        self.assertEqual(self.state(), before)
 
     def test_a_failed_pr_create_after_the_push_says_how_to_recover(self):
         class Failing(FakeGhRunner):

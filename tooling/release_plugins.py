@@ -54,23 +54,33 @@ Stdlib only; needs `git` and an authenticated `gh` (GH_TOKEN in Actions).
 `prepare` (VIL-1462) makes the release PR for dv. Feature PRs carry a fragment,
 `docs/release-notes/unreleased/<name>.md`, whose first line is `bump: patch`,
 `bump: minor` or `bump: major` and whose remaining lines are the notes text.
-`prepare` reads every fragment, takes the higher of main's plugin.json version
-and dv's highest release (published or draft) as the base, raises it by the
+`prepare` reads every fragment, takes the higher of the checkout's plugin.json
+version (origin's main in a real run) and dv's highest release (published or
+draft) as the base, raises it by the
 largest bump, writes the new version to every place a bump changes (plugin.json,
 each skill's `metadata.version`, the `VERSION` of the three director-mode
 scripts, the dv row of README.md's plugin table), joins the fragments into
 `docs/release-notes/dv--v<next>.md`, deletes them, commits that on the branch
-`release/dv-v<next>`, pushes it and opens the PR with `gh pr create`. The
-preflight checks run before the first write: it refuses, changing nothing, when
-no fragment exists, when a PR from a `release/dv-v*` branch is open, when a
-planned path is a symlink, when a version place does not read the current
-version exactly once, or (in a real run) when the checkout is not clean, HEAD is
-not origin's main, or the branch name is taken. One check runs later: before it
-commits, it compares the staged diff with the planned files. A failure there
-comes after the local branch, the writes and the deletes, so it leaves those
-changes on the new local branch with nothing pushed. `--dry-run` prints the
-version and the files it would change and writes nothing. Run it from a checkout
-of origin's main:
+`release/dv-v<next>`, pushes it and opens the PR with `gh pr create`.
+
+Preflight, before the first write. It refuses, changing nothing, when: a symlink
+sits on any input it reads or acts on (checked first, before any file is opened:
+every entry under plugins/ and its manifest, dv's skills, the three scripts,
+README.md, the release-notes directory, the fragments); a fragment is bad or none
+exists; a PR from a `release/dv-v*` branch is open; a version place does not read
+the current version exactly once; or the notes file already exists. A real run
+also refuses when the working tree is not clean, HEAD is not origin's main,
+`release/dv-v<next>` already exists locally or on origin, or origin's fetch or
+push URL is not a github.com URL for `--repo` (the branch is pushed to origin and
+the PR is opened in `--repo`); `--dry-run` prints those four as notes instead.
+
+One check runs later: before it commits, it compares the staged diff (renames
+off) with the planned files. A failure there comes after the local branch, the
+writes and the deletes, so it leaves those changes on the new local branch with
+nothing pushed. A failure after the push (a failed `gh pr create`) leaves the
+branch on origin and prints the command to open the PR. `--dry-run` prints the
+version and the files it would change and writes nothing. Run it from a
+checkout of origin's main:
 
     python3 tooling/release_plugins.py prepare [--dry-run] [--repo OWNER/NAME] [--root DIR]
 """
@@ -345,6 +355,70 @@ def symlink_problem(root: Path, rel: str) -> str | None:
     return None
 
 
+def input_symlink_problems(root: Path, plugin: str = RELEASE_PLUGIN) -> list[str]:
+    """Symlink problems on every input prepare reads or acts on, found without reading a file.
+
+    Checked: plugins/ and every entry under it, each plugin's `.claude-plugin/plugin.json`,
+    the release plugin's skills/ directory, each skill directory and its SKILL.md, the three
+    director-mode scripts, README.md, and the release-notes directory with its `unreleased/`
+    fragments directory and each fragment. It lists directories but opens no file, so
+    `read_plugins` and the rewrite never follow a symlink.
+    """
+    rels: list[str] = ["plugins"]
+    plugins_root = root / "plugins"
+    if not plugins_root.is_symlink() and plugins_root.is_dir():
+        for entry in sorted(plugins_root.iterdir()):
+            rels += [f"plugins/{entry.name}", f"plugins/{entry.name}/.claude-plugin/plugin.json"]
+    skills_rel = f"plugins/{plugin}/skills"
+    rels.append(skills_rel)
+    skills_root = root / skills_rel
+    if not skills_root.is_symlink() and skills_root.is_dir():
+        for entry in sorted(skills_root.iterdir()):
+            rels += [f"{skills_rel}/{entry.name}", f"{skills_rel}/{entry.name}/SKILL.md"]
+    rels += [f"{skills_rel}/director-mode/scripts/{name}"
+             for name in ("head_wait.py", "head_request_check.py", "owner_start_check.py")]
+    rels += ["README.md", NOTES_DIR, FRAGMENTS_DIR]
+    fragments_root = root / FRAGMENTS_DIR
+    if not symlink_problem(root, FRAGMENTS_DIR) and fragments_root.is_dir():
+        rels += [f"{FRAGMENTS_DIR}/{entry.name}" for entry in sorted(fragments_root.glob("*.md"))]
+    seen: set[str] = set()
+    problems = []
+    for rel in rels:
+        problem = symlink_problem(root, rel)
+        if problem and problem not in seen:
+            seen.add(problem)
+            problems.append(problem)
+    return problems
+
+
+GITHUB_REMOTE_RE = re.compile(
+    r"(?:https://(?:[^@/]+@)?github\.com/|ssh://git@github\.com/|git@github\.com:)"
+    r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?"
+)
+
+
+def github_repo_of(url: str) -> str | None:
+    """OWNER/NAME of a github.com remote URL (https or ssh form, with or without .git)."""
+    m = GITHUB_REMOTE_RE.fullmatch(url.strip())
+    return f"{m[1]}/{m[2]}" if m else None
+
+
+def origin_problem(root: Path, repo: str, runner: Callable[..., str] = run) -> str | None:
+    """Why `origin` can't be taken for `repo`, or None.
+
+    The branch is pushed to origin and the PR is opened in `repo`, so both URLs of
+    origin (fetch and push) must resolve to `repo`; GitHub names compare without case.
+    """
+    for flags in ([], ["--push"]):
+        url = runner(["git", "remote", "get-url", *flags, "origin"], cwd=root).strip()
+        found = github_repo_of(url)
+        if found is None or found.lower() != repo.lower():
+            return (f"origin{' (push)' if flags else ''} is {url!r}, which is not a github.com "
+                    f"URL for {repo}; the branch is pushed to origin and the PR is opened in "
+                    f"{repo}, so they must be the same repository")
+    return None
+
+
 @dataclass(frozen=True)
 class Fragment:
     name: str  # file name under docs/release-notes/unreleased/
@@ -357,7 +431,8 @@ def read_fragments(root: Path) -> list[Fragment]:
 
     Each file's first line is `bump: patch|minor|major`; the rest is the notes
     text, which must not be blank. Every bad fragment is named in one
-    ReleaseError. No directory, or no `.md` file in it, gives [].
+    ReleaseError, as does a symlink on the directory or a fragment. No directory,
+    or no `.md` file in it, gives [].
     """
     directory = root / FRAGMENTS_DIR
     fragments: list[Fragment] = []
@@ -574,13 +649,16 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
     """Read everything, change nothing.
 
     Returns (prepared, problems, checkout_problems). `problems` hold in any mode;
-    `checkout_problems` (dirty tree, HEAD not at origin's main, branch name taken)
-    stop a real run but only get printed by --dry-run. prepared is None when a
+    `checkout_problems` (dirty tree, HEAD not at origin's main, origin not the
+    `--repo` repository, branch name taken) stop a real run but only get printed by --dry-run. prepared is None when a
     problem leaves the version unknown. `runner` covers the git calls; the GitHub
     reads (fetch_releases, open_release_prs) call `run` directly.
     """
     problems: list[str] = []
     checkout: list[str] = []
+    link_problems = input_symlink_problems(root)
+    if link_problems:  # before any read that could follow a symlink
+        return None, link_problems, checkout
     try:
         plugin = next((p for p in read_plugins(root) if p.name == RELEASE_PLUGIN), None)
     except ReleaseError as exc:
@@ -619,6 +697,9 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
             f"({remote_main[0][:12] if remote_main else 'unreadable'}); "
             "run it from a checkout of origin's main"
         )
+    mismatch = origin_problem(root, repo, runner)
+    if mismatch:
+        checkout.append(mismatch)
     if runner(["git", "branch", "--list", branch], cwd=root).strip():
         checkout.append(f"local branch {branch} already exists")
     if runner(["git", "ls-remote", "--heads", "origin", branch], cwd=root).strip():

@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.81.0"
+  version: "0.82.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -2141,20 +2141,24 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   rechecked with the ListAgents test under "Merge and clean up" at each seam and whenever I say I
   closed the session), first read the worktree's latest closeout note (below). When its Worktree
   line passes check 1's verdict rule under "End a finished worktree session" (it starts
-  `Worktree: safe to delete,`, or `Worktree: safe once you accept losing:` with every listed loss
-  covered by a standing yes of mine that passes check 1's reading in this turn; that reading
+  `Worktree: safe to delete,`, or `Worktree: safe once you accept losing:` with check 1's
+  standing-yes pairing, run on that note, ending `RESULT: all covered`, and the yes of each
+  `Standing yes for` line on its `COVERED` lines passing check 1's reading in this turn; that reading
   re-reads the yes in its source and judges it there by Where, What and its conditions, not by
   the note's quote of it, and the session's end that its `Standing yes for` line may name as
   still to be met has now come), run "The closeout recheck" there against that
   note, since the worktree may have changed after the note was saved. When that passes too,
   remove the worktree and its branch by the global removal procedure named there, run from the
   main checkout; that procedure's checks then decide what is removed. Otherwise
-  (`NOT safe to delete`, `not confirmed safe`, a loss no standing yes covers, a covering yes that
+  (`NOT safe to delete`, `not confirmed safe`, a pairing whose output ends any other way than
+  `RESULT: all covered`, no `RESULT:` line included, a covering yes that
   fails that reading in its source, its quoted words gone or changed there included, no note you
   can read, or a recheck that differs or can't run), keep the worktree and its branch, remove
   nothing, and tell me as a
   highlight: the worktree folder, the note's path and its Worktree line word for word (the
-  verdict and its reason), or that there is no note, and what the recheck found when it failed.
+  verdict and its reason), or that there is no note, the losses on the pairing's `UNCOVERED`
+  lines or its cannot-run reason when the pairing failed, and what the recheck found when it
+  failed.
   When there is no note, first run "A stand-in closeout for a session that ended with no note"
   (below), and tell me in its highlight.
   The note can keep a worktree; it never permits a removal. You never signal or stop a session's
@@ -2452,8 +2456,15 @@ carries no session id or more than one, ends nothing.
 1. **The note.** Its closeout note reached you, and the header names this worktree's path. Its
    Worktree verdict is `safe to delete`, or `safe once you accept losing: …` with every listed
    loss covered by a standing yes of mine that you judge in its own source by `dv:closeout`'s
-   rule ("A standing yes for the losses"), not by the note's quote of it. For each covering
-   `Standing yes for` line, read in this turn the source file the line names (for this project's
+   rule ("A standing yes for the losses"), not by the note's quote of it. For a
+   `safe once you accept losing: …` verdict, pair each listed loss with its `Standing yes for`
+   line by running "The standing-yes pairing" (below) on the note's saved copy, not by reading
+   the note's lines yourself. The pairing passes only when its last
+   line is `RESULT: all covered`; any other output, no `RESULT:` line included, fails the check,
+   and what you tell me names the losses on its `UNCOVERED` lines or the reason its
+   `RESULT: cannot run (<reason>)` line gives. For each covering `Standing yes for` line, the
+   line a `COVERED` line of its output names, read in this turn the source file the line names
+   (for this project's
    `AGENTS.md` or `CLAUDE.md`, the copy Where names, whatever path the line gives), find the
    line's quoted words there word for word (a line break and the indentation after it count as
    one space), and read the whole passage they belong to, its paragraph or list item, and the
@@ -2563,6 +2574,38 @@ carries no session id or more than one, ends nothing.
    up") it allows none, and both parts still run: ListAgents lists neither the session that
    sent the note or handed you the PR nor any peer named for the worktree as above, and the
    scan, run with an empty `<claude pid>`, prints `RESULT: pass`.
+
+**The standing-yes pairing.** Check 1 pairs each loss on the note's Worktree line with that
+loss's `Standing yes for` line by this script, for a `safe once you accept losing: …` verdict
+(a `safe to delete` verdict lists no loss, and the script can't pair it). Why: on 2026-12-02 a Director read a note with a
+grep that showed two lines after its Worktree line, missed the `Standing yes for` line below
+them, and asked me for a yes I had already given. Run it from the main checkout, with
+`<note path>` the note's saved copy: the file on its `Saved at:` line, or the worktree's latest
+closeout note ("Take closeout notes"). Write the path on its own line as it is, with no quotes or
+escapes; if it has a line break in it, don't run the block: the pairing can't run, which fails
+check 1.
+
+```bash
+IFS= read -r N <<'VALUES'
+<note path>
+VALUES
+python3 -I "<this skill's directory>/scripts/standing_yes_pairs.py" "$N"
+```
+
+It reads only that file and changes nothing. It finds each loss on the Worktree line by its
+shape in `dv:closeout`'s Step 1 output (a build-output line whole, and the reflog-only commits as
+`reflog-only commits: <n> commit(s); list id <id>`, whose list of commits after the list id it
+doesn't parse), and pairs a `Standing yes for` line, wherever it is in the note, starting at a
+line's first character, with a loss only when the line names that loss word for word, so a line
+whose count, fingerprint, kinds hash or list id differs pairs with none. For each loss it prints `COVERED <loss>: <line>` or
+`UNCOVERED <loss>`, then one `RESULT:` line: `RESULT: all covered` (exit 0) when the Worktree
+line lists at least one loss and each has exactly one line; `RESULT: uncovered: <the losses>`
+(exit 1); or, with nothing before it, `RESULT: cannot run (<reason>)` (exit 2), the reason
+naming the case: no `Worktree:` line or more than one, a verdict other than
+`safe once you accept losing:`, a Worktree line it can't read as losses of the shapes it knows,
+no loss, a `Standing yes for` line that names no loss on the Worktree line, two lines for one
+loss, or a note it can't read. It only pairs: whether a `COVERED` line's yes covers its loss is
+check 1's reading of that yes in its source.
 
 **The worktree process scan.** Run it from the main checkout, never from a shell whose directory
 is in the worktree: that shell would count as another process. `<worktree path>` is the path the

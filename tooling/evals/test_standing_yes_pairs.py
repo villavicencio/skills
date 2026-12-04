@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Runs dv:director-mode's standing_yes_pairs.py on closeout notes written to a temp folder.
+"""Runs the dv plugin's scripts/standing_yes_pairs.py on closeout notes written to a temp folder.
 
-Each note is shaped like a real dv:closeout note (Step 3's format): a CLOSEOUT NOTE header, a
-Session line, one Worktree line, the Not checked line, `Standing yes for` lines and the note's
-other headings. The script runs as check 1 runs it, `python3 -I standing_yes_pairs.py <note>`, in
-a subprocess.
+dv:director-mode runs the script as check 1, and dv:closeout runs it on its own saved note before
+it sends it (Step 3, "The pairing check"). Each note is shaped like a real dv:closeout note
+(Step 3's format): a CLOSEOUT NOTE header, a Session line, one Worktree line, the Not checked
+line, `Standing yes for` lines and the note's other headings. The script runs as both skills run
+it, `python3 -I standing_yes_pairs.py <note>`, in a subprocess.
 
 Checked (each name below is printed with ok or FAIL):
   - every loss covered: two build-output losses (one is the real-shaped line closeout's Step 2
@@ -33,14 +34,32 @@ Checked (each name below is printed with ok or FAIL):
   - the script's build-output names are closeout's Step 1 BOL list, a line made with closeout's
     own awk printf format parses as one loss, and closeout's Step 1 still prints
     `<n> commit(s); list id <id>` for the reflog-only commits
+  - notes built from the failing lines of real closeout notes (one as a ticket comment quotes
+    it) each end `RESULT: cannot run (<reason>)`:
+    a reflog-only loss paraphrased (`1 commit,` for `1 commit(s);`), the reflog-only commits'
+    list in parentheses after the list id, and `Standing yes for` lines that name each
+    build-output loss by its directory name alone
+  - notes built from closeout's Step 3 template as its SKILL.md writes it, read from the file at
+    run time (the note template's Worktree and `Standing yes for` lines, and the forms under "The
+    losses on the Worktree line"), each print `RESULT: all covered`: build-output losses only,
+    the reflog-only commits with their full list, and the reflog-only commits in the first-50
+    form
 
 Stdlib only, no network.
 
-    python3 tooling/evals/test_standing_yes_pairs.py [path/to/standing_yes_pairs.py]
+    python3 tooling/evals/test_standing_yes_pairs.py [path/to/standing_yes_pairs.py] [--closeout path/to/SKILL.md]
+
+The script defaults to plugins/dv/scripts/standing_yes_pairs.py and closeout's SKILL.md to
+plugins/dv/skills/closeout/SKILL.md. `--closeout` points the checks that read closeout's text
+(the template notes among them) at another copy, such as one from an older commit:
+
+    git show <commit>:plugins/dv/skills/closeout/SKILL.md > <file>
+    python3 tooling/evals/test_standing_yes_pairs.py --closeout <file>
 """
 
 from __future__ import annotations
 
+import argparse
 import atexit
 import importlib.util
 import re
@@ -51,9 +70,14 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = Path(sys.argv[1]) if len(sys.argv) > 1 else \
-    REPO_ROOT / "plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py"
-CLOSEOUT = REPO_ROOT / "plugins/dv/skills/closeout/SKILL.md"
+_ap = argparse.ArgumentParser(description="Checks the dv plugin's standing_yes_pairs.py.")
+_ap.add_argument("script", nargs="?", type=Path,
+                 default=REPO_ROOT / "plugins/dv/scripts/standing_yes_pairs.py")
+_ap.add_argument("--closeout", type=Path, default=REPO_ROOT / "plugins/dv/skills/closeout/SKILL.md",
+                 help="the closeout SKILL.md whose text the checks read")
+_args = _ap.parse_args()
+SCRIPT = _args.script
+CLOSEOUT = _args.closeout
 
 failures: list = []
 
@@ -319,6 +343,167 @@ expect_all_covered("a line made with closeout's awk printf format parses as one 
                    note(wt(made), [yes(made)]), [made])
 check("closeout's Step 1 prints `<n> commit(s); list id <id>` for the reflog-only commits",
       'echo "$NO commit(s); list id $(' in closeout, "not found in closeout's Step 1")
+
+# --- real notes the script could not pair ----------------------------------------------------
+# Only the lines the script reads are kept: each note's Worktree line and its `Standing yes for`
+# lines, the latter cut after the loss each names. The rest of each note comes from note().
+
+# The session-messaging closeout's reflog-only loss, as the ticket's comment quotes that note
+# (saved in another repo's closeouts/): `1 commit,` for Step 1's `1 commit(s);`.
+PARAPHRASED = "reflog-only commits: 1 commit, list id 1be30328ac28 (…)"
+expect_cannot_run("real note: a paraphrased reflog-only loss (`1 commit,` for `1 commit(s);`)",
+                  note(wt(f"{VENV}; {PARAPHRASED}"),
+                       [yes(VENV), yes("reflog-only commits: 1 commit, list id 1be30328ac28")]),
+                  SHAPE + ", at: reflog-only commits: 1 commit, list id 1be30328ac28")
+
+# The interdiff-cap closeout wrote Step 1's count and list id, then its three commits in
+# parentheses. This is the same shape from the skills note
+# feat%2Fvil-1201-fact-checks-without-running.20261128T203703Z.txt, its reflog-only loss word for
+# word, beside build-output lines in today's form so that only the parentheses differ.
+PARENTHESIZED = ("reflog-only commits: 3 commit(s); list id 70d51876bac1 (013aeb4 Merge "
+                 "remote-tracking branch 'origin/main' into feat/vil-1201-fact-checks-without-"
+                 "running; 50cebdd fix(ticket): make what a session runs the shared rules' "
+                 "exception to format precedence; caabf2a feat(groom,ticket): check a fact stated "
+                 "as a command without running it; dv 0.43.0)")
+expect_cannot_run("real note: the reflog-only commits' list in parentheses after the list id",
+                  note(wt(f"{VENV}; {PYC}; {PARENTHESIZED}"),
+                       [yes(VENV), yes(PYC),
+                        yes("reflog-only commits: 3 commit(s); list id 70d51876bac1")]),
+                  SHAPE + ", after the reflog-only commits' list id:  (013aeb4 Merge")
+
+# The effort-pick closeout, feat%2Fvil-1420-director-picks-manager-effort.20261204T120911Z.txt:
+# its Worktree line word for word, and its two `Standing yes for` lines, which name each loss by
+# its directory name alone. The Director's run on that note reported line 5, as here.
+EFFORT_PICK = wt(
+    ".venv/ (any depth): 842 entries in 1 directory: 0 same as the main checkout, 842 only here, "
+    "0 different, 0 not examined; fingerprint 9e676b8e6838; kinds hash 011c40dedeb2; "
+    "__pycache__/ (any depth): 1 entry in 1 directory: 0 same as the main checkout, 1 only here, "
+    "0 different, 0 not examined; fingerprint 28e6fa94b405; kinds hash 1f88b355429d; "
+    "reflog-only commits: none")
+expect_cannot_run("real note: `Standing yes for` lines naming each loss by its directory name alone",
+                  note(EFFORT_PICK, ['Standing yes for .venv/ (any depth): "…" (the rest cut)',
+                                     'Standing yes for __pycache__/ (any depth): "…" (the rest cut)']),
+                  NOT_ON + "5: Standing yes for .venv/ (any depth): ")
+
+# --- notes built from closeout's Step 3 template ---------------------------------------------
+# Read from closeout's SKILL.md at run time, never copied: the note template (the first fenced
+# block under "### Step 3"), its Worktree line's `safe once you accept losing: <losses>` and its
+# `Standing yes for <...>: ...` line, and the forms of <losses> (the fenced block under "The
+# losses on the Worktree line"). The test fills each form's placeholders with Step 1-shaped
+# values; how a yes line names a loss (a build-output line whole, the reflog-only commits with
+# the rest of the losses after them) is closeout's rule, which the script then checks.
+
+
+class TemplateError(Exception):
+    pass
+
+
+def step3_text(md: str) -> str:
+    m = re.search(r"^### Step 3\b.*?$(.*?)^### ", md, re.S | re.M)
+    if not m:
+        raise TemplateError("no '### Step 3' section")
+    return m.group(1)
+
+
+def fenced_after(text: str, start: int) -> list:
+    m = re.compile(r"^```[^\n]*\n(.*?)^```[ \t]*$", re.S | re.M).search(text, start)
+    if not m:
+        raise TemplateError("no fenced block after offset %d" % start)
+    return m.group(1).split("\n")[:-1]
+
+
+def top_level_split(text: str, sep: str) -> list:
+    parts, depth, cur, i = [], 0, "", 0
+    while i < len(text):
+        if depth == 0 and text.startswith(sep, i):
+            parts.append(cur)
+            cur, i = "", i + len(sep)
+            continue
+        depth += {"<": 1, ">": -1}.get(text[i], 0)
+        cur += text[i]
+        i += 1
+    return parts + [cur]
+
+
+def template_note(losses_form: str, fill: dict) -> tuple:
+    """The note Step 3's template gives for one form of <losses>, and the losses the script
+    should print for it, in order."""
+    step3 = step3_text(closeout)
+    tpl = fenced_after(step3, 0)
+    wt_line = [x for x in tpl if x.startswith("Worktree: ")]
+    yes_line = [x for x in tpl if x.startswith("Standing yes for ")]
+    if len(wt_line) != 1 or len(yes_line) != 1:
+        raise TemplateError("the note template has %d Worktree and %d Standing yes for lines"
+                            % (len(wt_line), len(yes_line)))
+    m = re.fullmatch(r"(Worktree: )<(.*)>(, by these checks)", wt_line[0])
+    if not m:
+        raise TemplateError("the template's Worktree line is not `Worktree: <...>, by these checks`")
+    safe = [a for a in top_level_split(m.group(2), " | ")
+            if a.startswith("safe once you accept losing: ")]
+    if safe != ["safe once you accept losing: <losses>"]:
+        raise TemplateError("the template's verdict is not `safe once you accept losing: <losses>`: %r"
+                            % safe)
+    y = re.fullmatch(r"(Standing yes for )<[^<>]*>(: .*)", yes_line[0])
+    if not y:
+        raise TemplateError("the template's yes line is not `Standing yes for <...>: ...`")
+    heading = step3.find("**The losses on the Worktree line.**")
+    if heading < 0:
+        raise TemplateError("Step 3 has no 'The losses on the Worktree line' paragraph")
+    forms = [x for x in fenced_after(step3, heading) if losses_form(x)]
+    if len(forms) != 1:
+        raise TemplateError("%d forms of <losses> fit this case, not 1" % len(forms))
+    losses = forms[0]
+    builds = list(fill.pop("<build-output line>"))
+    names = []  # each loss as a yes line names it, in the Worktree line's order
+    while "<build-output line>" in losses:
+        if not builds:
+            raise TemplateError("the form names more build-output lines than the test fills")
+        names.append(builds.pop(0))
+        losses = losses.replace("<build-output line>", names[-1], 1)
+    for k, v in fill.items():
+        losses = losses.replace(k, v)
+    left = re.findall(r"<[^<>]*>", losses)
+    if left:
+        raise TemplateError("placeholders left unfilled in the form: %r" % left)
+    expected = list(names)
+    r = REFLOG_FILLED.search(losses)
+    if r:
+        names.append(losses[r.start():])
+        expected.append(r.group(0))
+    body = []
+    for x in tpl:
+        if x == wt_line[0]:
+            body.append(m.group(1) + "safe once you accept losing: " + losses + m.group(3))
+        elif x == yes_line[0]:
+            body += [y.group(1) + n + y.group(2) for n in names]
+        else:
+            body.append(x)
+    return "\n".join(body) + "\n", expected
+
+
+REFLOG_FILLED = re.compile(r"reflog-only commits: [1-9][0-9]* commit\(s\); list id [0-9a-f]{12}")
+FIFTY = "; ".join(f"{i:07x} commit number {i}" for i in range(0x1000000, 0x1000000 + 50))
+TEMPLATE_CASES = [
+    ("build-output losses only",
+     lambda x: "reflog-only" not in x,
+     {"<build-output line>": [VENV, PYC]}),
+    ("the reflog-only commits with their full list",
+     lambda x: "<the commits as listed>" in x,
+     {"<build-output line>": [VENV], "<n>": "2", "<12 hex>": "5f8cc1ecbd9a",
+      "<the commits as listed>": REFLOG_LIST}),
+    ("the reflog-only commits in the first-50 form",
+     lambda x: "<the first 50 as listed>" in x,
+     {"<build-output line>": [VENV], "<n>": "60", "<12 hex>": "5f8cc1ecbd9a",
+      "<the first 50 as listed>": FIFTY}),
+]
+for what, form, fill in TEMPLATE_CASES:
+    name = f"closeout's Step 3 template, {what}: RESULT: all covered"
+    try:
+        text, expected = template_note(form, dict(fill))
+    except TemplateError as e:
+        check(name, False, f"{CLOSEOUT}: {e}")
+        continue
+    expect_all_covered(name, text, expected)
 
 print()
 if failures:

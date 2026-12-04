@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """dv:director-mode, "End a finished worktree session", check 1 ("The note"): pairs each loss on a
-dv:closeout note's `Worktree:` line with that loss's `Standing yes for <loss>:` line.
+dv:closeout note's `Worktree:` line with that loss's `Standing yes for <loss>:` line. dv:closeout
+runs it too, on its own saved note before it sends it (Step 3, "The pairing check"). It lives in
+the dv plugin's shared `scripts/` folder, plugins/dv/scripts/standing_yes_pairs.py, and each skill
+calls it as `<base directory>/../../scripts/standing_yes_pairs.py`.
 
     python3 -I standing_yes_pairs.py <note file>
 
@@ -15,7 +18,8 @@ Step 3's note format):
 
 <losses> is one or more build-output losses, optionally followed by the reflog-only commits, or
 the reflog-only commits alone, each two joined by one of `; `, ` / `, ` | `, `, and `, ` and `
-or `, ` (closeout's format doesn't fix the join, and notes use each of these). The script finds
+or `, ` (closeout's format joins them by `; ` since dv 0.85.0; notes written before it use each
+of these). The script finds
 each loss by its shape, never by splitting on a separator (a build-output line holds `;` itself):
 
   build output    Step 1's build-output line, whole and word for word as its awk printf writes

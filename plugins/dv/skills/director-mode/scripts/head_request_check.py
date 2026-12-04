@@ -102,7 +102,7 @@ import subprocess
 import sys
 import time
 
-VERSION = "0.84.0"
+VERSION = "0.85.0"
 ORCA = "orca"              # used when ORCA_CLI_COMMAND is unset or empty
 CALL_TIMEOUT_S = 60
 RUN_BUDGET_S = 540        # every call starts and ends inside this, so 10 minutes covers a run

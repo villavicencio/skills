@@ -76,6 +76,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -431,15 +432,22 @@ def release_notes_text(plugin: str, version: str, base: str, bump: str,
     )
 
 
-def _metadata_span(text: str) -> tuple[int, int] | None:
-    """Offsets of the `metadata:` mapping's indented lines in a SKILL.md's frontmatter."""
+def _metadata_span(text: str) -> tuple[int, int, str] | None:
+    """(start, end, child indent) of the `metadata:` mapping in a SKILL.md's frontmatter.
+
+    The indent is that of the mapping's first key, so a version key nested deeper
+    (`metadata.compat.version`) is not taken for `metadata.version`.
+    """
     front = re.match(r"---[ \t]*\r?\n(.*?\n)---[ \t]*(?:\r?\n|$)", text, re.DOTALL)
     if not front:
         return None
     meta = re.search(r"^metadata:[ \t]*\r?\n((?:[ \t]+[^\n]*\n|[ \t]*\r?\n)*)", front[1], re.MULTILINE)
     if not meta:
         return None
-    return front.start(1) + meta.start(1), front.start(1) + meta.end(1)
+    first_key = re.search(r"^([ \t]+)\S", meta[1], re.MULTILINE)
+    if not first_key:
+        return None
+    return front.start(1) + meta.start(1), front.start(1) + meta.end(1), first_key[1]
 
 
 def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, str]:
@@ -458,7 +466,7 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
     out: dict[str, str] = {}
 
     def sub_once(rel: str, pattern: str, what: str,
-                 span_of: Callable[[str], tuple[int, int] | None] | None = None) -> None:
+                 span_of: Callable[[str], tuple[int, int, str] | None] | None = None) -> None:
         link_problem = symlink_problem(root, rel)
         if link_problem:
             problems.append(link_problem)
@@ -470,13 +478,13 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
         except (OSError, ValueError) as exc:
             problems.append(f"{rel}: cannot read ({exc})")
             return
-        span = span_of(text) if span_of else (0, len(text))
+        span = span_of(text) if span_of else (0, len(text), "")
         if span is None:
             problems.append(f"{rel}: cannot find where {what} lives (no frontmatter `metadata:` mapping)")
             return
-        lo, hi = span
+        lo, hi, indent = span
         region = text[lo:hi]
-        matches = list(re.finditer(pattern, region, re.MULTILINE))
+        matches = list(re.finditer(pattern.replace("@INDENT@", re.escape(indent)), region, re.MULTILINE))
         if len(matches) != 1:
             problems.append(f"{rel}: expected {what} to read {old} once, found {len(matches)}")
             return
@@ -491,7 +499,7 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
         problems.append(f"plugins/{plugin}/skills/ has no SKILL.md")
     for skill in skill_files:
         sub_once(skill.relative_to(root).as_posix(),
-                 rf'^([ \t]+version:[ \t]*["\']?)({esc})(["\']?[ \t]*){eol}',
+                 rf'^(@INDENT@version:[ \t]*["\']?)({esc})(["\']?[ \t]*){eol}',
                  "metadata.version", span_of=_metadata_span)
     for script in ("head_wait.py", "head_request_check.py", "owner_start_check.py"):
         sub_once(f"plugins/{plugin}/skills/director-mode/scripts/{script}",
@@ -512,6 +520,16 @@ def open_release_prs(repo: str) -> list[tuple[int, str]]:
     ])
     prs = [json.loads(line) for line in out.splitlines() if line.strip()]
     return [(pr["number"], pr["head"]) for pr in prs if pr["head"].startswith(RELEASE_BRANCH_PREFIX)]
+
+
+def recovery_text(root: Path, repo: str, branch: str) -> str:
+    """What to run when the branch is pushed but `gh pr create` failed. Shell-safe as printed."""
+    return (
+        f"prepare pushed {branch} but did not open the PR. Open it with "
+        f"`cd {shlex.quote(str(root))} && gh pr create --repo {repo} --base main "
+        f"--head {branch} --fill` (the commit message carries the planned PR body). "
+        f"A new prepare run refuses while {branch} exists on origin."
+    )
 
 
 @dataclass(frozen=True)
@@ -639,7 +657,8 @@ def apply_prepared(root: Path, repo: str, p: Prepared, runner: Callable[..., str
             f"nothing was pushed. The branch {p.branch} holds the changes."
         ])
     title = f"Release {RELEASE_PLUGIN} v{p.version}"
-    runner(["git", "commit", "-q", "-m", title], cwd=root)
+    # the body goes in the commit message too, so `gh pr create --fill` can rebuild the PR
+    runner(["git", "commit", "-q", "-m", f"{title}\n\n{pr_body(p, RELEASE_PLUGIN)}"], cwd=root)
     runner(["git", "push", "-u", "origin", p.branch], cwd=root)
     return runner([
         "gh", "pr", "create", "--repo", repo, "--base", "main", "--head", p.branch,
@@ -702,13 +721,11 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
         if not started:
             print("prepare changed nothing.", file=sys.stderr)
         elif exc.cmd[:3] == ["gh", "pr", "create"] and prepared is not None:
-            print(f"prepare pushed {prepared.branch} but did not open the PR. Open it with "
-                  f"`gh pr create --repo {repo} --base main --head {prepared.branch} --fill`. "
-                  f"A new prepare run refuses while {prepared.branch} exists on origin.",
-                  file=sys.stderr)
+            print(recovery_text(root, repo, prepared.branch), file=sys.stderr)
         else:
-            print(f"prepare stopped partway; check `git -C {root} status` and "
-                  f"`git -C {root} branch` before running it again.", file=sys.stderr)
+            print(f"prepare stopped partway; check `git -C {shlex.quote(str(root))} status` and "
+                  f"`git -C {shlex.quote(str(root))} branch` before running it again.",
+                  file=sys.stderr)
         return 1
 
 

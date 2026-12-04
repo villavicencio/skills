@@ -414,6 +414,21 @@ class RewriteVersionsTest(unittest.TestCase):
         self.assertIn("plugins/dv/skills/beta/SKILL.md: expected metadata.version to read 0.86.0 once, found 0",
                       str(cm.exception))
 
+    def test_a_version_nested_deeper_under_metadata_is_not_taken_for_metadata_version(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\nmetadata:\n  author: x\n  version: "0.85.0"\n  compat:\n'
+              '    version: "0.86.0"\n---\n\nBody.\n')
+        with self.assertRaises(ReleaseError) as cm:
+            rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn("beta/SKILL.md: expected metadata.version to read 0.86.0 once, found 0",
+                      str(cm.exception))
+
+    def test_a_four_space_metadata_mapping_is_read_by_its_own_indent(self):
+        write(self.root, "plugins/dv/skills/beta/SKILL.md",
+              '---\nname: beta\nmetadata:\n    author: x\n    version: "0.86.0"\n---\n')
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertIn('    version: "0.87.0"', out["plugins/dv/skills/beta/SKILL.md"])
+
     def test_the_version_under_metadata_changes_when_another_mapping_has_a_version_too(self):
         write(self.root, "plugins/dv/skills/beta/SKILL.md",
               '---\nname: beta\ncompat:\n  version: "0.86.0"\nmetadata:\n  author: x\n'
@@ -457,6 +472,15 @@ GIT_ENV = {
     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
     "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
 }
+
+
+class RecoveryTextTest(unittest.TestCase):
+    def test_the_checkout_path_is_shell_quoted(self):
+        import shlex
+        text = release_plugins.recovery_text(Path("/a b/c'd; rm -rf x"), "o/r", "release/dv-v1.0.0")
+        command = text.split("`")[1]
+        self.assertEqual(shlex.split(command)[:3], ["cd", "/a b/c'd; rm -rf x", "&&"])
+        self.assertEqual(shlex.split(command)[3:6], ["gh", "pr", "create"])
 
 
 class OpenReleasePrsTest(unittest.TestCase):
@@ -715,8 +739,13 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         msg = err.getvalue()
         self.assertIn("pushed release/dv-v0.87.0 but did not open the PR", msg)
-        self.assertIn("gh pr create --repo o/r --base main --head release/dv-v0.87.0", msg)
+        self.assertIn("gh pr create --repo o/r --base main --head release/dv-v0.87.0 --fill", msg)
         self.assertNotIn("branch -D", msg)
+        # --fill rebuilds the PR from the commit, so the commit message holds the planned body
+        body = self.git(self.root, "log", "-1", "--format=%B")
+        self.assertTrue(body.startswith("Release dv v0.87.0\n\n"))
+        self.assertIn("`VIL-1.md` (patch)", body)
+        self.assertIn("Merging it publishes the release", body)
         self.assertNotIn("Fix one thing", msg)  # the PR body is not dumped into the error
 
     def test_old_invocation_is_not_routed_to_prepare(self):

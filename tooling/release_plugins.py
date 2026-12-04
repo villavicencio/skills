@@ -55,32 +55,48 @@ Stdlib only; needs `git` and an authenticated `gh` (GH_TOKEN in Actions).
 `docs/release-notes/unreleased/<name>.md`, whose first line is `bump: patch`,
 `bump: minor` or `bump: major` and whose remaining lines are the notes text.
 `prepare` reads every fragment, takes the higher of the checkout's plugin.json
-version (origin's main in a real run) and dv's highest release (published or
-draft) as the base, raises it by the
+version (main's in a real run, which needs HEAD at main) and dv's highest release
+(published or draft) as the base, raises it by the
 largest bump, writes the new version to every place a bump changes (plugin.json,
 each skill's `metadata.version`, the `VERSION` of the three director-mode
 scripts, the dv row of README.md's plugin table), joins the fragments into
 `docs/release-notes/dv--v<next>.md`, deletes them, commits that on the branch
-`release/dv-v<next>`, pushes it and opens the PR with `gh pr create`.
+`release/dv-v<next>`, pushes it to GitHub and opens the PR with `gh pr create`.
+
+Where it goes. `--repo OWNER/NAME` (default: GITHUB_REPOSITORY, else the gh default) names
+the repository, and the owner and the name are checked against GitHub's allowed characters
+before any git or gh command uses them. Every network git call goes to
+`https://github.com/OWNER/NAME.git`,
+built from that pair: the two `git ls-remote` reads (main's tip; whether the branch name
+is taken) and the push, which is one explicit refspec for `release/dv-v<next>`. `prepare`
+never names or reads origin or any remote's configured URLs, so origin can be anything,
+including a URL that holds a credential. git's own `url.<base>.insteadOf` settings still
+apply to the URL it is given. The GitHub reads and `gh pr create` use `--repo`.
+
+What it prints. Apart from the text of a failed git or gh command, nothing it prints comes
+from git or gh config or an environment variable except the checked OWNER/NAME; a repository
+name that fails the check is reported without being echoed. The text of a failed git or gh
+command is printed with the `user:password@` of any URL in it masked (its host and path
+stay).
 
 Preflight, before the first write. It refuses, changing nothing, when: a symlink
-sits on any input it reads or acts on (checked first, before any file is opened:
-every entry under plugins/ and its manifest, dv's skills, the three scripts,
-README.md, the release-notes directory, the fragments); a fragment is bad or none
-exists; a PR from a `release/dv-v*` branch is open; a version place does not read
-the current version exactly once; or the notes file already exists. A real run
-also refuses when the working tree is not clean, HEAD is not origin's main,
-`release/dv-v<next>` already exists locally or on origin, or origin's fetch or
-push URL is not a github.com URL for `--repo` (the branch is pushed to origin and
-the PR is opened in `--repo`); `--dry-run` prints those four as notes instead.
+sits on any input it reads or acts on (checked first, before any file is opened, and
+a directory is listed only when it and its parents are not symlinks: every entry
+under plugins/ and its manifest, dv's skills, the three scripts, README.md, the
+release-notes directory, the fragments); a fragment is bad or none
+exists; a PR from a `release/dv-v*` branch is open in `--repo`; a version place does
+not read the current version exactly once; or the notes file already exists. A real
+run also refuses when the working tree is not clean, HEAD is not main on GitHub in
+`--repo`, or `release/dv-v<next>` already exists locally or on GitHub in `--repo`;
+`--dry-run` prints those three as notes instead.
 
 One check runs later: before it commits, it compares the staged diff (renames
 off) with the planned files. A failure there comes after the local branch, the
 writes and the deletes, so it leaves those changes on the new local branch with
 nothing pushed. A failure after the push (a failed `gh pr create`) leaves the
-branch on origin and prints the command to open the PR. `--dry-run` prints the
+branch on GitHub and prints the command to open the PR. `--dry-run` prints the
 version and the files it would change and writes nothing. Run it from a
-checkout of origin's main:
+checkout of `--repo`'s main:
 
     python3 tooling/release_plugins.py prepare [--dry-run] [--repo OWNER/NAME] [--root DIR]
 """
@@ -361,26 +377,28 @@ def input_symlink_problems(root: Path, plugin: str = RELEASE_PLUGIN) -> list[str
     Checked: plugins/ and every entry under it, each plugin's `.claude-plugin/plugin.json`,
     the release plugin's skills/ directory, each skill directory and its SKILL.md, the three
     director-mode scripts, README.md, and the release-notes directory with its `unreleased/`
-    fragments directory and each fragment. It lists directories but opens no file, so
-    `read_plugins` and the rewrite never follow a symlink.
+    fragments directory and each fragment. It lists directories but opens no file, and it
+    lists a directory only when neither that directory nor any parent of it is a symlink
+    (that symlink is reported instead), so `read_plugins` and the rewrite never follow one.
     """
-    rels: list[str] = ["plugins"]
-    plugins_root = root / "plugins"
-    if not plugins_root.is_symlink() and plugins_root.is_dir():
-        for entry in sorted(plugins_root.iterdir()):
-            rels += [f"plugins/{entry.name}", f"plugins/{entry.name}/.claude-plugin/plugin.json"]
+
+    def entries(rel: str, suffix: str = "") -> list[str]:
+        directory = root / rel
+        if symlink_problem(root, rel) or not directory.is_dir():
+            return []
+        return sorted(e.name for e in directory.iterdir() if e.name.endswith(suffix))
+
     skills_rel = f"plugins/{plugin}/skills"
+    rels: list[str] = ["plugins"]
+    for name in entries("plugins"):
+        rels += [f"plugins/{name}", f"plugins/{name}/.claude-plugin/plugin.json"]
     rels.append(skills_rel)
-    skills_root = root / skills_rel
-    if not skills_root.is_symlink() and skills_root.is_dir():
-        for entry in sorted(skills_root.iterdir()):
-            rels += [f"{skills_rel}/{entry.name}", f"{skills_rel}/{entry.name}/SKILL.md"]
+    for name in entries(skills_rel):
+        rels += [f"{skills_rel}/{name}", f"{skills_rel}/{name}/SKILL.md"]
     rels += [f"{skills_rel}/director-mode/scripts/{name}"
              for name in ("head_wait.py", "head_request_check.py", "owner_start_check.py")]
     rels += ["README.md", NOTES_DIR, FRAGMENTS_DIR]
-    fragments_root = root / FRAGMENTS_DIR
-    if not symlink_problem(root, FRAGMENTS_DIR) and fragments_root.is_dir():
-        rels += [f"{FRAGMENTS_DIR}/{entry.name}" for entry in sorted(fragments_root.glob("*.md"))]
+    rels += [f"{FRAGMENTS_DIR}/{name}" for name in entries(FRAGMENTS_DIR, ".md")]
     seen: set[str] = set()
     problems = []
     for rel in rels:
@@ -391,32 +409,35 @@ def input_symlink_problems(root: Path, plugin: str = RELEASE_PLUGIN) -> list[str
     return problems
 
 
-GITHUB_REMOTE_RE = re.compile(
-    r"(?:https://(?:[^@/]+@)?github\.com/|ssh://git@github\.com/|git@github\.com:)"
-    r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?"
-)
+# GitHub's own rules for the two halves of OWNER/NAME: an owner is 1-39 letters, digits,
+# hyphens or underscores starting with a letter or digit; a name is 1-100 letters, digits,
+# hyphens, underscores or dots, is not `.` or `..` and does not end in `.git`. Strict on
+# purpose: the pair is spliced into the URL that git pushes to, so nothing outside these sets
+# (no `@`, `:`, `/`, `%`, `?`, `#`, whitespace) can reach it.
+GITHUB_OWNER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,38}")
+GITHUB_NAME_RE = re.compile(r"[A-Za-z0-9_.-]{1,100}")
+INVALID_REPO = ("the repository is not a valid OWNER/NAME (it comes from --repo, else "
+                "GITHUB_REPOSITORY, else the gh default)")
+USERINFO_RE = re.compile(r"(?<=://)[^/\s]*@")
 
 
-def github_repo_of(url: str) -> str | None:
-    """OWNER/NAME of a github.com remote URL (https or ssh form, with or without .git)."""
-    m = GITHUB_REMOTE_RE.fullmatch(url.strip())
-    return f"{m[1]}/{m[2]}" if m else None
+def github_url(repo: str) -> str:
+    """The one URL prepare's network git calls go to: https://github.com/OWNER/NAME.git.
 
-
-def origin_problem(root: Path, repo: str, runner: Callable[..., str] = run) -> str | None:
-    """Why `origin` can't be taken for `repo`, or None.
-
-    The branch is pushed to origin and the PR is opened in `repo`, so both URLs of
-    origin (fetch and push) must resolve to `repo`; GitHub names compare without case.
+    Built from the validated `--repo` alone; prepare never reads origin's URLs, which can hold
+    a credential or name another repository. A bad `repo` raises ReleaseError without being
+    echoed, since it can come from the environment or gh's config.
     """
-    for flags in ([], ["--push"]):
-        url = runner(["git", "remote", "get-url", *flags, "origin"], cwd=root).strip()
-        found = github_repo_of(url)
-        if found is None or found.lower() != repo.lower():
-            return (f"origin{' (push)' if flags else ''} is {url!r}, which is not a github.com "
-                    f"URL for {repo}; the branch is pushed to origin and the PR is opened in "
-                    f"{repo}, so they must be the same repository")
-    return None
+    owner, _, name = repo.partition("/")
+    if not (GITHUB_OWNER_RE.fullmatch(owner) and GITHUB_NAME_RE.fullmatch(name)
+            and name not in (".", "..") and not name.endswith(".git")):
+        raise ReleaseError([INVALID_REPO])
+    return f"https://github.com/{owner}/{name}.git"
+
+
+def redact(text: str) -> str:
+    """`text` with the `user:password@` of any URL in it replaced by `***@`."""
+    return USERINFO_RE.sub("***@", text)
 
 
 @dataclass(frozen=True)
@@ -610,7 +631,7 @@ def recovery_text(root: Path, repo: str, branch: str) -> str:
         f"prepare pushed {branch} but did not open the PR. Open it with "
         f"`cd {shlex.quote(str(root))} && gh pr create --repo {repo} --base main "
         f"--head {branch} --fill` (the commit message carries the planned PR body). "
-        f"A new prepare run refuses while {branch} exists on origin."
+        f"A new prepare run refuses while {branch} exists on GitHub."
     )
 
 
@@ -649,11 +670,13 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
     """Read everything, change nothing.
 
     Returns (prepared, problems, checkout_problems). `problems` hold in any mode;
-    `checkout_problems` (dirty tree, HEAD not at origin's main, origin not the
-    `--repo` repository, branch name taken) stop a real run but only get printed by --dry-run. prepared is None when a
-    problem leaves the version unknown. `runner` covers the git calls; the GitHub
-    reads (fetch_releases, open_release_prs) call `run` directly.
+    `checkout_problems` (dirty tree, HEAD not at main on GitHub, branch name taken) stop a
+    real run but only get printed by --dry-run. prepared is None when a problem leaves the
+    version unknown. `runner` covers the git calls; the GitHub reads (fetch_releases,
+    open_release_prs) call `run` directly. Both git reads of GitHub (main's tip, the branch
+    name) go to `github_url(repo)`; origin is never named or read.
     """
+    url = github_url(repo)
     problems: list[str] = []
     checkout: list[str] = []
     link_problems = input_symlink_problems(root)
@@ -686,24 +709,21 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
     version = next_version(base, bump)
     branch = f"{RELEASE_BRANCH_PREFIX}{version}"
 
-    # checkout state: a real run builds the PR from HEAD, so HEAD must be origin's main
+    # checkout state: a real run builds the PR from HEAD, so HEAD must be main on GitHub
     if runner(["git", "status", "--porcelain"], cwd=root).strip():
         checkout.append("the working tree is not clean")
     head = runner(["git", "rev-parse", "HEAD"], cwd=root).strip()
-    remote_main = runner(["git", "ls-remote", "origin", "refs/heads/main"], cwd=root).split()
+    remote_main = runner(["git", "ls-remote", url, "refs/heads/main"], cwd=root).split()
     if not remote_main or remote_main[0] != head:
         checkout.append(
-            f"HEAD ({head[:12]}) is not origin's main "
+            f"HEAD ({head[:12]}) is not main on GitHub in {repo} "
             f"({remote_main[0][:12] if remote_main else 'unreadable'}); "
-            "run it from a checkout of origin's main"
+            f"run it from a checkout of {repo}'s main"
         )
-    mismatch = origin_problem(root, repo, runner)
-    if mismatch:
-        checkout.append(mismatch)
     if runner(["git", "branch", "--list", branch], cwd=root).strip():
         checkout.append(f"local branch {branch} already exists")
-    if runner(["git", "ls-remote", "--heads", "origin", branch], cwd=root).strip():
-        checkout.append(f"branch {branch} already exists on origin")
+    if runner(["git", "ls-remote", "--heads", url, branch], cwd=root).strip():
+        checkout.append(f"branch {branch} already exists on GitHub in {repo}")
 
     if problems:
         return None, problems, checkout
@@ -726,7 +746,13 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
 
 
 def apply_prepared(root: Path, repo: str, p: Prepared, runner: Callable[..., str] = run) -> str:
-    """Branch, write, commit, push, open the PR. Returns the PR's URL line."""
+    """Branch, write, commit, push, open the PR. Returns the PR's URL line.
+
+    The push goes to `github_url(repo)` as one explicit refspec, so no remote's settings
+    (several push URLs, a pushurl, another repository) decide where the branch lands; git's own
+    `url.<base>.insteadOf` rewrites still apply to that URL.
+    """
+    url = github_url(repo)
     runner(["git", "switch", "-c", p.branch], cwd=root)
     for rel, text in p.files.items():
         # newline="" so the text's own line endings are kept as they are
@@ -750,7 +776,7 @@ def apply_prepared(root: Path, repo: str, p: Prepared, runner: Callable[..., str
     title = f"Release {RELEASE_PLUGIN} v{p.version}"
     # the body goes in the commit message too, so `gh pr create --fill` can rebuild the PR
     runner(["git", "commit", "-q", "-m", f"{title}\n\n{pr_body(p, RELEASE_PLUGIN)}"], cwd=root)
-    runner(["git", "push", "-u", "origin", p.branch], cwd=root)
+    runner(["git", "push", url, f"refs/heads/{p.branch}:refs/heads/{p.branch}"], cwd=root)
     return runner([
         "gh", "pr", "create", "--repo", repo, "--base", "main", "--head", p.branch,
         "--title", title, "--body", pr_body(p, RELEASE_PLUGIN),
@@ -761,12 +787,16 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
     ap = argparse.ArgumentParser(
         prog="release_plugins.py prepare",
         description="Turn docs/release-notes/unreleased/*.md into a dv release PR "
-                    "(branch release/dv-v<next>, pushed, opened with gh pr create).",
+                    "(branch release/dv-v<next>, pushed to https://github.com/OWNER/NAME.git, "
+                    "opened with gh pr create). origin is not read.",
     )
     ap.add_argument("--dry-run", action="store_true",
                     help="print the next version and the files it would change; write and push nothing")
-    ap.add_argument("--repo", help="OWNER/NAME (default: GITHUB_REPOSITORY, else the gh default)")
-    ap.add_argument("--root", default=".", help="checkout of origin's main to read and change (default: .)")
+    ap.add_argument("--repo", help="OWNER/NAME of the repository to release, which is where the "
+                                   "branch is pushed and the PR opened (default: GITHUB_REPOSITORY, "
+                                   "else the gh default)")
+    ap.add_argument("--root", default=".", help="checkout of that repository's main to read and "
+                                                "change (default: .)")
     args = ap.parse_args(argv)
     root = Path(args.root).resolve()
     started = False  # True once a real run has begun writing
@@ -774,8 +804,6 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
     repo = args.repo
     try:
         repo = args.repo or detect_repo(root)
-        if not REPO_RE.fullmatch(repo):
-            raise ReleaseError([f"repo {repo!r} is not OWNER/NAME"])
         prepared, problems, checkout = prepare_checks(root, repo, runner)
         if prepared is None or problems:
             raise ReleaseError(problems or ["could not work out the release"])
@@ -788,8 +816,8 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
                 print(f"fragment {f.name}: {f.bump}")
             for note in checkout:
                 print(f"note: a real run would refuse: {note}")
-            print(f"Would create branch {prepared.branch}, push it and open a PR "
-                  f"titled \"Release {RELEASE_PLUGIN} v{prepared.version}\".")
+            print(f"Would create branch {prepared.branch}, push it to {repo} on GitHub and open "
+                  f"a PR titled \"Release {RELEASE_PLUGIN} v{prepared.version}\".")
             print(f"Would change {len(prepared.files) + len(prepared.delete)} files:")
             for rel in sorted(prepared.files):
                 print(f"  {'A' if rel.startswith(NOTES_DIR + '/' + RELEASE_PLUGIN + '--v') else 'M'} {rel}")
@@ -808,7 +836,8 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
         return 1
     except subprocess.CalledProcessError as exc:
         # first words only: `gh pr create` carries the whole PR body as an argument
-        say_error(f"{' '.join(exc.cmd[:3])} failed ({exc.returncode}): {(exc.stderr or '').strip()}")
+        say_error(redact(
+            f"{' '.join(exc.cmd[:3])} failed ({exc.returncode}): {(exc.stderr or '').strip()}"))
         if not started:
             print("prepare changed nothing.", file=sys.stderr)
         elif exc.cmd[:3] == ["gh", "pr", "create"] and prepared is not None:

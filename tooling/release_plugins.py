@@ -69,15 +69,18 @@ before any git or gh command uses them. Every network git call goes to
 `https://github.com/OWNER/NAME.git`,
 built from that pair: the two `git ls-remote` reads (main's tip; whether the branch name
 is taken) and the push, which is one explicit refspec for `release/dv-v<next>`. `prepare`
-never names or reads origin or any remote's configured URLs, so origin can be anything,
-including a URL that holds a credential. git's own `url.<base>.insteadOf` settings still
-apply to the URL it is given. The GitHub reads and `gh pr create` use `--repo`.
+never names or reads origin or any remote's configured URLs itself, so origin can be
+anything, including a URL that holds a credential. The one exception is the default
+repository (no `--repo` and no GITHUB_REPOSITORY): `gh repo view` runs in the checkout and
+reads its remotes to find it, and the name it returns is checked like any other. git's own
+`url.<base>.insteadOf` settings still apply to the URL it is given. The GitHub reads and
+`gh pr create` use `--repo`.
 
-What it prints. Apart from the text of a failed git or gh command, nothing it prints comes
-from git or gh config or an environment variable except the checked OWNER/NAME; a repository
-name that fails the check is reported without being echoed. The text of a failed git or gh
-command is printed with the `user:password@` of any URL in it masked (its host and path
-stay).
+What it prints. Apart from the text of a failed git or gh command or of an OSError, nothing
+it prints comes from git or gh config or an environment variable except the checked
+OWNER/NAME; a repository name that fails the check is reported without being echoed. The
+text of a failed git or gh command, or of an OSError, is printed with the `user:password@`
+of any URL in it masked (its host and path stay).
 
 Preflight, before the first write. It refuses, changing nothing, when: a symlink
 sits on any input it reads or acts on (checked first, before any file is opened, and
@@ -87,8 +90,10 @@ release-notes directory, the fragments); a fragment is bad or none
 exists; a PR from a `release/dv-v*` branch is open in `--repo`; a version place does
 not read the current version exactly once; or the notes file already exists. A real
 run also refuses when the working tree is not clean, HEAD is not main on GitHub in
-`--repo`, or `release/dv-v<next>` already exists locally or on GitHub in `--repo`;
-`--dry-run` prints those three as notes instead.
+`--repo`, `release/dv-v<next>` already exists locally or on GitHub in `--repo`, a file it
+would write is ignored by git and not tracked, or a fragment it would delete is not
+tracked (`git add` could not stage either, so a delete would lose the only copy);
+`--dry-run` prints those as notes instead.
 
 One check runs later: before it commits, it compares the staged diff (renames
 off) with the planned files. A failure there comes after the local branch, the
@@ -426,8 +431,9 @@ USERINFO_RE = re.compile(r"(?<=://)[^/\s]*@")
 def github_url(repo: str) -> str:
     """The one URL prepare's network git calls go to: https://github.com/OWNER/NAME.git.
 
-    Built from the validated `--repo` alone; prepare never reads origin's URLs, which can hold
-    a credential or name another repository. A bad `repo` raises ReleaseError without being
+    Built from the validated `--repo` alone, so prepare's own git commands never read origin's
+    URLs, which can hold a credential or name another repository (only the default-repository
+    lookup, `gh repo view`, reads the checkout's remotes). A bad `repo` raises ReleaseError without being
     echoed, since it can come from the environment or gh's config.
     """
     owner, _, name = repo.partition("/")
@@ -689,12 +695,44 @@ def pr_body(p: Prepared, plugin: str) -> str:
     )
 
 
+def staging_problems(root: Path, files: list[str], delete: list[str],
+                     runner: Callable[..., str] = run) -> list[str]:
+    """Paths `git add` could not stage, found before anything is written or deleted.
+
+    A file prepare would write must not be untracked and ignored (`git check-ignore` says
+    nothing about a tracked path, so exit 1 there means "git will take it"). A file it would
+    delete must be tracked: an untracked one, ignored or not, would be removed with no way
+    for `git add` to record it, losing the only copy. Any other exit status is an error.
+    """
+    problems = []
+    for rel in files:
+        try:
+            runner(["git", "check-ignore", "-q", "--", rel], cwd=root)
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 1:
+                raise
+            continue
+        problems.append(f"{redact(shlex.quote(rel))} would be written, but git ignores it and "
+                        "does not track it, so it could not be staged")
+    for rel in delete:
+        try:
+            runner(["git", "ls-files", "--error-unmatch", "--", rel], cwd=root)
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 1:
+                raise
+            problems.append(f"{redact(shlex.quote(rel))} would be deleted, but git does not "
+                            "track it, so the deletion could not be staged and the only copy "
+                            "would be lost")
+    return problems
+
+
 def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
                    ) -> tuple[Prepared | None, list[str], list[str]]:
     """Read everything, change nothing.
 
     Returns (prepared, problems, checkout_problems). `problems` hold in any mode;
-    `checkout_problems` (dirty tree, HEAD not at main on GitHub, branch name taken) stop a
+    `checkout_problems` (dirty tree, HEAD not at main on GitHub, branch name taken, a file
+    `git add` could not stage) stop a
     real run but only get printed by --dry-run. prepared is None when a problem leaves the
     version unknown. `runner` covers the git calls; the GitHub reads (fetch_releases,
     open_release_prs) call `run` directly. Both git reads of GitHub (main's tip, the branch
@@ -765,6 +803,7 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
     link_problems = [x for x in (symlink_problem(root, rel) for rel in [*files, *delete]) if x]
     if link_problems:
         return None, link_problems, checkout
+    checkout += staging_problems(root, [*files], delete, runner)
     return Prepared(base, plugin.version, bump, version, branch, fragments, files, delete), \
         problems, checkout
 
@@ -816,7 +855,9 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
         prog="release_plugins.py prepare",
         description="Turn docs/release-notes/unreleased/*.md into a dv release PR "
                     "(branch release/dv-v<next>, pushed to https://github.com/OWNER/NAME.git, "
-                    "opened with gh pr create). origin is not read.",
+                    "opened with gh pr create). Apart from the default repository lookup "
+                    "(no --repo and no GITHUB_REPOSITORY: gh repo view reads the checkout's "
+                    "remotes), origin is not read.",
     )
     ap.add_argument("--dry-run", action="store_true",
                     help="print the next version and the files it would change; write and push nothing")

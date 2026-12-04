@@ -985,6 +985,66 @@ class PrepareTest(PrepareFixture):
         self.assertIn("Merging it publishes the release", body)
         self.assertNotIn("Fix one thing", msg)  # the PR body is not dumped into the error
 
+    def ignore(self, pattern: str):
+        """Make git ignore `pattern` in the clone without a tracked file changing."""
+        with open(self.root / ".git/info/exclude", "a", encoding="utf-8") as fh:
+            fh.write(pattern + "\n")
+
+    def test_an_ignored_untracked_fragment_is_refused_before_anything_is_deleted(self):
+        fragment(self.root, "VIL-9.md", "bump: patch\nAn ignored one.\n")
+        self.ignore("docs/release-notes/unreleased/VIL-9.md")
+        self.assertEqual(self.git(self.root, "status", "--porcelain"), "")  # the tree is clean
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("docs/release-notes/unreleased/VIL-9.md would be deleted, but git does not "
+                      "track it", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertTrue((self.root / "docs/release-notes/unreleased/VIL-9.md").exists())
+        self.assertFalse(any(c[:2] == ["git", "switch"] for c in runner.calls))
+        self.assertEqual(self.state(), before)
+
+    def test_an_ignored_notes_target_is_refused_before_anything_is_deleted(self):
+        self.ignore("docs/release-notes/dv--v0.87.0.md")
+        before = self.state()
+        rc, _, err, runner = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("docs/release-notes/dv--v0.87.0.md would be written, but git ignores it", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertFalse(any(c[:2] == ["git", "switch"] for c in runner.calls))
+        self.assertEqual(self.state(), before)
+        for name in ("VIL-1.md", "VIL-2.md"):
+            self.assertTrue((self.root / "docs/release-notes/unreleased" / name).exists())
+
+    def test_a_dry_run_prints_the_unstageable_files_as_notes(self):
+        fragment(self.root, "VIL-9.md", "bump: patch\nAn ignored one.\n")
+        self.ignore("docs/release-notes/unreleased/VIL-9.md")
+        self.ignore("docs/release-notes/dv--v0.87.0.md")
+        before = self.state()
+        rc, out, err, _ = self.prepare("--dry-run")
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("note: a real run would refuse: docs/release-notes/unreleased/VIL-9.md "
+                      "would be deleted, but git does not track it", out)
+        self.assertIn("note: a real run would refuse: docs/release-notes/dv--v0.87.0.md "
+                      "would be written, but git ignores it", out)
+        self.assertEqual(self.state(), before)
+
+    def test_a_path_with_a_space_is_quoted_in_the_refusal(self):
+        fragment(self.root, "VIL 9.md", "bump: patch\nA spaced one.\n")
+        self.ignore("docs/release-notes/unreleased/VIL 9.md")
+        rc, _, err, _ = self.prepare()
+        self.assertEqual(rc, 1)
+        self.assertIn("'docs/release-notes/unreleased/VIL 9.md' would be deleted", err)
+
+    def test_tracked_files_that_match_an_ignore_rule_are_not_refused(self):
+        # tracked files are staged whatever the ignore rules say, so they must pass
+        self.ignore("docs/release-notes/unreleased/*.md")
+        self.ignore("plugins/dv/.claude-plugin/plugin.json")
+        rc, _, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertTrue(runner.pushed_or_opened())
+        self.assertFalse((self.root / "docs/release-notes/unreleased/VIL-1.md").exists())
+
     def run_prepare_with_open_failing_on_write(self, which: int):
         """Run a real prepare whose `which`th file write (1-based) raises ENOSPC."""
         real_open, writes = open, []

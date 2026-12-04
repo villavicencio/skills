@@ -636,9 +636,10 @@ commits as one) only when all three of these hold, judged in this run and never 
   "Removal cleared"), and the note names it.
 
 It gives my answer only when every listed loss is covered, by one standing yes or several. If any
-loss is not covered, none is: all of them wait on my yes, as with no standing yes. The same holds
-when the note that quotes it still fails Step 3's pairing check after its one fix (Step 3, "The
-pairing check"): no loss is covered in that run. Each run
+loss is not covered, none is: all of them wait on my yes, as with no standing yes. They wait the
+same way when the note that quotes it still fails Step 3's pairing check after its one fix (Step
+3, "The pairing check"): the yes stands in its source, but that run's note can't show the pairing
+`dv:director-mode`'s check 1 needs, so the run treats every loss as not covered. Each run
 judges this afresh against its own Step 2 verdict; a standing yes is not a yes to one verdict.
 The verdict does not change: it stays `safe once you accept losing: …`, and the note quotes each
 covering yes on a line of its own (Step 3, "The note follows Step 4", case 1).
@@ -1246,7 +1247,13 @@ by `; `. Nothing else goes between `safe once you accept losing: ` and `, by the
 parentheses, no other wording of a loss, no `reflog-only commits: none`, and no word on who
 accepted what. Each `Standing yes for` line names one loss word for word as the Worktree line
 names it: a build-output line whole, and the reflog-only commits from `reflog-only commits: ` to
-the end of the losses, their list included.
+the end of the losses, their list included. With `…` for the rest of the template's line:
+
+```
+Standing yes for <build-output line>: …
+Standing yes for reflog-only commits: <n> commit(s); list id <12 hex>: <the commits as listed>: …
+Standing yes for reflog-only commits: <n> commit(s); list id <12 hex>; the first 50: <the first 50 as listed>: …
+```
 
 **The Session line.** Write the value `printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-unknown}"` prints
 in this session (Claude Code sets that variable for its Bash tool), or `unknown` when it prints
@@ -1465,11 +1472,15 @@ Its last line decides what comes next:
   for` lines are written, to "The losses on the Worktree line" above with one line per loss,
   never which losses it lists or which yes covers each. Save it as a new copy with the block
   above and run the script on that copy.
-- When the fixed copy's last line is still not `RESULT: all covered`, no standing yes covers the
-  losses in this run (Step 2, "A standing yes for the losses"). Write the note again as a new copy
+- When the fixed copy's last line is still not `RESULT: all covered`, the note can't show the
+  pairing, and this run treats the losses as not covered (Step 2, "A standing yes for the
+  losses"); the standing yes itself stands in its source. Write the note again as a new copy
   from the same Steps 1, 2 and 4, with no `Standing yes for` lines, as case 3 gives it, and ask for the losses as Step 5 does
   (with a Head, the losses item: "With a Head", "The losses"), naming the script's last line as
-  the reason. The handoff Step 4 archived in this turn stays in `_done`.
+  the reason: a pairing check that failed, not a yes withdrawn. A reflog-only commit whose subject
+  holds text the script reads as another loss (`reflog-only commits`, or the `(any depth)` marker
+  and its colon) ends here: the script refuses such a list, and the note gives it as Step 1
+  listed it. The handoff Step 4 archived in this turn stays in `_done`.
 
 The newest copy is the note: the reply shows it and names its path, and a send in this turn sends
 it. The earlier copies stay in `closeouts/`.

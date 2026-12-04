@@ -27,14 +27,17 @@ and that a note still failing after one fix asks for the losses, on 2026-12-04. 
   gives the three forms of `<losses>` in a block, with the rules above and no
   `reflog-only commits: none`. Its `Standing yes for`
   line names one loss word for word as the Worktree line names it: a build-output line whole, and
-  the reflog-only commits with the rest of the losses after them, their list included.
+  the reflog-only commits with the rest of the losses after them, their list included. A second
+  block there gives the three forms of that line.
 - **`dv:closeout`, Step 3, "The pairing check" (new).** When a saved copy follows case 1 with
   `Standing yes for` lines, closeout runs `standing_yes_pairs.py` on that copy before the reply
   and before any send. On anything but `RESULT: all covered` it fixes the note once (only how the
   Worktree line and the `Standing yes for` lines are written), saves a new copy and runs the
-  script again. When that still fails, no standing yes covers the losses in this run: the note is
-  written again as case 3, with no `Standing yes for` lines, and closeout asks for the losses as
-  before (with a Head, the losses item). Step 2's "A standing yes for the losses" says so, and
+  script again. When that still fails, the note can't show the pairing, so this run treats the
+  losses as not covered (the standing yes itself stands in its source): the note is written again
+  as case 3, with no `Standing yes for` lines, and closeout asks for the losses as before (with a
+  Head, the losses item), naming the script's last line as the reason. Step 2's "A standing yes
+  for the losses" says so, and
   case 3's Worktree line leaves out `, and the handoff archive (Step 4) has not run` when the
   failed check came after Step 4 ran.
 - **`dv:closeout`, Step 5's question and "With a Head"'s losses item** name the reflog-only
@@ -55,13 +58,17 @@ and that a note still failing after one fix asks for the losses, on 2026-12-04. 
   `RESULT: cannot run`: the paraphrased reflog-only loss, the reflog-only
   commits' list in parentheses after the list id, and `Standing yes for` lines that name each
   build-output loss by its directory name alone. Three positive fixtures built at run time from
-  closeout's Step 3 template as its SKILL.md writes it (the note template and the forms under "The
-  losses on the Worktree line"), each `RESULT: all covered`: build-output losses only, the
+  closeout's Step 3 template as its SKILL.md writes it (the note template, and both blocks of forms
+  under "The losses on the Worktree line"; each yes line's loss name comes from its form), each `RESULT: all covered`: build-output losses only, the
   reflog-only commits with their full list, and the first-50 form. Run with closeout's SKILL.md
   from before this release, the three positive cases fail.
 
 Not changed: what the script accepts, the Director's check 1 and its closeout recheck, and the
 checks closeout runs in Steps 1 and 4.
+
+Known limit: the script refuses a reflog-only list that holds text it reads as another loss
+(`reflog-only commits`, or the `(any depth)` marker and its colon), and the note gives the list as
+Step 1 listed it, so a reflog-only commit with such a subject ends in the question.
 
 Numbering: 0.85.0 is the next minor after 0.84.0, the highest dv version on main. Minor because
 it changes a guard on a safety boundary (the closeout verdict that gates worktree removal).

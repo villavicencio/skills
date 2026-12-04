@@ -40,8 +40,9 @@ Checked (each name below is printed with ok or FAIL):
     list in parentheses after the list id, and `Standing yes for` lines that name each
     build-output loss by its directory name alone
   - notes built from closeout's Step 3 template as its SKILL.md writes it, read from the file at
-    run time (the note template's Worktree and `Standing yes for` lines, and the forms under "The
-    losses on the Worktree line"), each print `RESULT: all covered`: build-output losses only,
+    run time (the note template's Worktree and `Standing yes for` lines, and the two blocks of
+    forms under "The losses on the Worktree line": the losses, and the `Standing yes for` line
+    naming each), each print `RESULT: all covered`: build-output losses only,
     the reflog-only commits with their full list, and the reflog-only commits in the first-50
     form
 
@@ -388,10 +389,11 @@ expect_cannot_run("real note: `Standing yes for` lines naming each loss by its d
 # --- notes built from closeout's Step 3 template ---------------------------------------------
 # Read from closeout's SKILL.md at run time, never copied: the note template (the first fenced
 # block under "### Step 3"), its Worktree line's `safe once you accept losing: <losses>` and its
-# `Standing yes for <...>: ...` line, and the forms of <losses> (the fenced block under "The
-# losses on the Worktree line"). The test fills each form's placeholders with Step 1-shaped
-# values; how a yes line names a loss (a build-output line whole, the reflog-only commits with
-# the rest of the losses after them) is closeout's rule, which the script then checks.
+# `Standing yes for <...>: ...` line, the forms of <losses> (the first fenced block under "The
+# losses on the Worktree line") and the forms of a `Standing yes for` line naming each loss (the
+# second). The test fills the placeholders of both with the same Step 1-shaped values, takes each
+# yes line's loss name from its filled form, and the script checks that it names the loss on the
+# filled Worktree line word for word.
 
 
 class TemplateError(Exception):
@@ -405,11 +407,12 @@ def step3_text(md: str) -> str:
     return m.group(1)
 
 
-def fenced_after(text: str, start: int) -> list:
+def fenced_after(text: str, start: int) -> tuple:
+    """The lines of the first fenced block at or after `start`, and the offset after it."""
     m = re.compile(r"^```[^\n]*\n(.*?)^```[ \t]*$", re.S | re.M).search(text, start)
     if not m:
         raise TemplateError("no fenced block after offset %d" % start)
-    return m.group(1).split("\n")[:-1]
+    return m.group(1).split("\n")[:-1], m.end()
 
 
 def top_level_split(text: str, sep: str) -> list:
@@ -429,7 +432,7 @@ def template_note(losses_form: str, fill: dict) -> tuple:
     """The note Step 3's template gives for one form of <losses>, and the losses the script
     should print for it, in order."""
     step3 = step3_text(closeout)
-    tpl = fenced_after(step3, 0)
+    tpl, _ = fenced_after(step3, 0)
     wt_line = [x for x in tpl if x.startswith("Worktree: ")]
     yes_line = [x for x in tpl if x.startswith("Standing yes for ")]
     if len(wt_line) != 1 or len(yes_line) != 1:
@@ -449,26 +452,51 @@ def template_note(losses_form: str, fill: dict) -> tuple:
     heading = step3.find("**The losses on the Worktree line.**")
     if heading < 0:
         raise TemplateError("Step 3 has no 'The losses on the Worktree line' paragraph")
-    forms = [x for x in fenced_after(step3, heading) if losses_form(x)]
+    losses_block, end = fenced_after(step3, heading)
+    yes_block, _ = fenced_after(step3, end)
+    forms = [x for x in losses_block if losses_form(x)]
     if len(forms) != 1:
         raise TemplateError("%d forms of <losses> fit this case, not 1" % len(forms))
+    yes_forms = [x for x in yes_block if x.startswith("Standing yes for ")]
+    if len(yes_forms) != len(yes_block) or not yes_forms:
+        raise TemplateError("the block after the <losses> forms is not all `Standing yes for` forms")
+
+    def filled(text: str, build: str | None = None) -> str:
+        if build is not None:
+            text = text.replace("<build-output line>", build)
+        for k, v in fill.items():
+            text = text.replace(k, v)
+        left = re.findall(r"<[^<>]*>", text)
+        if left:
+            raise TemplateError("placeholders left unfilled: %r in %r" % (left, text[:80]))
+        return text
+
+    def yes_name(form: str, build: str | None = None) -> str:
+        text = filled(form, build)
+        if not (text.startswith("Standing yes for ") and text.endswith(": …")):
+            raise TemplateError("a yes form is not `Standing yes for <loss>: …`: %r" % form)
+        return text[len("Standing yes for "):-len(": …")]
+
+    build_yes = [x for x in yes_forms if "<build-output line>" in x and "reflog-only" not in x]
     losses = forms[0]
     builds = list(fill.pop("<build-output line>"))
-    names = []  # each loss as a yes line names it, in the Worktree line's order
+    expected, names = [], []  # the losses the script prints, and each as its yes line names it
     while "<build-output line>" in losses:
         if not builds:
             raise TemplateError("the form names more build-output lines than the test fills")
-        names.append(builds.pop(0))
-        losses = losses.replace("<build-output line>", names[-1], 1)
-    for k, v in fill.items():
-        losses = losses.replace(k, v)
-    left = re.findall(r"<[^<>]*>", losses)
-    if left:
-        raise TemplateError("placeholders left unfilled in the form: %r" % left)
-    expected = list(names)
+        if len(build_yes) != 1:
+            raise TemplateError("%d yes forms name a build-output line, not 1" % len(build_yes))
+        expected.append(builds.pop(0))
+        names.append(yes_name(build_yes[0], expected[-1]))
+        losses = losses.replace("<build-output line>", expected[-1], 1)
+    losses = filled(losses)
     r = REFLOG_FILLED.search(losses)
     if r:
-        names.append(losses[r.start():])
+        reflog_yes = [x for x in yes_forms if "reflog-only" in x and losses_form(x)]
+        if len(reflog_yes) != 1:
+            raise TemplateError("%d yes forms fit this case's reflog-only commits, not 1"
+                                % len(reflog_yes))
+        names.append(yes_name(reflog_yes[0]))
         expected.append(r.group(0))
     body = []
     for x in tpl:

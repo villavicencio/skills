@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.86.0"
+  version: "0.87.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -3498,9 +3498,10 @@ session never does.
     place until the PR merges. It reports any failure or uncertainty and the path as a leftover;
     never infer the path from a matching commit. Keep this handoff with the PR until cleanup,
     including across a session handoff. This also fits a pilot PR, which has no local worktree.
-    It waits for MergeWren's verdict on the new head (the reviewer wait in "Fix
-    rounds", in the same `code-review.md`) and reports it. Report the update to me as a
-    highlight; any finding comes to me.
+    It waits for MergeWren's verdict on the new head as `dv:manager-mode`'s
+    "Waiting for the reviewer" bullet (under "How to write a brief") says, up to a deadline
+    you set in your brief; those reruns are your instruction. It reports the verdict. Report
+    the update to me as a highlight; any finding comes to me.
   - Either way, never merge a PR that MergeWren has not passed on its new head.
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
   `--pr <N>` to your later dv-latest-check runs until your next seam ("First step"); this PR's

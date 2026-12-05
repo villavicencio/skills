@@ -8,11 +8,22 @@ name: release
 # on the tag (a tag made with GITHUB_TOKEN does not start workflows on its own;
 # workflow_dispatch is the exception). It skips a version that already has a
 # release, publishes on an existing tag without moving it, and runs its checks
-# (notes file included) before creating anything. A person bumps the version,
-# writes the notes file and merges; this does the rest.
+# (notes file included) before creating anything. A dv version changes only in a
+# release PR (VIL-1463): the Director runs `release_plugins.py prepare`, which
+# turns the release-notes fragments into a PR that sets the version, writes the
+# notes file and deletes the fragments; MergeWren reviews it, and merging it
+# publishes the release through this workflow.
 #
 # On a pull request it runs the same script with --dry-run and a read-only token,
-# so a release PR whose notes file is missing fails before it merges.
+# so a release PR whose notes file is missing fails before it merges. Then
+# `release_plugins.py pr-check` fails a PR that changes plugins/dv/ without adding
+# or changing a valid fragment (docs/release-notes/unreleased/<VIL-N>.md, first
+# line `bump: patch`, `bump: minor` or `bump: major`), a PR that changes a version,
+# and a release PR (release/dv-v<version> from this repository) that leaves a
+# fragment. It runs on pull request events, so a release PR that passed before
+# another fragment merged to main stays green until it runs again; the Director
+# runs `prepare --replace-release-pr` before merging a release PR when anything
+# merged since `prepare` ran.
 
 on:
   # Fires when any `validate` run whose head branch is main completes, whatever
@@ -37,6 +48,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # GitHub's test merge commit and both its parents: pr-check reads what the
+          # merge changes on its first parent.
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Unit-test the release logic
@@ -46,6 +60,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tooling/release_plugins.py --dry-run
+
+      - name: Release-notes fragment and version rules
+        # The PR's own fields reach the script only through env, never spliced into
+        # the shell, and are checked there (VIL-1463). No token: it reads git only.
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.head_ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: python3 tooling/release_plugins.py pr-check
 
   publish:
     # Only a validate run started by a push to main in this repo. That leaves out

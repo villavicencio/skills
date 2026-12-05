@@ -2784,5 +2784,353 @@ class UrlRewriteTest(PrepareFixture):
                 self.assert_nothing_of_the_settings(out + err)
 
 
+# --- pr-check (VIL-1463) ---------------------------------------------------------
+
+FRAG = "bump: patch\nFix a thing in alpha.\n"
+UNRELEASED = "docs/release-notes/unreleased"
+
+
+class PrCheckTest(unittest.TestCase):
+    """pr-check against real merge commits in a temporary repo, as the dry-run job checks out
+    GitHub's test merge: main holds dv 0.88.0, a PR branch is made from it, and the PR is merged
+    into main on a detached HEAD (main itself does not move)."""
+
+    # every place rewrite_versions changes in make_tree's dv tree
+    PLACES = sorted([
+        "plugins/dv/.claude-plugin/plugin.json",
+        "plugins/dv/skills/alpha/SKILL.md",
+        "plugins/dv/skills/beta/SKILL.md",
+        "plugins/dv/skills/director-mode/SKILL.md",
+        *(f"plugins/dv/skills/director-mode/scripts/{s}"
+          for s in ("head_wait.py", "head_request_check.py", "owner_start_check.py")),
+        "README.md",
+    ])
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "repo"
+        env = mock.patch.dict(os.environ, {**GIT_ENV, "GITHUB_ACTIONS": ""})
+        env.start()
+        self.addCleanup(env.stop)
+        self.git("init", "-q", "-b", "main", str(self.root), cwd=self._tmp.name)
+        make_tree(self.root, "0.88.0")
+        write(self.root, "tooling/tool.py", "print('x')\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "main")
+        # what prepare would write for 0.89.0, read from main's tree
+        self.bumped = rewrite_versions(self.root, "dv", "0.88.0", "0.89.0")
+        self.alpha = self.read("plugins/dv/skills/alpha/SKILL.md") + "More about alpha.\n"
+        self.n = 0
+
+    def git(self, *args, cwd=None) -> str:
+        return subprocess.run(["git", *args], cwd=cwd or self.root, check=True,
+                              capture_output=True, text=True).stdout
+
+    def read(self, rel: str) -> str:
+        return self.git("show", f"main:{rel}")
+
+    def apply(self, files: dict):
+        """Write (str or bytes), symlink ({"link": target}) or delete (None) each path, and stage it."""
+        for rel, value in files.items():
+            path = self.root / rel
+            if value is None:
+                self.git("rm", "-q", "--", rel)
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(value, dict):
+                path.symlink_to(value["link"])
+            elif isinstance(value, bytes):
+                path.write_bytes(value)
+            else:
+                path.write_text(value, encoding="utf-8", newline="")
+            self.git("add", "--", rel)
+
+    def commit_on_main(self, files: dict):
+        self.git("switch", "-q", "main")
+        self.apply(files)
+        self.git("commit", "-q", "-m", "main moves")
+
+    def pr(self, files: dict, branch: str | None = None, main_moves: dict | None = None):
+        """Make a PR branch from main with `files`, optionally move main on with `main_moves`, then
+        merge the branch into main on a detached HEAD, as GitHub's test merge does. Returns
+        (merge commit, PR head, branch)."""
+        self.n += 1
+        branch = branch or f"feat/vil-{self.n}-change"
+        self.git("switch", "-q", "-C", branch, "main")
+        self.apply(files)
+        self.git("commit", "-q", "-m", "pr")
+        head = self.git("rev-parse", "HEAD").strip()
+        if main_moves:
+            self.commit_on_main(main_moves)
+        self.git("switch", "-q", "--detach", "main")
+        self.git("merge", "-q", "--no-ff", "--no-edit", branch)
+        return self.git("rev-parse", "HEAD").strip(), head, branch
+
+    def check(self, merge: str, head: str, branch: str, head_repo: str = "o/r", **env):
+        values = {"GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": merge, "PR_HEAD_SHA": head,
+                  "PR_HEAD_REF": branch, "PR_HEAD_REPO": head_repo, **env}
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, values), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            rc = release_plugins.main(["pr-check", "--root", str(self.root)])
+        return rc, out.getvalue(), err.getvalue()
+
+    def run_pr(self, files: dict, branch: str | None = None, head_repo: str = "o/r",
+               main_moves: dict | None = None):
+        merge, head, branch = self.pr(files, branch, main_moves)
+        return self.check(merge, head, branch, head_repo)
+
+    def release_files(self, keep=()):
+        """What prepare's release PR for 0.89.0 changes, from main holding VIL-1.md and VIL-2.md,
+        with the fragments in `keep` left in place."""
+        files = dict(self.bumped)
+        files["docs/release-notes/dv--v0.89.0.md"] = "# dv — v0.89.0\n\nNotes.\n"
+        for name in ("VIL-1.md", "VIL-2.md"):
+            if name not in keep:
+                files[f"{UNRELEASED}/{name}"] = None
+        return files
+
+    def two_fragments_on_main(self):
+        self.commit_on_main({f"{UNRELEASED}/VIL-1.md": FRAG,
+                             f"{UNRELEASED}/VIL-2.md": "bump: minor\nAdd a thing.\n"})
+
+    def test_a_dv_change_with_a_valid_fragment_and_no_version_change_passes(self):
+        rc, out, err = self.run_pr({"plugins/dv/skills/alpha/SKILL.md": self.alpha,
+                                    f"{UNRELEASED}/VIL-1.md": "bump: minor\nAdd more to alpha.\n"})
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn(f"release-notes fragment {UNRELEASED}/VIL-1.md: bump minor", out)
+        self.assertIn("this PR changes plugins/dv/", out)
+        self.assertIn("no version place changes", out)
+        self.assertTrue(out.endswith("pr-check passed.\n"), out)
+
+    def test_a_dv_change_with_no_fragment_fails(self):
+        alpha = {"plugins/dv/skills/alpha/SKILL.md": self.alpha}
+        for what, files in (
+            ("a changed skill", alpha),
+            ("a deleted skill", {"plugins/dv/skills/beta/SKILL.md": None}),
+            ("a file added outside skills/", {"plugins/dv/scripts/new.py": "x = 1\n"}),
+            ("a fragment that is not .md", {**alpha, f"{UNRELEASED}/VIL-1.txt": FRAG}),
+            ("a fragment in a subdirectory", {**alpha, f"{UNRELEASED}/sub/VIL-1.md": FRAG}),
+            ("notes outside unreleased/", {**alpha, "docs/release-notes/VIL-1.md": FRAG}),
+        ):
+            with self.subTest(what):
+                rc, out, err = self.run_pr(files)
+                self.assertEqual(rc, 1, out)
+                self.assertIn("this PR changes plugins/dv/ but adds or changes no release-notes "
+                              f"fragment: add {UNRELEASED}/<VIL-N>.md", err)
+                self.assertTrue(err.endswith("pr-check failed: the release-notes rules above are "
+                                             "not met.\n"), err)
+
+    def test_deleting_a_fragment_does_not_count_as_adding_one(self):
+        self.commit_on_main({f"{UNRELEASED}/VIL-0.md": FRAG})
+        rc, _, err = self.run_pr({"plugins/dv/skills/alpha/SKILL.md": self.alpha,
+                                  f"{UNRELEASED}/VIL-0.md": None})
+        self.assertEqual(rc, 1)
+        self.assertIn("adds or changes no release-notes fragment", err)
+
+    def test_changing_an_existing_fragment_counts(self):
+        self.commit_on_main({f"{UNRELEASED}/VIL-0.md": FRAG})
+        rc, out, err = self.run_pr({"plugins/dv/skills/alpha/SKILL.md": self.alpha,
+                                    f"{UNRELEASED}/VIL-0.md": FRAG + "\nMore notes.\n"})
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn(f"release-notes fragment {UNRELEASED}/VIL-0.md: bump patch", out)
+
+    def test_an_invalid_fragment_fails_and_is_named_even_beside_a_valid_one(self):
+        for name, content in (
+            ("unknown.md", "bump: huge\ntext\n"),
+            ("missing.md", "Just some notes.\n"),
+            ("no-text.md", "bump: patch\n   \n"),
+            ("empty.md", ""),
+            ("not-utf8.md", b"bump: patch\n\xff\xfe\n"),
+            ("link.md", {"link": "../../../README.md"}),
+        ):
+            with self.subTest(name):
+                rc, out, err = self.run_pr({"plugins/dv/skills/alpha/SKILL.md": self.alpha,
+                                            f"{UNRELEASED}/good.md": FRAG,
+                                            f"{UNRELEASED}/{name}": content})
+                self.assertEqual(rc, 1, out)
+                self.assertIn(f"error: {UNRELEASED}/{name}", err)
+                self.assertNotIn(f"error: {UNRELEASED}/good.md", err)
+        self.assertIn("is not a regular file (mode 120000)", err)
+
+    def test_an_invalid_fragment_fails_in_a_pr_that_changes_nothing_under_plugins_dv(self):
+        rc, out, err = self.run_pr({f"{UNRELEASED}/VIL-1.md": "notes with no bump line\n"})
+        self.assertEqual(rc, 1, out)
+        self.assertIn(f"{UNRELEASED}/VIL-1.md: first line must be `bump: patch`", err)
+
+    def test_the_test_s_places_are_every_place_prepare_writes(self):
+        self.assertEqual(sorted(self.bumped), self.PLACES)
+
+    def test_a_version_change_fails_in_each_version_place(self):
+        for rel in self.PLACES:
+            with self.subTest(place=rel):
+                rc, out, err = self.run_pr({rel: self.bumped[rel], f"{UNRELEASED}/VIL-1.md": FRAG})
+                self.assertEqual(rc, 1, out)
+                self.assertIn(f"error: this PR changes the dv version in {rel} (0.88.0 on the base, "
+                              "0.89.0 here); a dv PR changes no version", err)
+                self.assertEqual(err.count("changes the dv version"), 1, err)
+
+    def test_removing_a_version_line_is_a_version_change(self):
+        rel = "plugins/dv/skills/alpha/SKILL.md"
+        rc, _, err = self.run_pr({rel: self.read(rel).replace('  version: "0.88.0"\n', ""),
+                                  f"{UNRELEASED}/VIL-1.md": FRAG})
+        self.assertEqual(rc, 1)
+        self.assertIn(f"changes the dv version in {rel} (0.88.0 on the base, no version here)", err)
+
+    def test_other_edits_to_a_version_place_and_moving_plugin_json_s_version_pass(self):
+        rel = "plugins/dv/.claude-plugin/plugin.json"
+        manifest = self.read(rel)
+        moved = manifest.replace('  "version": "0.88.0",\n', "").replace(
+            '  "keywords": ["a"]\n', '  "keywords": ["a"],\n  "version": "0.88.0"\n')
+        self.assertNotEqual(moved, manifest)
+        readme = self.read("README.md").replace("| `alpha`, `beta` |", "| `alpha`, `beta`, `gamma` |")
+        rc, out, err = self.run_pr({
+            rel: moved.replace("Uses 0.88.0 of the tool", "Uses 0.89.0 of the tool"),
+            "README.md": readme,
+            "plugins/dv/skills/director-mode/scripts/head_wait.py":
+                self.read("plugins/dv/skills/director-mode/scripts/head_wait.py") + "# 0.89.0\n",
+            f"{UNRELEASED}/VIL-1.md": FRAG})
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("no version place changes", out)
+
+    def test_a_pr_that_changes_nothing_under_plugins_dv_passes_without_a_fragment(self):
+        rc, out, err = self.run_pr({"tooling/tool.py": "print('y')\n", "docs/notes.md": "Doc.\n"})
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("this PR changes nothing under plugins/dv/", out)
+        self.assertTrue(out.endswith("pr-check passed.\n"), out)
+
+    def test_what_main_merged_after_the_pr_branched_is_not_counted_as_the_pr_s(self):
+        # main moves on with a release (every version raised, a dv change) after the PR branched;
+        # the merge commit's first parent is that new main, so none of it is the PR's change
+        rc, out, err = self.run_pr({"tooling/tool.py": "print('y')\n"},
+                                   main_moves={**self.bumped,
+                                               "plugins/dv/skills/alpha/SKILL.md": self.alpha})
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("this PR changes nothing under plugins/dv/", out)
+
+    def test_a_release_pr_from_this_repo_that_deletes_every_fragment_passes(self):
+        self.two_fragments_on_main()
+        for head_repo in ("o/r", "O/R"):  # GitHub compares repository names without case
+            with self.subTest(head_repo=head_repo):
+                rc, out, err = self.run_pr(self.release_files(), branch="release/dv-v0.89.0",
+                                           head_repo=head_repo)
+                self.assertEqual((rc, err), (0, ""), err)
+                self.assertIn("The PR's head is release/dv-v0.89.0 in o/r: a release PR", out)
+                self.assertIn(f"no release-notes fragment is left in {UNRELEASED}/", out)
+
+    def test_a_release_pr_that_leaves_a_fragment_fails(self):
+        self.two_fragments_on_main()
+        with self.subTest("one of main's fragments kept"):
+            rc, out, err = self.run_pr(self.release_files(keep=("VIL-2.md",)),
+                                       branch="release/dv-v0.89.0")
+            self.assertEqual(rc, 1, out)
+            self.assertIn(f"this release PR leaves 1 release-notes fragment(s) in {UNRELEASED}/ on "
+                          "the merge commit (VIL-2.md)", err)
+        with self.subTest("a fragment merged to main after the release PR was made"):
+            rc, out, err = self.run_pr(self.release_files(), branch="release/dv-v0.89.0",
+                                       main_moves={f"{UNRELEASED}/VIL-3.md": FRAG})
+            self.assertEqual(rc, 1, out)
+            self.assertIn("(VIL-3.md)", err)
+            self.assertIn("prepare --replace-release-pr", err)
+
+    def test_a_release_branch_name_from_a_fork_or_a_near_miss_gets_no_exemption(self):
+        self.two_fragments_on_main()
+        for branch, head_repo in (
+            ("release/dv-v0.89.0", "someone-else/r"),  # a fork
+            ("release/dv-v0.89.0", ""),  # GitHub names no head repository (a deleted fork)
+            ("release/dv-v0.89", "o/r"),
+            ("release/dv-v0.89.0-rc", "o/r"),
+            ("feat/release/dv-v0.89.0", "o/r"),
+        ):
+            with self.subTest(branch=branch, head_repo=head_repo):
+                rc, out, err = self.run_pr(self.release_files(), branch=branch, head_repo=head_repo)
+                self.assertEqual(rc, 1, out)
+                self.assertNotIn("a release PR, so", out)
+                self.assertIn("adds or changes no release-notes fragment", err)
+                self.assertEqual(err.count("changes the dv version"), len(self.PLACES), err)
+                self.assertNotIn("someone-else", out + err)
+
+    def test_the_checkout_must_be_github_s_merge_of_the_pr_head(self):
+        merge, head, branch = self.pr({"tooling/tool.py": "print('y')\n"})
+        main = self.git("rev-parse", "main").strip()
+        for what, kwargs, message in (
+            ("another PR head", {"PR_HEAD_SHA": main},
+             f"the merge commit {merge} merges {head}, not the PR's head {main}"),
+            ("GITHUB_SHA is not the checkout", {"GITHUB_SHA": main},
+             f"the checkout is at {merge}, not at GITHUB_SHA {main}"),
+            ("a malformed GITHUB_SHA", {"GITHUB_SHA": "abc\n::warning::x"},
+             "GITHUB_SHA is not a 40-character lowercase commit SHA"),
+            ("an upper-case PR_HEAD_SHA", {"PR_HEAD_SHA": head.upper()},
+             "PR_HEAD_SHA is not a 40-character lowercase commit SHA"),
+            ("a bad repository", {"GITHUB_REPOSITORY": "o/r\n::warning::x"},
+             "GITHUB_REPOSITORY is not a valid OWNER/NAME"),
+        ):
+            with self.subTest(what):
+                values = {"GITHUB_SHA": merge, "PR_HEAD_SHA": head, **kwargs}
+                rc, out, err = self.check(values.pop("GITHUB_SHA"), values.pop("PR_HEAD_SHA"),
+                                          branch, **values)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(f"error: {message}", err)
+                self.assertNotIn("::warning::", out + err)
+        for commit, parents in ((head, 1), (main, 0)):  # the PR head; main's root commit
+            with self.subTest(parents=parents):
+                self.git("switch", "-q", "--detach", commit)
+                rc, out, err = self.check(commit, head, branch)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(f"error: GITHUB_SHA {commit} has {parents} parent(s), not 2", err)
+
+    def test_text_from_the_pr_stays_on_one_line_in_actions_output(self):
+        name = "evil\n::warning::injected.md"
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            rc, out, err = self.run_pr({"plugins/dv/skills/alpha/SKILL.md": self.alpha,
+                                        f"{UNRELEASED}/{name}": "bump: \x1b[31m ::warning::x\n"})
+        self.assertEqual(rc, 1, out)
+        lines = (out + err).splitlines()
+        self.assertFalse([line for line in lines if line.startswith("::")
+                          and not line.startswith("::error::")], lines)
+        self.assertEqual(len([line for line in lines if line.startswith("::error::")]), 1, lines)
+        self.assertIn("\\x0a::warning::injected.md", err)
+
+
+class PrCheckPartsTest(unittest.TestCase):
+    def test_pr_check_reads_every_place_prepare_writes_and_no_other(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_tree(root, "0.86.0")
+            out = rewrite_versions(root, "dv", "0.86.0", "0.87.0")
+            for rel, new in out.items():
+                kind = release_plugins.version_place(rel)
+                self.assertIsNotNone(kind, rel)
+                old = (root / rel).read_text(encoding="utf-8")
+                self.assertEqual(release_plugins.version_readings(kind, old), ("0.86.0",), rel)
+                self.assertEqual(release_plugins.version_readings(kind, new), ("0.87.0",), rel)
+            places = {p.relative_to(root).as_posix() for p in root.rglob("*")
+                      if p.is_file() and release_plugins.version_place(p.relative_to(root).as_posix())}
+            self.assertEqual(places, set(out))
+
+    def test_a_release_pr_is_a_release_branch_name_in_this_repository_itself(self):
+        yes = release_plugins.is_release_pr
+        self.assertTrue(yes("release/dv-v1.2.3", "o/r", "o/r"))
+        self.assertTrue(yes("release/dv-v1.2.3", "O/R", "o/r"))
+        for head_ref, head_repo in (("Release/dv-v1.2.3", "o/r"), ("release/dv-v1.2", "o/r"),
+                                    ("release/dv-v01.2.3", "o/r"), ("release/dv-v1.2.3", "o/r2"),
+                                    ("release/dv-v1.2.3", ""), ("", "o/r")):
+            with self.subTest(head_ref=head_ref, head_repo=head_repo):
+                self.assertFalse(yes(head_ref, head_repo, "o/r"))
+
+    def test_a_raw_diff_record_it_cannot_read_raises(self):
+        good = f":100644 100644 {SHA} {'b' * 40} M\0a.md\0".encode()
+        self.assertEqual(release_plugins.parse_raw_diff(good)[0].path, "a.md")
+        self.assertEqual(release_plugins.parse_raw_diff(b""), [])
+        for bad in (f":100644 100644 {SHA} {'b' * 40} R100\0a\0b\0",
+                    f":100644 100644 {SHA} {'b' * 40} X\0a\0",
+                    f":100644 100644 {SHA[:7]} {'b' * 7} M\0a\0",
+                    f":100644 100644 {SHA} {'b' * 40} M\0"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    release_plugins.parse_raw_diff(bad.encode())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

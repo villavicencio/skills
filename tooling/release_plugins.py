@@ -211,6 +211,43 @@ what it would close and delete, and changes nothing. Run it from a checkout of `
 
     python3 tooling/release_plugins.py prepare [--dry-run] [--replace-release-pr] \\
         [--repo OWNER/NAME] [--root DIR]
+
+`pr-check` (VIL-1463) is the release-notes gate that the release workflow's `dry-run` job runs on
+a pull request, in the checkout of GitHub's test merge commit. A dv PR carries a fragment and
+changes no version; only the release PR `prepare` makes sets a version. It reads the PR's changes
+as what that merge commit (GITHUB_SHA) changes on its first parent, the base branch's commit
+GitHub merged the PR into. It does not use the event's `pull_request.base.sha`: GitHub does not
+move a PR's base SHA when the base branch moves (skills PR 182's base SHA read efed192 after main
+moved to 0cb1b24, and the run for its next push merged it into 0cb1b24), so a diff from it would
+count other PRs' changes as this one's. It first checks that the checkout is at GITHUB_SHA, which
+has two parents, the second being the PR's head (PR_HEAD_SHA). Then:
+
+- A PR whose head is `release/dv-v<version>` in this repository (PR_HEAD_REF, with PR_HEAD_REPO
+  equal to GITHUB_REPOSITORY, compared without regard to case, as `--replace-release-pr` does) is
+  a release PR. Its merge commit must hold no fragment: a release PR deletes every fragment it
+  releases. The rules below do not apply to it, and the `--dry-run` step requires its notes file.
+  A PR from a fork can carry such a head name, and gets the rules below.
+- Any other PR: every fragment it adds or changes (`docs/release-notes/unreleased/*.md`, the files
+  `prepare` reads) is a regular file whose text `prepare` would take; a PR that changes anything
+  under `plugins/dv/` adds or changes at least one; and every version place it changes (the files
+  `prepare` writes: plugin.json's top-level `version`, each skill's `metadata.version`, the
+  `VERSION` of the three director-mode scripts, the version cell of README.md's dv row) reads the
+  same values as on the base. A place the PR adds or deletes is not compared. The fragment's file
+  name is not checked.
+
+The PR fields come in through the environment (never spliced into the workflow's shell) and are
+only compared here; the head's repository is never printed, and the head branch is printed only
+when it is a `release/dv-v<version>` name. Text from the PR in a message (a path, a version, a
+fragment's first line) is quoted onto one line. Files are read as blobs of the merge commit and
+its first parent, not from the working tree.
+
+Known limit: it runs on pull request events, so its answer is for the base as it was at the PR's
+last event. A release PR that passed before another fragment merged to main stays green until the
+job runs again; the Director running `prepare --replace-release-pr` before merging a release PR,
+when anything merged since `prepare` ran, is what covers that.
+
+    GITHUB_REPOSITORY=OWNER/NAME GITHUB_SHA=<merge> PR_HEAD_SHA=<head> PR_HEAD_REF=<branch> \\
+        PR_HEAD_REPO=OWNER/NAME python3 tooling/release_plugins.py pr-check [--root DIR]
 """
 
 from __future__ import annotations
@@ -241,6 +278,8 @@ RELEASE_BRANCH_RE = re.compile(re.escape(RELEASE_BRANCH_PREFIX) + SEMVER_RE.patt
 REPLACE_FLAG = "--replace-release-pr"
 BUMP_ORDER = {"patch": 0, "minor": 1, "major": 2}
 FRAGMENT_BUMP_RE = re.compile(r"bump:[ \t]*(patch|minor|major)[ \t]*")
+# the director-mode scripts whose `VERSION` constant carries the release plugin's version
+DIRECTOR_SCRIPTS = ("head_wait.py", "head_request_check.py", "owner_start_check.py")
 
 
 class ReleaseError(Exception):
@@ -510,7 +549,7 @@ def input_symlink_problems(root: Path, plugin: str = RELEASE_PLUGIN) -> list[str
     for name in entries(skills_rel):
         rels += [f"{skills_rel}/{name}", f"{skills_rel}/{name}/SKILL.md"]
     rels += [f"{skills_rel}/director-mode/scripts/{name}"
-             for name in ("head_wait.py", "head_request_check.py", "owner_start_check.py")]
+             for name in DIRECTOR_SCRIPTS]
     rels += ["README.md", NOTES_DIR, FRAGMENTS_DIR]
     rels += [f"{FRAGMENTS_DIR}/{name}" for name in entries(FRAGMENTS_DIR, ".md")]
     seen: set[str] = set()
@@ -651,24 +690,33 @@ def read_fragments(root: Path) -> list[Fragment]:
         except (OSError, ValueError) as exc:
             problems.append(f"{rel}: cannot read ({exc})")
             continue
-        first, _, rest = raw.replace("\r\n", "\n").partition("\n")
-        m = FRAGMENT_BUMP_RE.fullmatch(first)
-        if not m:
-            problems.append(
-                f"{rel}: first line must be `bump: patch`, `bump: minor` or `bump: major`, "
-                f"got {first!r}"
-            )
+        parsed, why = parse_fragment(path.name, raw)
+        if parsed is None:
+            problems.append(f"{rel}: {why}")
             continue
-        # Drop blank lines before the text and trailing whitespace, but keep the first
-        # line's indentation: a Markdown code block starts with it.
-        text = re.sub(r"\A(?:[ \t]*\n)+", "", rest).rstrip()
-        if not text.strip():
-            problems.append(f"{rel}: no notes text after the bump line")
-            continue
-        fragments.append(Fragment(name=path.name, bump=m[1], text=text))
+        fragments.append(parsed)
     if problems:
         raise ReleaseError(problems)
     return fragments
+
+
+def parse_fragment(name: str, raw: str) -> tuple[Fragment | None, str]:
+    """(the fragment, "") from a fragment file's text, or (None, why it is not one).
+
+    The first line is `bump: patch|minor|major` (trailing spaces and a CRLF allowed); the rest
+    is the notes text, which must not be blank. `why` names no path; the caller adds it.
+    """
+    first, _, rest = raw.replace("\r\n", "\n").partition("\n")
+    m = FRAGMENT_BUMP_RE.fullmatch(first)
+    if not m:
+        return None, (f"first line must be `bump: patch`, `bump: minor` or `bump: major`, "
+                      f"got {first!r}")
+    # Drop blank lines before the text and trailing whitespace, but keep the first
+    # line's indentation: a Markdown code block starts with it.
+    text = re.sub(r"\A(?:[ \t]*\n)+", "", rest).rstrip()
+    if not text.strip():
+        return None, "no notes text after the bump line"
+    return Fragment(name=name, bump=m[1], text=text), ""
 
 
 def largest_bump(fragments: Iterable[Fragment]) -> str:
@@ -816,7 +864,7 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
         sub_once(skill.relative_to(root).as_posix(),
                  rf'^(@INDENT@version:[ \t]*["\']?)({esc})(["\']?[ \t]*){eol}',
                  "metadata.version", span_of=_metadata_span)
-    for script in ("head_wait.py", "head_request_check.py", "owner_start_check.py"):
+    for script in DIRECTOR_SCRIPTS:
         sub_once(f"plugins/{plugin}/skills/director-mode/scripts/{script}",
                  rf'^(VERSION = ")({esc})(")' + eol, "VERSION")
     sub_once("README.md", rf"^(\| \[`{re.escape(plugin)}`\]\(plugins/{re.escape(plugin)}/\) \| `)({esc})(` \|)",
@@ -1674,11 +1722,271 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
         return 1
 
 
+# --- pr-check: the release-notes rules for a pull request (VIL-1463) ------------
+
+
+REGULAR_FILE_MODES = ("100644", "100755")
+# end of a version line: an optional trailing YAML/Python comment, then LF or CRLF (as in
+# rewrite_versions)
+VERSION_EOL = r"(?=[ \t]*(?:#[^\n]*)?\r?$)"
+
+
+@dataclass(frozen=True)
+class Change:
+    """One file in `git diff --raw -z --no-renames --no-abbrev <first parent> <merge>`."""
+
+    status: str  # A, M, D or T (renames are off, so there is no R or C)
+    path: str  # repo-relative; bytes that are not UTF-8 are kept as surrogates
+    new_mode: str  # 000000 when deleted
+    old_blob: str  # 40 zeros when added
+    new_blob: str  # 40 zeros when deleted
+
+
+def parse_raw_diff(out: bytes) -> list[Change]:
+    """The changes in `git diff --raw -z --no-renames --no-abbrev` output.
+
+    Each record is `:<old mode> <new mode> <old blob> <new blob> <status>`, NUL, the path, NUL.
+    A record it cannot read, or a status other than A, M, D or T, raises ValueError, so the
+    check fails rather than skip a file.
+    """
+    fields = out.split(b"\0")
+    if fields[-1] == b"":
+        fields.pop()
+    if len(fields) % 2:
+        raise ValueError("git diff --raw -z output ends with a record that has no path")
+    changes = []
+    for meta, path in zip(fields[0::2], fields[1::2]):
+        parts = meta.decode("ascii").split(" ")
+        if (len(parts) != 5 or not parts[0].startswith(":") or parts[4] not in ("A", "M", "D", "T")
+                or not all(SHA_RE.fullmatch(p) for p in parts[2:4])):
+            raise ValueError(f"cannot read the git diff --raw record {meta!r}")
+        changes.append(Change(status=parts[4], path=path.decode("utf-8", "surrogateescape"),
+                              new_mode=parts[1], old_blob=parts[2], new_blob=parts[3]))
+    return changes
+
+
+def fragment_name(rel: str) -> str | None:
+    """The file name when `rel` is a fragment `prepare` reads (`<FRAGMENTS_DIR>/<name>.md`, not
+    in a subdirectory), else None."""
+    name = rel.removeprefix(FRAGMENTS_DIR + "/")
+    return name if name != rel and "/" not in name and name.endswith(".md") else None
+
+
+def version_place(rel: str, plugin: str = RELEASE_PLUGIN) -> str | None:
+    """The kind of version place `rel` is, or None: "manifest" (the plugin's plugin.json),
+    "skill" (a skill's SKILL.md), "script" (a director-mode script with a `VERSION` constant) or
+    "readme" (README.md, for the plugin's row). These are the files rewrite_versions changes."""
+    parts = rel.split("/")
+    if rel == f"plugins/{plugin}/.claude-plugin/plugin.json":
+        return "manifest"
+    if len(parts) == 5 and parts[:3] == ["plugins", plugin, "skills"] and parts[4] == "SKILL.md":
+        return "skill"
+    if rel in {f"plugins/{plugin}/skills/director-mode/scripts/{s}" for s in DIRECTOR_SCRIPTS}:
+        return "script"
+    if rel == "README.md":
+        return "readme"
+    return None
+
+
+def version_readings(kind: str, text: str, plugin: str = RELEASE_PLUGIN) -> tuple[str, ...] | None:
+    """Every version value a place of `kind` holds, in order, read where rewrite_versions writes
+    it: plugin.json's top-level `"version"`, `version` under a SKILL.md's frontmatter
+    `metadata:` mapping, a script's `VERSION = "..."` line, the version cell of the plugin's
+    README.md row. Any value is read, not only MAJOR.MINOR.PATCH, so a change to any value
+    shows. None for a SKILL.md with no frontmatter `metadata:` mapping to read.
+    """
+    def values(pattern: str, region: str, group: int = 1, keep=lambda m: True) -> tuple[str, ...]:
+        return tuple(m[group] for m in re.finditer(pattern, region, re.MULTILINE) if keep(m))
+
+    if kind == "manifest":
+        top = _top_level_strings(text)
+        return values(r'^\s*("version":\s*")([^"\\\n]*)(")', text, 2, lambda m: m.start(1) in top)
+    if kind == "skill":
+        span = _metadata_span(text)
+        if span is None:
+            return None
+        lo, hi, indent = span
+        return values(rf'^{re.escape(indent)}version:[ \t]*["\']?([^"\'\s#]*)["\']?[ \t]*'
+                      + VERSION_EOL, text[lo:hi])
+    if kind == "script":
+        return values(r'^VERSION = "([^"\n]*)"' + VERSION_EOL, text)
+    if kind == "readme":
+        p = re.escape(plugin)
+        return values(rf"^\| \[`{p}`\]\(plugins/{p}/\) \| `([^`\n]*)` \|", text)
+    raise ValueError(f"no version place kind {kind!r}")
+
+
+def _readings_text(readings: tuple[str, ...] | None) -> str:
+    if readings is None:
+        return "no frontmatter metadata mapping"
+    return ", ".join(one_line_quote(v) for v in readings) or "no version"
+
+
+def is_release_pr(head_ref: str, head_repo: str, repo: str) -> bool:
+    """Whether a PR is a release PR: its head is `release/dv-v<version>` in `repo` itself. A PR
+    from a fork can carry that head name, and gets the ordinary rules. GitHub compares repository
+    names without regard to case, so this does too (as release_pr_problems does)."""
+    return (bool(RELEASE_BRANCH_RE.fullmatch(head_ref)) and head_repo != ""
+            and head_repo.lower() == repo.lower())
+
+
+def pr_check_problems(changes: list[Change], read_blob: Callable[[str], bytes], release: bool,
+                      left: list[str], plugin: str = RELEASE_PLUGIN) -> tuple[list[str], list[str]]:
+    """(problems, facts) for a PR whose changes to its base are `changes`.
+
+    `read_blob` gives a blob's bytes by SHA. With `release` (is_release_pr), the only rule is
+    that `left`, the fragment file names on the merge commit, is empty: a release PR deletes
+    every fragment it releases. Otherwise every fragment the PR adds or changes is a regular file
+    whose text parse_fragment takes, a PR that changes anything under plugins/<plugin>/ adds or
+    changes at least one, and no version place it changes reads other values than on the base.
+    Text from the PR goes through one_line_quote or repr, so each message stays on one line.
+    """
+    problems: list[str] = []
+    facts: list[str] = []
+    if release:
+        if left:
+            names = ", ".join(one_line_quote(n) for n in left)
+            problems.append(
+                f"this release PR leaves {len(left)} release-notes fragment(s) in {FRAGMENTS_DIR}/ "
+                f"on the merge commit ({names}); a release PR deletes every fragment it releases. "
+                "One that merged to main after `prepare` made this PR is not in its notes: replace "
+                f"the PR with `python3 tooling/release_plugins.py prepare {REPLACE_FLAG}`, run from "
+                "a checkout of main")
+        else:
+            facts.append(f"no release-notes fragment is left in {FRAGMENTS_DIR}/")
+        return problems, facts
+
+    fragments = [c for c in changes if c.status != "D" and fragment_name(c.path)]
+    for c in fragments:
+        rel = one_line_quote(c.path)
+        if c.new_mode not in REGULAR_FILE_MODES:
+            problems.append(f"{rel} is not a regular file (mode {c.new_mode}); a release-notes "
+                            "fragment is a plain Markdown file")
+            continue
+        try:
+            raw = read_blob(c.new_blob).decode("utf-8")
+        except UnicodeDecodeError:
+            problems.append(f"{rel}: not UTF-8 text")
+            continue
+        parsed, why = parse_fragment(fragment_name(c.path) or "", raw)
+        if parsed is None:
+            problems.append(f"{rel}: {why}")
+        else:
+            facts.append(f"release-notes fragment {rel}: bump {parsed.bump}")
+    if any(c.path.startswith(f"plugins/{plugin}/") for c in changes):
+        facts.append(f"this PR changes plugins/{plugin}/")
+        if not fragments:
+            problems.append(
+                f"this PR changes plugins/{plugin}/ but adds or changes no release-notes fragment: "
+                f"add {FRAGMENTS_DIR}/<VIL-N>.md (its ticket's id), whose first line is "
+                "`bump: patch`, `bump: minor` or `bump: major` and whose other lines are the notes "
+                "text (AGENTS.md, \"Releases publish themselves\")")
+    else:
+        facts.append(f"this PR changes nothing under plugins/{plugin}/")
+
+    changed_places = 0
+    for c in changes:
+        kind = version_place(c.path, plugin)
+        if kind is None or c.status not in ("M", "T"):  # an added or deleted place is not compared
+            continue
+        old, new = (version_readings(kind, read_blob(sha).decode("utf-8", "replace"), plugin)
+                    for sha in (c.old_blob, c.new_blob))
+        if old != new:
+            changed_places += 1
+            problems.append(
+                f"this PR changes the {plugin} version in {one_line_quote(c.path)} "
+                f"({_readings_text(old)} on the base, {_readings_text(new)} here); a {plugin} PR "
+                "changes no version: its fragment's bump line says how much the release raises "
+                "it, and the release PR made by `tooling/release_plugins.py prepare` sets it")
+    if not changed_places:
+        facts.append("no version place changes")
+    return problems, facts
+
+
+def git_bytes(root: Path, *args: str) -> bytes:
+    """A git command's standard output as bytes (paths need not be UTF-8)."""
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+
+
+def pr_check_main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(
+        prog="release_plugins.py pr-check",
+        description="The release-notes rules for a pull request, run by the release workflow's "
+                    "dry-run job on GitHub's test merge commit. Reads GITHUB_REPOSITORY, "
+                    "GITHUB_SHA, PR_HEAD_SHA, PR_HEAD_REF and PR_HEAD_REPO from the "
+                    "environment; the module docstring says what it checks.",
+    )
+    ap.add_argument("--root", default=".", help="the checkout of the merge commit (default: .)")
+    args = ap.parse_args(argv)
+    root = Path(args.root).resolve()
+    env = os.environ
+    try:
+        try:
+            repo = check_repo(env.get("GITHUB_REPOSITORY", ""))
+        except ReleaseError:  # not echoed, as check_repo does
+            raise ReleaseError(["GITHUB_REPOSITORY is not a valid OWNER/NAME"]) from None
+        merge, head = env.get("GITHUB_SHA", ""), env.get("PR_HEAD_SHA", "")
+        bad = [name for name, value in (("GITHUB_SHA", merge), ("PR_HEAD_SHA", head))
+               if not SHA_RE.fullmatch(value)]
+        if bad:  # not echoed: the value can come from anywhere
+            raise ReleaseError([f"{name} is not a 40-character lowercase commit SHA" for name in bad])
+        checked_out = git_bytes(root, "rev-parse", "--verify", "HEAD").decode("ascii").strip()
+        if checked_out != merge:
+            raise ReleaseError([f"the checkout is at {checked_out}, not at GITHUB_SHA {merge}"])
+        commit = git_bytes(root, "rev-list", "--parents", "-n", "1", merge).decode("ascii").split()
+        if len(commit) != 3:
+            raise ReleaseError([
+                f"GITHUB_SHA {merge} has {len(commit) - 1} parent(s), not 2; pr-check reads a PR's "
+                "changes as what GitHub's test merge commit changes on its first parent"])
+        base, merged = commit[1], commit[2]
+        if merged != head:
+            raise ReleaseError([f"the merge commit {merge} merges {merged}, not the PR's head "
+                                f"{head} (PR_HEAD_SHA)"])
+        print(f"pr-check: {merge} merges the PR's head {head} into {base}; the rules apply to "
+              f"what it changes on {base}.")
+        head_ref, head_repo = env.get("PR_HEAD_REF", ""), env.get("PR_HEAD_REPO", "")
+        release = is_release_pr(head_ref, head_repo, repo)
+        left: list[str] = []
+        if release:
+            print(f"The PR's head is {head_ref} in {repo}: a release PR, so it must leave no "
+                  "release-notes fragment, and the fragment and version rules do not apply.")
+            listing = git_bytes(root, "ls-tree", "-z", "--full-tree", "--name-only", merge, "--",
+                                f"{FRAGMENTS_DIR}/")
+            left = [n for n in (fragment_name(p.decode("utf-8", "surrogateescape"))
+                                for p in listing.split(b"\0") if p) if n]
+        elif RELEASE_BRANCH_RE.fullmatch(head_ref):
+            print(f"The PR's head branch is named {head_ref}, but the head is not in {repo}, so "
+                  "it is not a release PR and the ordinary rules apply.")
+        changes = parse_raw_diff(git_bytes(root, "diff", "--raw", "-z", "--no-renames",
+                                           "--no-abbrev", base, merge))
+        problems, facts = pr_check_problems(
+            changes, lambda sha: git_bytes(root, "cat-file", "blob", sha), release, left)
+    except ReleaseError as exc:
+        problems, facts = exc.problems, []
+    except subprocess.CalledProcessError as exc:
+        stderr = (exc.stderr or b"").decode("utf-8", "replace").strip()
+        problems, facts = [redact(f"{' '.join(exc.cmd[:3])} failed ({exc.returncode}): "
+                                  f"{one_line_quote(stderr)}")], []
+    except (OSError, ValueError) as exc:
+        problems, facts = [redact(f"{type(exc).__name__}: {one_line_quote(str(exc))}")], []
+    for fact in facts:
+        print(fact)
+    if problems:
+        for problem in problems:
+            say_error(problem)
+        print("pr-check failed: the release-notes rules above are not met.", file=sys.stderr)
+        return 1
+    print("pr-check passed.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
     if argv and argv[0] == "prepare":
         return prepare_main(argv[1:])
+    if argv and argv[0] == "pr-check":
+        return pr_check_main(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="print what would be published; change nothing")
     ap.add_argument("--repo", help="OWNER/NAME (default: GITHUB_REPOSITORY, else the gh default)")

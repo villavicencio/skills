@@ -27,19 +27,34 @@ checkout.
 ## Workflow
 - Branch-first for substantive work; small doc/typo updates may commit directly to main
 - Each plugin release ideally lands as one PR
-- **Releases publish themselves (VIL-809).** `.github/workflows/release.yml` runs after
+- **Releases publish themselves (VIL-809); a dv version changes only in a release PR
+  (VIL-1463).** A PR that changes anything under `plugins/dv/` changes no version. It adds a
+  release-notes fragment, `docs/release-notes/unreleased/<VIL-N>.md` (its ticket's id): the
+  first line is `bump: patch`, `bump: minor` or `bump: major`, and the other lines are the notes
+  text, written like `docs/release-notes/dv--v0.88.0.md` (what changed and why). A change only
+  to `tooling/`, `.github/` or `docs/` ships in no plugin, so it needs no fragment (skills PR
+  117, VIL-924). A fix to a guard on a safety boundary (deletes, secrets, closeout, cleanup and
+  removal checks) uses `bump: minor`, never `bump: patch`: `dv-latest-check` lets a session on
+  the older dv go on to its next seam past a patch release (`patch-behind`), not past a minor
+  release from another PR (VIL-1334).
+  The Director makes the release, whenever no other dv PR is open or when David asks: from a
+  checkout of main it runs `python3 tooling/release_plugins.py prepare`. That reads every
+  fragment, raises the version by the largest bump above the higher of main's version and dv's
+  highest release or tag, writes it to every place the version lives
+  (`plugins/dv/.claude-plugin/plugin.json`'s `version`; every skill's `metadata.version` in
+  `plugins/dv/skills/*/SKILL.md`; the `VERSION` constant in
+  `plugins/dv/skills/director-mode/scripts/owner_start_check.py`, `head_request_check.py` and
+  `head_wait.py`; the version cell of the `dv` row in `README.md`), joins the fragments into
+  `docs/release-notes/dv--v<version>.md`, deletes them, and opens the release PR from
+  `release/dv-v<version>`. MergeWren reviews it like any PR. Before merging it, if anything
+  merged to main since `prepare` ran, the Director runs `prepare --replace-release-pr`, which
+  closes it and opens a new one; a stale release PR is replaced this way, never merged up.
+  Merging the release PR publishes the release: `.github/workflows/release.yml` runs after
   `validate` passes on a push to `main`: for each plugin whose `plugin.json` version has no
   GitHub release yet, it creates the tag `<plugin>--v<version>` at that push's commit, publishes
   the release with `docs/release-notes/<plugin>--v<version>.md` as its notes, and starts
   `validate` on the tag. If `validate` didn't pass, the run fails naming the commit and the
-  `validate` run, and nothing is released. A person still does three things: bump the version
-  (plugin.json and every skill's `metadata.version`), write that notes file, and merge. Bump
-  only when the change ships in a plugin (anything under `plugins/<plugin>/`). A change only to
-  `tooling/`, `.github/` or `docs/` ships in no plugin, so it gets no bump and no notes file
-  (skills PR 117, VIL-924). A fix to a guard on a safety boundary (deletes, secrets, closeout,
-  cleanup and removal checks) bumps the minor version, never the patch: `dv-latest-check` lets a
-  session on the older dv go on to its next seam past a patch release (`patch-behind`), not past
-  a minor release from another PR (VIL-1334). Don't tag or create a release by hand for a version the workflow will release; that races it.
+  `validate` run, and nothing is released. Don't tag or create a release by hand for a version the workflow will release; that races it.
   Logic and rules are in `tooling/release_plugins.py` (unit tests:
   `python3 tooling/test_release_plugins.py`, which both jobs run first). Its checks run before
   it creates anything; any of these fails the run with nothing tagged or released: a directory
@@ -60,7 +75,13 @@ checkout.
   `gh workflow run` command to start it by hand; a re-run will not retry it, since the release
   then exists. On a pull request the same workflow runs `release_plugins.py --dry-run` with a
   read-only token, so a release PR without its notes file fails before it merges; run that
-  locally to see what a merge would publish.
+  locally to see what a merge would publish. Then it runs `release_plugins.py pr-check` on
+  GitHub's test merge commit, which fails a PR that changes `plugins/dv/` without adding or
+  changing a fragment, a PR with a fragment that does not parse, a PR that changes the version
+  in any of the places listed above, and a release PR (`release/dv-v<version>` from this
+  repository, not a fork) that leaves a fragment. It runs on pull request events, so a release PR
+  that passed before another fragment merged to main stays green until it runs again; the
+  Director's `prepare --replace-release-pr` before the merge is what covers that.
 - **PR review: MergeWren (review-stack) is the gate, since 2026-11-03.** It reviews every new
   head of a non-draft PR here on its own (onboarded with posting on, VIL-540); there is no
   trigger and no quota, so pushing a fix starts the next round. Wait for its verdict with

@@ -85,13 +85,19 @@ checkout.
   from it, and fails a PR that changes `plugins/dv/` without adding or changing a fragment, a PR
   with a fragment that does not parse, a PR that deletes a fragment or changes the version in any
   of the places listed above (unless it is a release PR), and a release PR
-  (`release/dv-v<version>` from this repository, not a fork) that would leave a fragment after it
-  merges or changes anything `prepare` does not write for its version. Its limits: it is not yet
-  a required status check (main has no branch protection; VIL-1494 makes it one), so a failing
-  gate does not block the merge button; and it judges a PR against main as it was at the PR's
-  last event (opened, pushed to, reopened or edited; re-running an old run uses the same commit),
-  so a release PR that passed before another fragment merged to main stays green, which the
-  Director's `prepare --replace-release-pr` before the merge covers.
+  (`release/dv-v<version>` from this repository, not a fork) whose changes are not exactly what
+  `prepare` would write from its merge base (the same version, every version place, the notes
+  text, every fragment deleted, nothing else), that leaves a version place main has gained since
+  at the old version, or that would leave a fragment after it merges.
+  Its limits: it is not yet a required status check (main has no branch protection; VIL-1494
+  makes it one), so a failing gate does not block the merge button; and it runs on the
+  `pull_request_target` types opened, synchronize, reopened and edited, and each run judges main
+  as of the event that started it (a re-run uses the same commit), so a release PR that passed
+  before another fragment merged to main stays green, which the Director's
+  `prepare --replace-release-pr` before the merge covers; and its token cannot see a draft
+  release, so a draft above every published release makes it expect a lower version than
+  `prepare` would (it then fails `prepare`'s release PR and passes one made by hand for that
+  lower version). The publisher makes no drafts; don't leave one on a `dv--v` tag.
 - **PR review: MergeWren (review-stack) is the gate, since 2026-11-03.** It reviews every new
   head of a non-draft PR here on its own (onboarded with posting on, VIL-540); there is no
   trigger and no quota, so pushing a fix starts the next round. Wait for its verdict with

@@ -794,6 +794,16 @@ class RecoveryTextTest(unittest.TestCase):
         self.assertEqual(shlex.split(command)[:3], ["cd", "/a b/c'd; rm -rf x", "&&"])
         self.assertEqual(shlex.split(command)[3:6], ["gh", "pr", "create"])
 
+    def test_a_control_character_in_the_checkout_path_stays_on_one_line(self):
+        text = release_plugins.recovery_text(Path("/a\nb/c'd"), "o/r", "release/dv-v1.0.0")
+        self.assertNotIn("\n", text)
+        command = text.split("`")[1]
+        self.assertTrue(command.startswith("cd $'/a\\x0ab/c\\'d' && gh pr create"), command)
+        # bash reads it back as the path
+        out = subprocess.run(["bash", "-c", f"printf %s {command.split(' && ')[0][3:]}"],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out, "/a\nb/c'd")
+
 
 class OpenReleasePrsTest(unittest.TestCase):
     def test_every_page_is_read_and_only_release_branches_are_kept(self):
@@ -1025,16 +1035,20 @@ class PrepareFixture(unittest.TestCase):
         return (f"`cd {shlex.quote(str(self.root.resolve()))} && gh pr create --repo o/r --base "
                 f"main --head {self.RELEASE} --fill`")
 
-    def facts(self, step: str) -> str:
+    def facts(self, step: str, made: str = "was not made") -> str:
         """The facts a run from the fixture's main prints when it stops after `step`, the last
-        step it finished: "checks", "branch" (made; a write or delete failed), "files" (all
-        written and deleted; staging or the commit failed), "commit", "push"."""
+        step it finished: "checks" (`made` says what became of the branch), "branch" (made; a
+        write or delete failed), "files" (all written and deleted; staging or the commit
+        failed), "commit", "push"."""
         root, b = shlex.quote(str(self.root.resolve())), self.RELEASE
         start = self.git(self.origin, "rev-parse", "main").strip()
         files = ", ".join(shlex.quote(rel) for rel in self.PLANNED)
+        made = {"was not made": f"{b} was not made",
+                "made": f"git made {b}, at {start}, before the error",
+                "unreadable": f"whether git made {b} could not be read (the error is above)"}[made]
         return {
             "checks": f"prepare stopped while creating branch {b} from commit {start} in {root}: "
-                      "it wrote no file and made or pushed no release commit.",
+                      f"{made}. No file was written, and no release commit was made or pushed.",
             "branch": f"prepare stopped while changing files in {root}. It created branch {b} "
                       f"from commit {start}, and was writing or deleting: {files}. No release "
                       "commit was made or pushed.",
@@ -1044,9 +1058,9 @@ class PrepareFixture(unittest.TestCase):
             "commit": f"prepare committed the release on branch {b} in {root}, on top of commit "
                       f"{start}, and stopped before or while pushing it to GitHub in o/r, so it "
                       "opened no PR.",
-            "push": f"prepare pushed {b} but did not open the PR. Open it with {self.pr_command()} "
-                    "(the commit message carries the planned PR body). A new prepare run refuses "
-                    f"while {b} exists on GitHub.",
+            "push": f"prepare pushed {b}, but gh pr create reported no PR. If none is open for {b}, "
+                    f"open it with {self.pr_command()} (the commit message carries the planned PR "
+                    f"body). A new prepare run refuses while {b} exists on GitHub.",
         }[step]
 
     def assert_no_checkout_command(self, line: str, allowed: str = ""):
@@ -1421,7 +1435,7 @@ class PrepareTest(PrepareFixture):
             rc = prepare_main(["--repo", "o/r", "--root", str(self.root)], runner=Failing())
         self.assertEqual(rc, 1)
         msg = err.getvalue()
-        self.assertIn("pushed release/dv-v0.87.0 but did not open the PR", msg)
+        self.assertIn("pushed release/dv-v0.87.0, but gh pr create reported no PR", msg)
         self.assertIn("gh pr create --repo o/r --base main --head release/dv-v0.87.0 --fill", msg)
         self.assertNotIn("branch -D", msg)
         self.assertTrue(self.recovery_line(msg).endswith(
@@ -1942,8 +1956,53 @@ class EndStateTest(PrepareFixture):
         self.assertIn("error: git switch --no-track failed (1): ", err)
         self.assertIn("error: switching the checkout back to main: git switch --no-guess failed "
                       "(1): ", err)
-        self.assertEqual(self.recovery_line(err), f"{self.facts('checks')} {self.BACK}")
+        self.assertEqual(self.recovery_line(err), (
+            f"{self.facts('checks', 'made')} The checkout is on main, where prepare started, but "
+            "switching back reported an error (the error is above)."))
         self.assertEqual(self.head(), "refs/heads/main")
+        self.assertTrue(self.git(self.root, "branch", "--list", self.RELEASE))  # as the facts say
+
+    def test_a_failed_switch_back_that_moved_head_is_still_a_failure(self):
+        # the hook fails only when HEAD changes commit: the switch back, not `git switch -c`
+        hook = self.root / ".git" / "hooks" / "post-checkout"
+        hook.write_text('#!/bin/sh\n[ "$1" = "$2" ] || exit 1\n', encoding="utf-8")
+        hook.chmod(0o755)
+        rc, out, err, runner = self.prepare()
+        self.assertEqual((rc, out), (1, "https://github.com/o/r/pull/1\n"), err)
+        self.assertIn("error: switching the checkout back to main: git switch --no-guess failed "
+                      "(1): ", err)
+        self.assertEqual(self.recovery_line(err), (
+            f"The release PR for {self.RELEASE} is open. The checkout is on main, where prepare "
+            "started, but switching back reported an error (the error is above)."))
+        self.assertEqual(self.head(), "refs/heads/main")
+
+    def test_whether_a_failed_git_switch_c_made_the_branch_is_read_or_said_unread(self):
+        eio = OSError(errno.EIO, "Input/output error")
+
+        class NoSwitchNoRefs(FailingRunner):  # `git switch -c` fails, then for-each-ref cannot run
+            def __call__(inner, cmd, cwd=None):
+                if cmd[:2] == ["git", "for-each-ref"]:
+                    inner.calls.append(list(cmd))
+                    raise eio
+                return super().__call__(cmd, cwd)
+
+        rc, out, err, runner = self.prepare(
+            runner=NoSwitchNoRefs(["git", "switch", "--no-track", "-c"], "fatal: cannot lock"))
+        self.assertEqual((rc, out), (1, ""), err)
+        self.assertIn(f"error: could not read whether {self.RELEASE} exists: OSError: [Errno 5] "
+                      "Input/output error", err)
+        self.assertEqual(self.recovery_line(err), f"{self.facts('checks', 'unreadable')} {self.BACK}")
+
+    def test_a_control_character_in_a_planned_path_keeps_the_facts_on_one_line(self):
+        fragment(self.root, "VIL\n3.md", "bump: patch\nA name with a newline.\n")
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "newline fragment")
+        self.git(self.root, "push", "-q", "origin", "main")
+        rc, out, err, runner = self.prepare(runner=FailingRunner(["git", "add"], "no"))
+        self.assertEqual((rc, out), (1, ""), err)
+        line = self.recovery_line(err)  # one line: every other line is an error line
+        self.assertIn("$'docs/release-notes/unreleased/VIL\\x0a3.md'", line)
+        self.assertTrue(line.endswith(self.STAYED), line)
 
 
 class ReplaceTest(PrepareFixture):
@@ -2452,7 +2511,7 @@ class RemoteUrlTest(PrepareFixture):
                 self.assertIn("https://***@github.com/other/repo.git/", err)  # shown, masked
                 self.assert_no_remote_text(out, err, passthrough=True)
                 if fail_on[0] == "gh":
-                    self.assertIn("pushed release/dv-v0.87.0 but did not open the PR", err)
+                    self.assertIn("pushed release/dv-v0.87.0, but gh pr create reported no PR", err)
 
 
 REWRITE_TOKEN = "ghp_REWRITETOKEN789"

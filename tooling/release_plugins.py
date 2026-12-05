@@ -80,11 +80,14 @@ before any git or gh command uses them. Every network git call goes to
 built from that pair: the `git ls-remote` reads (the `dv--v*` tags; main's tip; whether the
 branch name is taken; with `--replace-release-pr`, where the open release PR's branch is) and
 the pushes, each one explicit refspec (the new `release/dv-v<next>`; with
-`--replace-release-pr`, first the delete of the old release branch). The release branch gets
-no upstream: it is made with `git switch --no-track -c` (so a `branch.autoSetupMerge` setting
-gives it none) and pushed without `-u`, because it is pushed once and then changes only
-through its PR (merged, or closed by a later `--replace-release-pr`), so nothing ever pulls
-into it or pushes it again. `prepare`
+`--replace-release-pr`, first the delete of the old release branch). prepare gives the
+release branch no upstream: it is made with `git switch --no-track -c` (so a
+`branch.autoSetupMerge` setting gives it none) and pushed without `-u`, because it is pushed
+once and then changes only through its PR (merged, or closed by a later
+`--replace-release-pr`), so nothing ever pulls into it or pushes it again. Settings left by an
+earlier local branch of that name (`branch.<name>.remote` and `.merge` with no branch) would
+still apply to it; prepare removes those only for the branch `--replace-release-pr` deletes.
+`prepare`
 never names or reads origin or any remote's configured URLs itself, so origin can be
 anything, including a URL that holds a credential. The one exception is the default
 repository (no `--repo` and no GITHUB_REPOSITORY): `gh repo view` runs in the checkout and
@@ -184,17 +187,21 @@ The switch back never uses `--force`, `--discard-changes` or `--merge`, and prep
 resets, stashes or cleans the checkout. Where the checkout ends is read from git before and
 after the switch, not assumed (a failing post-checkout hook fails `git switch` after HEAD has
 moved), and printed: on standard output when the PR opened and the checkout is back where it
-started (exit 0), else on standard error with the reason (exit 1, also when the PR opened).
+started with no error from the switch (exit 0), else on standard error with the reason (exit
+1, also when the PR opened, and also when a switch git reported as failed still moved HEAD
+back).
 
 When a step fails, prepare prints the error, then one line of facts for the last step the run
 finished, with no command that changes the checkout, ending with where the checkout is:
-making the branch failed (no file written, no release commit made or pushed); a write or
+making the branch failed (whether git made it anyway, read from git; no file written, no
+release commit made or pushed); a write or
 delete failed (a full disk, say: the branch, the commit it started from and the planned files,
 no release commit made or pushed); `git add`, the staged-diff check or the commit failed
 (every planned file written or deleted, no release commit made or pushed); the URL rewrite
 check before the push or the push failed (the release commit is on the local branch, no PR
-opened); `gh pr create` failed or could not start (the branch is on GitHub; the line gives the
-`gh pr create` command that opens the PR, which changes GitHub, not the checkout); printing
+opened); `gh pr create` failed or could not start (the branch is on GitHub, and gh reported
+no PR; the line gives the `gh pr create` command that opens the PR if none is open, which
+changes GitHub, not the checkout); printing
 failed after the PR opened (a closed standard output, say: the PR is open). A failure before
 the first change prints `prepare changed nothing.`
 
@@ -944,12 +951,26 @@ def remove_branch_config(root: Path, branch: str, runner: Callable[..., str] = r
     return True
 
 
+def one_line_quote(text: str) -> str:
+    """`text` shell-quoted as shlex.quote does it, or, when it holds a control character (a
+    newline in a file name would split the one line of facts), in the `$'...'` form bash and zsh
+    read, with each control character written as `\\xHH`."""
+    if not any(ord(c) < 32 or ord(c) == 127 for c in text):
+        return shlex.quote(text)
+    return "$'" + "".join(f"\\x{ord(c):02x}" if ord(c) < 32 or ord(c) == 127 else
+                          "\\" + c if c in "\\'" else c for c in text) + "'"
+
+
 def recovery_text(root: Path, repo: str, branch: str) -> str:
-    """What to run when the branch is pushed but `gh pr create` failed. Shell-safe as printed."""
+    """What to run when the branch is pushed but `gh pr create` failed. Shell-safe as printed.
+
+    gh can fail after GitHub opened the PR (a dropped connection, say), so it does not say no PR
+    is open; the command it gives fails, changing nothing, when one is.
+    """
     return (
-        f"prepare pushed {branch} but did not open the PR. Open it with "
-        f"`cd {shlex.quote(str(root))} && gh pr create --repo {repo} --base main "
-        f"--head {branch} --fill` (the commit message carries the planned PR body). "
+        f"prepare pushed {branch}, but gh pr create reported no PR. If none is open for "
+        f"{branch}, open it with `cd {one_line_quote(str(root))} && gh pr create --repo {repo} "
+        f"--base main --head {branch} --fill` (the commit message carries the planned PR body). "
         f"A new prepare run refuses while {branch} exists on GitHub."
     )
 
@@ -1058,8 +1079,9 @@ def return_to_start(root: Path, branch: str, progress: Progress,
     HEAD has moved. A failed read or switch is printed as an error line, which the sentence
     points to.
 
-    Returns whether the checkout is where the run started, and one sentence saying where it is
-    and, if not there, why.
+    Returns whether the checkout is where the run started with no error from the switch, and
+    one sentence saying where it is and, if not there, why. A switch git reported as failed
+    returns False even when HEAD did move back.
     """
     start = progress.start_ref
     try:
@@ -1072,14 +1094,19 @@ def return_to_start(root: Path, branch: str, progress: Progress,
                           if start == progress.start else
                           ["git", "switch", "--no-guess", "--no-overwrite-ignore",
                            "--end-of-options", name])
+                failed = False
                 try:
                     runner(switch, cwd=root)
                     why = "the switch back reported success, but HEAD is not there"
                 except (subprocess.CalledProcessError, OSError) as exc:
                     say_error(redact(f"switching the checkout back to {checkout_target(start)}: "
                                      f"{failure_text(exc)}"))
-                    why = "switching back failed (the error is above)"
+                    why, failed = "switching back failed (the error is above)", True
                 now = head_now(root, runner)
+                if failed and now == start:  # moved, but git reported a failure: not a pass
+                    return False, (f"The checkout is {checkout_place(start)}, where prepare "
+                                   "started, but switching back reported an error (the error is "
+                                   "above).")
     except (subprocess.CalledProcessError, OSError, ValueError) as exc:
         say_error(redact(f"could not read where the checkout is: {failure_text(exc)}"))
         return False, (f"prepare could not read where the checkout is now (the error is above); "
@@ -1090,21 +1117,29 @@ def return_to_start(root: Path, branch: str, progress: Progress,
                    f"{checkout_place(start)}: {why}.")
 
 
-def stop_text(root: Path, repo: str, p: Prepared, progress: Progress) -> str:
+def stop_text(root: Path, repo: str, p: Prepared, progress: Progress,
+              made: str | None = "") -> str:
     """The facts for a real run that stopped after its checks, by the last step it finished.
 
     They name the checkout and the release branch; before the push, the commit it started from;
-    and before the commit, the planned files, every path shell-quoted. They hold no command that
-    changes the checkout: what is safe to discard depends on its state, which the text cannot
-    know. After the push they give the `gh pr create` command that opens the PR (recovery_text),
-    which changes GitHub, not the checkout. "No release commit" because a --replace-release-pr
-    run has already pushed the old branch's delete by then.
+    and before the commit, the planned files, every path shell-quoted on one line
+    (one_line_quote). They hold no command that changes the checkout: what is safe to discard
+    depends on its state, which the text cannot know. After the push they give the
+    `gh pr create` command that opens the PR (recovery_text), which changes GitHub, not the
+    checkout. "No release commit" because a --replace-release-pr run has already pushed the old
+    branch's delete by then. `made`, for a stop while making the branch: the commit the release
+    branch is at now ("" for no such branch, None when that could not be read), since a failing
+    post-checkout hook fails `git switch -c` after the branch is made.
     """
-    r, b, s = shlex.quote(str(root)), p.branch, progress.start
-    files = ", ".join(shlex.quote(rel) for rel in sorted([*p.files, *p.delete]))
+    r, b, s = one_line_quote(str(root)), p.branch, progress.start
+    files = ", ".join(one_line_quote(rel) for rel in sorted([*p.files, *p.delete]))
+    branch_state = (f"{b} was not made" if made == "" else
+                    f"whether git made {b} could not be read (the error is above)" if made is None
+                    else f"git made {b}, at {made}, before the error")
     return {
-        "checks": f"prepare stopped while creating branch {b} from commit {s} in {r}: it wrote "
-                  "no file and made or pushed no release commit.",
+        "checks": f"prepare stopped while creating branch {b} from commit {s} in {r}: "
+                  f"{branch_state}. No file was written, and no release commit was made or "
+                  "pushed.",
         "branch": f"prepare stopped while changing files in {r}. It created branch {b} from "
                   f"commit {s}, and was writing or deleting: {files}. No release commit was "
                   "made or pushed.",
@@ -1117,7 +1152,7 @@ def stop_text(root: Path, repo: str, p: Prepared, progress: Progress) -> str:
         "push": recovery_text(root, repo, b),
         # only printing the result can fail after the PR opens (a closed stdout, say)
         "pr": f"prepare pushed {b} from {r} to GitHub in {repo} and opened its PR "
-              f"({progress.pr}), then stopped.",
+              f"({' '.join(progress.pr.split())}), then stopped.",
     }[progress.done]
 
 
@@ -1529,7 +1564,15 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
         if progress is None:
             return "prepare changed nothing."
         _, where = return_to_start(root, prepared.branch, progress, runner)
-        return redact(f"{stop_text(root, repo, prepared, progress)} {where}")
+        made: str | None = ""
+        if progress.done == "checks":  # did git make the branch before `git switch -c` failed?
+            try:
+                made = local_branch_sha(root, prepared.branch, runner) or ""
+            except (subprocess.CalledProcessError, OSError, ValueError) as exc:
+                say_error(redact(f"could not read whether {prepared.branch} exists: "
+                                 f"{failure_text(exc)}"))
+                made = None
+        return redact(f"{stop_text(root, repo, prepared, progress, made)} {where}")
 
     try:
         repo = args.repo or detect_repo(root)

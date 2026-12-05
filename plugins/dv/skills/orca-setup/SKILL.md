@@ -1,10 +1,10 @@
 ---
 name: orca-setup
-description: "Write, test, and ship an Orca setup script (orca.yaml scripts.setup) for a repo, so every new Orca worktree starts ready to work: submodules checked out, gitignored local files copied in, dependencies installed, and no change to state other checkouts or the machine depend on (shared caches excepted). Covers where Orca reads the file from, its parser's format, the env vars it passes, an end-to-end test through a real Orca worktree before merge, and why not to write an archive script that deletes things. Use when the user asks for an Orca setup script, a worktree setup hook, or orca.yaml, when adding a repo to Orca, or when new Orca worktrees come up missing files, dependencies or submodules."
+description: "Write, test, and ship an Orca setup script (orca.yaml scripts.setup) for a repo, so every new Orca worktree starts ready to work: submodules checked out, gitignored local files copied in, dependencies installed, and no change to state other checkouts or the machine depend on (shared caches excepted). Covers where Orca reads the file from, its parser's format, the env vars it passes, plain-process setup (the standard: a `Worktree setup: plain process` line, so a Director's start runs setup with no terminal and saves its result), an end-to-end test through a real Orca worktree before merge, a shell-start prompt that can swallow Orca's setup command, and why not to write an archive script that deletes things. Use when the user asks for an Orca setup script, a worktree setup hook, or orca.yaml, when adding a repo to Orca, or when new Orca worktrees come up missing files, dependencies or submodules."
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.88.0"
+  version: "0.89.0"
 ---
 
 # /orca-setup — An Orca setup script that works the first time
@@ -119,7 +119,7 @@ scripts:
   setup: |
     set -eu
     cd "$ORCA_WORKTREE_PATH"
-    PATH="$HOME/.local/bin:$PATH"   # only if the interactive shell's PATH lacks it (Process, below)
+    PATH="$HOME/.local/bin:$PATH"   # for tools the script needs that a plain process's PATH may lack (Process, below)
     git submodule update --init <path>
     # then the project's install step: pnpm install, uv venv + uv pip install, …
 ```
@@ -130,8 +130,12 @@ scripts:
   `set -e` can't affect the user's shell. On macOS, Orca 1.4.257 writes it to
   `.git/worktrees/<name>/orca/setup-runner.sh` and types `bash <that path>` into an
   interactive shell in a terminal tab titled "Setup" (observed 2026-11-17, and in the app
-  bundle). So the script runs under bash, not `sh`, and gets the interactive shell's PATH
-  (nvm's `node`, say).
+  bundle; on hal on 2026-12-05 UTC it was `bash -lc 'bash <that path>; …'`). So the script
+  runs under bash, not `sh`, and gets the interactive shell's PATH (nvm's `node`, say). A
+  prompt that shell shows at start can swallow the typed command (Gotchas). Plain-process setup
+  (Step 3b) runs the same script under bash with the calling session's environment, not an
+  interactive shell's, so set `PATH` in the script for each tool it needs from a directory the
+  interactive shell adds.
 - **Failures:** under `set -e`, a command inside `a && b` or an `if` condition doesn't stop
   the script. Handle those failures explicitly.
 - **Nothing to set up?** If a fresh worktree needs only local files, write no `orca.yaml` at
@@ -156,6 +160,47 @@ Don't script the copy as well. The script would duplicate Orca's copy and race b
 agent Orca starts with the worktree, which can write `.claude/settings.local.json` while setup
 runs. villavicencio/hal-bench#1 spent three review rounds hardening a scripted copy (temp file
 and `ln`, then an `O_EXCL` create) before it turned out Orca had already copied the files.
+
+## Step 3b — Make setup a plain process (the standard)
+
+A repo whose `orca.yaml` has a `scripts.setup` opts in to plain-process setup: add a line that
+starts `Worktree setup: plain process` to its `AGENTS.md` or `CLAUDE.md` at the repo root, and
+say there what the start does (villavicencio/skills's `AGENTS.md` has one to copy). Then
+`dv:director-mode`'s ordinary start (step 2b's plain-setup start) creates the worktree with
+Orca's setup skipped and runs `scripts.setup` with
+`plugins/dv/skills/director-mode/scripts/plain_setup.py`: under bash after `set -e`, in the
+worktree, with no input, no terminal and no model. It starts the Manager only once setup
+passed, so no Setup tab is opened and no shell prompt can take the command (Gotchas).
+
+- **The line.** `plain_setup.py gate --repo <main checkout>` reads it from the main checkout's
+  `AGENTS.md` and `CLAUDE.md`, so a line added on a branch takes effect once it is merged. A list
+  marker (`-`, `*`, `+`, `1.` or `1)`) may come first, and `plain process` must be followed by
+  the end of the line, a space, or one of `.,;:(`. Every `Worktree setup:` line in the two files
+  must say `plain process`: one with another value, or a file that can't be read, turns it off,
+  and the start runs Orca's own setup.
+- **The `orca.yaml` shape it reads.** Blank and comment lines; `scripts:` at column 0, once; one
+  key under it, `setup: |` or `setup: |-`, indented with spaces; the script, each line indented
+  further than that key; then blank and comment lines to the end. Indentation is spaces only,
+  and the script doesn't start with a `#!` line. A setup script in any other form is
+  `SETUP: NOT RUN`, so a repo that opts in can't use another `orca.yaml` key (`defaultTabs`,
+  `setupAgentStartupPolicy`, …). A start whose setup doesn't pass creates the worktree and
+  starts no Manager.
+- **What it runs with.** The calling session's environment, less every variable that names that
+  session or its terminal, plus `ORCA_ROOT_PATH`, `ORCA_WORKTREE_PATH`, `ORCA_WORKSPACE_NAME`
+  and their `CONDUCTOR_` copies, and `GHOSTX_ROOT_PATH`, as Orca's runner sets them. No
+  interactive shell runs, so `PATH` is the calling session's and may lack what that shell adds
+  (Step 3, Process). It runs only `orca.yaml`'s script, not one set in Orca's repo settings, and
+  in a start it stops setup after 240 s. Orca still copies the `.worktreeinclude` paths with
+  setup skipped.
+- **What it saves.** Each attempt (a run past its checks) writes `dv-setup/attempt-<n>.log` (the
+  script's output and errors) and `dv-setup/result.json` (the latest attempt: `ok`, `exitCode`, `signal`,
+  `timedOut`, times, paths and a `note` on what stopped it) in the worktree's own git directory
+  (`git -C <worktree> rev-parse --absolute-git-dir`), which git doesn't track and removing the
+  worktree deletes.
+- **What it doesn't cover.** A worktree created in the Orca app or by `orca worktree create`
+  without `--setup skip`, and a Director's 2a supervised start (`worker-start` creates the
+  worktree and starts its agent in one command), still run setup in Orca's Setup tab. So turn off any shell-start
+  prompt too (Gotchas), and keep the script working in both places.
 
 ## Step 4 — Test it through a real Orca worktree before merge
 
@@ -183,7 +228,26 @@ Orca's copy before merge.** Orca reads both from the main checkout (Step 3), so 
 from the PR branch is copied by the old rules. Test the rest before merge, and test the copy
 after merge with a worktree cut from the default branch.
 
-With a script, the command returns before it finishes, so judge the run by what it leaves
+**A repo that opts in to plain-process setup (Step 3b)** is tested the way a Director's start
+runs it. Create the test worktree with `--setup skip` in place of `--setup run`, so Orca runs no
+setup, then run plain setup in it:
+
+```bash
+python3 -I "<this skill's base directory>/../director-mode/scripts/plain_setup.py" run --worktree <worktreePath> --timeout 240
+```
+
+`--timeout 240` gives setup the time a start gives it. The first line is the outcome:
+`SETUP: ok`, `SETUP: FAILED <why>` (the next lines name the files it saved and end with the
+log's last lines) or `SETUP: NOT RUN <why>` (nothing ran and no log or result was written: an
+`orca.yaml` outside Step 3b's shape, say). Judge it by the files it saved in the worktree's
+git directory: `dv-setup/result.json` must have `ok` true (`exitCode`, `signal`, `timedOut` and
+`note` say why not), and `dv-setup/attempt-<n>.log` holds the script's output. Then check each gap from Step 1 is closed
+and `git status --short` is clean, and check the opt-in line on the PR branch with
+`plain_setup.py gate --repo <worktreePath>` (its first line starts `PLAIN SETUP: on`). Delete the throwaway
+file and remove the worktree (Step 5). There is no Setup tab, so skip the terminal reading
+below; lint as below.
+
+Otherwise, with a script, the command returns before it finishes, so judge the run by what it leaves
 behind: poll, with a timeout, for the artifacts Step 1 needs (the submodule checkout,
 `.venv/bin/<tool>`, the included files). The script's output shows in one of the new
 worktree's terminals, not always the first; in 1.4.257 it's the tab titled "Setup"
@@ -246,6 +310,17 @@ failure cases, run it against a scratch `git worktree add` with both env vars se
   `claude --worktree`) when the repo's `externalWorktreeVisibility` is `hide`
   (`orca repo show --repo id:<repoId> --json`; 1.4.257, 2026-11-17). Use `git worktree list`
   to see every worktree.
+- **A prompt at shell start can swallow the setup command, and setup then doesn't run.** Orca
+  types its setup command, which starts with `bash`, into the Setup tab's interactive shell
+  (Step 3, Process), and a prompt that reads a key as the shell starts takes the first character. On hal
+  on 2026-12-05 UTC (the command was `bash -lc 'bash <…>/setup-runner.sh; …'`), oh-my-zsh's "Would
+  you like to update? [Y/n]" took the `b`; zsh then ran `ash …` and printed
+  `zsh: command not found: ash`, and the worktree had no `.venv`. The prompt shows only when an
+  update is due, so the failure comes and goes. To see it, read the Setup tab's tail
+  (`orca terminal read`, Step 4). Two fixes: turn the prompt off in the shell config (oh-my-zsh:
+  `zstyle ':omz:update' mode reminder` in `~/.zshrc` before it sources `oh-my-zsh.sh`, which
+  prints a reminder instead of asking), and plain-process setup (Step 3b), which types nothing
+  into a shell. Plain setup covers only the Director's 2b starts, so keep the shell fix too.
 - **Orca names branches `<user>/<name>`.** Rename with `git branch -m` if the repo has a
   convention (`feat/…`); Orca tracks the worktree by path.
 - **Other top-level `orca.yaml` keys exist** (`setupAgentStartupPolicy`, `defaultTabs`,

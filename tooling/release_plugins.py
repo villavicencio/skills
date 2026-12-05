@@ -47,6 +47,11 @@ prints what it would publish; it creates nothing. Publishing for real only
 runs inside GitHub Actions on `refs/heads/main` with RELEASE_SHA set, so a local
 run cannot tag a branch.
 
+The repository (`--repo`, else GITHUB_REPOSITORY, else the gh default) must pass the
+same OWNER/NAME check as `prepare`'s (below), and one that fails is reported without
+being echoed. Every message it prints that holds text from git, gh or the environment
+has the `user:password@` of any URL in it masked.
+
 Stdlib only; needs `git` and an authenticated `gh` (GH_TOKEN in Actions).
 
     python3 tooling/release_plugins.py [--dry-run] [--repo OWNER/NAME] [--root DIR]
@@ -79,9 +84,31 @@ the pushes, each one explicit refspec (the new `release/dv-v<next>`; with
 never names or reads origin or any remote's configured URLs itself, so origin can be
 anything, including a URL that holds a credential. The one exception is the default
 repository (no `--repo` and no GITHUB_REPOSITORY): `gh repo view` runs in the checkout and
-reads its remotes to find it, and the name it returns is checked like any other. git's own
-`url.<base>.insteadOf` settings still apply to the URL it is given. The GitHub reads,
+reads its remotes to find it, and the name it returns is checked like any other. git would
+still rewrite `https://github.com/OWNER/NAME.git` under a `url.<base>.insteadOf` setting
+(and the push under a `url.<base>.pushInsteadOf` one) whose value is a prefix of it, so
+`prepare` refuses, in a real
+run and in `--dry-run`, before any network git call, while such a setting from any scope
+applies to it, whatever it rewrites to (another host, a local path, the same repository over
+SSH). Its message names only the kind of setting and a read-only `git config` command that
+lists them, never the key or the value: the `<base>` of the key is where a token can sit. A
+real run checks again on the new branch just before the push. The GitHub reads,
 `gh pr close` and `gh pr create` use `--repo`.
+
+`gh pr create --repo OWNER/NAME --head <branch>` reads the checkout's remotes, origin
+included, but they decide neither the repository the PR opens in nor its head. In gh
+2.102.0's `pkg/cmd/pr/create/create.go`, `NewCreateContext` reads the remotes (`getRemotes`,
+which ignores a failed read when `--repo` is given) and hands `--repo` to
+`ResolveRemotesToRepos` (`context/context.go`); `ResolvedRemotes.BaseRepo` returns that
+override before it looks at any remote. A `--head` without `owner:` then gives
+`skipPushRefs`: no push, and the PR's head is `<branch>` in that same repository
+(`submitPR` sends the branch name alone). The remotes only name `BaseTrackingBranch`
+(`<remote>/main` when a remote points at the base repository, else `main`), which only
+`--fill` reads to list the commits. Checked by reading that source at the v2.102.0 tag, and
+in part by an offline run of gh 2.102.0 in a throwaway clone whose origin named another
+repository (a fake token, every request sent to a dead local proxy, outbound network
+blocked): gh ran `git remote -v` and `git config --get-regexp ^remote\\..*\\.gh-resolved$`,
+and its first request asked for the `--repo` repository, not origin's; it stopped there.
 
 What it prints. Apart from the text of a failed git or gh command or of an OSError, nothing
 it prints comes from git or gh config or an environment variable except the checked
@@ -89,8 +116,10 @@ OWNER/NAME; a repository name that fails the check is reported without being ech
 text of a failed git or gh command, or of an OSError, is printed with the `user:password@`
 of any URL in it masked (its host and path stay).
 
-Preflight, before the first write. It refuses, changing nothing, when: a symlink
-sits on any input it reads or acts on (checked first, before any file is opened, and
+Preflight, before the first write. It refuses, changing nothing, when: a git URL
+rewrite setting applies to the GitHub URL, GIT_CONFIG is set so that `git config`
+cannot show them, or they cannot be read (checked first, before any network git call); a symlink
+sits on any input it reads or acts on (checked next, before any file is opened, and
 a directory is listed only when it and its parents are not symlinks: every entry
 under plugins/ and its manifest, dv's skills, the three scripts, README.md, the
 release-notes directory, the fragments); a fragment is bad or none
@@ -108,10 +137,10 @@ tracked (`git add` could not stage either, so a delete would lose the only copy)
 
 Replacing a stale release PR (VIL-1470). Code that merges to main after a release PR opens is
 not in that PR's notes. `prepare` with `--replace-release-pr` closes the open release PR,
-deletes its branch on GitHub and locally, and then makes the new release PR as above. It replaces one PR
-only: one whose head is in `--repo` itself (a PR from a fork can carry a `release/dv-v*` head
-name, and that name in `--repo` is another branch), is named `release/dv-v<version>` and has a
-head SHA GitHub gave. It
+deletes its branch on GitHub and locally, and then makes the new release PR as above. It
+replaces one PR only: one whose head is in `--repo` itself (a PR from a fork can carry a
+`release/dv-v*` head name, and that name in `--repo` is another branch), is named
+`release/dv-v<version>` and has a head SHA GitHub gave. It
 refuses, changing nothing, when two or more release PRs are open, when the one open is not
 such a PR, when that PR's branch on GitHub is not at the PR's head commit, and in a real run
 when a local branch of that name is at another commit, is checked out in a worktree, or is
@@ -129,10 +158,11 @@ it did not, with no command.
 
 A few checks run later. Before its first change a real run compares HEAD with the commit the
 checks saw; `--replace-release-pr` reads the local branch and the worktrees again just before
-it deletes the local branch (above); and before it commits, it compares the staged diff (renames
-off) with the planned files. A failure there comes after the local branch, the
-writes and the deletes, so it leaves those changes on the new local branch with
-nothing pushed. A failed write or delete (a full disk, say) leaves partly written
+it deletes the local branch (above); before it commits, it compares the staged diff (renames off) with the planned
+files; and before it pushes, it checks the URL rewrite settings again. A failure of either of
+the last two comes after the local branch, the
+writes and the deletes, so it leaves those changes on the new local branch (committed,
+for the last) with nothing pushed. A failed write or delete (a full disk, say) leaves partly written
 changes on the new local branch, nothing committed or pushed; prepare prints the
 branch, the commit it started from and the planned files, and no commands. A failure after the push (a failed `gh pr create`) leaves the
 branch on GitHub and prints the command to open the PR. `--dry-run` prints the
@@ -161,7 +191,6 @@ SEMVER_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 # Lowercase words joined by single hyphens, so `--v` in a tag is unambiguous.
 NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SHA_RE = re.compile(r"[0-9a-f]{40}")
-REPO_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 NOTES_DIR = "docs/release-notes"
 FRAGMENTS_DIR = f"{NOTES_DIR}/unreleased"
@@ -466,24 +495,87 @@ INVALID_REPO = ("the repository is not a valid OWNER/NAME (it comes from --repo,
 USERINFO_RE = re.compile(r"(?<=://)[^/\s]*@")
 
 
-def github_url(repo: str) -> str:
-    """The one URL prepare's network git calls go to: https://github.com/OWNER/NAME.git.
+def check_repo(repo: str) -> str:
+    """`repo` when it is an OWNER/NAME under GitHub's rules above, for both commands.
 
-    Built from the validated `--repo` alone, so prepare's own git commands never read origin's
-    URLs, which can hold a credential or name another repository (only the default-repository
-    lookup, `gh repo view`, reads the checkout's remotes). A bad `repo` raises ReleaseError without being
-    echoed, since it can come from the environment or gh's config.
+    A bad `repo` raises ReleaseError without being echoed, since it can come from the
+    environment or gh's config.
     """
     owner, _, name = repo.partition("/")
     if not (GITHUB_OWNER_RE.fullmatch(owner) and GITHUB_NAME_RE.fullmatch(name)
             and name not in (".", "..") and not name.endswith(".git")):
         raise ReleaseError([INVALID_REPO])
-    return f"https://github.com/{owner}/{name}.git"
+    return repo
+
+
+def github_url(repo: str) -> str:
+    """The one URL prepare's network git calls go to: https://github.com/OWNER/NAME.git.
+
+    Built from the validated `--repo` alone, so prepare's own git commands never read origin's
+    URLs, which can hold a credential or name another repository (only the default-repository
+    lookup, `gh repo view`, reads the checkout's remotes).
+    """
+    return f"https://github.com/{check_repo(repo)}.git"
 
 
 def redact(text: str) -> str:
     """`text` with the `user:password@` of any URL in it replaced by `***@`."""
     return USERINFO_RE.sub("***@", text)
+
+
+# The variable names git gives the two URL rewrite settings (lower case, as `git config` lists
+# them), and how the refusal spells them.
+URL_REWRITE_KINDS = {"insteadof": "insteadOf", "pushinsteadof": "pushInsteadOf"}
+GIT_CONFIG_SET = ("GIT_CONFIG is set in the environment, so `git config` reads only that file "
+                  "and prepare cannot check git's url.<base>.insteadOf and "
+                  "url.<base>.pushInsteadOf settings; prepare does not run while it is set")
+URL_REWRITES_UNREADABLE = ("`git config` could not list git's url.<base>.insteadOf and "
+                           "url.<base>.pushInsteadOf settings, so prepare could not check that "
+                           "git sends its GitHub URL where it says; prepare does not run without "
+                           "that check")
+
+
+def url_rewrite_problems(root: Path, url: str, runner: Callable[..., str] = run) -> list[str]:
+    """One problem for each kind of git URL rewrite setting that applies to `url`, or [].
+
+    git rewrites a URL that starts with the value of a `url.<base>.insteadOf` setting (for a
+    push, also `url.<base>.pushInsteadOf`) to start with `<base>` instead: a plain prefix test,
+    longest value first (`alias_url` in git's remote.c), so a setting applies when its value is
+    a prefix of `url`, whatever `<base>` is (another host, a local path, the same repository
+    over SSH). An empty value is a prefix of every URL, and so is a key with no value, which
+    lists with an empty one (git itself stops on such a key). The settings come from
+    `git config -z --get-regexp`, which reads every scope git does (system, global, local,
+    worktree, include files, GIT_CONFIG_COUNT and GIT_CONFIG_PARAMETERS), except when
+    GIT_CONFIG is set: then it reads only that file while git push does not, so that refuses
+    too. A problem names only the kind of setting, never a
+    key or a value, since `<base>` is where a token can sit, and a failed read is reported
+    without git's text.
+    """
+    if "GIT_CONFIG" in os.environ:
+        return [GIT_CONFIG_SET]
+    try:
+        listed = runner(["git", "config", "-z", "--get-regexp", r"^url\."], cwd=root)
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != 1:  # 1 means no url.* setting at all
+            return [URL_REWRITES_UNREADABLE]
+        listed = ""
+    except ValueError:  # output that does not decode as text
+        return [URL_REWRITES_UNREADABLE]
+    kinds = set()
+    for record in listed.split("\0"):  # each record is `key`, or `key` LF `value`
+        key, _, value = record.partition("\n")
+        _, dot, variable = key.removeprefix("url.").rpartition(".")
+        # `url.insteadOf` (no <base>) is a key git ignores
+        if key.startswith("url.") and dot and variable in URL_REWRITE_KINDS and url.startswith(value):
+            kinds.add(URL_REWRITE_KINDS[variable])
+    listing = (f"git -C {shlex.quote(str(root))} config --show-origin "
+               "--get-regexp '^url\\..*insteadof$'")
+    uses = {"insteadOf": "reads main from and pushes the release branch to",
+            "pushInsteadOf": "pushes the release branch to"}
+    return [f"a git url.<base>.{kind} setting applies to the GitHub URL prepare {uses[kind]}, "
+            "so git would rewrite that URL to start with <base> instead; prepare does not run "
+            f"while one applies. `{listing}` lists these settings and the file each is set in"
+            for kind in sorted(kinds)]
 
 
 @dataclass(frozen=True)
@@ -599,6 +691,33 @@ def _metadata_span(text: str) -> tuple[int, int, str] | None:
     return front.start(1) + meta.start(1), front.start(1) + meta.end(1), first_key[1]
 
 
+def _top_level_strings(text: str) -> set[int]:
+    """Offsets of the opening quote of every string directly inside JSON `text`'s top-level object.
+
+    A string is skipped whole, escapes included, so a brace, bracket or quote inside one does
+    not change the depth; a key nested in another object or array opens deeper and is left out.
+    """
+    starts: set[int] = set()
+    depth, in_string, escaped = 0, False, False
+    for i, ch in enumerate(text):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+            if depth == 1:
+                starts.add(i)
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+    return starts
+
+
 def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, str]:
     """New text for every file that carries the plugin's version `old`.
 
@@ -607,7 +726,8 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
     place that does not, so no file is changed on a half-matching tree. Only the
     version itself changes: plugin.json and README.md are not re-serialised, and
     each file keeps its own line endings. A skill's version is the one under its
-    `metadata:` mapping.
+    `metadata:` mapping; plugin.json's is its top-level `"version"` key, not one nested in
+    another object or array.
     """
     esc = re.escape(old)
     # end of line: optional trailing YAML/Python comment, then LF or CRLF
@@ -616,7 +736,8 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
     out: dict[str, str] = {}
 
     def sub_once(rel: str, pattern: str, what: str,
-                 span_of: Callable[[str], tuple[int, int, str] | None] | None = None) -> None:
+                 span_of: Callable[[str], tuple[int, int, str] | None] | None = None,
+                 keep: Callable[[str, re.Match[str]], bool] | None = None) -> None:
         link_problem = symlink_problem(root, rel)
         if link_problem:
             problems.append(link_problem)
@@ -634,15 +755,19 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
             return
         lo, hi, indent = span
         region = text[lo:hi]
-        matches = list(re.finditer(pattern.replace("@INDENT@", re.escape(indent)), region, re.MULTILINE))
+        matches = [m for m in re.finditer(pattern.replace("@INDENT@", re.escape(indent)), region,
+                                          re.MULTILINE)
+                   if keep is None or keep(region, m)]
         if len(matches) != 1:
             problems.append(f"{rel}: expected {what} to read {old} once, found {len(matches)}")
             return
         m = matches[0]
         out[rel] = text[:lo] + region[:m.start(2)] + new + region[m.end(2):] + text[hi:]
 
+    # group 1 opens at the key's quote, which must be a string of the top-level object
     sub_once(f"plugins/{plugin}/.claude-plugin/plugin.json",
-             rf'^(\s*"version":\s*")({esc})(")', '"version"')
+             rf'^\s*("version":\s*")({esc})(")', 'the top-level "version"',
+             keep=lambda text, m: m.start(1) in _top_level_strings(text))
     skills_root = root / "plugins" / plugin / "skills"
     skill_files = sorted(skills_root.glob("*/SKILL.md")) if skills_root.is_dir() else []
     if not skill_files:
@@ -988,16 +1113,21 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
     version unknown. `runner` covers the git calls; the GitHub reads (fetch_releases,
     open_release_prs) call `run` directly. Every git read of GitHub (the `dv--v*` tags, main's
     tip, the branch name, with `replace` the open release PR's branch) goes to
-    `github_url(repo)`; origin is never named or read.
+    `github_url(repo)`; origin is never named or read. First of all, a git URL
+    rewrite setting that applies to that URL stops it, in any mode, as does a check that
+    cannot read those settings (`url_rewrite_problems`).
 
     With `replace`, one open release PR whose head is in `repo`, is named
-    `release/dv-v<version>` and has a head SHA becomes `prepared.stale`. Its branch on GitHub not at the PR's head
-    commit is a problem; its local branch at another commit, or in a worktree's use, is a
-    checkout problem. Two or more open release PRs are a problem.
+    `release/dv-v<version>` and has a head SHA becomes `prepared.stale`. Its branch on GitHub
+    not at the PR's head commit is a problem; its local branch at another commit, or in a
+    worktree's use, is a checkout problem. Two or more open release PRs are a problem.
     """
     url = github_url(repo)
     problems: list[str] = []
     checkout: list[str] = []
+    rewrites = url_rewrite_problems(root, url, runner)
+    if rewrites:  # before any network git call: git would send them somewhere else
+        return None, rewrites, checkout
     link_problems = input_symlink_problems(root)
     if link_problems:  # before any read that could follow a symlink
         return None, link_problems, checkout
@@ -1119,8 +1249,9 @@ def apply_prepared(root: Path, repo: str, p: Prepared, runner: Callable[..., str
     """Branch, write, commit, push, open the PR. Returns the PR's URL line.
 
     The push goes to `github_url(repo)` as one explicit refspec, so no remote's settings
-    (several push URLs, a pushurl, another repository) decide where the branch lands; git's own
-    `url.<base>.insteadOf` rewrites still apply to that URL.
+    (several push URLs, a pushurl, another repository) decide where the branch lands. Just
+    before it, the URL rewrite check runs again on the new branch, since an `includeIf
+    "onbranch:..."` file can apply a rewrite there that the check on main did not see.
     """
     url = github_url(repo)
     runner(["git", "switch", "-c", p.branch], cwd=root)
@@ -1150,6 +1281,10 @@ def apply_prepared(root: Path, repo: str, p: Prepared, runner: Callable[..., str
     title = f"Release {RELEASE_PLUGIN} v{p.version}"
     # the body goes in the commit message too, so `gh pr create --fill` can rebuild the PR
     runner(["git", "commit", "-q", "-m", f"{title}\n\n{pr_body(p, RELEASE_PLUGIN)}"], cwd=root)
+    rewrites = url_rewrite_problems(root, url, runner)
+    if rewrites:
+        raise ReleaseError([*rewrites, f"nothing was pushed; the commit is on the local branch "
+                                       f"{p.branch}"])
     runner(["git", "push", url, f"refs/heads/{p.branch}:refs/heads/{p.branch}"], cwd=root)
     return runner([
         "gh", "pr", "create", "--repo", repo, "--base", "main", "--head", p.branch,
@@ -1292,9 +1427,7 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.root).resolve()
 
     try:
-        repo = args.repo or detect_repo(root)
-        if not REPO_RE.fullmatch(repo):
-            raise ReleaseError([f"repo {repo!r} is not OWNER/NAME"])
+        repo = check_repo(args.repo or detect_repo(root))
         sha = run(["git", "rev-parse", "HEAD"], cwd=root).strip()
         if not SHA_RE.fullmatch(sha):
             raise ReleaseError([f"git rev-parse HEAD gave {sha!r}, not a commit SHA"])
@@ -1322,13 +1455,15 @@ def main(argv: list[str] | None = None) -> int:
         hint_sha = "<sha-on-main>" if os.environ.get("GITHUB_EVENT_NAME") == "pull_request" else sha
         releases = plan(plugins, published, drafts, existing,
                         lambda n: notes_problem(root, n), repo=repo, sha=hint_sha)
+    # Every message below can hold text from git, gh or the environment, so each goes through
+    # `redact`.
     except ReleaseError as exc:
         for problem in exc.problems:
-            say_error(problem)
+            say_error(redact(problem))
         print("Nothing was tagged or released.", file=sys.stderr)
         return 1
     except subprocess.CalledProcessError as exc:
-        say_error(f"{' '.join(exc.cmd)} failed ({exc.returncode}): {exc.stderr.strip()}")
+        say_error(redact(f"{' '.join(exc.cmd)} failed ({exc.returncode}): {exc.stderr.strip()}"))
         print("Nothing was tagged or released.", file=sys.stderr)
         return 1
 
@@ -1354,19 +1489,20 @@ def main(argv: list[str] | None = None) -> int:
     rc = 0
     for r in releases:
         try:
-            print(run(create_command(r, repo, sha), cwd=root).strip())
+            print(redact(run(create_command(r, repo, sha), cwd=root).strip()))
         except subprocess.CalledProcessError as exc:
             # Stop here: whatever is left is retried by the next push or a re-run.
-            say_error(f"gh release create {r.tag} failed ({exc.returncode}): {exc.stderr.strip()}")
+            say_error(redact(
+                f"gh release create {r.tag} failed ({exc.returncode}): {exc.stderr.strip()}"))
             return 1
         try:
             run(dispatch_command(r, repo), cwd=root)
             print(f"Started validate on {r.tag}.")
         except subprocess.CalledProcessError as exc:
-            say_error(
+            say_error(redact(
                 f"{r.tag} is released, but starting validate on it failed: {exc.stderr.strip()}. "
                 f"Run: gh workflow run validate.yml --repo {repo} --ref {r.tag}"
-            )
+            ))
             rc = 1
     return rc
 

@@ -966,6 +966,7 @@ class Progress:
     start: str  # the commit HEAD was at before the new branch was made
     start_ref: str  # the ref HEAD was on then (refs/heads/<name>), or `start` for a detached HEAD
     done: str = "checks"
+    pr: str = ""  # what `gh pr create` printed (the PR's URL), once it opened the PR
 
 
 def failure_text(exc: Exception) -> str:
@@ -1115,7 +1116,8 @@ def stop_text(root: Path, repo: str, p: Prepared, progress: Progress) -> str:
                   "PR.",
         "push": recovery_text(root, repo, b),
         # only printing the result can fail after the PR opens (a closed stdout, say)
-        "pr": f"prepare pushed {b} to GitHub in {repo} and opened its PR, then stopped.",
+        "pr": f"prepare pushed {b} from {r} to GitHub in {repo} and opened its PR "
+              f"({progress.pr}), then stopped.",
     }[progress.done]
 
 
@@ -1488,7 +1490,7 @@ def apply_prepared(root: Path, repo: str, p: Prepared, progress: Progress,
         "gh", "pr", "create", "--repo", repo, "--base", "main", "--head", p.branch,
         "--title", title, "--body", pr_body(p, RELEASE_PLUGIN),
     ], cwd=root).strip()
-    progress.done = "pr"
+    progress.pr, progress.done = opened, "pr"
     return opened
 
 

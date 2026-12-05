@@ -1892,7 +1892,8 @@ class EndStateTest(PrepareFixture):
         self.assertNotIn("Traceback", err.getvalue())
         self.assertIn("error: BrokenPipeError: [Errno 32] Broken pipe", err.getvalue())
         self.assertEqual(self.recovery_line(err.getvalue()), (
-            f"prepare pushed {self.RELEASE} to GitHub in o/r and opened its PR, then stopped. "
+            f"prepare pushed {self.RELEASE} from {shlex.quote(str(self.root.resolve()))} to "
+            "GitHub in o/r and opened its PR (https://github.com/o/r/pull/1), then stopped. "
             f"{self.BACK}"))
         self.assertEqual(self.head(), "refs/heads/main")
 

@@ -224,7 +224,7 @@ orca worktree create --repo id:<repoId> --name <topic>-setup-test --no-parent \
 `--base-branch` takes a local branch that isn't on origin (Orca 1.4.257, 2026-11-17). **A repo with no `orca.yaml`**
 (local files only, Step 3) has no script to force, read or lint: drop `--setup run`, poll for
 the included files with the same timeout as below and name any that never arrive, check
-`git status --short` is clean (stop and report if it isn't), then delete the throwaway file and
+`git -C "<worktreePath>" status --short` is clean (stop and report if it isn't), then delete the throwaway file and
 remove the test worktree (Step 5).
 Skip the terminal reading and linting below.
 
@@ -242,20 +242,23 @@ python3 -I "<this skill's base directory>/../director-mode/scripts/plain_setup.p
 ```
 
 `--timeout 240` gives setup the time a start gives it. The first line is the outcome:
-`SETUP: ok`, `SETUP: FAILED <why>` (the next lines name the files it saved and end with the
+`SETUP: ok`, `SETUP: ok (nothing to run: <why>)`, `SETUP: FAILED <why>` (the next lines name the files it saved and end with the
 log's last lines) or `SETUP: NOT RUN <why>` (nothing ran and no log or result was written: an
 `orca.yaml` outside Step 3b's shape, say). Judge it by the files it saved in the worktree's
 git directory: `dv-setup/result.json` must have `ok` true (`exitCode`, `signal`, `timedOut` and
-`note` say why not), and `dv-setup/attempt-<n>.log` holds the script's output. Then check each gap from Step 1 is closed
-and `git -C "<worktreePath>" status --short` is clean. Check the opt-in line on the PR branch; the first line must
-start `PLAIN SETUP: on`:
+`note` say why not), `scriptSha256` not null and `note` null, and `dv-setup/attempt-<n>.log`
+holds the script's output. `SETUP: ok (nothing to run: …)` fails the test: plain setup found no
+setup script in the branch's `orca.yaml` (none, comments only, or an empty `setup` block), so
+`scriptSha256` is null and `note` says why. Then check each gap from Step 1 is closed and
+`git -C "<worktreePath>" status --short` is clean. Check the opt-in line on the PR branch; the
+first line must start `PLAIN SETUP: on`:
 
 ```bash
 python3 -I "<this skill's base directory>/../director-mode/scripts/plain_setup.py" gate --repo "<worktreePath>"
 ```
 
-Delete the throwaway file and remove the worktree (Step 5). There is no Setup tab, so skip the terminal reading
-below; lint as below.
+Delete the throwaway file and remove the worktree (Step 5). There is no Setup tab, so skip the
+terminal reading below; lint as below.
 
 Otherwise, with a script, the command returns before it finishes, so judge the run by what it leaves
 behind: poll, with a timeout, for the artifacts Step 1 needs (the submodule checkout,
@@ -264,8 +267,8 @@ worktree's terminals, not always the first; in 1.4.257 it's the tab titled "Setu
 (`orca terminal list --worktree id:<repoId>::<worktreePath>`, then
 `orca terminal read --terminal <handle>` on each). If the artifacts don't arrive, read them for
 the error: under `set -e` a failed step, such as `git submodule update`, stops the script
-there. Check each gap from Step 1 is closed and `git status --short` is clean, then delete the
-throwaway file and remove the worktree (Step 5).
+there. Check each gap from Step 1 is closed and `git -C "<worktreePath>" status --short` is
+clean, then delete the throwaway file and remove the worktree (Step 5).
 
 With a script, lint the extracted script with `bash -n <extracted-script>` and
 `shellcheck -s bash -S warning <extracted-script>`, since bash runs it (Step 3). For

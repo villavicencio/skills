@@ -24,8 +24,10 @@ as a plain process with no terminal; David approved making it the standard on 20
   supervised start, still run setup in Orca's Setup tab.
 - **`dv:orca-setup`, Step 4.** A plain-setup repo's test creates the worktree with
   `--setup skip`, runs `plain_setup.py run --worktree <path> --timeout 240`, and is judged by the
-  `SETUP:` line, `result.json` and the attempt log, plus `plain_setup.py gate` on the PR branch's
-  line. A repo that doesn't opt in keeps the Setup-tab reading.
+  `SETUP:` line, `result.json` (`ok` true, `scriptSha256` not null, `note` null) and the attempt
+  log, plus `plain_setup.py gate` on the PR branch's line; `SETUP: ok (nothing to run: …)` fails
+  the test. A repo that doesn't opt in keeps the Setup-tab reading. Each `git status --short`
+  check in Step 4 now names the test worktree (`git -C "<worktreePath>"`).
 - **`dv:orca-setup`, Gotchas.** A prompt at shell start can swallow the setup command: how to see
   it (the Setup tab's tail) and the two fixes, turning the prompt off in the shell config
   (oh-my-zsh: `zstyle ':omz:update' mode reminder`) and plain-process setup.

@@ -81,9 +81,10 @@ built from that pair: the `git ls-remote` reads (the `dv--v*` tags; main's tip; 
 branch name is taken; with `--replace-release-pr`, where the open release PR's branch is) and
 the pushes, each one explicit refspec (the new `release/dv-v<next>`; with
 `--replace-release-pr`, first the delete of the old release branch). The release branch gets
-no upstream: its push has no `-u`, and prepare writes no `branch.<name>` setting, because the
-branch is pushed once and then changes only through its PR (merged, or closed by a later
-`--replace-release-pr`), so nothing ever pulls into it or pushes it again. `prepare`
+no upstream: it is made with `git switch --no-track -c` (so a `branch.autoSetupMerge` setting
+gives it none) and pushed without `-u`, because it is pushed once and then changes only
+through its PR (merged, or closed by a later `--replace-release-pr`), so nothing ever pulls
+into it or pushes it again. `prepare`
 never names or reads origin or any remote's configured URLs itself, so origin can be
 anything, including a URL that holds a credential. The one exception is the default
 repository (no `--repo` and no GITHUB_REPOSITORY): `gh repo view` runs in the checkout and
@@ -167,32 +168,35 @@ files; and before it pushes, it checks the URL rewrite settings again.
 
 Where the checkout ends. The checks let a real run start on a branch or on a detached HEAD at
 main's commit on GitHub (a HEAD on a ref outside refs/heads/ fails them). Before its first
-change it records which; it then makes `release/dv-v<next>` with `git switch -c`. When the run
-ends, after the PR opens or after a step fails, it switches back with
-`git switch --no-guess --end-of-options <branch>` (`git switch --detach <commit>` for a detached
-start), but only when the switch can neither carry over nor lose a change: no release change is
-left uncommitted (the commit is made, or making the branch failed before any write), HEAD is
-on the release branch, and `git status --porcelain --untracked-files=normal` lists nothing.
-`--no-guess`: if the start branch is gone, git makes no new one from a remote-tracking branch
-of that name; `--end-of-options`: a name that starts with `-` is read as a name. Before the
-commit the release changes sit uncommitted on a branch still at the start commit, where a
-switch would carry them over, so a failure there leaves the checkout on the release branch.
+change it records which; it then makes `release/dv-v<next>` (above). When the run ends, after
+the PR opens or after a step fails, it switches back with
+`git switch --no-guess --no-overwrite-ignore --end-of-options <branch>` (for a detached start,
+`git switch --detach --no-overwrite-ignore <commit>`), but only when the switch can neither
+carry over nor lose a change: no release change is left uncommitted (the commit is made, or
+making the branch failed before any write), HEAD is on the release branch, and
+`git status --porcelain --untracked-files=normal` lists nothing. Before the commit the release
+changes sit uncommitted on a branch still at the start commit, where a switch would carry them
+over, so a failure there leaves the checkout on the release branch. `--no-guess`: if the start
+branch is gone, git makes no new one from a remote-tracking branch of that name;
+`--no-overwrite-ignore`: git refuses rather than overwrite an ignored file, which
+`git status` does not list; `--end-of-options`: a name that starts with `-` is read as a name.
 The switch back never uses `--force`, `--discard-changes` or `--merge`, and prepare never
-resets, stashes or cleans the checkout. Where the checkout ends is read from git, not assumed
-(a failing post-checkout hook fails `git switch` after HEAD has moved), and printed: on
-standard output when the PR opened and the checkout is back where it started (exit 0), else
-on standard error with the reason (exit 1, also when the PR opened).
+resets, stashes or cleans the checkout. Where the checkout ends is read from git before and
+after the switch, not assumed (a failing post-checkout hook fails `git switch` after HEAD has
+moved), and printed: on standard output when the PR opened and the checkout is back where it
+started (exit 0), else on standard error with the reason (exit 1, also when the PR opened).
 
 When a step fails, prepare prints the error, then one line of facts for the last step the run
 finished, with no command that changes the checkout, ending with where the checkout is:
-making the branch failed (nothing written, committed or pushed); a write or delete failed (a
-full disk, say: the branch, the commit it started from and the planned files, nothing
-committed or pushed); `git add`, the staged-diff check or the commit failed (every planned
-file written or deleted, nothing committed or pushed); the URL rewrite check before the push
-or the push failed (the release commit is on the local branch, no PR opened); `gh pr create`
-failed or could not start (the branch is on GitHub; the line gives the `gh pr create` command
-that opens the PR, which changes GitHub, not the checkout). A failure before the first change
-prints `prepare changed nothing.`
+making the branch failed (no file written, no release commit made or pushed); a write or
+delete failed (a full disk, say: the branch, the commit it started from and the planned files,
+no release commit made or pushed); `git add`, the staged-diff check or the commit failed
+(every planned file written or deleted, no release commit made or pushed); the URL rewrite
+check before the push or the push failed (the release commit is on the local branch, no PR
+opened); `gh pr create` failed or could not start (the branch is on GitHub; the line gives the
+`gh pr create` command that opens the PR, which changes GitHub, not the checkout); printing
+failed after the PR opened (a closed standard output, say: the PR is open). A failure before
+the first change prints `prepare changed nothing.`
 
 `--dry-run` prints the version and the files it would change, and with `--replace-release-pr`
 what it would close and delete, and changes nothing. Run it from a checkout of `--repo`'s main:
@@ -1041,14 +1045,17 @@ def return_to_start(root: Path, branch: str, progress: Progress,
                     runner: Callable[..., str] = run) -> tuple[bool, str]:
     """Put the checkout back where the run started when that is safe; say where it is.
 
-    The switch is `git switch --no-guess --end-of-options <branch>` (`--no-guess`: if the start
-    branch is gone, no new branch is made from a remote-tracking one of that name;
-    `--end-of-options`: a name that starts with `-` is read as a name), or for a detached start
-    `git switch --detach <commit>`. Neither one discards or merges a change: git refuses a
-    switch that would overwrite one. It runs only when switch_back_refusal finds no reason not
-    to. Where the checkout is comes from reading HEAD, before the switch and again after a
-    failed one, since a failing post-checkout hook fails `git switch` after HEAD has moved. A
-    failed read or switch is printed as an error line, which the sentence points to.
+    The switch is `git switch --no-guess --no-overwrite-ignore --end-of-options <branch>`, or
+    for a detached start `git switch --detach --no-overwrite-ignore <commit>`. `--no-guess`: if
+    the start branch is gone, no new branch is made from a remote-tracking one of that name.
+    `--no-overwrite-ignore`: git refuses, as it does for any other untracked file, instead of
+    overwriting an ignored file (`git status` does not list those). `--end-of-options`: a name
+    that starts with `-` is read as a name. None of them discards or merges a change: git
+    refuses a switch that would overwrite one. It runs only when switch_back_refusal finds no
+    reason not to. Where the checkout is comes from reading HEAD, before the switch and again
+    after it, whether it failed or not: a failing post-checkout hook fails `git switch` after
+    HEAD has moved. A failed read or switch is printed as an error line, which the sentence
+    points to.
 
     Returns whether the checkout is where the run started, and one sentence saying where it is
     and, if not there, why.
@@ -1060,50 +1067,55 @@ def return_to_start(root: Path, branch: str, progress: Progress,
             why = switch_back_refusal(root, branch, progress, now, runner)
             if why is None:
                 name = start.removeprefix("refs/heads/")
-                switch = (["git", "switch", "--detach", start] if start == progress.start else
-                          ["git", "switch", "--no-guess", "--end-of-options", name])
+                switch = (["git", "switch", "--detach", "--no-overwrite-ignore", start]
+                          if start == progress.start else
+                          ["git", "switch", "--no-guess", "--no-overwrite-ignore",
+                           "--end-of-options", name])
                 try:
                     runner(switch, cwd=root)
-                    now = start
+                    why = "the switch back reported success, but HEAD is not there"
                 except (subprocess.CalledProcessError, OSError) as exc:
                     say_error(redact(f"switching the checkout back to {checkout_target(start)}: "
                                      f"{failure_text(exc)}"))
                     why = "switching back failed (the error is above)"
-                    now = head_now(root, runner)
+                now = head_now(root, runner)
     except (subprocess.CalledProcessError, OSError, ValueError) as exc:
         say_error(redact(f"could not read where the checkout is: {failure_text(exc)}"))
         return False, (f"prepare could not read where the checkout is now (the error is above); "
                        f"it started {checkout_place(start)}.")
     if now == start:
         return True, f"The checkout is {checkout_place(start)}, where prepare started."
-    return False, (f"The checkout is {checkout_place(now)}, not {checkout_place(start)} where "
-                   f"prepare started: {why}.")
+    return False, (f"The checkout is {checkout_place(now)}, but prepare started "
+                   f"{checkout_place(start)}: {why}.")
 
 
 def stop_text(root: Path, repo: str, p: Prepared, progress: Progress) -> str:
     """The facts for a real run that stopped after its checks, by the last step it finished.
 
-    They name the checkout, the release branch, the commit it started from and, before the
-    commit, the planned files, every path shell-quoted. They hold no command that changes the
-    checkout: what is safe to discard depends on its state, which the text cannot know. After
-    the push they give the `gh pr create` command that opens the PR (recovery_text), which
-    changes GitHub, not the checkout.
+    They name the checkout and the release branch; before the push, the commit it started from;
+    and before the commit, the planned files, every path shell-quoted. They hold no command that
+    changes the checkout: what is safe to discard depends on its state, which the text cannot
+    know. After the push they give the `gh pr create` command that opens the PR (recovery_text),
+    which changes GitHub, not the checkout. "No release commit" because a --replace-release-pr
+    run has already pushed the old branch's delete by then.
     """
     r, b, s = shlex.quote(str(root)), p.branch, progress.start
     files = ", ".join(shlex.quote(rel) for rel in sorted([*p.files, *p.delete]))
     return {
-        "checks": f"prepare stopped while creating branch {b} from commit {s} in {r}: it wrote, "
-                  "committed and pushed nothing.",
+        "checks": f"prepare stopped while creating branch {b} from commit {s} in {r}: it wrote "
+                  "no file and made or pushed no release commit.",
         "branch": f"prepare stopped while changing files in {r}. It created branch {b} from "
-                  f"commit {s}, and was writing or deleting: {files}. Nothing was committed or "
-                  "pushed.",
+                  f"commit {s}, and was writing or deleting: {files}. No release commit was "
+                  "made or pushed.",
         "files": f"prepare stopped before committing in {r}. It created branch {b} from commit "
-                 f"{s}, and wrote or deleted every planned file: {files}. Nothing was committed "
-                 "or pushed.",
+                 f"{s}, and wrote or deleted every planned file: {files}. No release commit was "
+                 "made or pushed.",
         "commit": f"prepare committed the release on branch {b} in {r}, on top of commit {s}, "
                   f"and stopped before or while pushing it to GitHub in {repo}, so it opened no "
                   "PR.",
         "push": recovery_text(root, repo, b),
+        # only printing the result can fail after the PR opens (a closed stdout, say)
+        "pr": f"prepare pushed {b} to GitHub in {repo} and opened its PR, then stopped.",
     }[progress.done]
 
 
@@ -1435,7 +1447,8 @@ def apply_prepared(root: Path, repo: str, p: Prepared, progress: Progress,
     main did not see.
     """
     url = github_url(repo)
-    runner(["git", "switch", "-c", p.branch], cwd=root)
+    # --no-track: a branch.autoSetupMerge setting would give the branch an upstream
+    runner(["git", "switch", "--no-track", "-c", p.branch], cwd=root)
     progress.done = "branch"
     try:
         for rel, text in p.files.items():

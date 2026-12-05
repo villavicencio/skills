@@ -1034,13 +1034,13 @@ class PrepareFixture(unittest.TestCase):
         files = ", ".join(shlex.quote(rel) for rel in self.PLANNED)
         return {
             "checks": f"prepare stopped while creating branch {b} from commit {start} in {root}: "
-                      "it wrote, committed and pushed nothing.",
+                      "it wrote no file and made or pushed no release commit.",
             "branch": f"prepare stopped while changing files in {root}. It created branch {b} "
-                      f"from commit {start}, and was writing or deleting: {files}. Nothing was "
-                      "committed or pushed.",
+                      f"from commit {start}, and was writing or deleting: {files}. No release "
+                      "commit was made or pushed.",
             "files": f"prepare stopped before committing in {root}. It created branch {b} from "
-                     f"commit {start}, and wrote or deleted every planned file: {files}. Nothing "
-                     "was committed or pushed.",
+                     f"commit {start}, and wrote or deleted every planned file: {files}. No "
+                     "release commit was made or pushed.",
             "commit": f"prepare committed the release on branch {b} in {root}, on top of commit "
                       f"{start}, and stopped before or while pushing it to GitHub in o/r, so it "
                       "opened no PR.",
@@ -1058,7 +1058,7 @@ class PrepareFixture(unittest.TestCase):
         for name in (shlex.quote(str(self.root.resolve())), *map(shlex.quote, self.PLANNED),
                      self.RELEASE):
             text = text.replace(name, "")
-        for word in ("`", "git ", "rm ", "cd ", "--", "reset", "stash", "restore"):
+        for word in ("`", "git ", "rm ", "cd ", "--", "branch -", "reset", "stash", "restore"):
             self.assertNotIn(word, text, line)
 
 
@@ -1518,7 +1518,7 @@ class PrepareTest(PrepareFixture):
         self.assertNotIn("Traceback", msg)
         self.assertIn("error: could not write or delete a file: ", msg)
         self.assertIn("It created branch release/dv-v0.87.0 from commit " + start, msg)
-        self.assertIn("Nothing was committed or pushed.", msg)
+        self.assertIn("No release commit was made or pushed.", msg)
         root = shlex.quote(str(self.root.resolve()))
         self.assertIn(f"prepare stopped while changing files in {root}.", msg)
         files = ("docs/release-notes/dv--v0.87.0.md", "docs/release-notes/unreleased/VIL-1.md",
@@ -1530,7 +1530,7 @@ class PrepareTest(PrepareFixture):
         line = self.recovery_line(msg)
         self.assertTrue(line.startswith(f"prepare stopped while changing files in {root}."), line)
         self.assertTrue(line.endswith(
-            "The checkout is on release/dv-v0.87.0, not on main where prepare started: the release "
+            "The checkout is on release/dv-v0.87.0, but prepare started on main: the release "
             "changes are not committed, and switching would carry them over to main."), line)
         self.assert_no_checkout_command(line)
         self.assertEqual(self.git(self.origin, "branch", "--list").split(), ["*", "main"])
@@ -1613,7 +1613,7 @@ class EndStateTest(PrepareFixture):
     """Where a real run leaves the checkout, and the one line of facts it prints when it stops."""
 
     BACK = "The checkout is on main, where prepare started."
-    STAYED = (f"The checkout is on {PrepareFixture.RELEASE}, not on main where prepare started: "
+    STAYED = (f"The checkout is on {PrepareFixture.RELEASE}, but prepare started on main: "
               "the release changes are not committed, and switching would carry them over to main.")
 
     def test_a_real_run_ends_on_the_branch_or_the_commit_it_started_on(self):
@@ -1639,10 +1639,11 @@ class EndStateTest(PrepareFixture):
                 self.assertEqual(self.git(self.origin, "rev-parse", branch),
                                  self.git(self.root, "rev-parse", branch))
                 # a plain switch each way; FakeGhRunner refuses any flag that drops local changes
-                back = (["git", "switch", "--no-guess", "--end-of-options", start] if start
-                        else ["git", "switch", "--detach", main])
+                back = (["git", "switch", "--no-guess", "--no-overwrite-ignore",
+                         "--end-of-options", start] if start
+                        else ["git", "switch", "--detach", "--no-overwrite-ignore", main])
                 self.assertEqual([c for c in runner.calls if c[:2] == ["git", "switch"]],
-                                 [["git", "switch", "-c", branch], back])
+                                 [["git", "switch", "--no-track", "-c", branch], back])
 
     def test_a_run_that_stops_at_each_step_prints_that_step_s_facts_and_where_the_checkout_is(self):
         branch, real_open = self.RELEASE, open
@@ -1681,8 +1682,9 @@ class EndStateTest(PrepareFixture):
         no_gh = FileNotFoundError(errno.ENOENT, "No such file or directory", "gh")
         # what fails, the runner, the error line(s), the last step done, whether the run ends back
         cases = [
-            ("git switch -c", lambda: FailingRunner(["git", "switch", "-c"], "fatal: cannot lock"),
-             ["error: git switch -c failed (128): fatal: cannot lock"], "checks", True),
+            ("git switch -c", lambda: FailingRunner(["git", "switch", "--no-track", "-c"],
+                                                    "fatal: cannot lock"),
+             ["error: git switch --no-track failed (128): fatal: cannot lock"], "checks", True),
             ("a file write", FakeGhRunner,
              ["error: could not write or delete a file: [Errno 28] No space left on device"],
              "branch", False),
@@ -1726,16 +1728,17 @@ class EndStateTest(PrepareFixture):
                     self.assertEqual(self.head(), f"refs/heads/{branch}")
                     self.assertTrue(status, "the uncommitted release changes are still there")
                     self.assertEqual(self.git(self.root, "rev-parse", "HEAD").strip(), start)
-                    self.assertEqual(switches, [["git", "switch", "-c", branch]])
+                    self.assertEqual(switches, [["git", "switch", "--no-track", "-c", branch]])
                 elif step == "checks":  # nothing changed
                     self.assertEqual((self.head(), status), ("refs/heads/main", ""))
-                    self.assertEqual(switches, [["git", "switch", "-c", branch]])
+                    self.assertEqual(switches, [["git", "switch", "--no-track", "-c", branch]])
                     self.assertEqual(self.git(self.root, "branch", "--list", branch), "")
                 else:  # back on main; the release commit is on its branch
                     self.assertEqual((self.head(), status), ("refs/heads/main", ""))
                     self.assertEqual(self.git(self.root, "rev-parse", f"{branch}~1").strip(), start)
                     self.assertEqual(switches[-1], ["git", "switch", "--no-guess",
-                                                    "--end-of-options", "main"])
+                                                    "--no-overwrite-ignore", "--end-of-options",
+                                                    "main"])
                     pushed = branch in self.git(self.origin, "branch", "--list")
                     self.assertEqual(pushed, step == "push")
 
@@ -1758,6 +1761,10 @@ class EndStateTest(PrepareFixture):
              lambda: After(opened, lambda: self.git(self.root, "switch", "-q", "-c", "elsewhere")),
              [], "on elsewhere", f"it is not on the release branch {branch}, so prepare left it "
              "where it is"),
+            ("HEAD moves again right after the switch back",
+             lambda: After(["git", "switch", "--no-guess"],
+                           lambda: self.git(self.root, "switch", "-q", "-c", "elsewhere")),
+             [], "on elsewhere", "the switch back reported success, but HEAD is not there"),
             ("the working tree's state cannot be read",
              lambda: Raising(["git", "status", "--porcelain", "--untracked-files=normal"], eio),
              ["error: could not read whether the working tree is clean: OSError: [Errno 5] "
@@ -1775,23 +1782,139 @@ class EndStateTest(PrepareFixture):
                 self.assertEqual(len(err.splitlines()), len(errors) + 1, err)
                 line = self.recovery_line(err)
                 self.assertEqual(line, f"The release PR for {branch} is open. The checkout is "
-                                       f"{place}, not on main where prepare started: {why}.")
+                                       f"{place}, but prepare started on main: {why}.")
                 self.assert_no_checkout_command(line)
                 self.assertEqual(self.head(), f"refs/heads/{place[3:]}")
                 if what.startswith("a change"):  # not switched over, and the change is kept
                     self.assertEqual([c for c in runner.calls if c[:2] == ["git", "switch"]],
-                                     [["git", "switch", "-c", branch]])
+                                     [["git", "switch", "--no-track", "-c", branch]])
                     self.assertEqual((self.root / "stray.txt").read_text(encoding="utf-8"), "x")
-        # HEAD cannot be read when the run ends
-        self.setUp()
-        rc, out, err, runner = self.prepare(runner=Raising(["git", "symbolic-ref"], eio, nth=2))
+        # HEAD cannot be read: when the run ends; again after a failed switch back; or for a
+        # detached start, whose read is `git rev-parse HEAD`
+        read_error = ("error: could not read where the checkout is: OSError: [Errno 5] "
+                      "Input/output error")
+        busy = ("error: switching the checkout back to main: git switch --no-guess failed (128): "
+                "fatal: 'main' is already used by worktree")
+
+        class BusyThenUnreadable(Raising):  # main is taken by another worktree, then no reads
+            def __call__(inner, cmd, cwd=None):
+                if cmd[:3] == ["gh", "pr", "create"]:
+                    self.git(self.root, "worktree", "add", "-q",
+                             str(Path(self._tmp.name) / "wt"), "main")
+                return super().__call__(cmd, cwd)
+
+        class Garbled(FakeGhRunner):  # the third `git rev-parse HEAD`: the read after the switch
+            heads = 0
+
+            def __call__(inner, cmd, cwd=None):
+                if cmd[:3] == ["git", "rev-parse", "HEAD"]:
+                    inner.heads += 1
+                    if inner.heads == 3:
+                        inner.calls.append(list(cmd))
+                        return "garbled\n"
+                return super().__call__(cmd, cwd)
+
+        cases = [
+            ("at the end", lambda: Raising(["git", "symbolic-ref"], eio, nth=2), [read_error],
+             False, "on main", f"refs/heads/{branch}"),
+            ("after a failed switch", lambda: BusyThenUnreadable(["git", "symbolic-ref"], eio, 3),
+             [busy, read_error], False, "on main", f"refs/heads/{branch}"),
+            ("for a detached start", Garbled,
+             ["error: could not read where the checkout is: ValueError: git rev-parse HEAD gave "
+              "'garbled', not a commit SHA"], True, None, None),  # None: back at main's commit
+        ]
+        for what, make_runner, errors, detached, started, head in cases:
+            with self.subTest(head_unreadable=what):
+                self.setUp()
+                main = self.git(self.root, "rev-parse", "HEAD").strip()
+                if detached:
+                    self.git(self.root, "switch", "-q", "--detach")
+                rc, out, err, runner = self.prepare(runner=make_runner())
+                self.assertEqual((rc, out), (1, "https://github.com/o/r/pull/1\n"), err)
+                for error in errors:
+                    self.assertIn(error, err)
+                self.assertEqual(len(err.splitlines()), len(errors) + 1, err)
+                started = started or f"at commit {main} with no branch checked out"
+                self.assertEqual(self.recovery_line(err), (
+                    f"The release PR for {branch} is open. prepare could not read where the "
+                    f"checkout is now (the error is above); it started {started}."))
+                self.assertEqual(self.head(), head or main)
+
+    def test_the_release_branch_gets_no_upstream_whatever_branch_autosetupmerge_says(self):
+        branch = self.RELEASE
+        settings = "^branch\\." + branch.replace(".", "\\.") + "\\."
+        for mode in ("always", "inherit"):  # each gives a plain `git switch -c` an upstream
+            with self.subTest(mode=mode):
+                self.setUp()
+                self.git(self.root, "config", "branch.main.remote", "origin")
+                self.git(self.root, "config", "branch.main.merge", "refs/heads/main")
+                self.git(self.root, "config", "branch.autoSetupMerge", mode)
+                rc, out, err, runner = self.prepare()
+                self.assertEqual((rc, err), (0, ""), err)
+                self.assertEqual(subprocess.run(["git", "config", "--get-regexp", settings],
+                                                cwd=self.root, capture_output=True).returncode, 1)
+                self.assertEqual([c for c in runner.calls if c[:2] == ["git", "push"]],
+                                 [["git", "push", URL, f"refs/heads/{branch}:refs/heads/{branch}"]])
+
+    def test_a_stop_from_another_branch_or_a_detached_head_names_that_start(self):
+        branch = self.RELEASE
+        for start in ("fix/elsewhere", None):  # None: a detached HEAD at main's commit
+            for fails, back in ((["git", "commit"], False), (["git", "push"], True)):
+                with self.subTest(start=start, fails=fails[1]):
+                    self.setUp()
+                    main = self.git(self.root, "rev-parse", "HEAD").strip()
+                    self.git(self.root, "switch", "-q", *(["-c", start] if start else ["--detach"]))
+                    rc, out, err, runner = self.prepare(runner=FailingRunner(fails, "no"))
+                    self.assertEqual((rc, out), (1, ""), err)
+                    place = f"on {start}" if start else f"at commit {main} with no branch checked out"
+                    line = self.recovery_line(err)
+                    if back:
+                        self.assertTrue(line.endswith(
+                            f"The checkout is {place}, where prepare started."), line)
+                        self.assertEqual(self.head(), f"refs/heads/{start}" if start else main)
+                    else:
+                        self.assertTrue(line.endswith(
+                            f"The checkout is on {branch}, but prepare started {place}: the "
+                            "release changes are not committed, and switching would carry them "
+                            f"over to {start or 'commit ' + main}."), line)
+                        self.assertEqual(self.head(), f"refs/heads/{branch}")
+                    self.assert_no_checkout_command(line)
+
+    def test_a_closed_stdout_after_the_pr_opens_still_gives_the_facts(self):
+        class ClosedPipe(io.StringIO):
+            def write(self, text):
+                raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+        err = io.StringIO()
+        with contextlib.redirect_stdout(ClosedPipe()), contextlib.redirect_stderr(err):
+            rc = prepare_main(["--repo", "o/r", "--root", str(self.root)], runner=FakeGhRunner())
+        self.assertEqual(rc, 1)
+        self.assertNotIn("Traceback", err.getvalue())
+        self.assertIn("error: BrokenPipeError: [Errno 32] Broken pipe", err.getvalue())
+        self.assertEqual(self.recovery_line(err.getvalue()), (
+            f"prepare pushed {self.RELEASE} to GitHub in o/r and opened its PR, then stopped. "
+            f"{self.BACK}"))
+        self.assertEqual(self.head(), "refs/heads/main")
+
+    def test_an_ignored_file_the_switch_back_would_overwrite_is_kept(self):
+        # git switch overwrites an ignored file unless told not to, and git status lists none
+        fragment_path = "docs/release-notes/unreleased/VIL-1.md"  # deleted by the release commit
+
+        def ignored_file():
+            with open(self.root / ".git/info/exclude", "a", encoding="utf-8") as fh:
+                fh.write(fragment_path + "\n")
+            write(self.root, fragment_path, "precious")
+
+        rc, out, err, runner = self.prepare(runner=After(["gh", "pr", "create"], ignored_file))
         self.assertEqual((rc, out), (1, "https://github.com/o/r/pull/1\n"), err)
-        self.assertIn("error: could not read where the checkout is: OSError: [Errno 5] "
-                      "Input/output error", err)
-        self.assertEqual(self.recovery_line(err), f"The release PR for {branch} is open. prepare "
-                         "could not read where the checkout is now (the error is above); it "
-                         "started on main.")
-        self.assertEqual(self.head(), f"refs/heads/{branch}")
+        self.assertIn("error: switching the checkout back to main: git switch --no-guess failed",
+                      err)
+        self.assertIn("would be overwritten", err)
+        self.assertTrue(err.endswith(
+            f"The release PR for {self.RELEASE} is open. The checkout is on {self.RELEASE}, but "
+            "prepare started on main: switching back failed (the error is above).\n"), err)
+        self.assertEqual((self.root / fragment_path).read_text(encoding="utf-8"), "precious")
+        self.assertEqual(self.head(), f"refs/heads/{self.RELEASE}")
 
     def test_a_head_on_a_ref_outside_refs_heads_never_gets_past_the_checks(self):
         # so a run starts on a branch or on a detached HEAD, the two places it switches back to
@@ -1815,7 +1938,7 @@ class EndStateTest(PrepareFixture):
         hook.chmod(0o755)
         rc, out, err, runner = self.prepare()
         self.assertEqual((rc, out), (1, ""), err)
-        self.assertIn("error: git switch -c failed (1): ", err)
+        self.assertIn("error: git switch --no-track failed (1): ", err)
         self.assertIn("error: switching the checkout back to main: git switch --no-guess failed "
                       "(1): ", err)
         self.assertEqual(self.recovery_line(err), f"{self.facts('checks')} {self.BACK}")
@@ -1871,7 +1994,7 @@ class ReplaceTest(PrepareFixture):
         self.assertIn(lease, runner.calls)
         self.assertIn(unref, runner.calls)
         order = [runner.index(close), runner.index(lease), runner.index(unref),
-                 runner.index(["git", "switch", "-c"]), runner.index(["git", "push", URL]),
+                 runner.index(["git", "switch", "--no-track", "-c"]), runner.index(["git", "push", URL]),
                  runner.index(["gh", "pr", "create"])]
         self.assertEqual(order, sorted(order))
         self.assertEqual(out.splitlines(), [

@@ -77,8 +77,9 @@ checkout.
   read-only token, so a release PR without its notes file fails before it merges; run that
   locally to see what a merge would publish. Then it runs `release_plugins.py pr-check` on
   GitHub's test merge commit, which fails a PR that changes `plugins/dv/` without adding or
-  changing a fragment, a PR with a fragment that does not parse, a PR that changes the version
-  in any of the places listed above, and a release PR (`release/dv-v<version>` from this
+  changing a fragment, a PR with a fragment that does not parse, a PR that deletes a fragment or
+  changes the version in any of the places listed above (unless it is a release PR), and a
+  release PR (`release/dv-v<version>` from this
   repository, not a fork) that leaves a fragment. It runs on pull request events, so a release PR
   that passed before another fragment merged to main stays green until it runs again; the
   Director's `prepare --replace-release-pr` before the merge is what covers that.

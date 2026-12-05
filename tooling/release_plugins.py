@@ -227,13 +227,14 @@ has two parents, the second being the PR's head (PR_HEAD_SHA). Then:
   a release PR. Its merge commit must hold no fragment: a release PR deletes every fragment it
   releases. The rules below do not apply to it, and the `--dry-run` step requires its notes file.
   A PR from a fork can carry such a head name, and gets the rules below.
-- Any other PR: every fragment it adds or changes (`docs/release-notes/unreleased/*.md`, the files
-  `prepare` reads) is a regular file whose text `prepare` would take; a PR that changes anything
-  under `plugins/dv/` adds or changes at least one; and every version place it changes (the files
-  `prepare` writes: plugin.json's top-level `version`, each skill's `metadata.version`, the
-  `VERSION` of the three director-mode scripts, the version cell of README.md's dv row) reads the
-  same values as on the base. A place the PR adds or deletes is not compared. The fragment's file
-  name is not checked.
+- Any other PR: it deletes no fragment (`prepare` releases the fragments on main, so a deleted
+  one's notes and bump would be lost); every fragment it adds or changes
+  (`docs/release-notes/unreleased/*.md`, the files `prepare` reads) is a regular file whose text
+  `prepare` would take; a PR that changes anything under `plugins/dv/` adds or changes at least
+  one; and every version place it changes (the files `prepare` writes: plugin.json's top-level
+  `version`, each skill's `metadata.version`, the `VERSION` of the three director-mode scripts,
+  the version cell of README.md's dv row) reads the same values as on the base. A place the PR
+  adds or deletes is not compared. The fragment's file name is not checked.
 
 The PR fields come in through the environment (never spliced into the workflow's shell) and are
 only compared here; the head's repository is never printed, and the head branch is printed only
@@ -1836,9 +1837,10 @@ def pr_check_problems(changes: list[Change], read_blob: Callable[[str], bytes], 
 
     `read_blob` gives a blob's bytes by SHA. With `release` (is_release_pr), the only rule is
     that `left`, the fragment file names on the merge commit, is empty: a release PR deletes
-    every fragment it releases. Otherwise every fragment the PR adds or changes is a regular file
-    whose text parse_fragment takes, a PR that changes anything under plugins/<plugin>/ adds or
-    changes at least one, and no version place it changes reads other values than on the base.
+    every fragment it releases. Otherwise the PR deletes no fragment, every fragment it adds or
+    changes is a regular file whose text parse_fragment takes, a PR that changes anything under
+    plugins/<plugin>/ adds or changes at least one, and no version place it changes reads other
+    values than on the base.
     Text from the PR goes through one_line_quote or repr, so each message stays on one line.
     """
     problems: list[str] = []
@@ -1856,6 +1858,12 @@ def pr_check_problems(changes: list[Change], read_blob: Callable[[str], bytes], 
             facts.append(f"no release-notes fragment is left in {FRAGMENTS_DIR}/")
         return problems, facts
 
+    for c in changes:
+        if c.status == "D" and fragment_name(c.path):
+            problems.append(
+                f"this PR deletes the release-notes fragment {one_line_quote(c.path)}; only a "
+                "release PR deletes fragments, since `prepare` releases the fragments on main and "
+                "a deleted one's notes and bump would be lost")
     fragments = [c for c in changes if c.status != "D" and fragment_name(c.path)]
     for c in fragments:
         rel = one_line_quote(c.path)
@@ -1972,6 +1980,7 @@ def pr_check_main(argv: list[str]) -> int:
         problems, facts = [redact(f"{type(exc).__name__}: {one_line_quote(str(exc))}")], []
     for fact in facts:
         print(fact)
+    sys.stdout.flush()  # the facts before the errors, in a log that interleaves the two streams
     if problems:
         for problem in problems:
             say_error(problem)

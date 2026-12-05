@@ -2929,6 +2929,22 @@ class PrCheckTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("adds or changes no release-notes fragment", err)
 
+    def test_a_pr_other_than_a_release_pr_that_deletes_a_fragment_fails(self):
+        self.commit_on_main({f"{UNRELEASED}/VIL-0.md": FRAG})
+        for what, files in (
+            ("only the deletion", {f"{UNRELEASED}/VIL-0.md": None}),
+            ("a dv PR that adds its own fragment and deletes another",
+             {"plugins/dv/skills/alpha/SKILL.md": self.alpha,
+              f"{UNRELEASED}/VIL-1.md": FRAG, f"{UNRELEASED}/VIL-0.md": None}),
+            ("a rename", {f"{UNRELEASED}/VIL-0.md": None, f"{UNRELEASED}/VIL-00.md": FRAG}),
+        ):
+            with self.subTest(what):
+                rc, out, err = self.run_pr(files)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(f"error: this PR deletes the release-notes fragment {UNRELEASED}/VIL-0.md; "
+                              "only a release PR deletes fragments", err)
+                self.assertEqual(err.count("deletes the release-notes fragment"), 1, err)
+
     def test_changing_an_existing_fragment_counts(self):
         self.commit_on_main({f"{UNRELEASED}/VIL-0.md": FRAG})
         rc, out, err = self.run_pr({"plugins/dv/skills/alpha/SKILL.md": self.alpha,

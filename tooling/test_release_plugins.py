@@ -1013,7 +1013,8 @@ class PrepareFixture(unittest.TestCase):
         """Where the clone's HEAD is: `refs/heads/<name>` on a branch, else the commit's SHA."""
         ref = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=self.root,
                              capture_output=True, text=True)
-        return ref.stdout.strip() if ref.returncode == 0 else self.git(
+        # only the closing newline: a branch name can end in Unicode whitespace
+        return ref.stdout.removesuffix("\n") if ref.returncode == 0 else self.git(
             self.root, "rev-parse", "HEAD").strip()
 
     def version_on(self, branch: str) -> str:
@@ -1669,6 +1670,30 @@ class EndStateTest(PrepareFixture):
                         else ["git", "switch", "--detach", "--no-overwrite-ignore", main])
                 self.assertEqual([c for c in runner.calls if c[:2] == ["git", "switch"]],
                                  [["git", "switch", "--no-track", "-c", branch], back])
+
+    def test_a_branch_name_with_unicode_whitespace_is_kept_whole_and_named_on_one_line(self):
+        # a no-break space at the end (strip() would drop it and name `fix/x`, which exists too)
+        # and a line separator inside (it would split the one line of facts)
+        cases = [("fix/x\u00a0", "$'fix/x\\xc2\\xa0'"), ("fix/a\u2028b", "$'fix/a\\xe2\\x80\\xa8b'")]
+        for start, shown in cases:
+            with self.subTest(start=start):
+                self.setUp()
+                self.git(self.root, "branch", "fix/x")
+                self.git(self.root, "switch", "-q", "-c", start)
+                rc, out, err, runner = self.prepare()  # ends back on the start branch
+                self.assertEqual((rc, err), (0, ""), err)
+                self.assertEqual(out.split("\n")[1], f"The checkout is on {shown}, where prepare "
+                                                      "started.")
+                self.assertEqual(self.head(), f"refs/heads/{start}")
+                self.setUp()
+                self.git(self.root, "switch", "-q", "-c", start)
+                rc, out, err, runner = self.prepare(runner=FailingRunner(["git", "commit"], "no"))
+                self.assertEqual((rc, out), (1, ""), err)
+                line = self.recovery_line(err)  # one line, however Python splits lines
+                self.assertTrue(line.endswith(
+                    f"The checkout is on {self.RELEASE}, but prepare started on {shown}: the "
+                    f"release changes are not committed, and switching would carry them over to "
+                    f"{shown}."), line)
 
     def test_a_run_that_stops_at_each_step_prints_that_step_s_facts_and_where_the_checkout_is(self):
         branch, real_open = self.RELEASE, open

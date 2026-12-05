@@ -1011,9 +1011,13 @@ def failure_text(exc: Exception) -> str:
 
 
 def symbolic_head(root: Path, runner: Callable[..., str] = run) -> str | None:
-    """The ref HEAD is on (`refs/heads/<name>` on a branch), or None for a detached HEAD."""
+    """The ref HEAD is on (`refs/heads/<name>` on a branch), or None for a detached HEAD.
+
+    Only git's closing newline is taken off: a branch name can end in Unicode whitespace (a
+    no-break space, say), which strip() would drop, naming another branch.
+    """
     try:
-        return runner(["git", "symbolic-ref", "-q", "HEAD"], cwd=root).strip()
+        return runner(["git", "symbolic-ref", "-q", "HEAD"], cwd=root).removesuffix("\n")
     except subprocess.CalledProcessError as exc:
         if exc.returncode != 1:  # 1 means HEAD is detached
             raise
@@ -1032,10 +1036,11 @@ def head_now(root: Path, runner: Callable[..., str] = run) -> str:
 
 
 def checkout_target(ref: str) -> str:
-    """A head_now() value as the facts name it: the branch, or `commit <sha>`."""
+    """A head_now() value as the facts name it: the branch (one_line_quote: a branch name can
+    hold U+2028), or `commit <sha>`."""
     if SHA_RE.fullmatch(ref):
         return f"commit {ref}"
-    return shlex.quote(ref.removeprefix("refs/heads/"))
+    return one_line_quote(ref.removeprefix("refs/heads/"))
 
 
 def checkout_place(ref: str) -> str:

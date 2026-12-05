@@ -25,7 +25,9 @@ name: release
 # It runs on pull request events, so a release PR that passed before another
 # fragment merged to main stays green until it runs again; the Director runs
 # `prepare --replace-release-pr` before merging a release PR when anything merged
-# since `prepare` ran.
+# since `prepare` ran. It also runs the PR's own copy of this file and of
+# release_plugins.py, so a PR that changes either can change or skip the check;
+# review of such a PR is what catches that.
 
 on:
   # Fires when any `validate` run whose head branch is main completes, whatever

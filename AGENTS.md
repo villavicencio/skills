@@ -82,7 +82,9 @@ checkout.
   release PR (`release/dv-v<version>` from this
   repository, not a fork) that leaves a fragment. It runs on pull request events, so a release PR
   that passed before another fragment merged to main stays green until it runs again; the
-  Director's `prepare --replace-release-pr` before the merge is what covers that.
+  Director's `prepare --replace-release-pr` before the merge is what covers that. The check runs
+  the PR's own copy of `release.yml` and `tooling/release_plugins.py`, so a PR that changes
+  either can change or skip it; MergeWren's review of such a PR is what catches that.
 - **PR review: MergeWren (review-stack) is the gate, since 2026-11-03.** It reviews every new
   head of a non-draft PR here on its own (onboarded with posting on, VIL-540); there is no
   trigger and no quota, so pushing a fix starts the next round. Wait for its verdict with

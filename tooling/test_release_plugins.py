@@ -2982,6 +2982,23 @@ class PrCheckTest(unittest.TestCase):
                 self.assertNotIn(f"error: {UNRELEASED}/good.md", err)
         self.assertIn("is not a regular file (mode 120000)", err)
 
+    def test_an_entry_prepare_would_refuse_in_the_fragments_directory_fails(self):
+        for what, rel, message in (
+            ("a file inside a directory named like a fragment", f"{UNRELEASED}/example.md/child",
+             "inside a directory named example.md, which `prepare` reads as a fragment"),
+            ("a file where the directory should be", UNRELEASED,
+             "a file where the release-notes fragments directory should be"),
+            ("a file where a directory above it should be", "docs/release-notes",
+             "a file where the release-notes fragments directory should be"),
+        ):
+            with self.subTest(what):
+                rc, out, err = self.run_pr({rel: "x\n"})
+                self.assertEqual(rc, 1, out)
+                self.assertIn(f"error: {rel}: {message}; the next `prepare` run would fail on it", err)
+        self.assertFalse(release_plugins.odd_fragment_entry(f"{UNRELEASED}/sub/x.md"))
+        self.assertFalse(release_plugins.odd_fragment_entry(f"{UNRELEASED}/x.md"))
+        self.assertFalse(release_plugins.odd_fragment_entry("docs/release-notes/dv--v1.0.0.md"))
+
     def test_an_invalid_fragment_fails_in_a_pr_that_changes_nothing_under_plugins_dv(self):
         rc, out, err = self.run_pr({f"{UNRELEASED}/VIL-1.md": "notes with no bump line\n"})
         self.assertEqual(rc, 1, out)

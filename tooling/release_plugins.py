@@ -234,7 +234,9 @@ has two parents, the second being the PR's head (PR_HEAD_SHA). Then:
   one; and every version place it changes (the files `prepare` writes: plugin.json's top-level
   `version`, each skill's `metadata.version`, the `VERSION` of the three director-mode scripts,
   the version cell of README.md's dv row) reads the same values as on the base. A place the PR
-  adds or deletes is not compared. The fragment's file name is not checked.
+  adds or deletes is not compared. A file in the fragments directory's place, or inside a
+  `<name>.md` directory there, fails too: `prepare` would. The fragment's file name is not
+  checked.
 
 The PR fields come in through the environment (never spliced into the workflow's shell) and are
 only compared here; the head's repository is never printed, and the head branch is printed only
@@ -242,10 +244,12 @@ when it is a `release/dv-v<version>` name. Text from the PR in a message (a path
 fragment's first line) is quoted onto one line. Files are read as blobs of the merge commit and
 its first parent, not from the working tree.
 
-Known limit: it runs on pull request events, so its answer is for the base as it was at the PR's
-last event. A release PR that passed before another fragment merged to main stays green until the
-job runs again; the Director running `prepare --replace-release-pr` before merging a release PR,
-when anything merged since `prepare` ran, is what covers that.
+Known limits. It runs on pull request events, so its answer is for the base as it was at the
+PR's last event. A release PR that passed before another fragment merged to main stays green until
+the job runs again; the Director running `prepare --replace-release-pr` before merging a release
+PR, when anything merged since `prepare` ran, is what covers that. And a `pull_request` run uses
+the PR's own copy of `release.yml` and of this file, so a PR that changes either can change or skip
+the check; review of such a PR is what catches that.
 
     GITHUB_REPOSITORY=OWNER/NAME GITHUB_SHA=<merge> PR_HEAD_SHA=<head> PR_HEAD_REF=<branch> \\
         PR_HEAD_REPO=OWNER/NAME python3 tooling/release_plugins.py pr-check [--root DIR]
@@ -1773,6 +1777,19 @@ def fragment_name(rel: str) -> str | None:
     return name if name != rel and "/" not in name and name.endswith(".md") else None
 
 
+def odd_fragment_entry(rel: str) -> str | None:
+    """Why a file at `rel` would stop `prepare` reading the fragments, or None: a file where it
+    reads the fragments directory (or a directory above it), or a file inside a directory
+    `<FRAGMENTS_DIR>/<name>.md`, which `prepare`'s `*.md` glob takes for a fragment and cannot
+    read as text. git records files only, so a file at either place means no directory there."""
+    if FRAGMENTS_DIR == rel or FRAGMENTS_DIR.startswith(rel + "/"):
+        return "a file where the release-notes fragments directory should be"
+    name, slash, _ = rel.removeprefix(FRAGMENTS_DIR + "/").partition("/")
+    if rel.startswith(FRAGMENTS_DIR + "/") and slash and name.endswith(".md"):
+        return f"inside a directory named {one_line_quote(name)}, which `prepare` reads as a fragment"
+    return None
+
+
 def version_place(rel: str, plugin: str = RELEASE_PLUGIN) -> str | None:
     """The kind of version place `rel` is, or None: "manifest" (the plugin's plugin.json),
     "skill" (a skill's SKILL.md), "script" (a director-mode script with a `VERSION` constant) or
@@ -1864,6 +1881,9 @@ def pr_check_problems(changes: list[Change], read_blob: Callable[[str], bytes], 
                 f"this PR deletes the release-notes fragment {one_line_quote(c.path)}; only a "
                 "release PR deletes fragments, since `prepare` releases the fragments on main and "
                 "a deleted one's notes and bump would be lost")
+        elif c.status != "D" and odd_fragment_entry(c.path):
+            problems.append(f"{one_line_quote(c.path)}: {odd_fragment_entry(c.path)}; the next "
+                            "`prepare` run would fail on it")
     fragments = [c for c in changes if c.status != "D" and fragment_name(c.path)]
     for c in fragments:
         rel = one_line_quote(c.path)

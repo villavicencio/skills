@@ -107,8 +107,8 @@ tracked (`git add` could not stage either, so a delete would lose the only copy)
 `--dry-run` prints those as notes instead.
 
 Replacing a stale release PR (VIL-1470). Code that merges to main after a release PR opens is
-not in that PR's notes. `prepare --replace-release-pr` closes the open release PR, deletes its
-branch on GitHub and locally, and then makes the new release PR as above. It replaces one PR
+not in that PR's notes. `prepare` with `--replace-release-pr` closes the open release PR,
+deletes its branch on GitHub and locally, and then makes the new release PR as above. It replaces one PR
 only: one whose head is in `--repo` itself (a PR from a fork can carry a `release/dv-v*` head
 name, and that name in `--repo` is another branch), is named `release/dv-v<version>` and has a
 head SHA GitHub gave. It
@@ -121,7 +121,8 @@ Then, in order: `gh pr close` (without `--delete-branch`, whose deletes are not 
 commit); the GitHub branch's delete, a push with `--force-with-lease` at the PR's head commit,
 so it fails if the branch moved; the local branch's delete with `git update-ref -d` at that
 commit, after checking the worktrees again, and its `branch.<name>` settings, as
-`git branch -d` removes them. With no release PR open it
+`git branch -d` removes them (with no local branch, any settings left are removed on their own,
+so the new branch takes over no old upstream). With no release PR open it
 closes and deletes nothing, says so, and runs as `prepare` does without the flag. If a step
 fails, it stops there, before any new branch, and prints what it closed and deleted and what
 it did not, with no command.
@@ -138,8 +139,8 @@ branch on GitHub and prints the command to open the PR. `--dry-run` prints the
 version and the files it would change, and with `--replace-release-pr` what it would close
 and delete, and changes nothing. Run it from a checkout of `--repo`'s main:
 
-    python3 tooling/release_plugins.py prepare [--dry-run] [--replace-release-pr]
-            [--repo OWNER/NAME] [--root DIR]
+    python3 tooling/release_plugins.py prepare [--dry-run] [--replace-release-pr] \\
+        [--repo OWNER/NAME] [--root DIR]
 """
 
 from __future__ import annotations
@@ -833,8 +834,9 @@ def replace_release_pr(root: Path, repo: str, pr: ReleasePr,
     Each delete is tied to `pr.head_sha`: the push deletes the GitHub branch only while it still
     points there (`--force-with-lease`), and `git update-ref -d` deletes the local branch only
     while it points there, after checking again that no worktree has it checked out or is
-    rebasing or bisecting it. No local branch is not a failure. Each step's line is printed as
-    soon as it is done. The first step that fails stops it with ReplaceError, whose facts say what
+    rebasing or bisecting it. No local branch is not a failure. The `branch.<name>` settings are
+    removed with the local branch, or on their own when there is no local branch. Each step's
+    line is printed as soon as it is done. The first step that fails stops it with ReplaceError, whose facts say what
     was closed and deleted and what was not; they hold no command.
     """
     url = github_url(repo)
@@ -863,8 +865,13 @@ def replace_release_pr(root: Path, repo: str, pr: ReleasePr,
         done(f"Deleted {branch} on GitHub in {repo} (it was at {sha}).")
         local = local_branch_sha(root, branch, runner)
         if local is None:
+            # settings left by a branch deleted another way would pass to the new branch
+            state["local"] = (f"found no local branch {branch} but did not remove its "
+                              f"branch.{branch} settings")
+            removed = remove_branch_config(root, branch, runner)
             state["local"] = f"found no local branch {branch}"
-            done(f"There is no local branch {branch}, so none was deleted.")
+            done(f"There is no local branch {branch}, so none was deleted"
+                 + (f"; removed its leftover branch.{branch} settings." if removed else "."))
             return
         if local != sha:
             raise fail(f"the local branch {branch} is at {local}, not at {sha}, so it was kept")
@@ -919,7 +926,8 @@ def pr_body(p: Prepared, plugin: str) -> str:
         f"`{NOTES_DIR}/{tag_for(plugin, p.version)}.md`; deletes the fragments.\n\n"
         "Merging it publishes the release through `release.yml`. Code that merged to main "
         "after this PR opened ships under this version but is not in its notes: if anything "
-        f"has merged since, run `prepare {REPLACE_FLAG}` before merging, which closes this PR, "
+        "has merged since, run `python3 tooling/release_plugins.py prepare "
+        f"{REPLACE_FLAG}` from a checkout of main before merging, which closes this PR, "
         "deletes its branch and opens a new release PR.\n"
     )
 
@@ -1012,7 +1020,8 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
     stale = None
     if not replace:
         # name the flag only where it would go ahead: one PR, which it can replace
-        hint = (f", or run prepare with {REPLACE_FLAG} to close it and delete its branch"
+        hint = (f", or run this command again with {REPLACE_FLAG} to close it and delete its "
+                "branch"
                 if len(prs) == 1 and not release_pr_problems(prs[0], repo) else "")
         for pr in prs:
             problems.append(f"a release PR is already open: #{pr.number} from {pr.branch}; "
@@ -1188,7 +1197,7 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
         stale = prepared.stale
         if args.replace_release_pr and stale is None:
             print(f"note: no release PR is open in {repo}, so {REPLACE_FLAG} closes and deletes "
-                  "nothing; this run makes a release PR as prepare does without it.")
+                  "nothing; this run makes a release PR as it does without the flag.")
         if args.dry_run:
             print(f"{RELEASE_PLUGIN}: main {prepared.main_version}, base {prepared.base}, "
                   f"largest bump {prepared.bump} -> {prepared.version}")
@@ -1197,9 +1206,11 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
             for note in checkout:
                 print(f"note: a real run would refuse: {note}")
             if stale is not None:
-                local = (f", then delete the local branch {stale.branch} if it points at that "
-                         "commit and no worktree uses it." if prepared.stale_local else
-                         f". There is no local branch {stale.branch} to delete.")
+                local = (f", then delete the local branch {stale.branch} and its "
+                         f"branch.{stale.branch} settings if it points at that commit and no "
+                         "worktree uses it." if prepared.stale_local else
+                         f". There is no local branch {stale.branch} to delete; any "
+                         f"branch.{stale.branch} settings left would be removed.")
                 print(f"Would close release PR #{stale.number} in {repo}, then delete "
                       f"{stale.branch} on GitHub in {repo} if it still points at "
                       f"{stale.head_sha}{local}")

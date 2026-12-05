@@ -918,8 +918,8 @@ class PrepareTest(PrepareFixture):
             rc, out, err, runner = self.prepare(*extra)
             self.assertEqual(rc, 1)
             self.assertIn("release PR is already open: #41 from release/dv-v0.86.1", err)
-            self.assertIn("or run prepare with --replace-release-pr to close it and delete its "
-                          "branch", err)
+            self.assertIn("or run this command again with --replace-release-pr to close it and "
+                          "delete its branch", err)
             self.assertFalse(runner.closed_or_deleted())
             self.assertEqual(self.state(), before)
             self.assertFalse(runner.pushed_or_opened())
@@ -1433,6 +1433,27 @@ class ReplaceTest(PrepareFixture):
         self.assertEqual(self.refs(self.origin), {**github, "refs/heads/release/dv-v0.87.0": new})
         self.assertEqual(self.refs(self.root), {**here, "refs/heads/release/dv-v0.87.0": new})
 
+    def test_settings_left_by_a_branch_deleted_another_way_are_removed_too(self):
+        # the stale branch was deleted here without its settings (update-ref leaves them); the
+        # new branch has the same name and must not take over the old upstream
+        branch = "release/dv-v0.87.0"
+        stale = self.release_branch(branch, local=False)
+        self.git(self.root, "config", f"branch.{branch}.remote", "origin")
+        self.git(self.root, "config", f"branch.{branch}.merge", f"refs/heads/{branch}")
+        self.open_prs = [ReleasePr(41, branch, "o/r", stale)]
+        rc, out, err, runner = self.prepare(self.FLAG, "--dry-run")
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn(f"There is no local branch {branch} to delete; any branch.{branch} settings "
+                      "left would be removed.", out)
+        rc, out, err, runner = self.prepare(self.FLAG)
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn(f"There is no local branch {branch}, so none was deleted; removed its "
+                      f"leftover branch.{branch} settings.", out)
+        self.assertFalse([c for c in runner.calls if c[:2] == ["git", "update-ref"]])
+        self.assertEqual(subprocess.run(["git", "config", "--get-regexp", rf"^branch\.{branch}\."],
+                                        cwd=self.root, capture_output=True).returncode, 1)
+        self.assertNotEqual(self.git(self.root, "rev-parse", branch).strip(), stale)
+
     def test_two_open_release_prs_refuse_and_nothing_is_closed_or_deleted(self):
         a = self.release_branch("release/dv-v0.86.1")
         b = self.release_branch("release/dv-v0.87.0")
@@ -1543,7 +1564,8 @@ class ReplaceTest(PrepareFixture):
         self.assertEqual((rc, err), (0, ""), err)
         self.assertIn(f"Would close release PR #41 in o/r, then delete release/dv-v0.87.0 on GitHub "
                       f"in o/r if it still points at {stale}, then delete the local branch "
-                      "release/dv-v0.87.0 if it points at that commit and no worktree uses it.", out)
+                      "release/dv-v0.87.0 and its branch.release/dv-v0.87.0 settings if it points "
+                      "at that commit and no worktree uses it.", out)
         self.assertNotIn("already exists", out)  # the branch it deletes is not a taken name
         self.assertIn("Dry run: nothing was closed, deleted, written or pushed.", out)
         self.assert_nothing_closed_or_deleted(before, runner)
@@ -1553,7 +1575,7 @@ class ReplaceTest(PrepareFixture):
         self.assertEqual((rc, err), (0, ""), err)
         self.assertEqual(out.splitlines(), [
             "note: no release PR is open in o/r, so --replace-release-pr closes and deletes "
-            "nothing; this run makes a release PR as prepare does without it.",
+            "nothing; this run makes a release PR as it does without the flag.",
             "https://github.com/o/r/pull/1"])
         self.assertFalse([c for c in runner.calls if c[:3] == ["gh", "pr", "close"]
                           or c[:2] == ["git", "update-ref"]])

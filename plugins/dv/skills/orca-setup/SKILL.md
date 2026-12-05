@@ -247,7 +247,7 @@ log's last lines) or `SETUP: NOT RUN <why>` (nothing ran and no log or result wa
 `orca.yaml` outside Step 3b's shape, say). Judge it by the files it saved in the worktree's
 git directory: `dv-setup/result.json` must have `ok` true (`exitCode`, `signal`, `timedOut` and
 `note` say why not), and `dv-setup/attempt-<n>.log` holds the script's output. Then check each gap from Step 1 is closed
-and `git status --short` is clean. Check the opt-in line on the PR branch; the first line must
+and `git -C "<worktreePath>" status --short` is clean. Check the opt-in line on the PR branch; the first line must
 start `PLAIN SETUP: on`:
 
 ```bash

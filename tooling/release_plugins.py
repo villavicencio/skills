@@ -92,8 +92,8 @@ run and in `--dry-run`, before any network git call, while such a setting from a
 applies to it, whatever it rewrites to (another host, a local path, the same repository over
 SSH). Its message names only the kind of setting and a read-only `git config` command that
 lists them, never the key or the value: the `<base>` of the key is where a token can sit. A
-real run checks again on the new branch just before the push. The GitHub reads,
-`gh pr close` and `gh pr create` use `--repo`.
+real run checks again just before `--replace-release-pr` closes a PR, and on the new branch
+just before the push. The GitHub reads, `gh pr close` and `gh pr create` use `--repo`.
 
 `gh pr create --repo OWNER/NAME --head <branch>` reads the checkout's remotes, origin
 included, but they decide neither the repository the PR opens in nor its head. In gh
@@ -157,8 +157,9 @@ fails, it stops there, before any new branch, and prints what it closed and dele
 it did not, with no command.
 
 A few checks run later. Before its first change a real run compares HEAD with the commit the
-checks saw; `--replace-release-pr` reads the local branch and the worktrees again just before
-it deletes the local branch (above); before it commits, it compares the staged diff (renames off) with the planned
+checks saw; `--replace-release-pr` checks the URL rewrite settings again just before it closes
+the PR, and reads the local branch and the worktrees again just before it deletes the local
+branch (above); before it commits, it compares the staged diff (renames off) with the planned
 files; and before it pushes, it checks the URL rewrite settings again. A failure of either of
 the last two comes after the local branch, the
 writes and the deletes, so it leaves those changes on the new local branch (committed,
@@ -956,7 +957,9 @@ def replace_release_pr(root: Path, repo: str, pr: ReleasePr,
                        runner: Callable[..., str] = run) -> None:
     """Close `pr`, then delete its branch on GitHub, then the local branch, printing each step.
 
-    Each delete is tied to `pr.head_sha`: the push deletes the GitHub branch only while it still
+    It first checks git's URL rewrite settings for the GitHub URL again (`url_rewrite_problems`)
+    and stops, having changed nothing, if one applies. Each delete is tied to `pr.head_sha`: the
+    push deletes the GitHub branch only while it still
     points there (`--force-with-lease`), and `git update-ref -d` deletes the local branch only
     while it points there, after checking again that no worktree has it checked out or is
     rebasing or bisecting it. No local branch is not a failure. The `branch.<name>` settings are
@@ -981,6 +984,10 @@ def replace_release_pr(root: Path, repo: str, pr: ReleasePr,
             "no file."))
 
     try:
+        # git's URL rewrite settings again, just before the first change, as before the push
+        rewrites = url_rewrite_problems(root, url, runner)
+        if rewrites:
+            raise fail("; ".join(rewrites))
         runner(["gh", "pr", "close", str(pr.number), "--repo", repo], cwd=root)
         state["pr"] = f"closed PR #{pr.number}"
         done(f"Closed release PR #{pr.number} in {repo}.")

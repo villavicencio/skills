@@ -1799,6 +1799,33 @@ class ReplaceTest(PrepareFixture):
         self.assertNotIn("refs/heads/release/dv-v0.86.1", self.refs(self.origin))
         self.assertFalse([c for c in runner.calls if c[:2] in (["git", "update-ref"], ["git", "switch"])])
 
+    def test_a_url_rewrite_that_appears_after_the_checks_stops_it_before_the_close(self):
+        stale = self.release_branch("release/dv-v0.86.1")
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", stale)]
+
+        class RewriteAppears(FakeGhRunner):
+            reads = 0
+
+            def __call__(self, cmd, cwd=None):
+                if cmd[:3] == ["git", "config", "-z"] and r"^url\." in cmd:
+                    self.reads += 1
+                    if self.reads == 2:  # the preflight read passed; this is the one before the close
+                        self.calls.append(list(cmd))
+                        return f"url./elsewhere.git.insteadof\n{URL}\0"
+                return super().__call__(cmd, cwd)
+
+        before = self.state()
+        rc, out, err, runner = self.prepare(self.FLAG, runner=RewriteAppears())
+        self.assertEqual(rc, 1)
+        self.assertFalse([c for c in runner.calls if c[:3] == ["gh", "pr", "close"]])
+        self.assertEqual(runner.reads, 2)
+        self.assertIn("error: a git url.<base>.insteadOf setting applies to the GitHub URL", err)
+        self.assertNotIn("/elsewhere.git", err)  # the setting's key and value are not echoed
+        facts = self.assert_facts_only(err)
+        self.assertIn("It did not close PR #41; it did not delete release/dv-v0.86.1 on GitHub in "
+                      "o/r; it did not delete the local branch release/dv-v0.86.1.", facts)
+        self.assert_nothing_closed_or_deleted(before, runner)
+
     def test_a_failed_close_deletes_nothing(self):
         stale = self.release_branch("release/dv-v0.86.1")
         self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", stale)]

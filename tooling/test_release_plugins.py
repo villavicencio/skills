@@ -803,6 +803,16 @@ class RecoveryTextTest(unittest.TestCase):
         out = subprocess.run(["bash", "-c", f"printf %s {command.split(' && ')[0][3:]}"],
                              capture_output=True, text=True, check=True).stdout
         self.assertEqual(out, "/a\nb/c'd")
+        # a Unicode line break splits lines for Python too, so it is escaped as well
+        for char, escape in (("\u2028", "\\xe2\\x80\\xa8"), ("\x85", "\\xc2\\x85"),
+                             ("\x7f", "\\x7f")):
+            quoted = release_plugins.one_line_quote(f"/x{char}y")
+            self.assertEqual(quoted, f"$'/x{escape}y'")
+            self.assertEqual(len(quoted.splitlines()), 1)
+            back = subprocess.run(["bash", "-c", f"printf %s {quoted}"], capture_output=True,
+                                  check=True).stdout.decode("utf-8")
+            self.assertEqual(back, f"/x{char}y")
+        self.assertEqual(release_plugins.one_line_quote("/caf\u00e9 x"), "'/caf\u00e9 x'")
 
 
 class OpenReleasePrsTest(unittest.TestCase):
@@ -1043,9 +1053,10 @@ class PrepareFixture(unittest.TestCase):
         root, b = shlex.quote(str(self.root.resolve())), self.RELEASE
         start = self.git(self.origin, "rev-parse", "main").strip()
         files = ", ".join(shlex.quote(rel) for rel in self.PLANNED)
-        made = {"was not made": f"{b} was not made",
-                "made": f"git made {b}, at {start}, before the error",
-                "unreadable": f"whether git made {b} could not be read (the error is above)"}[made]
+        made = {"was not made": f"there is no branch {b}",
+                "made": f"branch {b} exists, at {start}",
+                "unreadable": f"whether branch {b} exists could not be read (the error is above)"
+                }[made]
         return {
             "checks": f"prepare stopped while creating branch {b} from commit {start} in {root}: "
                       f"{made}. No file was written, and no release commit was made or pushed.",

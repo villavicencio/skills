@@ -193,8 +193,9 @@ back).
 
 When a step fails, prepare prints the error, then one line of facts for the last step the run
 finished, with no command that changes the checkout, ending with where the checkout is:
-making the branch failed (whether git made it anyway, read from git; no file written, no
-release commit made or pushed); a write or
+making the branch failed (whether the branch exists, read from git, since a failing hook can
+fail `git switch -c` after it is made; no file written, no release commit made or pushed); a
+write or
 delete failed (a full disk, say: the branch, the commit it started from and the planned files,
 no release commit made or pushed); `git add`, the staged-diff check or the commit failed
 (every planned file written or deleted, no release commit made or pushed); the URL rewrite
@@ -952,13 +953,23 @@ def remove_branch_config(root: Path, branch: str, runner: Callable[..., str] = r
 
 
 def one_line_quote(text: str) -> str:
-    """`text` shell-quoted as shlex.quote does it, or, when it holds a control character (a
-    newline in a file name would split the one line of facts), in the `$'...'` form bash and zsh
-    read, with each control character written as `\\xHH`."""
-    if not any(ord(c) < 32 or ord(c) == 127 for c in text):
+    """`text` shell-quoted as shlex.quote does it, or, when it holds a character Python does not
+    print as itself (a newline in a file name would split the one line of facts, and so would
+    U+2028), in the `$'...'` form bash and zsh read, with each such character written as its
+    UTF-8 bytes in `\\xHH` form (bash 3.2 has no `\\u`; a file name's undecodable bytes come back
+    as they were)."""
+    def escaped(c: str) -> str:
+        if c.isprintable():
+            return "\\" + c if c in "\\'" else c
+        try:
+            data = c.encode("utf-8", "surrogateescape")
+        except UnicodeEncodeError:  # a surrogate that is not an undecodable byte
+            data = c.encode("utf-8", "surrogatepass")
+        return "".join(f"\\x{b:02x}" for b in data)
+
+    if all(c.isprintable() for c in text):
         return shlex.quote(text)
-    return "$'" + "".join(f"\\x{ord(c):02x}" if ord(c) < 32 or ord(c) == 127 else
-                          "\\" + c if c in "\\'" else c for c in text) + "'"
+    return "$'" + "".join(escaped(c) for c in text) + "'"
 
 
 def recovery_text(root: Path, repo: str, branch: str) -> str:
@@ -1129,13 +1140,14 @@ def stop_text(root: Path, repo: str, p: Prepared, progress: Progress,
     checkout. "No release commit" because a --replace-release-pr run has already pushed the old
     branch's delete by then. `made`, for a stop while making the branch: the commit the release
     branch is at now ("" for no such branch, None when that could not be read), since a failing
-    post-checkout hook fails `git switch -c` after the branch is made.
+    post-checkout hook fails `git switch -c` after the branch is made; the text says only what
+    was read.
     """
     r, b, s = one_line_quote(str(root)), p.branch, progress.start
     files = ", ".join(one_line_quote(rel) for rel in sorted([*p.files, *p.delete]))
-    branch_state = (f"{b} was not made" if made == "" else
-                    f"whether git made {b} could not be read (the error is above)" if made is None
-                    else f"git made {b}, at {made}, before the error")
+    branch_state = (f"there is no branch {b}" if made == "" else
+                    f"whether branch {b} exists could not be read (the error is above)"
+                    if made is None else f"branch {b} exists, at {made}")
     return {
         "checks": f"prepare stopped while creating branch {b} from commit {s} in {r}: "
                   f"{branch_state}. No file was written, and no release commit was made or "
@@ -1479,7 +1491,8 @@ def apply_prepared(root: Path, repo: str, p: Prepared, progress: Progress,
     the run got. It leaves the checkout on the release branch; prepare_main switches back. The
     push goes to `github_url(repo)` as one explicit refspec, without `-u`, so no remote's
     settings (several push URLs, a pushurl, another repository) decide where the branch lands
-    and the branch gets no upstream. Just before it, the URL rewrite check runs again on the new
+    and the push gives the branch no upstream (nor does `--no-track`; the module docstring says
+    what neither covers). Just before it, the URL rewrite check runs again on the new
     branch, since an `includeIf "onbranch:..."` file can apply a rewrite there that the check on
     main did not see.
     """

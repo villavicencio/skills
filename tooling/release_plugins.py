@@ -1864,7 +1864,8 @@ def pr_check_problems(changes: list[Change], read_blob: Callable[[str], bytes], 
                             "fragment is a plain Markdown file")
             continue
         try:
-            raw = read_blob(c.new_blob).decode("utf-8")
+            # newlines as prepare's read_text reads them: CRLF and a lone CR are line ends
+            raw = read_blob(c.new_blob).decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         except UnicodeDecodeError:
             problems.append(f"{rel}: not UTF-8 text")
             continue

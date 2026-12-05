@@ -2936,6 +2936,18 @@ class PrCheckTest(unittest.TestCase):
         self.assertEqual((rc, err), (0, ""), err)
         self.assertIn(f"release-notes fragment {UNRELEASED}/VIL-0.md: bump patch", out)
 
+    def test_crlf_or_lone_cr_line_ends_parse_as_prepare_reads_them(self):
+        for name, content in (("crlf.md", "bump: minor \r\nNotes.\r\n"), ("cr.md", "bump: minor\rNotes.\r")):
+            with self.subTest(name):
+                fragment(self.root, name, content)  # prepare reads it from the working tree
+                [parsed] = [f for f in read_fragments(self.root) if f.name == name]
+                self.assertEqual((parsed.bump, parsed.text), ("minor", "Notes."))
+                (self.root / UNRELEASED / name).unlink()
+                rc, out, err = self.run_pr({"plugins/dv/skills/alpha/SKILL.md": self.alpha,
+                                            f"{UNRELEASED}/{name}": content})
+                self.assertEqual((rc, err), (0, ""), err)
+                self.assertIn(f"release-notes fragment {UNRELEASED}/{name}: bump minor", out)
+
     def test_an_invalid_fragment_fails_and_is_named_even_beside_a_valid_one(self):
         for name, content in (
             ("unknown.md", "bump: huge\ntext\n"),

@@ -17,13 +17,14 @@ name: release
 # On a pull request it runs the same script with --dry-run and a read-only token,
 # so a release PR whose notes file is missing fails before it merges. Then
 # `release_plugins.py pr-check` fails a PR that changes plugins/dv/ without adding
-# or changing a valid fragment (docs/release-notes/unreleased/<VIL-N>.md, first
-# line `bump: patch`, `bump: minor` or `bump: major`), a PR that changes a version,
-# and a release PR (release/dv-v<version> from this repository) that leaves a
-# fragment. It runs on pull request events, so a release PR that passed before
-# another fragment merged to main stays green until it runs again; the Director
-# runs `prepare --replace-release-pr` before merging a release PR when anything
-# merged since `prepare` ran.
+# or changing a fragment (a .md file directly in docs/release-notes/unreleased/,
+# named <VIL-N>.md by convention, whose first line is `bump: patch`, `bump: minor`
+# or `bump: major`), any PR with a fragment that does not parse, a PR other than a
+# release PR that changes a version, and a release PR (release/dv-v<version> from
+# this repository, not a fork) that leaves a fragment. It runs on pull request
+# events, so a release PR that passed before another fragment merged to main stays
+# green until it runs again; the Director runs `prepare --replace-release-pr`
+# before merging a release PR when anything merged since `prepare` ran.
 
 on:
   # Fires when any `validate` run whose head branch is main completes, whatever

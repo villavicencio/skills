@@ -3490,8 +3490,10 @@ session never does.
     -C "<main checkout>" fetch origin` and `git -C "<main checkout>" worktree add --detach
     "<temporary path>" "origin/<branch>"`, with the temporary path outside the main checkout;
     these change only the shared repository, not the main checkout's files or HEAD. In the
-    temporary worktree it merges `origin/<default branch>` in and commits the merge; a dv PR
-    keeps its release-notes fragment and changes no version. For the conflict rule and
+    temporary worktree it merges `origin/<default branch>` in, raises the version above the
+    default branch's in a repo whose PRs each raise it (not in the skills repo, where a dv PR
+    keeps its release-notes fragment and changes no version), and commits the merge and any
+    raise. For the conflict rule and
     the check before the push, it follows `dv:manager-mode`'s "Update a stale PR" bullet (under
     "Decisions and escalation") and reports the check's result to you. It pushes with `git push
     origin HEAD:<branch>`, which only fast-forwards: if the push is rejected, it stops and reports,
@@ -3508,8 +3510,8 @@ session never does.
     the update to me as a highlight; any finding comes to me.
   - Either way, never merge a PR that MergeWren has not passed on its new head.
 - **Release dv** (skills repo). A dv PR carries a release-notes fragment and changes no version
-  (AGENTS.md, "Releases publish themselves"); you make the release. Whenever no other dv PR (one
-  that changes `plugins/dv/`) is open, or when I ask, run
+  (AGENTS.md, "Releases publish themselves"); you make the release. Whenever main holds a
+  fragment and no other dv PR (one that changes `plugins/dv/`) is open, or when I ask, run
   `python3 tooling/release_plugins.py prepare` from the main checkout, pulled to origin's main;
   it opens the release PR from `release/dv-v<version>`, which MergeWren reviews like any PR.
   Before merging it, if anything merged to main since `prepare` ran, run

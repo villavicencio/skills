@@ -37,10 +37,10 @@ checkout.
   removal checks) uses `bump: minor`, never `bump: patch`: `dv-latest-check` lets a session on
   the older dv go on to its next seam past a patch release (`patch-behind`), not past a minor
   release from another PR (VIL-1334).
-  The Director makes the release, whenever no other dv PR is open or when David asks: from a
-  checkout of main it runs `python3 tooling/release_plugins.py prepare`. That reads every
-  fragment, raises the version by the largest bump above the higher of main's version and dv's
-  highest release or tag, writes it to every place the version lives
+  The Director makes the release, whenever main holds a fragment and no other dv PR is open, or
+  when David asks: from a checkout of main it runs `python3 tooling/release_plugins.py prepare`.
+  That reads every fragment, raises the version by the largest bump above the higher of main's
+  version and dv's highest release or tag, writes it to every place the version lives
   (`plugins/dv/.claude-plugin/plugin.json`'s `version`; every skill's `metadata.version` in
   `plugins/dv/skills/*/SKILL.md`; the `VERSION` constant in
   `plugins/dv/skills/director-mode/scripts/owner_start_check.py`, `head_request_check.py` and

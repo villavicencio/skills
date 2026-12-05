@@ -158,6 +158,116 @@ class CommandTest(unittest.TestCase):
                           "--ref", "dv--v0.14.2"])
 
 
+class PublishCommandTest(unittest.TestCase):
+    """main(), the publish command, against a dv tree whose `run` is a stand-in that answers git
+    and gh: no command reaches git or GitHub. Its repository check is prepare's, and what it
+    prints from git, gh or the environment is masked."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "work tree"
+        make_tree(self.root)  # dv 0.86.0, not released yet
+        write(self.root, "docs/release-notes/dv--v0.86.0.md", "# dv v0.86.0\n\nNotes.\n")
+        env = mock.patch.dict(os.environ, {"RELEASE_SHA": SHA, "GITHUB_ACTIONS": "", "GITHUB_REF": "",
+                                           "GITHUB_EVENT_NAME": "", "GITHUB_REPOSITORY": "o/r"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.calls: list[list[str]] = []
+
+    def main(self, *args, publish=False, fail_on=(), stderr="",
+             release_out="https://github.com/o/r/releases/tag/dv--v0.86.0\n"):
+        """Run main(); the stand-in fails the command starting with `fail_on` with `stderr`.
+        `publish` sets the GitHub Actions environment a real publish needs."""
+
+        def run(cmd, cwd=None):
+            self.calls.append(list(cmd))
+            if fail_on and cmd[:len(fail_on)] == list(fail_on):
+                raise subprocess.CalledProcessError(1, cmd, stderr=stderr)
+            if cmd == ["git", "rev-parse", "HEAD"]:
+                return SHA + "\n"
+            if cmd[:3] == ["gh", "api", "--paginate"]:  # the releases: none yet
+                return ""
+            if cmd[:2] == ["gh", "api"]:  # whether the tag exists: no
+                return "[]"
+            if cmd[:3] == ["gh", "release", "create"]:
+                return release_out
+            if cmd[:3] == ["gh", "workflow", "run"]:
+                return ""
+            raise AssertionError(f"unexpected command {cmd}")
+
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_REF": "refs/heads/main"} if publish else {}
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env), mock.patch.object(release_plugins, "run", side_effect=run), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = release_plugins.main([*args, "--root", str(self.root)])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_the_stand_in_publishes_a_due_release(self):
+        rc, out, err = self.main("--repo", "o/r", publish=True)
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("Started validate on dv--v0.86.0.", out)
+        [create] = [c for c in self.calls if c[:3] == ["gh", "release", "create"]]
+        self.assertEqual(create[create.index("--target") + 1], SHA)
+
+    def test_a_bad_repository_is_refused_without_being_echoed_wherever_it_comes_from(self):
+        # the last three pass the loose OWNER/NAME pattern the publish command used before
+        cases = [(("--repo", OTHER_URL), {}), ((), {"GITHUB_REPOSITORY": OTHER_URL}),
+                 (("--repo", "o/r.git"), {}), (("--repo", "o.x/r"), {}), (("--repo", "o/.."), {})]
+        for actions in ("true", ""):
+            for repo_args, env in cases:
+                bad = repo_args[1] if repo_args else env["GITHUB_REPOSITORY"]
+                with self.subTest(repo=bad[:12], actions=actions), \
+                        mock.patch.dict(os.environ, {**env, "GITHUB_ACTIONS": actions}):
+                    self.calls.clear()
+                    rc, out, err = self.main("--dry-run", *repo_args)
+                    self.assertEqual(rc, 1)
+                    self.assertIn(release_plugins.INVALID_REPO, err)
+                    self.assertIn("Nothing was tagged or released.", err)
+                    self.assertEqual(self.calls, [])  # no git or gh command ran
+                    self.assertNotIn(bad, out + err)
+                    self.assertNotIn(FAKE_TOKEN, out + err)
+        # the gh default
+        self.calls.clear()
+        with mock.patch.object(release_plugins, "detect_repo", return_value=OTHER_URL):
+            rc, out, err = self.main("--dry-run")
+        self.assertEqual((rc, self.calls), (1, []))
+        self.assertIn(release_plugins.INVALID_REPO, err)
+        self.assertNotIn(FAKE_TOKEN, out + err)
+
+    def test_the_text_of_a_failed_command_is_shown_with_its_credentials_masked(self):
+        stderr = f"fatal: unable to access 'https://{FAKE_TOKEN}@github.com/o/r.git/': 403"
+        # (the command that fails, whether it runs only in a real publish)
+        cases = [(["git", "rev-parse"], False), (["gh", "api", "--paginate"], False),
+                 (["gh", "release", "create"], True), (["gh", "workflow", "run"], True)]
+        for fail_on, publish in cases:
+            # a real publish runs only under GitHub Actions, so only with its error prefix
+            for actions in (("true",) if publish else ("true", "")):
+                with self.subTest(fail_on=fail_on, actions=actions), \
+                        mock.patch.dict(os.environ, {"GITHUB_ACTIONS": actions}):
+                    rc, out, err = self.main("--repo", "o/r", *(() if publish else ("--dry-run",)),
+                                             publish=publish, fail_on=fail_on, stderr=stderr)
+                    self.assertEqual(rc, 1)
+                    self.assertIn("unable to access 'https://***@github.com/o/r.git/': 403", err)
+                    self.assertNotIn(FAKE_TOKEN, out + err)
+
+    def test_a_refusal_that_quotes_the_environment_is_masked(self):
+        for actions in ("true", ""):
+            with self.subTest(actions=actions), mock.patch.dict(os.environ, {
+                    "GITHUB_ACTIONS": actions, "RELEASE_SHA": f"https://{FAKE_TOKEN}@github.com/o/r"}):
+                rc, out, err = self.main("--repo", "o/r", "--dry-run")
+                self.assertEqual(rc, 1)
+                self.assertIn(f"checkout is at {SHA} but RELEASE_SHA is https://***@github.com/o/r", err)
+                self.assertNotIn(FAKE_TOKEN, out + err)
+
+    def test_what_gh_release_create_prints_is_masked(self):
+        rc, out, err = self.main("--repo", "o/r", publish=True, release_out=(
+            f"https://{FAKE_TOKEN}@github.com/o/r/releases/tag/dv--v0.86.0\n"))
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("https://***@github.com/o/r/releases/tag/dv--v0.86.0", out)
+        self.assertNotIn(FAKE_TOKEN, out + err)
+
+
 class ReadPluginsTest(unittest.TestCase):
     def write(self, root: Path, dir_name: str, data) -> None:
         d = root / "plugins" / dir_name / ".claude-plugin"
@@ -487,6 +597,40 @@ class RewriteVersionsTest(unittest.TestCase):
             rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
         self.assertIn("cannot find where metadata.version lives", str(cm.exception))
 
+    MANIFEST = "plugins/dv/.claude-plugin/plugin.json"
+
+    def test_a_nested_version_key_before_the_top_level_one_is_left_alone(self):
+        # an object that comes first carries the same version; a match at any depth finds two
+        text = ('{\n  "author": {\n    "name": "x",\n    "version": "0.86.0"\n  },\n'
+                '  "name": "dv",\n  "version": "0.86.0"\n}\n')
+        write(self.root, self.MANIFEST, text)
+        out = rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+        self.assertEqual(out[self.MANIFEST],
+                         '{\n  "author": {\n    "name": "x",\n    "version": "0.86.0"\n  },\n'
+                         '  "name": "dv",\n  "version": "0.87.0"\n}\n')
+
+    def test_a_nested_version_key_is_not_taken_for_the_top_level_one(self):
+        # each holds the old version only in a nested object or array, before a top-level key
+        # that is drifted, malformed or missing; a match at any depth would rewrite the nested one
+        cases = {
+            "only a nested key": '{\n  "name": "dv",\n  "engines": {\n    "version": "0.86.0"\n  }\n}\n',
+            "a drifted top-level key": ('{\n  "compat": [\n    {\n      "version": "0.86.0"\n    }\n'
+                                        '  ],\n  "version": "0.85.0"\n}\n'),
+            "a malformed top-level value": ('{\n  "meta": {\n    "version": "0.86.0"\n  },\n'
+                                            '  "version": "v0.86.0"\n}\n'),
+            # a brace inside a string, after an escaped quote, must not lift the nested key
+            "a string holding a brace": ('{\n  "note": "a \\"}\\" brace",\n  "meta": {\n'
+                                         '    "version": "0.86.0"\n  },\n  "version": 86\n}\n'),
+        }
+        for name, text in cases.items():
+            with self.subTest(case=name):
+                json.loads(text)  # each case is valid JSON
+                write(self.root, self.MANIFEST, text)
+                with self.assertRaises(ReleaseError) as cm:
+                    rewrite_versions(self.root, "dv", "0.86.0", "0.87.0")
+                self.assertEqual(cm.exception.problems, [
+                    f'{self.MANIFEST}: expected the top-level "version" to read 0.86.0 once, found 0'])
+
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
@@ -577,11 +721,13 @@ class InputSymlinkTest(unittest.TestCase):
             target.write_text("x\n", encoding="utf-8")
             with self.subTest(rel=rel):
                 saved = (self.root / rel).read_bytes()
-                link(rel, target)
-                problems = release_plugins.input_symlink_problems(self.root)
-                self.assertTrue(any(rel in p for p in problems), problems)
-                (self.root / rel).unlink()
-                (self.root / rel).write_bytes(saved)
+                try:
+                    link(rel, target)
+                    problems = release_plugins.input_symlink_problems(self.root)
+                    self.assertTrue(any(rel in p for p in problems), problems)
+                finally:  # a failed subtest must not leave the tree broken for the next one
+                    (self.root / rel).unlink(missing_ok=True)
+                    (self.root / rel).write_bytes(saved)
 
     def test_a_symlinked_directory_is_refused_and_not_listed_through(self):
         import shutil
@@ -656,8 +802,13 @@ class FakeGhRunner:
 
     Refuses a network git command (ls-remote, push, fetch, pull, clone, remote) that does not
     name the explicit URL, or that names `origin`: prepare must not read or use the remote's
-    config.
+    config. It runs an allowed one with URL replaced by `stand_in`, the bare repo that stands in
+    for GitHub (PrepareFixture sets it), so the test side aims the URL there and no git
+    `url.<base>.insteadOf` setting is needed, which prepare would refuse. The recorded call
+    keeps URL.
     """
+
+    stand_in: str | None = None
 
     def __init__(self):
         self.calls: list[list[str]] = []
@@ -667,6 +818,9 @@ class FakeGhRunner:
         if cmd[0] == "git" and cmd[1] in NETWORK_GIT:
             if cmd[1] == "remote" or URL not in cmd or "origin" in cmd:
                 raise AssertionError(f"a network git call that does not go to {URL}: {cmd}")
+            if self.stand_in is None:
+                raise AssertionError(f"no stand-in for GitHub is set for {cmd}")
+            cmd = [self.stand_in if arg == URL else arg for arg in cmd]
         if cmd[0] == "gh":
             if cmd[1:3] == ["pr", "create"]:
                 return "https://github.com/o/r/pull/1\n"
@@ -696,9 +850,10 @@ class FailingRunner(FakeGhRunner):
 
 class PrepareFixture(unittest.TestCase):
     """prepare against a real temporary git repo and a fake gh. The bare repo `origin.git` stands
-    in for GitHub: git's `url.<base>.insteadOf` sends https://github.com/o/r.git to it, so the
-    explicit URL prepare uses reaches it without the network. The clone's own `origin` remote
-    also points at it until a test changes that.
+    in for GitHub: the runner (FakeGhRunner) runs prepare's network git calls with
+    https://github.com/o/r.git replaced by its path, so they reach it without the network and
+    without a URL rewrite setting. The clone's own `origin` remote also points at it until a
+    test changes that.
     """
 
     def setUp(self):
@@ -708,15 +863,18 @@ class PrepareFixture(unittest.TestCase):
         self.origin = tmp / "origin.git"
         self.root = tmp / "work tree"  # a space, so every printed path must be quoted
         env = mock.patch.dict(os.environ, {
-            **GIT_ENV, "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "2",
+            **GIT_ENV, "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "1",
             # say_error prints `::error::` instead of `error: ` under GitHub Actions
             "GITHUB_ACTIONS": "",
-            "GIT_CONFIG_KEY_0": f"url.{self.origin}.insteadOf", "GIT_CONFIG_VALUE_0": URL,
-            # a stray use of the credential URL fails at once on this path, never on the network
-            "GIT_CONFIG_KEY_1": f"url.{tmp / 'nowhere.git'}.insteadOf", "GIT_CONFIG_VALUE_1": OTHER_URL,
+            # a stray use of the credential URL fails at once on this path, never on the network;
+            # it rewrites another repository's URL, so prepare's rewrite check lets it be
+            "GIT_CONFIG_KEY_0": f"url.{tmp / 'nowhere.git'}.insteadOf", "GIT_CONFIG_VALUE_0": OTHER_URL,
         })
         env.start()
         self.addCleanup(env.stop)
+        stand_in = mock.patch.object(FakeGhRunner, "stand_in", str(self.origin))
+        stand_in.start()
+        self.addCleanup(stand_in.stop)
         self.git(tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
         self.git(tmp, "clone", "-q", str(self.origin), str(self.root))
         self.git(self.root, "switch", "-q", "-c", "main")
@@ -1387,6 +1545,237 @@ class RemoteUrlTest(PrepareFixture):
                 self.assert_no_remote_text(out, err, passthrough=True)
                 if fail_on[0] == "gh":
                     self.assertIn("pushed release/dv-v0.87.0 but did not open the PR", err)
+
+
+REWRITE_TOKEN = "ghp_REWRITETOKEN789"
+TOKEN_BASE = f"https://x-access-token:{REWRITE_TOKEN}@github.com/"
+
+
+class UrlRewriteTest(PrepareFixture):
+    """prepare refuses while a git url.<base>.insteadOf or url.<base>.pushInsteadOf setting applies
+    to https://github.com/o/r.git, and prints neither the key's URL (`<base>`) nor the value. The
+    settings here are real git settings; the stand-in for GitHub is the runner's, as in every
+    PrepareFixture test."""
+
+    def setUp(self):
+        super().setUp()
+        self.elsewhere = Path(self._tmp.name) / "elsewhere dir" / "r.git"
+        # what: (<base>, value). Each value is a prefix of URL, so git rewrites URL to <base>...
+        self.rewrites = {
+            "a token URL": (TOKEN_BASE, "https://github.com/"),
+            "an absolute path": (str(self.elsewhere), URL),
+            "a file:// URL": (f"file://{self.elsewhere}", URL),
+            "the same repository over SSH": ("git@github.com:o/r.git", URL),
+        }
+
+    def env_setting(self, *pairs):
+        """os.environ entries adding each (key, value) after the fixture's GIT_CONFIG_COUNT ones."""
+        n = int(os.environ["GIT_CONFIG_COUNT"])
+        env = {"GIT_CONFIG_COUNT": str(n + len(pairs))}
+        for i, (key, value) in enumerate(pairs, n):
+            env |= {f"GIT_CONFIG_KEY_{i}": key, f"GIT_CONFIG_VALUE_{i}": value}
+        return env
+
+    def assert_nothing_of_the_settings(self, text):
+        for part in (REWRITE_TOKEN, FAKE_TOKEN, "x-access-token", "github.com/", "@github.com",
+                     str(self.elsewhere), "elsewhere dir"):
+            self.assertNotIn(part, text)
+
+    def assert_refused(self, kinds, *extra):
+        """prepare refuses naming each kind in `kinds`, before any network call or GitHub read."""
+        release_plugins.open_release_prs.reset_mock()
+        release_plugins.fetch_releases.reset_mock()
+        before = self.state()
+        rc, out, err, runner = self.prepare(*extra)
+        self.assertEqual(rc, 1, err)
+        for kind in ("insteadOf", "pushInsteadOf"):
+            line = f"a git url.<base>.{kind} setting applies to the GitHub URL prepare "
+            self.assertEqual(line in err, kind in kinds, (kind, err))
+        listing = (f"`git -C {shlex.quote(str(self.root.resolve()))} config --show-origin "
+                   "--get-regexp '^url\\..*insteadof$'` lists these settings")
+        self.assertIn(listing, err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertEqual(self.state(), before)
+        self.assertEqual([c[:2] for c in runner.calls], [["git", "config"]])  # the check, alone
+        self.assertFalse(release_plugins.open_release_prs.called or release_plugins.fetch_releases.called)
+        self.assert_nothing_of_the_settings(out + err)
+
+    def test_a_rewrite_of_either_kind_that_applies_is_refused_and_not_echoed(self):
+        for kind in ("insteadOf", "pushInsteadOf"):
+            for what, (base, value) in self.rewrites.items():
+                for actions in ("", "true"):
+                    for extra in ((), ("--dry-run",)):
+                        with self.subTest(kind=kind, to=what, actions=actions, mode=extra), \
+                                mock.patch.dict(os.environ, {
+                                    **self.env_setting((f"url.{base}.{kind}", value)),
+                                    "GITHUB_ACTIONS": actions}):
+                            self.assert_refused([kind], *extra)
+
+    def test_both_kinds_at_once_are_each_named(self):
+        with mock.patch.dict(os.environ, self.env_setting(
+                (f"url.{TOKEN_BASE}.insteadOf", "https://github.com/"),
+                (f"url.{self.elsewhere}.pushInsteadOf", URL))):
+            self.assert_refused(["insteadOf", "pushInsteadOf"], "--dry-run")
+
+    @contextlib.contextmanager
+    def set_in(self, scope, key, value):
+        """`key = value` set in git config `scope` while the block runs."""
+        section = key.rpartition(".")[0]
+        conf = Path(self._tmp.name) / f"{scope} config"
+        if scope in ("system", "global", "include"):
+            self.git(self.root, "config", "--file", str(conf), key, value)
+        try:
+            if scope in ("system", "global"):
+                with mock.patch.dict(os.environ, {f"GIT_CONFIG_{scope.upper()}": str(conf)}):
+                    yield
+            elif scope == "include":
+                self.git(self.root, "config", "include.path", str(conf))
+                yield
+            elif scope == "local":
+                self.git(self.root, "config", key, value)
+                yield
+            elif scope == "worktree":
+                self.git(self.root, "config", "extensions.worktreeConfig", "true")
+                self.git(self.root, "config", "--worktree", key, value)
+                yield
+            elif scope == "GIT_CONFIG_COUNT":
+                with mock.patch.dict(os.environ, self.env_setting((key, value))):
+                    yield
+            elif scope == "GIT_CONFIG_PARAMETERS":
+                with mock.patch.dict(os.environ, {"GIT_CONFIG_PARAMETERS": f"'{key}'='{value}'"}):
+                    yield
+        finally:  # a failed subtest must not leave the setting for the next one
+            for args in (("--remove-section", section), ("--unset", "include.path"),
+                         ("--unset", "extensions.worktreeConfig")):
+                subprocess.run(["git", "config", *args], cwd=self.root, capture_output=True)
+            conf.unlink(missing_ok=True)
+            config_worktree = self.root / ".git" / "config.worktree"
+            config_worktree.unlink(missing_ok=True)
+
+    def test_a_rewrite_from_every_scope_git_reads_is_refused(self):
+        scopes = ("system", "global", "local", "worktree", "include", "GIT_CONFIG_COUNT",
+                  "GIT_CONFIG_PARAMETERS")
+        for kind in ("insteadOf", "pushInsteadOf"):
+            for scope in scopes:
+                with self.subTest(kind=kind, scope=scope), \
+                        self.set_in(scope, f"url.{TOKEN_BASE}.{kind}", "https://github.com/"):
+                    self.assert_refused([kind], "--dry-run")
+        # and every setting was removed again
+        self.assertEqual(self.prepare("--dry-run")[0], 0)
+
+    def test_a_rewrite_that_does_not_apply_is_not_refused(self):
+        settings = (
+            (f"url.{TOKEN_BASE}.insteadOf", "https://github.com/o/r2"),  # another repository
+            (f"url.{self.elsewhere}.pushInsteadOf", "https://github.com/other/"),
+            (f"url.{TOKEN_BASE}.pushInsteadOf", "https://gitlab.com/"),  # another host
+            (f"url.{TOKEN_BASE}.insteadOf", "git@github.com:"),  # the SSH form, not this URL
+            (f"url.{TOKEN_BASE}.insteadOf", "HTTPS://GITHUB.COM/"),  # git compares case and all
+            ("url.insteadOf", "https://"),  # no <base>: git ignores the key
+            (f"url.{TOKEN_BASE}.other", "https://"),  # not a rewrite setting
+        )
+        with mock.patch.dict(os.environ, self.env_setting(*settings)):
+            rc, out, err, _ = self.prepare("--dry-run")
+            self.assertEqual((rc, err), (0, ""), err)
+            rc, out, err, runner = self.prepare()
+            self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("release/dv-v0.87.0", self.git(self.origin, "branch", "--list"))
+        self.assertEqual(len([c for c in runner.calls if c[:2] == ["git", "config"]]), 2)  # both checks ran
+        self.assertNotIn(REWRITE_TOKEN, out + err)
+
+    def test_no_url_setting_at_all_is_not_a_problem(self):
+        # `git config --get-regexp` exits 1 when nothing matches
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_COUNT": "0"}):
+            self.assertNotEqual(subprocess.run(["git", "config", "--get-regexp", r"^url\."], cwd=self.root,
+                                               capture_output=True).returncode, 0)
+            rc, out, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertTrue(runner.pushed_or_opened())
+
+    def test_the_check_agrees_with_git_about_which_values_apply(self):
+        # git's own answer: the URL ls-remote would read (insteadOf) and the push URL of a remote
+        # with that URL (pushInsteadOf, else insteadOf), compared with the URL as given
+        self.git(self.root, "remote", "add", "probe", URL)
+        base = "/probe base/"
+        values = (URL, "https://github.com/", "https://github.com/o/r", "https://", "", "h",
+                  URL + "/", "https://github.com/o/r2", "HTTPS://github.com/", "git@github.com:",
+                  "https://github.com/other/", "github.com/o/r.git")
+        for kind, command in (("insteadOf", ("ls-remote", "--get-url", URL)),
+                              ("pushInsteadOf", ("remote", "get-url", "--push", "probe"))):
+            for value in values:
+                with self.subTest(kind=kind, value=value), \
+                        mock.patch.dict(os.environ, self.env_setting((f"url.{base}.{kind}", value))):
+                    git_rewrites = self.git(self.root, *command).strip() != URL
+                    ours = release_plugins.url_rewrite_problems(self.root, URL)
+                    self.assertEqual(bool(ours), git_rewrites)
+
+    def test_a_rewrite_that_applies_only_on_the_release_branch_stops_the_push(self):
+        branch_config = Path(self._tmp.name) / "release branch config"
+        self.git(self.root, "config", "--file", str(branch_config), f"url.{TOKEN_BASE}.pushInsteadOf",
+                 "https://github.com/")
+        self.git(self.root, "config", "includeIf.onbranch:release/**.path", str(branch_config))
+        rc, out, err, _ = self.prepare("--dry-run")  # on main the setting is not read
+        self.assertEqual((rc, err), (0, ""), err)
+        branch = "release/dv-v0.87.0"
+        for actions in ("", "true"):
+            with self.subTest(actions=actions), mock.patch.dict(os.environ, {"GITHUB_ACTIONS": actions}):
+                try:
+                    rc, out, err, runner = self.prepare()
+                    self.assertEqual(rc, 1)
+                    self.assertIn("a git url.<base>.pushInsteadOf setting applies to the GitHub URL", err)
+                    self.assertIn(f"nothing was pushed; the commit is on the local branch {branch}", err)
+                    self.assertIn("prepare stopped partway", err)
+                    self.assertFalse(runner.pushed_or_opened())
+                    self.assertEqual(self.git(self.origin, "branch", "--list").split(), ["*", "main"])
+                    self.assert_nothing_of_the_settings(out + err)
+                finally:  # back to main with no release branch here or on the stand-in, for the next one
+                    for cwd, args in ((self.root, ("switch", "-q", "main")),
+                                      (self.root, ("branch", "-q", "-D", branch)),
+                                      (self.origin, ("branch", "-q", "-D", branch))):
+                        subprocess.run(["git", *args], cwd=cwd, capture_output=True)
+
+    def test_an_unreadable_setting_list_is_refused_without_git_s_text(self):
+        failures = (subprocess.CalledProcessError(3, ["git", "config"], stderr=f"error: bad value {REWRITE_TOKEN}"),
+                    UnicodeDecodeError("utf-8", REWRITE_TOKEN.encode(), 0, 1, "invalid start byte"))
+
+        class Unreadable(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if cmd[:3] == ["git", "config", "-z"]:
+                    self.calls.append(list(cmd))
+                    raise self.failure
+                return super().__call__(cmd, cwd)
+
+        for failure in failures:
+            for actions in ("", "true"):
+                for extra in ((), ("--dry-run",)):
+                    with self.subTest(failure=type(failure).__name__, actions=actions, mode=extra), \
+                            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": actions}):
+                        runner = Unreadable()
+                        runner.failure = failure
+                        before = self.state()
+                        rc, out, err, _ = self.prepare(*extra, runner=runner)
+                        self.assertEqual(rc, 1)
+                        self.assertIn(release_plugins.URL_REWRITES_UNREADABLE, err)
+                        self.assertIn("prepare changed nothing.", err)
+                        self.assertEqual([c[:3] for c in runner.calls], [["git", "config", "-z"]])
+                        self.assertEqual(self.state(), before)
+                        self.assert_nothing_of_the_settings(out + err)
+
+    def test_GIT_CONFIG_in_the_environment_is_refused(self):
+        # `git config` would read only this file and miss the local setting; git push would not
+        only = Path(self._tmp.name) / "only this config"
+        only.write_text("", encoding="utf-8")
+        self.git(self.root, "config", f"url.{TOKEN_BASE}.pushInsteadOf", "https://github.com/")
+        for actions in ("", "true"):
+            with self.subTest(actions=actions), \
+                    mock.patch.dict(os.environ, {"GIT_CONFIG": str(only), "GITHUB_ACTIONS": actions}):
+                before = self.state()
+                rc, out, err, runner = self.prepare("--dry-run")
+                self.assertEqual(rc, 1)
+                self.assertIn(release_plugins.GIT_CONFIG_SET, err)
+                self.assertNotIn(str(only), out + err)
+                self.assertEqual(runner.calls, [])
+                self.assertEqual(self.state(), before)
+                self.assert_nothing_of_the_settings(out + err)
 
 
 if __name__ == "__main__":

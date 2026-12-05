@@ -172,9 +172,9 @@ Orca's setup skipped and runs `scripts.setup` with
 worktree, with no input, no terminal and no model. It starts the Manager only once setup
 passed, so no Setup tab is opened and no shell prompt can take the command (Gotchas).
 
-- **The line.** `plain_setup.py gate --repo <main checkout>` reads it from the main checkout's
-  `AGENTS.md` and `CLAUDE.md`, so a line added on a branch takes effect once it is merged. A list
-  marker (`-`, `*`, `+`, `1.` or `1)`) may come first, and `plain process` must be followed by
+- **The line.** The Director's start runs `plain_setup.py`'s `gate` on the main checkout, which
+  reads the line from that checkout's `AGENTS.md` and `CLAUDE.md`, so a line added on a branch
+  takes effect once it is merged. A list marker (`-`, `*`, `+`, `1.` or `1)`) may come first, and `plain process` must be followed by
   the end of the line, a space, or one of `.,;:(`. Every `Worktree setup:` line in the two files
   must say `plain process`: one with another value, or a file that can't be read, turns it off,
   and the start runs Orca's own setup.
@@ -185,22 +185,27 @@ passed, so no Setup tab is opened and no shell prompt can take the command (Gotc
   `SETUP: NOT RUN`, so a repo that opts in can't use another `orca.yaml` key (`defaultTabs`,
   `setupAgentStartupPolicy`, …). A start whose setup doesn't pass creates the worktree and
   starts no Manager.
-- **What it runs with.** The calling session's environment, less every variable that names that
-  session or its terminal, plus `ORCA_ROOT_PATH`, `ORCA_WORKTREE_PATH`, `ORCA_WORKSPACE_NAME`
-  and their `CONDUCTOR_` copies, and `GHOSTX_ROOT_PATH`, as Orca's runner sets them. No
-  interactive shell runs, so `PATH` is the calling session's and may lack what that shell adds
-  (Step 3, Process). It runs only `orca.yaml`'s script, not one set in Orca's repo settings, and
+- **What it runs with.** The calling session's environment, less two families: every `ORCA_`
+  variable but seven that hold this host's values (`ORCA_APP_VERSION`, `ORCA_VERSION`,
+  `ORCA_CLI_BIN_DIR`, `ORCA_CLI_COMMAND`, `ORCA_USER_DATA`, `ORCA_USER_DATA_PATH`,
+  `ORCA_CLAUDE_PROFILE_POINTER`), and Claude Code's session variables (`CLAUDE_CODE_*`,
+  `CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_AGENT_SDK_VERSION`, `AI_AGENT`). Other
+  variables pass through as the session has them, terminal ones such as `TMUX` or `SSH_TTY`
+  included, so don't let the script depend on them. It adds `ORCA_ROOT_PATH`,
+  `ORCA_WORKTREE_PATH`, `ORCA_WORKSPACE_NAME`, their `CONDUCTOR_` copies and `GHOSTX_ROOT_PATH`,
+  as Orca's runner sets them. No interactive shell runs, so `PATH` is the calling session's and
+  may lack what that shell adds (Step 3, Process). It runs only `orca.yaml`'s script, not one set in Orca's repo settings, and
   in a start it stops setup after 240 s. Orca still copies the `.worktreeinclude` paths with
   setup skipped.
 - **What it saves.** Each attempt (a run past its checks) writes `dv-setup/attempt-<n>.log` (the
-  script's output and errors) and `dv-setup/result.json` (the latest attempt: `ok`, `exitCode`, `signal`,
-  `timedOut`, times, paths and a `note` on what stopped it) in the worktree's own git directory
-  (`git -C <worktree> rev-parse --absolute-git-dir`), which git doesn't track and removing the
+  script's output and errors) and `dv-setup/result.json` (the latest attempt: `ok`, `exitCode`,
+  `signal`, `timedOut`, times, paths and a `note` on what stopped it) in the worktree's own git directory
+  (`git -C "<worktree>" rev-parse --absolute-git-dir`), which git doesn't track and removing the
   worktree deletes.
 - **What it doesn't cover.** A worktree created in the Orca app or by `orca worktree create`
   without `--setup skip`, and a Director's 2a supervised start (`worker-start` creates the
-  worktree and starts its agent in one command), still run setup in Orca's Setup tab. So turn off any shell-start
-  prompt too (Gotchas), and keep the script working in both places.
+  worktree and starts its agent in one command), still run setup in Orca's Setup tab. So turn off any
+  shell-start prompt too (Gotchas), and keep the script working in both places.
 
 ## Step 4 — Test it through a real Orca worktree before merge
 
@@ -233,7 +238,7 @@ runs it. Create the test worktree with `--setup skip` in place of `--setup run`,
 setup, then run plain setup in it:
 
 ```bash
-python3 -I "<this skill's base directory>/../director-mode/scripts/plain_setup.py" run --worktree <worktreePath> --timeout 240
+python3 -I "<this skill's base directory>/../director-mode/scripts/plain_setup.py" run --worktree "<worktreePath>" --timeout 240
 ```
 
 `--timeout 240` gives setup the time a start gives it. The first line is the outcome:
@@ -242,9 +247,14 @@ log's last lines) or `SETUP: NOT RUN <why>` (nothing ran and no log or result wa
 `orca.yaml` outside Step 3b's shape, say). Judge it by the files it saved in the worktree's
 git directory: `dv-setup/result.json` must have `ok` true (`exitCode`, `signal`, `timedOut` and
 `note` say why not), and `dv-setup/attempt-<n>.log` holds the script's output. Then check each gap from Step 1 is closed
-and `git status --short` is clean, and check the opt-in line on the PR branch with
-`plain_setup.py gate --repo <worktreePath>` (its first line starts `PLAIN SETUP: on`). Delete the throwaway
-file and remove the worktree (Step 5). There is no Setup tab, so skip the terminal reading
+and `git status --short` is clean. Check the opt-in line on the PR branch; the first line must
+start `PLAIN SETUP: on`:
+
+```bash
+python3 -I "<this skill's base directory>/../director-mode/scripts/plain_setup.py" gate --repo "<worktreePath>"
+```
+
+Delete the throwaway file and remove the worktree (Step 5). There is no Setup tab, so skip the terminal reading
 below; lint as below.
 
 Otherwise, with a script, the command returns before it finishes, so judge the run by what it leaves

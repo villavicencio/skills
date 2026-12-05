@@ -1,0 +1,64 @@
+name: release-notes-gate
+
+# The release-notes fragment and version gate for a pull request into main
+# (VIL-1463): `python3 tooling/release_plugins.py pr-check` fails a PR that changes
+# plugins/dv/ without adding or changing a fragment (a .md file directly in
+# docs/release-notes/unreleased/, named <VIL-N>.md by convention, whose first line
+# is `bump: patch`, `bump: minor` or `bump: major`), any PR with a fragment that
+# does not parse, a PR other than a release PR that deletes a fragment or changes a
+# version, and a release PR (release/dv-v<version> from this repository, not a
+# fork) whose changes are not exactly what `prepare` would write from its merge
+# base, that leaves a version place main has gained since at the old version, or
+# that would leave a fragment after it merges.
+#
+# Trust: on pull_request_target GitHub takes this file and the checkout from the
+# default branch, whatever the PR changes and whatever its base branch is, so the
+# job runs only the default branch's code, and a PR that edits this file or the
+# script changes the gate only once it merges. The token can only read contents
+# (pr-check uses it to list published releases for a release PR; drafts need push
+# access); no secret is used and nothing is cached. pr-check fetches the PR's head
+# commit by SHA as git objects (nothing checked out) and reads it with git
+# plumbing; it runs no file from the PR. The PR's own fields reach it only through env, never
+# spliced into the shell, and are checked there.
+#
+# Limits: this is not yet a required status check (VIL-1494 makes it one; main
+# has no branch protection), so a failing gate does not block the merge button.
+# It runs on the types below (synchronize is a push; edited includes a base changed
+# to main), and each run judges main as of the event that started it (GITHUB_SHA);
+# a re-run checks that same commit of main again. So a release PR that passed
+# before another fragment merged to main stays green until a new event runs it; the
+# Director runs `prepare --replace-release-pr` before merging a release PR when
+# anything merged since `prepare` ran. The token cannot see a draft release, so a
+# draft above every published release makes the gate expect a lower version than
+# `prepare` would: it fails prepare's release PR and passes one made by hand for
+# that lower version.
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+# Nothing by default; the job asks for what it needs.
+permissions: {}
+
+jobs:
+  pr-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # The default branch at the event's commit (GITHUB_SHA), with its history for
+      # the merge base with the PR's head. Never the PR's code.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Release-notes fragment and version rules
+        env:
+          GH_TOKEN: ${{ github.token }} # read-only: contents: read above
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.head_ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: python3 -I tooling/release_plugins.py pr-check

@@ -46,8 +46,8 @@ Checked (each name below is printed with ok or FAIL):
     the reflog-only commits with their full list, and the reflog-only commits in the first-50
     form
   - every join between two losses in those <losses> forms is exactly `; ` (the script also pairs
-    older notes joined by ` / `, ` | `, `, and `, ` and ` or `, `, so only this check holds the
-    template to `; `)
+    older notes joined by ` / `, ` | `, `, and `, ` and ` and `, `, so only this check holds
+    the template to `; `)
 
 Stdlib only, no network.
 

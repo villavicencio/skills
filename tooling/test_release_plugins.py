@@ -28,10 +28,12 @@ from release_plugins import (  # noqa: E402
     Fragment,
     Plugin,
     ReleaseError,
+    ReleasePr,
     base_version,
     create_command,
     dispatch_command,
     largest_bump,
+    ls_remote_tags,
     next_version,
     plan,
     prepare_main,
@@ -323,6 +325,20 @@ class VersionMathTest(unittest.TestCase):
         # main holds 0.87.0 with no release yet: the next minor is 0.88.0, not 0.87.0.
         base = base_version("0.87.0", {"dv--v0.86.0"}, "dv")
         self.assertEqual(next_version(base, "minor"), "0.88.0")
+
+    def test_ls_remote_tags_reads_annotated_lines_as_the_tag_and_keeps_names_whole(self):
+        out = "\n".join([
+            f"{SHA}\trefs/tags/dv--v0.1.0",
+            f"{'b' * 40}\trefs/tags/dv--v0.2.0",  # annotated: the tag object ...
+            f"{SHA}\trefs/tags/dv--v0.2.0^{{}}",  # ... and the commit it points at
+            f"{SHA}\trefs/tags/x/refs/tags/dv--v9.0.0",  # ls-remote's pattern lists it too
+            f"{SHA}\trefs/heads/dv--v8.0.0",  # a branch, not a tag
+            f"{SHA}\trefs/tags/dv--v1.0",  # not MAJOR.MINOR.PATCH
+            "not a listing line",
+        ])
+        tags = ls_remote_tags(out + "\n")
+        self.assertEqual(tags, {"dv--v0.1.0", "dv--v0.2.0", "x/refs/tags/dv--v9.0.0", "dv--v1.0"})
+        self.assertEqual(base_version("0.0.1", tags, "dv"), "0.2.0")
 
     def test_notes_file_has_heading_every_fragment_and_numbering_line(self):
         text = release_notes_text("dv", "0.87.0", "0.86.0", "minor",
@@ -635,16 +651,26 @@ class RecoveryTextTest(unittest.TestCase):
 
 class OpenReleasePrsTest(unittest.TestCase):
     def test_every_page_is_read_and_only_release_branches_are_kept(self):
+        def pr(number, head, head_repo="o/r"):
+            return {"number": number, "head": head, "head_repo": head_repo, "head_sha": SHA}
         lines = "\n".join(json.dumps(x) for x in [
-            {"number": 3, "head": "feat/x"},
-            {"number": 4, "head": "release/dv-v0.87.0"},
-            {"number": 1200, "head": "release/dv-v1.0.0"},  # beyond the first 1000 PRs
-            {"number": 5, "head": "release/other-v1.0.0"},
+            pr(3, "feat/x"),
+            pr(4, "release/dv-v0.87.0"),
+            pr(1200, "release/dv-v1.0.0"),  # beyond the first 1000 PRs
+            pr(5, "release/other-v1.0.0"),
+            pr(6, "release/dv-v0.88.0", "someone/fork"),  # a fork's: listed, by its name
+            pr(7, "release/dv-v0.89.0", None),  # a deleted fork's: GitHub names no repository
         ])
         with mock.patch.object(release_plugins, "run", return_value=lines + "\n") as run:
-            self.assertEqual(release_plugins.open_release_prs("o/r"),
-                             [(4, "release/dv-v0.87.0"), (1200, "release/dv-v1.0.0")])
-        self.assertIn("--paginate", run.call_args[0][0])
+            self.assertEqual(release_plugins.open_release_prs("o/r"), [
+                ReleasePr(4, "release/dv-v0.87.0", "o/r", SHA),
+                ReleasePr(1200, "release/dv-v1.0.0", "o/r", SHA),
+                ReleasePr(6, "release/dv-v0.88.0", "someone/fork", SHA),
+                ReleasePr(7, "release/dv-v0.89.0", None, SHA)])
+        cmd = run.call_args[0][0]
+        self.assertIn("--paginate", cmd)
+        self.assertIn("head_repo: .head.repo.full_name", cmd[-1])
+        self.assertIn("head_sha: .head.sha", cmd[-1])
 
 
 NETWORK_GIT = {"ls-remote", "push", "fetch", "pull", "clone", "remote"}
@@ -670,6 +696,8 @@ class FakeGhRunner:
         if cmd[0] == "gh":
             if cmd[1:3] == ["pr", "create"]:
                 return "https://github.com/o/r/pull/1\n"
+            if cmd[1:3] == ["pr", "close"]:
+                return ""
             raise AssertionError(f"unexpected gh call {cmd}")
         return release_plugins.run(cmd, cwd=cwd)
 
@@ -678,6 +706,15 @@ class FakeGhRunner:
 
     def pushed_or_opened(self) -> bool:
         return any(c[:2] == ["git", "push"] or c[:3] == ["gh", "pr", "create"] for c in self.calls)
+
+    def closed_or_deleted(self) -> bool:
+        """Whether it closed a PR, pushed anything (a branch delete is a push) or deleted a ref."""
+        return any(c[:3] == ["gh", "pr", "close"] or c[:2] in (["git", "push"], ["git", "update-ref"])
+                   for c in self.calls)
+
+    def index(self, prefix: list[str]) -> int:
+        """The position of the first call that starts with `prefix`."""
+        return next(n for n, c in enumerate(self.calls) if c[:len(prefix)] == prefix)
 
 
 class FailingRunner(FakeGhRunner):
@@ -727,7 +764,7 @@ class PrepareFixture(unittest.TestCase):
         self.git(self.root, "commit", "-q", "-m", "base")
         self.git(self.root, "push", "-q", "origin", "main")
         self.released = ({"dv--v0.86.0", "other--v9.0.0"}, set())
-        self.open_prs: list[tuple[int, str]] = []
+        self.open_prs: list[ReleasePr] = []
         for name, value in (
             ("fetch_releases", lambda repo: self.released),
             ("open_release_prs", lambda repo: self.open_prs),
@@ -788,6 +825,63 @@ class PrepareTest(PrepareFixture):
         self.assertEqual(rc, 0)
         self.assertEqual(release_plugins.read_plugins(self.root)[0].version, "0.90.0")
 
+    def test_a_dv_tag_on_github_with_no_release_raises_the_base(self):
+        # 0.86.0 is released. A dv--v<x> tag on the stand-in for GitHub has no release. Without
+        # counting it, the minor bump picks 0.87.0 whatever the tags, and if dv--v0.87.0 is the
+        # tag, the publisher finds it made (--verify-tag) and publishes on that older commit.
+        cases = [
+            (["dv--v0.87.0"], "0.88.0"),  # a lightweight tag
+            (["-a", "-m", "annotated", "dv--v0.88.0"], "0.89.0"),  # listed twice, once as ^{}
+        ]
+        for tag_args, expected in cases:
+            with self.subTest(tag_args=tag_args):
+                self.setUp()
+                self.git(self.origin, "tag", *tag_args, "main")
+                # neither of these counts: the name only ends in a dv tag's, or is not semver
+                self.git(self.origin, "tag", "x/refs/tags/dv--v9.0.0", "main")
+                self.git(self.origin, "tag", "dv--v1.0", "main")
+                rc, out, err, runner = self.prepare()
+                self.assertEqual((rc, err), (0, ""), err)
+                self.assertEqual(release_plugins.read_plugins(self.root)[0].version, expected)
+                self.assertIn(f"release/dv-v{expected}", self.git(self.origin, "branch", "--list"))
+                self.assertIn(["git", "ls-remote", "--tags", URL, "refs/tags/dv--v*"], runner.calls)
+                # the new version's tag is not on GitHub, so the publisher makes it at the
+                # merge commit (--target) instead of publishing on an existing tag
+                tags = ls_remote_tags(self.git(self.origin, "ls-remote", "--tags", "."))
+                self.assertNotIn(f"dv--v{expected}", tags)
+                plugins = release_plugins.read_plugins(self.root)
+                [release] = plan(plugins, *self.released, existing_tags=tags, notes_check=notes_ok)
+                self.assertIn("--target", create_command(release, "o/r", SHA))
+                self.assertNotIn("--verify-tag", create_command(release, "o/r", SHA))
+
+    def test_the_pr_body_and_the_commit_message_name_main_s_commit(self):
+        main_sha = self.git(self.origin, "rev-parse", "main").strip()
+        rc, out, err, runner = self.prepare()
+        self.assertEqual((rc, err), (0, ""), err)
+        [pr] = [c for c in runner.calls if c[:3] == ["gh", "pr", "create"]]
+        line = f"from main at commit `{main_sha}`"
+        self.assertIn(line, pr[pr.index("--body") + 1])
+        self.assertIn(line, self.git(self.root, "log", "-1", "--format=%B"))
+        self.assertEqual(self.git(self.root, "rev-parse", "HEAD~1").strip(), main_sha)
+
+    def test_head_moving_after_the_checks_stops_before_anything_changes(self):
+        class Moves(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                if cmd[:3] == ["git", "rev-parse", "HEAD"]:
+                    self.heads = getattr(self, "heads", 0) + 1
+                    if self.heads == 2:  # the start commit, read after the checks
+                        self.calls.append(list(cmd))
+                        return "b" * 40 + "\n"
+                return super().__call__(cmd, cwd)
+
+        before = self.state()
+        rc, _, err, runner = self.prepare(runner=Moves())
+        self.assertEqual(rc, 1)
+        self.assertIn(f"to {'b' * 40} after the checks", err)
+        self.assertIn("prepare changed nothing.", err)
+        self.assertFalse(runner.closed_or_deleted() or runner.pushed_or_opened())
+        self.assertEqual(self.state(), before)
+
     def test_dry_run_prints_the_version_and_files_and_writes_nothing(self):
         before = self.state()
         rc, out, err, runner = self.prepare("--dry-run")
@@ -818,20 +912,35 @@ class PrepareTest(PrepareFixture):
             self.assertFalse(runner.pushed_or_opened())
 
     def test_refuses_when_a_release_pr_is_open_and_changes_nothing(self):
-        self.open_prs = [(41, "release/dv-v0.86.1")]
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", SHA)]
         for extra in ((), ("--dry-run",)):
             before = self.state()
             rc, out, err, runner = self.prepare(*extra)
             self.assertEqual(rc, 1)
             self.assertIn("release PR is already open: #41 from release/dv-v0.86.1", err)
+            self.assertIn("or run prepare with --replace-release-pr to close it and delete its "
+                          "branch", err)
+            self.assertFalse(runner.closed_or_deleted())
             self.assertEqual(self.state(), before)
             self.assertFalse(runner.pushed_or_opened())
             self.assertFalse([c for c in runner.calls if c[:2] in (["git", "switch"], ["git", "commit"])])
 
+    def test_the_refusal_names_the_flag_only_when_the_flag_would_go_ahead(self):
+        for prs in ([ReleasePr(41, "release/dv-v0.86.1", "o/r", SHA),
+                     ReleasePr(42, "release/dv-v0.86.2", "o/r", SHA)],
+                    [ReleasePr(41, "release/dv-v0.86.1", "someone/r", SHA)]):
+            with self.subTest(prs=prs):
+                self.open_prs = prs
+                rc, _, err, runner = self.prepare()
+                self.assertEqual(rc, 1)
+                self.assertIn("release PR is already open: #41 from release/dv-v0.86.1; merge or "
+                              "close it first\n", err)
+                self.assertNotIn("--replace-release-pr", err)
+
     def test_both_refusals_are_listed_together(self):
         for p in (self.root / "docs/release-notes/unreleased").glob("*.md"):
             p.unlink()
-        self.open_prs = [(41, "release/dv-v0.86.1")]
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", SHA)]
         rc, _, err, _ = self.prepare("--dry-run")
         self.assertEqual(rc, 1)
         self.assertIn("no release-notes fragments", err)
@@ -1239,6 +1348,291 @@ class PrepareTest(PrepareFixture):
             pm.assert_called_once_with(["--dry-run"])
 
 
+class ReplaceTest(PrepareFixture):
+    """prepare --replace-release-pr against the stand-in for GitHub and a fake gh."""
+
+    FLAG = "--replace-release-pr"
+
+    def release_branch(self, name: str, local: bool = True) -> str:
+        """A commit on branch `name`, on the stand-in for GitHub and (if `local`) here; its SHA.
+
+        HEAD goes back to main and the tree stays clean.
+        """
+        self.git(self.root, "switch", "-q", "-c", name)
+        write(self.root, "stale.txt", name)
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", f"stale {name}")
+        sha = self.git(self.root, "rev-parse", "HEAD").strip()
+        self.git(self.root, "push", "-q", "origin", f"{name}:refs/heads/{name}")
+        self.git(self.root, "switch", "-q", "main")
+        if not local:
+            self.git(self.root, "update-ref", "-d", f"refs/heads/{name}", sha)
+        return sha
+
+    def refs(self, where) -> dict[str, str]:
+        out = self.git(where, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads")
+        return dict(line.split(" ") for line in out.splitlines())
+
+    def assert_nothing_closed_or_deleted(self, before, runner):
+        self.assertEqual(self.state(), before)
+        self.assertFalse(runner.closed_or_deleted())
+        self.assertFalse(runner.pushed_or_opened())
+
+    def test_it_closes_the_pr_and_deletes_its_branch_before_it_makes_the_new_one(self):
+        # the usual case: nothing raised the bump since, so the new branch has the old name
+        stale = self.release_branch("release/dv-v0.87.0")
+        self.git(self.root, "config", "branch.release/dv-v0.87.0.remote", "origin")
+        self.git(self.root, "config", "branch.release/dv-v0.87.0.merge", "refs/heads/release/dv-v0.87.0")
+        other = self.release_branch("release/dv-v0.85.0")  # no open PR: never touched
+        self.open_prs = [ReleasePr(41, "release/dv-v0.87.0", "o/r", stale)]
+        github, here = self.refs(self.origin), self.refs(self.root)
+        rc, out, err, runner = self.prepare(self.FLAG)
+        self.assertEqual((rc, err), (0, ""), err)
+        branch = "release/dv-v0.87.0"
+        close = ["gh", "pr", "close", "41", "--repo", "o/r"]
+        lease = ["git", "push", f"--force-with-lease=refs/heads/{branch}:{stale}", URL,
+                 f":refs/heads/{branch}"]
+        unref = ["git", "update-ref", "-d", f"refs/heads/{branch}", stale]
+        self.assertIn(close, runner.calls)
+        self.assertIn(lease, runner.calls)
+        self.assertIn(unref, runner.calls)
+        order = [runner.index(close), runner.index(lease), runner.index(unref),
+                 runner.index(["git", "switch", "-c"]), runner.index(["git", "push", URL]),
+                 runner.index(["gh", "pr", "create"])]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(out.splitlines(), [
+            "Closed release PR #41 in o/r.",
+            f"Deleted {branch} on GitHub in o/r (it was at {stale}).",
+            f"Deleted the local branch {branch} (it was at {stale}) and its branch.{branch} settings.",
+            "https://github.com/o/r/pull/1"])
+        # the branch is the new one, on GitHub and here: one commit on main, not the stale one
+        new = self.git(self.root, "rev-parse", branch).strip()
+        self.assertNotEqual(new, stale)
+        self.assertEqual(self.git(self.root, "rev-parse", f"{branch}~1").strip(),
+                         github["refs/heads/main"])
+        self.assertEqual(self.refs(self.origin), {**github, f"refs/heads/{branch}": new})
+        self.assertEqual(self.refs(self.root), {**here, f"refs/heads/{branch}": new})
+        self.assertEqual(self.refs(self.origin)["refs/heads/release/dv-v0.85.0"], other)
+        self.assertEqual(subprocess.run(["git", "config", f"branch.{branch}.remote"], cwd=self.root,
+                                        capture_output=True).returncode, 1)
+        [pr] = [c for c in runner.calls if c[:3] == ["gh", "pr", "create"]]
+        body = pr[pr.index("--body") + 1]
+        self.assertIn(f"It replaces release PR #41: the run that made it closed that PR and "
+                      f"deleted its branch `{branch}` (at `{stale}`).", body)
+
+    def test_a_stale_branch_with_another_name_and_no_local_copy(self):
+        stale = self.release_branch("release/dv-v0.86.1", local=False)
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", stale)]
+        github, here = self.refs(self.origin), self.refs(self.root)
+        rc, out, err, runner = self.prepare(self.FLAG)
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("There is no local branch release/dv-v0.86.1, so none was deleted.", out)
+        self.assertFalse([c for c in runner.calls if c[:2] == ["git", "update-ref"]])
+        new = self.git(self.root, "rev-parse", "release/dv-v0.87.0").strip()
+        del github["refs/heads/release/dv-v0.86.1"]
+        self.assertEqual(self.refs(self.origin), {**github, "refs/heads/release/dv-v0.87.0": new})
+        self.assertEqual(self.refs(self.root), {**here, "refs/heads/release/dv-v0.87.0": new})
+
+    def test_two_open_release_prs_refuse_and_nothing_is_closed_or_deleted(self):
+        a = self.release_branch("release/dv-v0.86.1")
+        b = self.release_branch("release/dv-v0.87.0")
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", a),
+                         ReleasePr(42, "release/dv-v0.87.0", "o/r", b)]
+        for extra in ((), ("--dry-run",)):
+            with self.subTest(extra=extra):
+                before = self.state()
+                rc, out, err, runner = self.prepare(self.FLAG, *extra)
+                self.assertEqual(rc, 1)
+                self.assertIn("2 release PRs are open (#41 from release/dv-v0.86.1, #42 from "
+                              "release/dv-v0.87.0); --replace-release-pr replaces one, so it "
+                              "closes and deletes nothing", err)
+                self.assertIn("prepare changed nothing.", err)
+                self.assert_nothing_closed_or_deleted(before, runner)
+
+    def test_a_pr_from_a_fork_with_a_release_branch_name_refuses(self):
+        # o/r has a branch of that very name at that very commit; it is still not the PR's
+        stale = self.release_branch("release/dv-v0.86.1")
+        for head_repo in ("someone/r", None):
+            with self.subTest(head_repo=head_repo):
+                self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", head_repo, stale)]
+                before = self.state()
+                rc, _, err, runner = self.prepare(self.FLAG)
+                self.assertEqual(rc, 1)
+                self.assertIn(f"release PR #41 (head release/dv-v0.86.1) comes from "
+                              f"{head_repo or 'a repository GitHub does not name'}, not from o/r",
+                              err)
+                self.assert_nothing_closed_or_deleted(before, runner)
+        # the same name and commit from o/r itself is replaced, and GitHub's case does not matter
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "O/R", stale)]
+        rc, _, err, runner = self.prepare(self.FLAG)
+        self.assertEqual((rc, err), (0, ""), err)
+
+    def test_it_deletes_no_branch_but_a_release_dv_v_version_one(self):
+        for name in ("release/dv-vnext", "release/dv-v0.86.1/x", "release/dv-v0.86"):
+            with self.subTest(name=name):
+                sha = self.release_branch(name)
+                self.open_prs = [ReleasePr(41, name, "o/r", sha)]
+                before = self.state()
+                rc, _, err, runner = self.prepare(self.FLAG)
+                self.assertEqual(rc, 1)
+                self.assertIn(f"release PR #41 (head {name}): --replace-release-pr deletes only "
+                              "a branch named release/dv-v<version>", err)
+                self.assert_nothing_closed_or_deleted(before, runner)
+                self.git(self.origin, "update-ref", "-d", f"refs/heads/{name}")
+                self.git(self.root, "update-ref", "-d", f"refs/heads/{name}")
+
+    def test_a_github_branch_not_at_the_pr_head_refuses_before_anything_is_closed(self):
+        stale = self.release_branch("release/dv-v0.86.1")
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", "c" * 40)]
+        before = self.state()
+        rc, _, err, runner = self.prepare(self.FLAG)
+        self.assertEqual(rc, 1)
+        self.assertIn(f"release PR #41's branch release/dv-v0.86.1 on GitHub in o/r is at {stale}, "
+                      f"not at the PR's head {'c' * 40}", err)
+        self.assert_nothing_closed_or_deleted(before, runner)
+        # and when the branch is not on GitHub at all
+        self.git(self.origin, "update-ref", "-d", "refs/heads/release/dv-v0.86.1")
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", stale)]
+        before = self.state()
+        rc, _, err, runner = self.prepare(self.FLAG)
+        self.assertEqual(rc, 1)
+        self.assertIn("release/dv-v0.86.1 on GitHub in o/r is not there", err)
+        self.assert_nothing_closed_or_deleted(before, runner)
+
+    def test_a_local_branch_at_another_commit_refuses_before_anything_is_closed(self):
+        stale = self.release_branch("release/dv-v0.86.1")
+        self.git(self.root, "branch", "-f", "release/dv-v0.86.1", "main")
+        main = self.git(self.root, "rev-parse", "main").strip()
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", stale)]
+        before = self.state()
+        rc, out, err, runner = self.prepare(self.FLAG)
+        self.assertEqual(rc, 1)
+        self.assertIn(f"the local branch release/dv-v0.86.1 is at {main}, not at release PR #41's "
+                      f"head {stale}", err)
+        self.assert_nothing_closed_or_deleted(before, runner)
+        rc, out, err, runner = self.prepare(self.FLAG, "--dry-run")
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn("note: a real run would refuse: the local branch release/dv-v0.86.1 is at", out)
+        self.assert_nothing_closed_or_deleted(before, runner)
+
+    def test_a_local_branch_a_worktree_uses_refuses_before_anything_is_closed(self):
+        stale = self.release_branch("release/dv-v0.86.1")
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", stale)]
+        other = Path(self._tmp.name) / "other worktree"
+        self.git(self.root, "worktree", "add", "-q", str(other), "release/dv-v0.86.1")
+        before = self.state()
+        rc, _, err, runner = self.prepare(self.FLAG)
+        self.assertEqual(rc, 1)
+        self.assertIn("a worktree has release/dv-v0.86.1 checked out", err)
+        self.assert_nothing_closed_or_deleted(before, runner)
+        self.git(self.root, "worktree", "remove", str(other))
+        # a rebase in progress in this worktree that names it
+        gitdir = Path(self.git(self.root, "rev-parse", "--absolute-git-dir").strip())
+        write(gitdir, "rebase-merge/head-name", "refs/heads/release/dv-v0.86.1\n")
+        before = self.state()
+        rc, _, err, runner = self.prepare(self.FLAG)
+        self.assertEqual(rc, 1)
+        self.assertIn("a rebase or bisect in progress names release/dv-v0.86.1", err)
+        self.assert_nothing_closed_or_deleted(before, runner)
+
+    def test_a_dry_run_says_what_it_would_close_and_delete_and_changes_nothing(self):
+        stale = self.release_branch("release/dv-v0.87.0")
+        self.open_prs = [ReleasePr(41, "release/dv-v0.87.0", "o/r", stale)]
+        before = self.state()
+        rc, out, err, runner = self.prepare(self.FLAG, "--dry-run")
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertIn(f"Would close release PR #41 in o/r, then delete release/dv-v0.87.0 on GitHub "
+                      f"in o/r if it still points at {stale}, then delete the local branch "
+                      "release/dv-v0.87.0 if it points at that commit and no worktree uses it.", out)
+        self.assertNotIn("already exists", out)  # the branch it deletes is not a taken name
+        self.assertIn("Dry run: nothing was closed, deleted, written or pushed.", out)
+        self.assert_nothing_closed_or_deleted(before, runner)
+
+    def test_with_no_release_pr_open_it_runs_as_usual_and_says_so(self):
+        rc, out, err, runner = self.prepare(self.FLAG)
+        self.assertEqual((rc, err), (0, ""), err)
+        self.assertEqual(out.splitlines(), [
+            "note: no release PR is open in o/r, so --replace-release-pr closes and deletes "
+            "nothing; this run makes a release PR as prepare does without it.",
+            "https://github.com/o/r/pull/1"])
+        self.assertFalse([c for c in runner.calls if c[:3] == ["gh", "pr", "close"]
+                          or c[:2] == ["git", "update-ref"]])
+
+    def assert_facts_only(self, err):
+        """The facts line names no command and gives no advice to run one."""
+        [facts] = [line for line in err.splitlines() if line.startswith("prepare stopped while")]
+        self.assertTrue(facts.endswith("It made no new branch and wrote no file."), facts)
+        for word in ("`", "run ", "git ", "gh ", "reset", "switch", "checkout", "restore",
+                     "branch -d", "branch -D", "push", "update-ref"):
+            self.assertNotIn(word, facts)
+        return facts
+
+    def test_a_github_branch_that_moves_after_the_close_is_kept_and_the_facts_say_so(self):
+        stale = self.release_branch("release/dv-v0.86.1")
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", stale)]
+        fixture = self
+
+        class PushedMeanwhile(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                out = super().__call__(cmd, cwd)
+                if cmd[:3] == ["gh", "pr", "close"]:  # someone pushes to it right after the close
+                    fixture.git(fixture.origin, "update-ref", "refs/heads/release/dv-v0.86.1",
+                                fixture.git(fixture.origin, "rev-parse", "main").strip())
+                return out
+
+        rc, out, err, runner = self.prepare(self.FLAG, runner=PushedMeanwhile())
+        self.assertEqual(rc, 1)
+        self.assertIn("error: git push --force-with-lease=", err)
+        self.assertIn("stale info", err)
+        facts = self.assert_facts_only(err)
+        self.assertIn(f"(head release/dv-v0.86.1 at {stale}). It closed PR #41; it did not delete "
+                      "release/dv-v0.86.1 on GitHub in o/r; it did not delete the local branch "
+                      "release/dv-v0.86.1.", facts)
+        self.assertEqual(out, "Closed release PR #41 in o/r.\n")
+        self.assertEqual(self.git(self.root, "rev-parse", "release/dv-v0.86.1").strip(), stale)
+        self.assertIn("refs/heads/release/dv-v0.86.1", self.refs(self.origin))
+        self.assertFalse([c for c in runner.calls if c[:2] in (["git", "update-ref"], ["git", "switch"])
+                          or c[:3] == ["gh", "pr", "create"]])
+        self.assertEqual(self.git(self.root, "branch", "--show-current").strip(), "main")
+
+    def test_a_local_branch_that_moves_after_the_checks_is_kept_and_the_facts_say_so(self):
+        stale = self.release_branch("release/dv-v0.86.1")
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", stale)]
+        main = self.git(self.root, "rev-parse", "main").strip()
+        fixture = self
+
+        class MovedMeanwhile(FakeGhRunner):
+            def __call__(self, cmd, cwd=None):
+                out = super().__call__(cmd, cwd)
+                if cmd[:2] == ["git", "push"] and "--force-with-lease" in cmd[2]:
+                    fixture.git(fixture.root, "branch", "-f", "release/dv-v0.86.1", "main")
+                return out
+
+        rc, out, err, runner = self.prepare(self.FLAG, runner=MovedMeanwhile())
+        self.assertEqual(rc, 1)
+        self.assertIn(f"error: the local branch release/dv-v0.86.1 is at {main}, not at {stale}, "
+                      "so it was kept", err)
+        facts = self.assert_facts_only(err)
+        self.assertIn(f"It closed PR #41; it deleted release/dv-v0.86.1 on GitHub in o/r (it was at "
+                      f"{stale}); it did not delete the local branch release/dv-v0.86.1.", facts)
+        self.assertEqual(self.git(self.root, "rev-parse", "release/dv-v0.86.1").strip(), main)
+        self.assertNotIn("refs/heads/release/dv-v0.86.1", self.refs(self.origin))
+        self.assertFalse([c for c in runner.calls if c[:2] in (["git", "update-ref"], ["git", "switch"])])
+
+    def test_a_failed_close_deletes_nothing(self):
+        stale = self.release_branch("release/dv-v0.86.1")
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", stale)]
+        before = self.state()
+        rc, out, err, runner = self.prepare(
+            self.FLAG, runner=FailingRunner(["gh", "pr", "close"], "can't be closed: merged"))
+        self.assertEqual(rc, 1)
+        facts = self.assert_facts_only(err)
+        self.assertIn("It did not close PR #41; it did not delete release/dv-v0.86.1 on GitHub in "
+                      "o/r; it did not delete the local branch release/dv-v0.86.1.", facts)
+        self.assertEqual(self.state(), before)
+        self.assertFalse([c for c in runner.calls if c[:2] in (["git", "push"], ["git", "update-ref"])])
+
+
 class RemoteUrlTest(PrepareFixture):
     """The clone's origin has a credential in its fetch URL and two push URLs, all naming another
     repository. prepare neither uses origin nor prints a URL or credential from any config."""
@@ -1283,7 +1677,8 @@ class RemoteUrlTest(PrepareFixture):
         self.assertIn(branch, self.git(self.origin, "branch", "--list"))  # it landed where the URL points
         self.assertEqual(
             runner.network_calls(),
-            [["git", "ls-remote", URL, "refs/heads/main"],
+            [["git", "ls-remote", "--tags", URL, "refs/tags/dv--v*"],
+             ["git", "ls-remote", URL, "refs/heads/main"],
              ["git", "ls-remote", "--heads", URL, branch],
              ["git", "push", URL, f"refs/heads/{branch}:refs/heads/{branch}"]])
         self.assertFalse([c for c in runner.calls if "origin" in c or c[:2] == ["git", "remote"]])
@@ -1299,7 +1694,7 @@ class RemoteUrlTest(PrepareFixture):
         rc, out, err, runner = self.prepare("--dry-run")
         self.assertEqual((rc, err), (0, ""), err)
         self.assertIn("push it to o/r on GitHub", out)
-        self.assertEqual([c[:2] for c in runner.network_calls()], [["git", "ls-remote"]] * 2)
+        self.assertEqual([c[:2] for c in runner.network_calls()], [["git", "ls-remote"]] * 3)
         self.assertEqual(self.state(), before)
         self.assert_no_remote_text(out, err)
 
@@ -1328,7 +1723,7 @@ class RemoteUrlTest(PrepareFixture):
         self.assert_no_remote_text(out, err)
 
     def test_the_preflight_refusals_print_no_remote_text(self):
-        self.open_prs = [(41, "release/dv-v0.86.1")]
+        self.open_prs = [ReleasePr(41, "release/dv-v0.86.1", "o/r", SHA)]
         self.refuses("release PR is already open: #41 from release/dv-v0.86.1")
         self.refuses("release PR is already open: #41 from release/dv-v0.86.1", "--dry-run")
 

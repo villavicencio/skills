@@ -56,25 +56,32 @@ Stdlib only; needs `git` and an authenticated `gh` (GH_TOKEN in Actions).
 `bump: minor` or `bump: major` and whose remaining lines are the notes text.
 `prepare` reads every fragment, takes the higher of the checkout's plugin.json
 version (main's in a real run, which needs HEAD at main) and dv's highest release
-(published or draft) as the base, raises it by the
+(published or draft) or `dv--v*` git tag on GitHub in `--repo` as the base, raises it by the
 largest bump, writes the new version to every place a bump changes (plugin.json,
 each skill's `metadata.version`, the `VERSION` of the three director-mode
 scripts, the dv row of README.md's plugin table), joins the fragments into
 `docs/release-notes/dv--v<next>.md`, deletes them, commits that on the branch
-`release/dv-v<next>`, pushes it to GitHub and opens the PR with `gh pr create`.
+`release/dv-v<next>`, pushes it to GitHub and opens the PR with `gh pr create`. The
+commit message and the PR body name main's commit, the one the checks found HEAD at (a real
+run refuses, changing nothing, if HEAD moved after the checks and before its first change).
+Because a tag with no release raises the base too, `dv--v<next>` is above every
+`dv--v<MAJOR.MINOR.PATCH>` tag GitHub listed at the check, so at that point no `dv--v<next>`
+tag exists for the publisher to find (`--verify-tag`) and publish on an older commit.
 
 Where it goes. `--repo OWNER/NAME` (default: GITHUB_REPOSITORY, else the gh default) names
 the repository, and the owner and the name are checked against GitHub's allowed characters
 before any git or gh command uses them. Every network git call goes to
 `https://github.com/OWNER/NAME.git`,
-built from that pair: the two `git ls-remote` reads (main's tip; whether the branch name
-is taken) and the push, which is one explicit refspec for `release/dv-v<next>`. `prepare`
+built from that pair: the `git ls-remote` reads (the `dv--v*` tags; main's tip; whether the
+branch name is taken; with `--replace-release-pr`, where the open release PR's branch is) and
+the pushes, each one explicit refspec (the new `release/dv-v<next>`; with
+`--replace-release-pr`, first the delete of the old release branch). `prepare`
 never names or reads origin or any remote's configured URLs itself, so origin can be
 anything, including a URL that holds a credential. The one exception is the default
 repository (no `--repo` and no GITHUB_REPOSITORY): `gh repo view` runs in the checkout and
 reads its remotes to find it, and the name it returns is checked like any other. git's own
-`url.<base>.insteadOf` settings still apply to the URL it is given. The GitHub reads and
-`gh pr create` use `--repo`.
+`url.<base>.insteadOf` settings still apply to the URL it is given. The GitHub reads,
+`gh pr close` and `gh pr create` use `--repo`.
 
 What it prints. Apart from the text of a failed git or gh command or of an OSError, nothing
 it prints comes from git or gh config or an environment variable except the checked
@@ -87,25 +94,52 @@ sits on any input it reads or acts on (checked first, before any file is opened,
 a directory is listed only when it and its parents are not symlinks: every entry
 under plugins/ and its manifest, dv's skills, the three scripts, README.md, the
 release-notes directory, the fragments); a fragment is bad or none
-exists; a PR from a `release/dv-v*` branch is open in `--repo`; a version place does
+exists; a PR from a `release/dv-v*` branch is open in `--repo` (with
+`--replace-release-pr`, when two or more are open, or the one open is not one it replaces,
+below); a version place does
 not read the current version exactly once; or the notes file already exists. A real
 run also refuses when the working tree is not clean, HEAD is not main on GitHub in
-`--repo`, `release/dv-v<next>` already exists locally or on GitHub in `--repo`, a file it
-would write is ignored by git and not tracked, or a fragment it would delete is not
-tracked (`git add` could not stage either, so a delete would lose the only copy);
+`--repo`, `release/dv-v<next>` already exists locally or on GitHub in `--repo` (unless it is
+the branch `--replace-release-pr` deletes), a file it
+would write is ignored by git and not tracked, a fragment it would delete is not
+tracked (`git add` could not stage either, so a delete would lose the only copy), or
+`--replace-release-pr` could not delete the local branch (below);
 `--dry-run` prints those as notes instead.
 
-One check runs later: before it commits, it compares the staged diff (renames
+Replacing a stale release PR (VIL-1470). Code that merges to main after a release PR opens is
+not in that PR's notes. `prepare --replace-release-pr` closes the open release PR, deletes its
+branch on GitHub and locally, and then makes the new release PR as above. It replaces one PR
+only: one whose head is in `--repo` itself (a PR from a fork can carry a `release/dv-v*` head
+name, and that name in `--repo` is another branch), is named `release/dv-v<version>` and has a
+head SHA GitHub gave. It
+refuses, changing nothing, when two or more release PRs are open, when the one open is not
+such a PR, when that PR's branch on GitHub is not at the PR's head commit, and in a real run
+when a local branch of that name is at another commit, is checked out in a worktree, or is
+named by a rebase or bisect in progress. These checks and the preflight checks above all run
+before it closes anything.
+Then, in order: `gh pr close` (without `--delete-branch`, whose deletes are not tied to a
+commit); the GitHub branch's delete, a push with `--force-with-lease` at the PR's head commit,
+so it fails if the branch moved; the local branch's delete with `git update-ref -d` at that
+commit, after checking the worktrees again, and its `branch.<name>` settings, as
+`git branch -d` removes them. With no release PR open it
+closes and deletes nothing, says so, and runs as `prepare` does without the flag. If a step
+fails, it stops there, before any new branch, and prints what it closed and deleted and what
+it did not, with no command.
+
+A few checks run later. Before its first change a real run compares HEAD with the commit the
+checks saw; `--replace-release-pr` reads the local branch and the worktrees again just before
+it deletes the local branch (above); and before it commits, it compares the staged diff (renames
 off) with the planned files. A failure there comes after the local branch, the
 writes and the deletes, so it leaves those changes on the new local branch with
 nothing pushed. A failed write or delete (a full disk, say) leaves partly written
 changes on the new local branch, nothing committed or pushed; prepare prints the
 branch, the commit it started from and the planned files, and no commands. A failure after the push (a failed `gh pr create`) leaves the
 branch on GitHub and prints the command to open the PR. `--dry-run` prints the
-version and the files it would change and writes nothing. Run it from a
-checkout of `--repo`'s main:
+version and the files it would change, and with `--replace-release-pr` what it would close
+and delete, and changes nothing. Run it from a checkout of `--repo`'s main:
 
-    python3 tooling/release_plugins.py prepare [--dry-run] [--repo OWNER/NAME] [--root DIR]
+    python3 tooling/release_plugins.py prepare [--dry-run] [--replace-release-pr]
+            [--repo OWNER/NAME] [--root DIR]
 """
 
 from __future__ import annotations
@@ -132,6 +166,9 @@ NOTES_DIR = "docs/release-notes"
 FRAGMENTS_DIR = f"{NOTES_DIR}/unreleased"
 RELEASE_PLUGIN = "dv"  # the plugin `prepare` releases
 RELEASE_BRANCH_PREFIX = f"release/{RELEASE_PLUGIN}-v"
+# the only branch name --replace-release-pr deletes: release/dv-v<semver>
+RELEASE_BRANCH_RE = re.compile(re.escape(RELEASE_BRANCH_PREFIX) + SEMVER_RE.pattern)
+REPLACE_FLAG = "--replace-release-pr"
 BUMP_ORDER = {"patch": 0, "minor": 1, "major": 2}
 FRAGMENT_BUMP_RE = re.compile(r"bump:[ \t]*(patch|minor|major)[ \t]*")
 
@@ -505,15 +542,16 @@ def largest_bump(fragments: Iterable[Fragment]) -> str:
     return max((f.bump for f in fragments), key=BUMP_ORDER.__getitem__)
 
 
-def base_version(main_version: str, released_tags: Iterable[str], plugin: str) -> str:
-    """The higher of main's plugin.json version and the plugin's highest release.
+def base_version(main_version: str, tags: Iterable[str], plugin: str) -> str:
+    """The higher of main's plugin.json version and the plugin's highest release or tag.
 
-    released_tags is every release tag (published and draft); only `<plugin>--v<semver>`
-    ones count, so another plugin's releases do not.
+    tags is every release tag (published and draft) together with the `<plugin>--v*` git tags
+    on GitHub, so a `<plugin>--v<x>` tag with no release raises the base to at least `<x>`. Only
+    `<plugin>--v<semver>` names count, so another plugin's tags and malformed ones do not.
     """
     prefix = f"{plugin}--v"
     versions = [parse_version(main_version)] + [
-        parse_version(t[len(prefix):]) for t in released_tags if t.startswith(prefix)
+        parse_version(t[len(prefix):]) for t in tags if t.startswith(prefix)
     ]
     best = max(v for v in versions if v is not None)
     return ".".join(map(str, best))
@@ -537,7 +575,7 @@ def release_notes_text(plugin: str, version: str, base: str, bump: str,
     return (
         f"# {plugin} \u2014 v{version}\n\n{body}\n\n"
         f"Numbering: {version} is the next {bump} after {base}, the higher of main's "
-        f"plugin.json version and the highest {plugin} release.\n"
+        f"plugin.json version and the highest {plugin} release or tag.\n"
     )
 
 
@@ -622,15 +660,130 @@ def rewrite_versions(root: Path, plugin: str, old: str, new: str) -> dict[str, s
     return out
 
 
-def open_release_prs(repo: str) -> list[tuple[int, str]]:
-    """(number, head branch) of every open PR from a `release/dv-v*` branch."""
+@dataclass(frozen=True)
+class ReleasePr:
+    number: int
+    branch: str  # head.ref
+    head_repo: str | None  # head.repo.full_name; None when GitHub names none (a deleted fork)
+    head_sha: str  # head.sha
+
+
+def open_release_prs(repo: str) -> list[ReleasePr]:
+    """Every open PR in `repo` whose head branch name starts with `release/dv-v`.
+
+    The name alone decides what is listed, so a PR from a fork whose branch has such a name is
+    listed too; its head repository and head commit are read for --replace-release-pr.
+    """
     # --paginate reads every page, as fetch_releases does for releases
     out = run([
         "gh", "api", "--paginate", f"repos/{repo}/pulls?state=open&per_page=100",
-        "--jq", ".[] | {number, head: .head.ref}",
+        "--jq", ".[] | {number, head: .head.ref, head_repo: .head.repo.full_name, "
+                "head_sha: .head.sha}",
     ])
     prs = [json.loads(line) for line in out.splitlines() if line.strip()]
-    return [(pr["number"], pr["head"]) for pr in prs if pr["head"].startswith(RELEASE_BRANCH_PREFIX)]
+    return [ReleasePr(pr["number"], pr["head"], pr["head_repo"], pr["head_sha"])
+            for pr in prs if pr["head"].startswith(RELEASE_BRANCH_PREFIX)]
+
+
+def ls_remote_tags(output: str) -> set[str]:
+    """The tag names in `git ls-remote --tags` output.
+
+    An annotated tag is listed twice, the second time as `<tag>^{}` (the commit it points at);
+    both lines give the one name. Only a ref column that starts with `refs/tags/` counts, and the
+    name is the rest of it whole, so `refs/tags/x/refs/tags/dv--v9.0.0` (which ls-remote's
+    pattern `refs/tags/dv--v*` also lists, matching at a slash) gives `x/refs/tags/dv--v9.0.0`,
+    which base_version ignores.
+    """
+    tags = set()
+    for line in output.splitlines():
+        _sha, tab, ref = line.partition("\t")
+        if tab and ref.startswith("refs/tags/"):
+            name = ref[len("refs/tags/"):]
+            tags.add(name[:-3] if name.endswith("^{}") else name)
+    return tags
+
+
+def release_pr_problems(pr: ReleasePr, repo: str) -> list[str]:
+    """Why --replace-release-pr will not close `pr` or delete its branch, or [] if it will.
+
+    Its head must be in `repo` itself: a PR from a fork can carry a `release/dv-v*` head name,
+    and deleting that name in `repo` would delete another branch. GitHub compares repository
+    names without regard to case, so this does too.
+    """
+    problems = []
+    where = f"release PR #{pr.number} (head {pr.branch})"
+    if pr.head_repo is None or pr.head_repo.lower() != repo.lower():
+        problems.append(
+            f"{where} comes from {pr.head_repo or 'a repository GitHub does not name'}, not from "
+            f"{repo}; {REPLACE_FLAG} deletes a branch only in {repo}, so it closes and deletes "
+            "nothing")
+    if not RELEASE_BRANCH_RE.fullmatch(pr.branch):
+        problems.append(f"{where}: {REPLACE_FLAG} deletes only a branch named "
+                        f"{RELEASE_BRANCH_PREFIX}<version>, so it closes and deletes nothing")
+    if not SHA_RE.fullmatch(pr.head_sha or ""):
+        problems.append(f"{where}: GitHub gave no commit SHA for its head, so {REPLACE_FLAG} "
+                        "closes and deletes nothing")
+    return problems
+
+
+def local_branch_sha(root: Path, branch: str, runner: Callable[..., str] = run) -> str | None:
+    """The commit `refs/heads/<branch>` points at here, or None when there is no such branch.
+
+    for-each-ref also matches a pattern up to a slash, so the ref name is compared whole.
+    """
+    ref = f"refs/heads/{branch}"
+    out = runner(["git", "for-each-ref", "--format=%(objectname) %(refname)", ref], cwd=root)
+    shas = [sha for sha, _, name in (line.partition(" ") for line in out.splitlines())
+            if name == ref]
+    return shas[0] if shas else None
+
+
+def local_branch_busy(root: Path, branch: str, runner: Callable[..., str] = run) -> str | None:
+    """Why the local branch must not be deleted now, or None.
+
+    `git update-ref -d` would delete a branch that a worktree has checked out, or that a rebase
+    or bisect in progress in any worktree names (git worktree list shows those as detached), so
+    each of those is a reason. A git directory it cannot look inside counts as busy.
+    """
+    listing = runner(["git", "worktree", "list", "--porcelain"], cwd=root)
+    if f"branch refs/heads/{branch}" in listing.splitlines():
+        return f"a worktree has {branch} checked out"
+    common = Path(runner(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                         cwd=root).strip())
+    gitdirs = [common]
+    worktrees = common / "worktrees"
+    try:
+        if worktrees.is_dir():
+            gitdirs += sorted(worktrees.iterdir())
+        for gitdir in gitdirs:
+            for name, value in (("rebase-merge/head-name", f"refs/heads/{branch}"),
+                                ("rebase-apply/head-name", f"refs/heads/{branch}"),
+                                ("BISECT_START", branch)):
+                path = gitdir / name
+                if path.exists() and path.read_text(encoding="utf-8").strip() == value:
+                    return f"a rebase or bisect in progress names {branch}"
+    except (OSError, ValueError) as exc:
+        return f"its worktrees' rebase and bisect state could not be read ({exc})"
+    return None
+
+
+def remove_branch_config(root: Path, branch: str, runner: Callable[..., str] = run) -> bool:
+    """Remove the `branch.<branch>.*` settings, as `git branch -d` does; True if there were any.
+
+    Without this a branch made again with the same name, as a replacing run usually makes it,
+    would take over the old branch's upstream.
+    """
+    try:
+        names = runner(["git", "config", "--local", "--name-only", "--get-regexp", r"^branch\."],
+                       cwd=root)
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != 1:  # 1: no branch settings at all
+            raise
+        return False
+    if not any(name.rpartition(".")[0] == f"branch.{branch}" for name in names.splitlines()):
+        return False
+    runner(["git", "config", "--local", "--remove-section", f"branch.{branch}"], cwd=root)
+    return True
 
 
 def recovery_text(root: Path, repo: str, branch: str) -> str:
@@ -665,6 +818,74 @@ class WritePhaseError(Exception):
         self.cause = cause
 
 
+class ReplaceError(Exception):
+    """A step of --replace-release-pr failed. `.error` says why, `.facts` what had happened."""
+
+    def __init__(self, error: str, facts: str):
+        super().__init__(error)
+        self.error, self.facts = error, facts
+
+
+def replace_release_pr(root: Path, repo: str, pr: ReleasePr,
+                       runner: Callable[..., str] = run) -> None:
+    """Close `pr`, then delete its branch on GitHub, then the local branch, printing each step.
+
+    Each delete is tied to `pr.head_sha`: the push deletes the GitHub branch only while it still
+    points there (`--force-with-lease`), and `git update-ref -d` deletes the local branch only
+    while it points there, after checking again that no worktree has it checked out or is
+    rebasing or bisecting it. No local branch is not a failure. Each step's line is printed as
+    soon as it is done. The first step that fails stops it with ReplaceError, whose facts say what
+    was closed and deleted and what was not; they hold no command.
+    """
+    url = github_url(repo)
+    branch, sha = pr.branch, pr.head_sha
+    # what each step's fact reads before it is done; each step replaces its own once done
+    state = {"pr": f"did not close PR #{pr.number}",
+             "remote": f"did not delete {branch} on GitHub in {repo}",
+             "local": f"did not delete the local branch {branch}"}
+
+    def done(line: str) -> None:
+        print(line, flush=True)
+
+    def fail(error: str) -> ReplaceError:
+        return ReplaceError(redact(error), redact(
+            f"prepare stopped while replacing release PR #{pr.number} in {repo} (head {branch} "
+            f"at {sha}). It {'; it '.join(state.values())}. It made no new branch and wrote "
+            "no file."))
+
+    try:
+        runner(["gh", "pr", "close", str(pr.number), "--repo", repo], cwd=root)
+        state["pr"] = f"closed PR #{pr.number}"
+        done(f"Closed release PR #{pr.number} in {repo}.")
+        runner(["git", "push", f"--force-with-lease=refs/heads/{branch}:{sha}", url,
+                f":refs/heads/{branch}"], cwd=root)
+        state["remote"] = f"deleted {branch} on GitHub in {repo} (it was at {sha})"
+        done(f"Deleted {branch} on GitHub in {repo} (it was at {sha}).")
+        local = local_branch_sha(root, branch, runner)
+        if local is None:
+            state["local"] = f"found no local branch {branch}"
+            done(f"There is no local branch {branch}, so none was deleted.")
+            return
+        if local != sha:
+            raise fail(f"the local branch {branch} is at {local}, not at {sha}, so it was kept")
+        busy = local_branch_busy(root, branch, runner)
+        if busy:
+            raise fail(f"{busy}, so the local branch {branch} was kept")
+        runner(["git", "update-ref", "-d", f"refs/heads/{branch}", sha], cwd=root)
+        state["local"] = (f"deleted the local branch {branch} (it was at {sha}) but did not "
+                          f"remove its branch.{branch} settings")
+        removed = remove_branch_config(root, branch, runner)
+        state["local"] = f"deleted the local branch {branch} (it was at {sha})"
+        done(f"Deleted the local branch {branch} (it was at {sha})"
+             + (f" and its branch.{branch} settings." if removed else "."))
+    except subprocess.CalledProcessError as exc:
+        # first words only, as prepare_main prints a failed command
+        raise fail(f"{' '.join(exc.cmd[:3])} failed ({exc.returncode}): "
+                   f"{(exc.stderr or '').strip()}") from exc
+    except OSError as exc:
+        raise fail(f"{type(exc).__name__}: {exc}") from exc
+
+
 @dataclass(frozen=True)
 class Prepared:
     base: str
@@ -675,23 +896,31 @@ class Prepared:
     fragments: list[Fragment]
     files: dict[str, str]  # path -> new text (version rewrites and the notes file)
     delete: list[str]  # fragment paths to remove
+    main_sha: str  # HEAD at the checks; a real run refuses unless it is main on GitHub
+    stale: ReleasePr | None = None  # the open release PR --replace-release-pr closes
+    stale_local: bool = False  # whether the stale PR's branch exists locally at the checks
 
 
 def pr_body(p: Prepared, plugin: str) -> str:
     frags = "\n".join(f"- `{f.name}` ({f.bump})" for f in p.fragments)
+    replaces = (
+        f"It replaces release PR #{p.stale.number}: the run that made it closed that PR and "
+        f"deleted its branch `{p.stale.branch}` (at `{p.stale.head_sha}`).\n\n"
+        if p.stale else "")
     return (
         f"Release {plugin} v{p.version} ({p.bump}), made by "
-        f"`tooling/release_plugins.py prepare` from {len(p.fragments)} release-notes "
-        f"fragment(s):\n\n{frags}\n\n"
+        f"`tooling/release_plugins.py prepare` from main at commit `{p.main_sha}` and "
+        f"{len(p.fragments)} release-notes fragment(s):\n\n{frags}\n\n{replaces}"
         f"Base version {p.base}: the higher of main's plugin.json version "
-        f"({p.main_version}) and the highest {plugin} release. The PR sets the version "
+        f"({p.main_version}) and the highest {plugin} release or `{plugin}--v*` tag on GitHub. "
+        f"The PR sets the version "
         f"in plugin.json, every skill's `metadata.version`, the `VERSION` of the three "
         f"director-mode scripts and the {plugin} row of README.md; adds "
         f"`{NOTES_DIR}/{tag_for(plugin, p.version)}.md`; deletes the fragments.\n\n"
         "Merging it publishes the release through `release.yml`. Code that merged to main "
-        "after this PR opened ships under this version but is not in its notes: close this "
-        "PR, delete its branch and run `prepare` again before merging if anything has "
-        "merged since.\n"
+        "after this PR opened ships under this version but is not in its notes: if anything "
+        f"has merged since, run `prepare {REPLACE_FLAG}` before merging, which closes this PR, "
+        "deletes its branch and opens a new release PR.\n"
     )
 
 
@@ -741,16 +970,22 @@ def staging_problems(root: Path, files: list[str], delete: list[str],
 
 
 def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
-                   ) -> tuple[Prepared | None, list[str], list[str]]:
+                   replace: bool = False) -> tuple[Prepared | None, list[str], list[str]]:
     """Read everything, change nothing.
 
     Returns (prepared, problems, checkout_problems). `problems` hold in any mode;
     `checkout_problems` (dirty tree, HEAD not at main on GitHub, branch name taken, a file
-    `git add` could not stage) stop a
+    `git add` could not stage, a local branch --replace-release-pr could not delete) stop a
     real run but only get printed by --dry-run. prepared is None when a problem leaves the
     version unknown. `runner` covers the git calls; the GitHub reads (fetch_releases,
-    open_release_prs) call `run` directly. Both git reads of GitHub (main's tip, the branch
-    name) go to `github_url(repo)`; origin is never named or read.
+    open_release_prs) call `run` directly. Every git read of GitHub (the `dv--v*` tags, main's
+    tip, the branch name, with `replace` the open release PR's branch) goes to
+    `github_url(repo)`; origin is never named or read.
+
+    With `replace`, one open release PR whose head is in `repo`, is named
+    `release/dv-v<version>` and has a head SHA becomes `prepared.stale`. Its branch on GitHub not at the PR's head
+    commit is a problem; its local branch at another commit, or in a worktree's use, is a
+    checkout problem. Two or more open release PRs are a problem.
     """
     url = github_url(repo)
     problems: list[str] = []
@@ -774,16 +1009,58 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
         problems += exc.problems
 
     prs = open_release_prs(repo)
-    for number, branch in prs:
-        problems.append(f"a release PR is already open: #{number} from {branch}; "
-                        "merge or close it first")
+    stale = None
+    if not replace:
+        # name the flag only where it would go ahead: one PR, which it can replace
+        hint = (f", or run prepare with {REPLACE_FLAG} to close it and delete its branch"
+                if len(prs) == 1 and not release_pr_problems(prs[0], repo) else "")
+        for pr in prs:
+            problems.append(f"a release PR is already open: #{pr.number} from {pr.branch}; "
+                            f"merge or close it first{hint}")
+    elif len(prs) > 1:
+        listed = ", ".join(f"#{pr.number} from {pr.branch}" for pr in prs)
+        problems.append(f"{len(prs)} release PRs are open ({listed}); {REPLACE_FLAG} replaces "
+                        "one, so it closes and deletes nothing")
+    elif prs:
+        pr_problems = release_pr_problems(prs[0], repo)
+        problems += pr_problems
+        stale = None if pr_problems else prs[0]
     if not fragments:
         return None, problems, checkout
     published, drafts = fetch_releases(repo)
-    base = base_version(plugin.version, published | drafts, plugin.name)
+    # a `dv--v<x>` tag with no release counts too, so the next version is above each listed one
+    tags = ls_remote_tags(runner(["git", "ls-remote", "--tags", url,
+                                  f"refs/tags/{plugin.name}--v*"], cwd=root))
+    base = base_version(plugin.version, published | drafts | tags, plugin.name)
     bump = largest_bump(fragments)
     version = next_version(base, bump)
     branch = f"{RELEASE_BRANCH_PREFIX}{version}"
+
+    stale_local = False
+    if stale is not None:
+        ref = f"refs/heads/{stale.branch}"
+        on_github = ls_remote_shas(runner(["git", "ls-remote", "--heads", url, stale.branch],
+                                          cwd=root), ref)
+        if on_github != [stale.head_sha]:
+            problems.append(
+                f"release PR #{stale.number}'s branch {stale.branch} on GitHub in {repo} is "
+                f"{'at ' + ', '.join(on_github) if on_github else 'not there'}, not at the PR's "
+                f"head {stale.head_sha}; {REPLACE_FLAG} deletes it only at that commit, so it "
+                "closes and deletes nothing")
+        local = local_branch_sha(root, stale.branch, runner)
+        stale_local = local is not None
+        if local is not None and local != stale.head_sha:
+            checkout.append(
+                f"the local branch {stale.branch} is at {local}, not at release PR "
+                f"#{stale.number}'s head {stale.head_sha}; {REPLACE_FLAG} deletes it only at "
+                "that commit")
+        elif local is not None:
+            busy = local_branch_busy(root, stale.branch, runner)
+            if busy:
+                checkout.append(f"{busy}; {REPLACE_FLAG} deletes the local branch "
+                                f"{stale.branch} only when no worktree uses it")
+    # the branch --replace-release-pr deletes is not a taken name: the checks above cover it
+    replacing = stale is not None and stale.branch == branch
 
     # checkout state: a real run builds the PR from HEAD, so HEAD must be main on GitHub
     if runner(["git", "status", "--porcelain"], cwd=root).strip():
@@ -802,10 +1079,10 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
             f"HEAD ({head[:12]}) is not main on GitHub in {repo} ({remote_main[0][:12]}); "
             f"run it from a checkout of {repo}'s main"
         )
-    if runner(["git", "branch", "--list", branch], cwd=root).strip():
+    if runner(["git", "branch", "--list", branch], cwd=root).strip() and not replacing:
         checkout.append(f"local branch {branch} already exists")
     if ls_remote_shas(runner(["git", "ls-remote", "--heads", url, branch], cwd=root),
-                      f"refs/heads/{branch}"):
+                      f"refs/heads/{branch}") and not replacing:
         checkout.append(f"branch {branch} already exists on GitHub in {repo}")
 
     if problems:
@@ -825,8 +1102,8 @@ def prepare_checks(root: Path, repo: str, runner: Callable[..., str] = run,
     if link_problems:
         return None, link_problems, checkout
     checkout += staging_problems(root, [*files], delete, runner)
-    return Prepared(base, plugin.version, bump, version, branch, fragments, files, delete), \
-        problems, checkout
+    return Prepared(base, plugin.version, bump, version, branch, fragments, files, delete,
+                    main_sha=head, stale=stale, stale_local=stale_local), problems, checkout
 
 
 def apply_prepared(root: Path, repo: str, p: Prepared, runner: Callable[..., str] = run) -> str:
@@ -881,12 +1158,19 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
                     "remotes), origin is not read.",
     )
     ap.add_argument("--dry-run", action="store_true",
-                    help="print the next version and the files it would change; write and push nothing")
+                    help="print the next version and the files it would change; close, delete, "
+                         "write and push nothing")
     ap.add_argument("--repo", help="OWNER/NAME of the repository to release, which is where the "
                                    "branch is pushed and the PR opened (default: GITHUB_REPOSITORY, "
                                    "else the gh default)")
     ap.add_argument("--root", default=".", help="checkout of that repository's main to read and "
                                                 "change (default: .)")
+    ap.add_argument(REPLACE_FLAG, action="store_true",
+                    help="first close the one open release PR in --repo and delete its "
+                         "release/dv-v<version> branch on GitHub and locally, each only at the "
+                         "PR's head commit, then make the new one; refuses, changing nothing, "
+                         "when two or more are open or the one open cannot be replaced safely "
+                         "(the module docstring lists when); with none open it runs as usual")
     args = ap.parse_args(argv)
     root = Path(args.root).resolve()
     started = False  # True once a real run has begun writing
@@ -895,11 +1179,16 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
     repo = args.repo
     try:
         repo = args.repo or detect_repo(root)
-        prepared, problems, checkout = prepare_checks(root, repo, runner)
+        prepared, problems, checkout = prepare_checks(root, repo, runner,
+                                                      replace=args.replace_release_pr)
         if prepared is None or problems:
             raise ReleaseError(problems or ["could not work out the release"])
         if checkout and not args.dry_run:
             raise ReleaseError(checkout)
+        stale = prepared.stale
+        if args.replace_release_pr and stale is None:
+            print(f"note: no release PR is open in {repo}, so {REPLACE_FLAG} closes and deletes "
+                  "nothing; this run makes a release PR as prepare does without it.")
         if args.dry_run:
             print(f"{RELEASE_PLUGIN}: main {prepared.main_version}, base {prepared.base}, "
                   f"largest bump {prepared.bump} -> {prepared.version}")
@@ -907,6 +1196,13 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
                 print(f"fragment {f.name}: {f.bump}")
             for note in checkout:
                 print(f"note: a real run would refuse: {note}")
+            if stale is not None:
+                local = (f", then delete the local branch {stale.branch} if it points at that "
+                         "commit and no worktree uses it." if prepared.stale_local else
+                         f". There is no local branch {stale.branch} to delete.")
+                print(f"Would close release PR #{stale.number} in {repo}, then delete "
+                      f"{stale.branch} on GitHub in {repo} if it still points at "
+                      f"{stale.head_sha}{local}")
             print(f"Would create branch {prepared.branch}, push it to {repo} on GitHub and open "
                   f"a PR titled \"Release {RELEASE_PLUGIN} v{prepared.version}\".")
             print(f"Would change {len(prepared.files) + len(prepared.delete)} files:")
@@ -914,12 +1210,22 @@ def prepare_main(argv: list[str], runner: Callable[..., str] = run) -> int:
                 print(f"  {'A' if rel.startswith(NOTES_DIR + '/' + RELEASE_PLUGIN + '--v') else 'M'} {rel}")
             for rel in prepared.delete:
                 print(f"  D {rel}")
-            print("Dry run: nothing was written or pushed.")
+            print("Dry run: nothing was closed, deleted, written or pushed.")
             return 0
         # the commit the new branch starts from, recorded before anything changes
         start = runner(["git", "rev-parse", "HEAD"], cwd=root).strip()
         if not SHA_RE.fullmatch(start):
             raise ReleaseError([f"git rev-parse HEAD gave {start!r}, not a commit SHA"])
+        if start != prepared.main_sha:  # the PR body names the commit the checks saw
+            raise ReleaseError([f"HEAD moved from {prepared.main_sha} to {start} after the "
+                                "checks"])
+        if stale is not None:
+            try:
+                replace_release_pr(root, repo, stale, runner)
+            except ReplaceError as exc:
+                say_error(exc.error)
+                print(exc.facts, file=sys.stderr)
+                return 1
         started = True
         print(apply_prepared(root, repo, prepared, runner))
         return 0

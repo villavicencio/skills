@@ -15,19 +15,10 @@ name: release
 # publishes the release through this workflow.
 #
 # On a pull request it runs the same script with --dry-run and a read-only token,
-# so a release PR whose notes file is missing fails before it merges. Then
-# `release_plugins.py pr-check` fails a PR that changes plugins/dv/ without adding
-# or changing a fragment (a .md file directly in docs/release-notes/unreleased/,
-# named <VIL-N>.md by convention, whose first line is `bump: patch`, `bump: minor`
-# or `bump: major`), any PR with a fragment that does not parse, a PR other than a
-# release PR that deletes a fragment or changes a version, and a release PR
-# (release/dv-v<version> from this repository, not a fork) that leaves a fragment.
-# It runs on pull request events, so a release PR that passed before another
-# fragment merged to main stays green until it runs again; the Director runs
-# `prepare --replace-release-pr` before merging a release PR when anything merged
-# since `prepare` ran. It also runs the PR's own copy of this file and of
-# release_plugins.py, so a PR that changes either can change or skip the check;
-# review of such a PR is what catches that.
+# so a release PR whose notes file is missing fails before it merges. That job runs
+# the PR's own copy of this file and of the script, so it is not the release-notes
+# gate: the fragment and version rules run in release-notes-gate.yml, from the
+# default branch's code (VIL-1463).
 
 on:
   # Fires when any `validate` run whose head branch is main completes, whatever
@@ -52,9 +43,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # GitHub's test merge commit and both its parents: pr-check reads what the
-          # merge changes on its first parent.
-          fetch-depth: 2
           persist-credentials: false
 
       - name: Unit-test the release logic
@@ -64,15 +52,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tooling/release_plugins.py --dry-run
-
-      - name: Release-notes fragment and version rules
-        # The PR's own fields reach the script only through env, never spliced into
-        # the shell, and are checked there (VIL-1463). No token: it reads git only.
-        env:
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_HEAD_REF: ${{ github.head_ref }}
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: python3 tooling/release_plugins.py pr-check
 
   publish:
     # Only a validate run started by a push to main in this repo. That leaves out

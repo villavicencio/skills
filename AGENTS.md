@@ -75,16 +75,23 @@ checkout.
   `gh workflow run` command to start it by hand; a re-run will not retry it, since the release
   then exists. On a pull request the same workflow runs `release_plugins.py --dry-run` with a
   read-only token, so a release PR without its notes file fails before it merges; run that
-  locally to see what a merge would publish. Then it runs `release_plugins.py pr-check` on
-  GitHub's test merge commit, which fails a PR that changes `plugins/dv/` without adding or
-  changing a fragment, a PR with a fragment that does not parse, a PR that deletes a fragment or
-  changes the version in any of the places listed above (unless it is a release PR), and a
-  release PR (`release/dv-v<version>` from this
-  repository, not a fork) that leaves a fragment. It runs on pull request events, so a release PR
-  that passed before another fragment merged to main stays green until it runs again; the
-  Director's `prepare --replace-release-pr` before the merge is what covers that. The check runs
-  the PR's own copy of `release.yml` and `tooling/release_plugins.py`, so a PR that changes
-  either can change or skip it; MergeWren's review of such a PR is what catches that.
+  locally to see what a merge would publish. That job runs the PR's own copy of the workflow and
+  the script, so it is not the release-notes gate.
+  The gate is `.github/workflows/release-notes-gate.yml`, on `pull_request_target` for a PR into
+  main: GitHub runs it from the default branch's copy of the workflow and checkout, whatever the
+  PR changes, so a PR that edits the gate's workflow or `tooling/release_plugins.py` changes the
+  gate only once it merges. Its token can only read contents. It runs
+  `release_plugins.py pr-check`, which fetches the PR's head commit as git objects, runs nothing
+  from it, and fails a PR that changes `plugins/dv/` without adding or changing a fragment, a PR
+  with a fragment that does not parse, a PR that deletes a fragment or changes the version in any
+  of the places listed above (unless it is a release PR), and a release PR
+  (`release/dv-v<version>` from this repository, not a fork) that would leave a fragment after it
+  merges or changes anything `prepare` does not write for its version. Its limits: it is not yet
+  a required status check (main has no branch protection; VIL-1494 makes it one), so a failing
+  gate does not block the merge button; and it judges a PR against main as it was at the PR's
+  last event (opened, pushed to, reopened or edited; re-running an old run uses the same commit),
+  so a release PR that passed before another fragment merged to main stays green, which the
+  Director's `prepare --replace-release-pr` before the merge covers.
 - **PR review: MergeWren (review-stack) is the gate, since 2026-11-03.** It reviews every new
   head of a non-draft PR here on its own (onboarded with posting on, VIL-540); there is no
   trigger and no quota, so pushing a fix starts the next round. Wait for its verdict with

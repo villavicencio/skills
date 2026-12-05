@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks that four of dv:director-mode's blocks take their inputs byte for byte (VIL-1303).
+"""Checks that six of dv:director-mode's blocks take their inputs byte for byte (VIL-1303).
 
 The Director fills these blocks with values from a closeout note's header or an Orca receipt:
 
@@ -8,6 +8,8 @@ The Director fills these blocks with values from a closeout note's header or an 
   2. "**The worktree process scan.**": <worktree path>, <claude pid>
   3. "**The handoff check.**": <worktree path>
   4. "#### Release a supervised Manager chat": <worktree path>, <claude pid>, <note timestamp>
+  5. "**The standing-yes pairing.**": <note path>
+  6. "#### The note's session check": <worktree path>, <note path>
 
 Each block used to assign them in double quotes (`W="<worktree path>"`), so a value holding `$`,
 a backtick, `$()` or a quote was expanded or run by the shell before the block checked
@@ -69,6 +71,10 @@ BLOCKS = (
     ("supervised release", "#### Release a supervised Manager chat",
      (("<worktree path>", "W", WT), ("<claude pid>", "CP", "40000"),
       ("<note timestamp>", "NT", "20261128T120000Z"))),
+    ("standing-yes pairing", "**The standing-yes pairing.**",
+     (("<note path>", "N", "/work/notes/closeout-0000.txt"),)),
+    ("note's session check", "#### The note's session check",
+     (("<worktree path>", "W", WT), ("<note path>", "N", "/work/notes/closeout-0000.txt"))),
 )
 
 failures: list[str] = []

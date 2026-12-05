@@ -45,6 +45,9 @@ Checked (each name below is printed with ok or FAIL):
     naming each), each print `RESULT: all covered`: build-output losses only,
     the reflog-only commits with their full list, and the reflog-only commits in the first-50
     form
+  - every join between two losses in those <losses> forms is exactly `; ` (the script also pairs
+    older notes joined by ` / `, ` | `, `, and `, ` and ` and `, `, so only this check holds
+    the template to `; `)
 
 Stdlib only, no network.
 
@@ -532,6 +535,25 @@ for what, form, fill in TEMPLATE_CASES:
         check(name, False, f"{CLOSEOUT}: {e}")
         continue
     expect_all_covered(name, text, expected)
+
+# Every join between two losses in the <losses> forms is exactly `; `. A join is the text between
+# a `<build-output line>` and the next loss (another `<build-output line>` or `reflog-only
+# commits:`). The `; ` inside a reflog-only loss (before `list id` and before `the first 50:`)
+# belongs to that loss and is not read here. The script accepts older joins too, so only this
+# check holds the template to the one the Director compares word for word.
+JOINS_NAME = "closeout's Step 3 <losses> forms join two losses with `; `"
+try:
+    step3 = step3_text(closeout)
+    heading = step3.find("**The losses on the Worktree line.**")
+    if heading < 0:
+        raise TemplateError("Step 3 has no 'The losses on the Worktree line' paragraph")
+    forms_block, _ = fenced_after(step3, heading)
+    joins = [j for x in forms_block
+             for j in re.findall(r"<build-output line>(.*?)(?=<build-output line>|reflog-only commits:)", x)]
+    check(JOINS_NAME, bool(joins) and all(j == "; " for j in joins),
+          f"{CLOSEOUT}: joins found: {sorted(set(repr(j) for j in joins))}")
+except TemplateError as e:
+    check(JOINS_NAME, False, f"{CLOSEOUT}: {e}")
 
 print()
 if failures:

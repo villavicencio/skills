@@ -162,7 +162,8 @@ Then carry on: from a linked worktree the Director advises but does no merge, pu
   you hold an ordinary session's worktree when the checks in "End a finished worktree session" allow it,
   and clean up once its chat has ended ("Take closeout notes"), or, in a project whose `AGENTS.md`
   or `CLAUDE.md` has a `Finished Manager removal: remove now` line, you remove it with its chat
-  still in it once those checks pass, and hold none. A session you started as a supervised
+  still in it once those checks pass, holding only one whose note has a loss that a standing yes
+  covers only once the session has ended. A session you started as a supervised
   Orca worker you release yourself instead, once its closeout checks pass ("Release a supervised
   Manager chat").
 
@@ -350,11 +351,14 @@ otherwise learn of it only when its next send to the old address fails.
   worktree folder's basename, then `-`, then a suffix with no `-` in it (the test under "Merge
   and clean up"). The name proves nothing; the session's probe is what checks you. Before you
   send, read the newest `director-state-*.md` and the main checkout's `HANDOFF.md` as steps 1
-  and 2 of "The previous Director's written state" read them, for `OWED hold` lines that neither
+  and 2 of "The previous Director's written state" read them, for `OWED hold` and
+  `OWED removal` lines that neither
   a later line nor a newer `HANDOFF.md` settles, and leave out each session whose worktree one
-  names ("Holding it", under "End a finished worktree session"): a held session gets nothing. If
+  names ("Holding it" and "Removing it with its chat still in it", under "End a finished worktree
+  session"): a held session, or one being removed, gets nothing. If
   the state logs can't be listed, the log exists but can't be read, a `HANDOFF.md` exists that
-  can't be read and isn't shown older than the log, or an unsettled `OWED hold` line names no
+  can't be read and isn't shown older than the log, or an unsettled `OWED hold` or
+  `OWED removal` line names no
   worktree path you can read, announce to no worktree session, and on the `Announced to:` line
   name what couldn't be listed or read, and why.
 - Send each of them this one line, once, with SendMessage:
@@ -2453,7 +2457,9 @@ Managers, the global rule that keeps a worktree while its session is in it (the 
 "Remove a finished Orca worktree yourself…" and its exception's step 5), as the global
 instructions let a project's own instructions do: once the same checks and "Holding it"'s
 same-turn rechecks pass, you remove the worktree with its chat still in it by this section's own
-steps ("Removing it with its chat still in it", below), and hold none. Why: at 2026-12-06 07:06
+steps ("Removing it with its chat still in it", below), and hold none, except a worktree whose
+note has a loss that a standing yes covers only once the session has ended, which you hold as
+without the line. Why: at 2026-12-06 07:06
 UTC (2026-12-05 23:06 PT) I decided that Skills holds no finished Manager (Skills Director chat,
 interview answer "Remove now, standing"), and I accept the rare cost that a message arriving
 mid-removal could restart a chat that has no worktree left. You never signal or stop a session's process. Why: on 2026-11-25,
@@ -2577,7 +2583,7 @@ carries no session id or more than one, ends nothing.
      note has ended, which the line's `still to be met at removal:` part names, may wait: it
      can't hold while that session runs, so it doesn't fail this check; it is met only once that
      session has ended, and every removal waits for that (check 4 in its removal form runs
-     before each).
+     before each; a removal with its chat still in it runs only when no yes waits for it).
 
    Quoted words that are gone or changed in their source, a yes that fails Where, What or a
    condition, or a `still to be met at removal:` part that is neither `none` nor that one, fails
@@ -3006,9 +3012,9 @@ read each pid's start time
 compares like with like; one that prints nothing, fails, or isn't the five fields `lstart`
 prints, weekday, month, day, time and year as in `Sat Dec  5 22:00:58 2026`, means the check
 can't run: hold nothing and remove nothing). In a project with the
-`Finished Manager removal: remove now` line (read it now, as "Removing it with its chat still in
-it" says), go on in this same turn to "Removing it with its chat still in it" (below) and record
-no hold: there you never write an `OWED hold` line. Otherwise record the hold as one line in your state log ("The previous
+`Finished Manager removal: remove now` line, when the note's losses need nothing more at removal
+(read both now, as "Removing it with its chat still in it" says), go on in this same turn to
+"Removing it with its chat still in it" (below) and record no hold. Otherwise record the hold as one line in your state log ("The previous
 Director's written state"), which a restarted Director copies forward and acts on before its
 sweep (for a hold already recorded, keep its line and add no second one):
 `OWED hold <worktree path>: session <session id>, wrapper <wrapper pid> started <its start time>, claude <claude pid> started <its start time>, note <the note's saved copy>; failing check: step 5 of the global "Removing a finished ordinary Manager's worktree" (VIL-1515's probe, Orca 1.4.287); live path VIL-1523`.
@@ -3028,9 +3034,10 @@ nothing, or only one of those two signs, counts as `CANNOT RUN`. Otherwise run t
 (below) once for it, with its line's pids and start times. While it prints `STILL RUNNING`, keep
 the hold quietly: no ask, no highlight, nothing sent (a restart's first report still lists the
 line as owed). In a project with the `Finished Manager removal: remove now` line (read it at
-each recheck, as "Removing it with its chat still in it" says), a hold was recorded before the
-line applied or while it couldn't be read (and carried forward, such as in a restarted
-Director's state log), and a `STILL RUNNING` for it settles it by removal instead: in that same recheck, run checks 1, 3
+each recheck, as "Removing it with its chat still in it" says), a hold whose note's losses need
+nothing more at removal was recorded before the line applied or while it couldn't be read (and
+carried forward, such as in a restarted Director's state log), and a `STILL RUNNING` for it
+settles it by removal instead: in that same recheck, run checks 1, 3
 and 4 against the note the line names, with the line's `claude` pid as the note's sender, then
 "Before holding it" and "Holding it"'s same-turn rechecks, where the wrapper you find must be the
 line's and both start times you read must be the line's, then "Removing it with its chat still
@@ -3079,35 +3086,57 @@ any list marker. Read it from the main checkout, in the turn you would record a 
 one:
 
 ```bash
-grep -s -h -E '^[[:space:]]*([-*+][[:space:]]+|[0-9]+[.)][[:space:]]+)?Finished Manager removal:' AGENTS.md CLAUDE.md | awk '{ n++ } !/^[[:space:]]*([-*+][[:space:]]+|[0-9]+[.)][[:space:]]+)?Finished Manager removal:[[:space:]]*remove now([[:space:].,;:(]|$)/ { bad++ } END { print ((n && !bad) ? "REMOVAL: on" : "REMOVAL: off") }'
+{ for f in AGENTS.md CLAUDE.md; do
+    if [ -e "$f" ] || [ -L "$f" ]; then cat -- "$f" || echo '#READ-FAILED'; echo; fi
+  done; } | awk '
+  /^#READ-FAILED$/ { bad++ }
+  /^[[:space:]]*([-*+][[:space:]]+|[0-9]+[.)][[:space:]]+)?Finished Manager removal:/ {
+    n++; if ($(0) !~ /^[[:space:]]*([-*+][[:space:]]+|[0-9]+[.)][[:space:]]+)?Finished Manager removal:[[:space:]]*remove now([[:space:].,;:(]|$)/) bad++ }
+  END { print ((n && !bad) ? "REMOVAL: on" : "REMOVAL: off") }'
 ```
 
-Only `REMOVAL: on` takes this path: there is at least one `Finished Manager removal:` line, and
-every one says `remove now` right after the colon. `REMOVAL: off`, any other output and none mean
-the hold ("Holding it"); a file that can't be read counts as one without the line. Then, in that
-same turn, straight after "Holding it"'s rechecks pass, with nothing sent to the session
-meanwhile, run these from the main checkout, in this order:
+Only `REMOVAL: on` takes this path: there is at least one `Finished Manager removal:` line,
+every one says `remove now` right after the colon, and each of the two files that exists was
+read whole. `REMOVAL: off`, any other output and none mean the hold ("Holding it"): a file that
+exists but can't be read turns it off, whatever the other file says.
+
+It also needs the note's losses to need nothing more at removal: the note's verdict is
+`safe to delete`, or each `Standing yes for` line that check 1's pairing names on a `COVERED`
+line has `still to be met at removal: none`. A yes whose `still to be met at removal:` part names
+the session's end covers its loss only once that session has ended (check 1), and this removal
+runs while it hasn't, so that worktree takes the hold ("Holding it"), as in a project without the
+line.
+
+When both hold, then, in that same turn, straight after "Holding it"'s rechecks pass, with
+nothing sent to the session meanwhile, run these from the main checkout, in this order:
 
 1. **Its Orca id.** `ps -E -ww -o command= -p <claude pid> | tr ' ' '\n' | grep '^ORCA_AGENT_SESSION_ID=' | sort -u`
    must print exactly one line; the value after `=` is the chat's Orca session id. It shows only
    that one field of the process's environment; show no other. Any other output means the check
    can't run: remove nothing, and leave the worktree.
-2. **The removal.** Run the block below once, with `<worktree path>` the path the note's header
+2. **The record.** Write one line to your state log ("The previous Director's written state"),
+   which a restarted Director copies forward:
+   `OWED removal <worktree path>: session <session id>, wrapper <wrapper pid> started <its start time>, claude <claude pid> started <its start time>, Orca id <its Orca id>, note <the note's saved copy>; removing with its chat still in it`.
+   In the same write, settle any `OWED hold` line for this worktree with a later line naming it
+   and this removal. If the write fails, remove nothing, and leave the worktree.
+3. **The removal.** Run the block below once, with `<worktree path>` the path the note's header
    names, written on its own line as it is, with no quotes or escapes: the quoted here-document
    passes it to the block unchanged, `$`, quotes and backticks included. If it has a line break
    in it, don't run the block: remove nothing, and leave the worktree. Add no flag to the
-   command (`--delete-branch` and `--run-hooks` stay off; the branch waits for step 4). Orca ends
-   the chat as it removes the worktree. Whatever the block prints, go on to step 3, which decides
-   what happened.
+   command (`--delete-branch` and `--run-hooks` stay off; the branch waits for step 5). Orca ends
+   the chat as it removes the worktree, and it can answer before it has finished
+   (`removing: true`; `dv:orca-setup`, "Gotchas"), so the block then waits up to a minute for the
+   directory to go. Whatever the block prints, go on to step 4, which decides what happened.
 
 ```bash
 IFS= read -r W <<'VALUES'
 <worktree path>
 VALUES
 orca worktree rm --worktree "path:$W" --force
+i=0; while [ -e "$W" ] && [ "$i" -lt 12 ]; do sleep 5; i=$((i+1)); done
 ```
 
-3. **The confirmations**, every one before any branch cleanup:
+4. **The confirmations**, every one before any branch cleanup:
    - The worktree's directory no longer exists, and a `git worktree list` that ran and printed
      its list no longer prints it.
    - Orca no longer lists it: `orca worktree list --json` answers `ok` true, with
@@ -3120,26 +3149,29 @@ orca worktree rm --worktree "path:$W" --force
    - The transcript is still readable: the transcript test, run again with check 3's values,
      prints `RESULT: pass`.
 
-   If any of them fails or can't run, clean up nothing more: keep the branch, settle any
-   `OWED hold` line for this worktree with a later line saying the removal ran and which
-   confirmation failed (so no later recheck runs the removal, or "After the chat ends", for it),
-   and tell me which one and what is left, with its output. Never signal or stop a process,
-   never click on the screen, and never retry the removal or finish it by any other means: what
-   is left, the worktree and its branch included, waits for my word, and no later recheck, seam
-   or cleanup removes or deletes it on its own.
-4. **The branch.** When every confirmation passes, delete the branch by the global procedure's
+   If any of them fails or can't run, clean up nothing more: keep the branch, add a later line
+   to your state log naming the failed confirmation and leave the `OWED removal` line
+   unsettled, and tell me which one and what is left, with its output. Never signal or stop a
+   process, never click on the screen, and never retry the removal or finish it by any other
+   means: what is left, the worktree and its branch included, waits for my word, and no later
+   recheck, seam or cleanup removes or deletes it on its own. A restarted Director lists that
+   line as owed and waits for my go ("The previous Director's written state", step 5).
+5. **The branch.** When every confirmation passes, delete the branch by the global procedure's
    branch bullets ("After a PR merges…" for a merged PR's branch, "A leftover local branch…"
    otherwise), run from the main checkout; their own checks decide what is deleted. This is the
    branch part of what "Take closeout notes" does for a session that has ended; its note reading
    and closeout recheck don't run again, since checks 1 and 3 ran in this turn and the worktree
-   is gone. Settle any `OWED hold` line for this worktree with a later line naming it and the
-   outcome, and report the removal as a highlight: the host (`hostname`), the worktree path, the
-   session id and its Orca id, each confirmation's result, and what the branch bullets deleted or
-   kept and why.
+   is gone. Settle the `OWED removal` line with a later line naming the worktree and the
+   outcome, and report the removal as a highlight: the host (`hostname`), the worktree path,
+   the session id and its Orca id, each confirmation's result, and what the branch bullets
+   deleted or kept and why.
 
-If a check before step 2 fails or can't run, remove nothing: leave the worktree and tell me which
-check failed and why, as the start of this section says (for a hold carried forward, keep the
-hold, as its recheck above says).
+A restarted Director that finds an unsettled `OWED removal` line with no later line naming a
+failed confirmation runs step 4 with the line's values (and the transcript test with its note's
+values), then step 5 or the failure above; it never runs step 3 again. If a check before step 3
+fails or can't run, remove nothing: leave the worktree and tell me which check failed and why, as
+the start of this section says (for a hold carried forward, keep the hold, as its recheck above
+says).
 
 **After the chat ends.** The session has ended when this prints `GONE` (it prints `CANNOT RUN` if
 `ps` fails; for a hold, the hold recheck's `GONE` stands for it):

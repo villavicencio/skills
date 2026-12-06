@@ -158,15 +158,26 @@ This is the path for every Claude or Codex hire:
    end the reservation: release it when the unit ends ("Rules that go with hiring"). If you decide not
    to launch, or `worker-start` fails, give the reservation back with
    `orcacompass release --reservation <reservation.id> --outcome failed-before-launch`. A failed
-   start is not rerun: write its `failedStage` and the recovery steps the CLI printed in your
-   written state.
+   `worker-start` is not rerun: write its `failedStage` and the recovery steps the CLI printed in
+   your written state. A start can also stall with exit 0: a `blockedReason`, a warning such as
+   `agent_not_ready` or `turn_start_unobserved`, a state such as `outcome_unknown` or
+   `start_unknown`, or `verify` `unknown`. With no dialog, keep reading `worker-show` until the
+   startup check's bound. A dialog on the worker's screen (the receipt's
+   `screen`, `verify`'s `tail`, `worker-show`'s `lastError`) is mine to answer, never yours or an
+   engineer's: type nothing into it, no `orca terminal send`. It makes the Orca path unavailable
+   for this hire: `worker-stop`, then that `release --reservation`, then `worker-release`, and
+   step 4; name the dialog in your report to me. Orca sends worker mail (`worker_done`, start
+   escalations) to the session that owns its connection, not always to whoever launched, so the
+   launcher reads state with `worker-show` and `worker-read` instead of waiting for mail.
 3. **On `decide`**, launch nothing. Write its `reasons` and `options` in your written state and
-   send it as a question ("Questions go to the Director first"): the options are WAIT, each USE
-   and each LOWER with its `shortfall`, and your recommendation. The way forward meanwhile is
-   to wait: no hire for that unit, while work that doesn't depend on it goes on. On an answer
-   that counts, route again with the chosen option's `use` flag, or its lower `--need` or
-   `--demand`. An option that lowers an owner's exact effort needs that owner's own explicit
-   choice.
+   send it as a question ("Questions go to the Director first"), with your recommendation. The
+   options are those it returned: WAIT when `options.wait` is set, each `options.use` entry, each
+   `options.lower` entry with its `shortfall` and `use` flag, and, for an exact effort no route
+   offers, each effort the `reasons` list or routing without `--effort`. The way forward meanwhile
+   is to wait: no hire for that unit, while work that doesn't depend on it goes on. On an answer
+   that counts, route again as the chosen option says. An option that changes or drops an owner's
+   exact effort (a `lower` entry with `effort: null` drops it) needs that owner's own explicit
+   choice (mine, for an effort a rule sets), never a Director's or Head's answer.
 4. **When this path is unavailable** (`orcacompass` is missing, returns `none`, or exits 1 or 2
    for a reason other than a mistake in your call, which you fix and route again; or no Orca
    worker can start on the route), give back any reservation you hold and hire on the native
@@ -199,15 +210,17 @@ from OrcaCompass's quota routing:
   the live catalog with `opencode models`. From it, pick a default and an alternate whose models
   meet the hire's needs (`orcacompass ranking` shows each model's profile), when both are
   eligible. A model or variant on that list is not yet proof that it can be reached or set.
-- **Effort.** Orca's worker path takes no `--effort` for OpenCode, and its `--model` needs an
-  existing worktree (`--worktree current`). OpenCode selects effort through a model variant
-  (`provider/model#variant`), and each model has its own variants. A variant counts only when
-  the launch path you use accepts it and the startup check's evidence shows it applied. When the
-  launch path cannot set or prove the required effort, that model is unavailable for the hire:
-  write why, and send the compatible alternatives (the alternate, or a Claude or Codex route) as
-  a question, or hold the hire.
-- **Launch** with `orca orchestration worker-start --environment local --worktree current --keep-open --agent opencode --model <provider/model, with its variant if one is used> --spec-file <the startup check's file> --json`,
-  with no OrcaCompass route or reservation. The startup check below decides the rest.
+- **Effort.** Orca refuses `--effort` for OpenCode before launching (exit 1, `invalid_argument`,
+  "does not support effort"; nothing to clean up). OpenCode takes effort as a model variant,
+  `--model 'provider/model#variant'`, and each model has its own; no command lists them, so a
+  variant is proven only by a launch whose session export shows it (startup check, step 2); an
+  export without it proves nothing. When
+  the launch path cannot set or prove the required effort, that model is unavailable for the
+  hire: write why, and send the compatible alternatives (the alternate, or a Claude or Codex
+  route) as a question, or hold the hire.
+- **Launch** with `orca orchestration worker-start --environment local --worktree current --keep-open --agent opencode --model <provider/model, with its variant if one is used> --spec-file <the startup check's file> --json`
+  (an existing worktree, as Orca requires for an OpenCode model), with no OrcaCompass route or
+  reservation.
 - **Use OpenCode as installed.** Change no host configuration: no `opencode auth`, `plugin`,
   `mcp` or config change, and no upgrade.
 
@@ -220,16 +233,18 @@ only to an engineer that passed it:
    repository. Reply in one line with your harness, model and effort, then finish.` On an Orca
    worker, finishing is `worker_done`; `--keep-open` keeps it open for the brief.
 2. **Collect runtime evidence** of what runs, independent of what was requested: the
-   provider's own record of the engineer's turns, and for an Orca worker, when its record
-   (`orca orchestration worker-show --dispatch <id> --full`) or the process list identifies its
-   process, the live process's arguments (`ps -o args= -p <pid>`). The record is, for Claude Code, the
-   transcript's assistant entries (`message.model` and `effort`; a native engineer's transcript
-   is `~/.claude/projects/<project folder>/<your session id>/subagents/agent-<its agent id>.jsonl`);
-   for Codex, the rollout under `~/.codex/sessions/` (`session_meta`'s `model_provider`,
-   `turn_context`'s `model` and `effort`); for OpenCode, its session export
-   (`opencode session list`, then `opencode session export <id>`). The route output, the
-   `worker-start` receipt, `launchArgs`, `verify`'s verdict and the engineer's own reply show
-   what was asked or claimed, so on their own they are not runtime evidence.
+   provider's own record of the engineer's turns, and, when you can identify the process
+   (`worker-show` names none), its live arguments (`ps -o args= -p <pid>`). The record is, for
+   Claude Code, the transcript's assistant entries (`message.model` and `effort`; a native
+   engineer's is `~/.claude/projects/<project folder>/<top-level session id>/subagents/agent-<its agent id>.jsonl`,
+   the top-level chat's id even when a sub-agent hired it); for Codex, the rollout under
+   `~/.codex/sessions/` (`session_meta`'s `model_provider`, `turn_context`'s `model` and
+   `effort`); for OpenCode, `opencode session export <id>` (`info.model`, with `variant`), the
+   session found with `opencode session list` in the worktree by title and start time. The
+   route output, the `worker-start` receipt, `launchArgs`, `verify`'s verdict, a sidecar
+   `.meta.json` and the engineer's own reply show what was asked or claimed, so they are not
+   runtime evidence (in the live checks every engineer misreported its effort or could not
+   state it).
 3. **Record** in your written state: the route reason (the `--tier-reason` and the route's
    `reasons`, or why the native path), the requested and the actual harness, provider, model and
    effort, whether the effort is set by flag, model variant or provider default (a route's
@@ -249,11 +264,11 @@ only to an engineer that passed it:
    check.
 6. **On a mismatch, or no verified evidence**, hold the production brief. Stop the engineer (an
    Orca worker with `orca orchestration worker-stop --dispatch <id>`, then, if it has a
-   reservation, `orcacompass release --dispatch <id> --outcome cancelled`; a native one with the harness's
-   own stop) and record what differed. The evidence applies to this job class (the same needs,
+   reservation, `orcacompass release --dispatch <id> --outcome cancelled`; a native one still
+   running with the harness's own stop) and record what differed. The evidence applies to this job class (the same needs,
    demand or exact effort, and launch path): hire again without that route for this job class
-   only (on OrcaCompass `--exclude-agent <id>` or another option's `use` flag, natively another
-   model), and write the reason and that scope in your written state. Never turn it into a ban
+   only (on OrcaCompass `--exclude-agent <id>` or another option's `use` flag; natively the
+   authorized arguments if the launch got them wrong, else another model), and write the reason and that scope in your written state. Never turn it into a ban
    or a settings change. With no other route, take the `decide` path above, or hold.
 
 ### Rules that go with hiring
@@ -284,11 +299,9 @@ only to an engineer that passed it:
   they produce. Say so in every brief. A background sub-agent's report can reach the session
   above the engineer instead of the engineer, so engineers should prefer foreground sub-agents,
   and you pass on any such report that reaches you.
-- **The rest of this skill is the same on every path**: the brief and its rules (the review
-  wait, no shell left behind, stopping only what it owns), the report and the retro. An Orca
-  worker works in this worktree; messages to it go by `orca orchestration send --to
-  dispatch:<id>`, and you read its output and report with
-  `orca orchestration worker-read --dispatch <id>`.
+- **The rest of this skill is the same on every path**: the brief and its rules, the report and
+  the retro. An Orca worker's messages go by `orca orchestration send --to dispatch:<id>`, and
+  its output and report are read with `orca orchestration worker-read --dispatch <id>`.
 - **When an Orca worker's unit ends** (its final report checked) or you stop it, end its
   reservation, if it has one, with `orcacompass release --dispatch <id>` (`--outcome cancelled` for one you
   stopped after it worked) and release it with
@@ -298,8 +311,8 @@ only to an engineer that passed it:
   spent where. After a restart, check each recorded dispatch with `worker-show` before you hire
   a replacement.
 
-If you cannot tell which needs or demand a unit has, the brief is not finished: split the unit
-until each part fits one row of each table.
+If you cannot rate a unit's needs and demand with a reason, the brief is not finished: split the
+unit until you can.
 
 ## What you do yourself
 

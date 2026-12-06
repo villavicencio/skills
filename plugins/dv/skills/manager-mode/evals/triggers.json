@@ -1,6 +1,6 @@
 {
   "skill": "manager-mode",
-  "description": "Trigger evals for dv:manager-mode (the session works as an engineering manager; hired agents with named tiers do the engineering; `off` ends it). Hard near-misses in no_trigger: handing one task to one subagent is ordinary delegation, not the mode; stress-testing a plan with parallel critics is dv:critique; a handoff is dv:handoff. See tooling/evals/README.md.",
+  "description": "Trigger evals for dv:manager-mode (the session works as an engineering manager; hired agents, each on a model and effort chosen for the job, do the engineering; `off` ends it). Hard near-misses in no_trigger: handing one task to one subagent is ordinary delegation, not the mode; stress-testing a plan with parallel critics is dv:critique; a handoff is dv:handoff. See tooling/evals/README.md.",
   "runs_per_query": 3,
   "pass_threshold": 0.5,
   "queries": [

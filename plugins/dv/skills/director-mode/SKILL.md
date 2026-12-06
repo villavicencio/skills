@@ -176,7 +176,9 @@ the two ever disagree, say so to me.
 - You may hire for work that is not a ticket's own (a survey across tickets, a check of the
   repo), or when I ask. Each such hire follows `dv:manager-mode`'s hiring rules
   ("Hiring an engineer" and the rules under it): name the model and the
-  effort on every hire, with a one-line reason.
+  effort on every hire, with a one-line reason. A `decide` result or any other question from
+  your own hire goes by your own rules for a question to me ("The Head and the CEO's 1%" with a
+  Head), not to "the Director".
 - **Collect a retro from every hire**, the stale-PR update engineer included, as `dv:manager-mode`
   ("Collect a retro from every engineer you hire") says: every brief asks for the retro in its
   report, you read it with the report, and an engineer that finished without one gets a message

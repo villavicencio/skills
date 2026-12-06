@@ -3139,13 +3139,17 @@ i=0; while [ -e "$W" ] && [ "$i" -lt 12 ]; do sleep 5; i=$((i+1)); done
 4. **The confirmations**, every one before any branch cleanup:
    - The worktree's directory no longer exists, and a `git worktree list` that ran and printed
      its list no longer prints it.
-   - Orca no longer lists it: `orca worktree list --json` answers `ok` true, with
-     `result.truncated` false and no host under `result.hostScope.omittedHostIds`, and no row in
-     `result.worktrees` has the worktree's `path`.
+   - Orca no longer lists it: `orca worktree list --limit 100000 --json` answers `ok` true with a
+     whole list (`result.truncated` false, `result.totalCount` the number of rows in
+     `result.worktrees`, every row a `path` string, and `result.hostScope.omittedHostIds` []),
+     and no row's `path` is the worktree's. Any other answer means the check can't run.
    - The session's `claude` and wrapper processes are gone: the hold recheck (above), run with
      the two pids and the start times "Holding it" read, prints `GONE`.
    - `orca agent show "orca_session_id:<its Orca id>" --json` answers `ok` true with
-     `result.places` an empty list (`"places": []`).
+     `result.orcaSessionId` that same id and `result.places` an empty list (`"places": []`), or
+     fails with `ok` false and exactly the error code `agent_unknown` (Orca no longer knows the
+     chat), the two answers "Release a supervised Manager chat" accepts. A reply for another id, a
+     malformed reply, any other error or a timeout proves nothing, so the check can't run.
    - The transcript is still readable: the transcript test, run again with check 3's values,
      prints `RESULT: pass`.
 

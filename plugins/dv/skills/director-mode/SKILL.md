@@ -162,8 +162,8 @@ Then carry on: from a linked worktree the Director advises but does no merge, pu
   you hold an ordinary session's worktree when the checks in "End a finished worktree session" allow it,
   and clean up once its chat has ended ("Take closeout notes"), or, in a project whose `AGENTS.md`
   or `CLAUDE.md` has a `Finished Manager removal: remove now` line, you remove it with its chat
-  still in it once those checks pass, holding only one whose note has a loss that a standing yes
-  covers only once the session has ended. A session you started as a supervised
+  still in it once those checks pass, and hold none but the rare one that section names. A
+  session you started as a supervised
   Orca worker you release yourself instead, once its closeout checks pass ("Release a supervised
   Manager chat").
 
@@ -1477,8 +1477,10 @@ a no or no answer stops the command.
 **2. Create.** Start the session as a supervised Orca worker (2a) only when Orca shows, before
 anything is created, that `worker-start` can be asked for a chat: its chat is then yours to release
 once it has closed out ("Release a supervised Manager chat"), not to hold until it ends. Otherwise
-use the ordinary start (2b), which asks for a chat whose worktree you hold once it has closed out,
-until the chat ends (or report it, if Orca opens a terminal). `worker-start` starts its agent as a chat or a
+use the ordinary start (2b), which asks for a chat whose worktree takes the ordinary path once it
+has closed out: the hold until the chat ends, or, in a project with the
+`Finished Manager removal: remove now` line, the removal with its chat still in it (or report it,
+if Orca opens a terminal). `worker-start` starts its agent as a chat or a
 terminal by my setting for new agent tabs, and a terminal session can be neither released nor
 closed through your checks (VIL-1043). So run this probe first, from the main checkout; it creates
 nothing:
@@ -2140,7 +2142,8 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   the probe shows only that path, not that the session runs Director Mode) and its verdict is safe
   to delete (or a standing yes of mine covers every listed loss, as the note's `Standing yes for`
   lines quote it), it asks me no removal question, because you remove a finished worktree after
-  its session ends if your checks pass. Its reply says only that the note went to that session,
+  its session ends, or, in a project with the `Finished Manager removal: remove now` line, with
+  its chat still in it, if your checks pass. Its reply says only that the note went to that session,
   never that you will remove the worktree, and names the removal command for me to run if no
   Director removes it
   (it writes the note after its handoff archive step, and where the
@@ -2458,8 +2461,9 @@ Managers, the global rule that keeps a worktree while its session is in it (the 
 instructions let a project's own instructions do: once the same checks and "Holding it"'s
 same-turn rechecks pass, you remove the worktree with its chat still in it by this section's own
 steps ("Removing it with its chat still in it", below), and hold none, except a worktree whose
-note has a loss that a standing yes covers only once the session has ended, which you hold as
-without the line. Why: at 2026-12-06 07:06
+note has a loss covered only by a standing yes of another kind than the two that "Removing it
+with its chat still in it" names that waits on the session's end, which you hold as without the
+line. Why: at 2026-12-06 07:06
 UTC (2026-12-05 23:06 PT) I decided that Skills holds no finished Manager (Skills Director chat,
 interview answer "Remove now, standing"), and I accept the rare cost that a message arriving
 mid-removal could restart a chat that has no worktree left. You never signal or stop a session's process. Why: on 2026-11-25,
@@ -2583,7 +2587,8 @@ carries no session id or more than one, ends nothing.
      note has ended, which the line's `still to be met at removal:` part names, may wait: it
      can't hold while that session runs, so it doesn't fail this check; it is met only once that
      session has ended, and every removal waits for that (check 4 in its removal form runs
-     before each; a removal with its chat still in it runs only when no yes waits for it).
+     before each), except a removal with its chat still in it, for the two yeses whose wait
+     "Removing it with its chat still in it" counts as met under the project's line.
 
    Quoted words that are gone or changed in their source, a yes that fails Where, What or a
    condition, or a `still to be met at removal:` part that is neither `none` nor that one, fails
@@ -3102,10 +3107,21 @@ exists but can't be read turns it off, whatever the other file says.
 
 It also needs the note's losses to need nothing more at removal: the note's verdict is
 `safe to delete`, or each `Standing yes for` line that check 1's pairing names on a `COVERED`
-line has `still to be met at removal: none`. A yes whose `still to be met at removal:` part names
-the session's end covers its loss only once that session has ended (check 1), and this removal
-runs while it hasn't, so that worktree takes the hold ("Holding it"), as in a project without the
-line.
+line has `still to be met at removal: none`, or names the session's end for one of the two yeses
+below. Under the line, the session's end that those two yeses wait for counts as met, for this
+removal, by what this path already proves: the session went idle after the note (check 2, and
+its ListAgents row idle in "Holding it"), it owes nothing (check 1's `WAITING ON` and
+`REPLY NEEDED`, and check 3), and the one-session scan passes (check 4). The two yeses are my
+2026-11-21 standing yes for a finished worktree's regenerable ignored output (such as `.venv/`
+and `__pycache__/`), a stale `.claude/settings.local.json` and reflog-only superseded commits,
+and my 2026-11-28 standing yes for a locally built `.venv` (Head of Skills item 4, owner event
+e1408), each as check 1 reads it in its source. Why: my "Remove now, standing" (2026-12-06) said
+every finished Skills Manager is removed the same way, and the Director (skills-91) applied it to
+this timing for me on 2026-12-06. This changes only that timing: which
+losses a yes covers is still check 1's reading (Where, What and its other conditions), and a loss
+no yes covers, or a check that fails or can't run, still keeps the worktree. A yes of any other
+kind whose `still to be met at removal:` part names the session's end isn't met this way, so
+that worktree takes the hold ("Holding it"), as in a project without the line.
 
 When both hold, then, in that same turn, straight after "Holding it"'s rechecks pass, with
 nothing sent to the session meanwhile, run these from the main checkout, in this order:

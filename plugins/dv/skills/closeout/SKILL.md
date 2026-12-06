@@ -1806,12 +1806,14 @@ note is sent, in that turn and every later one, end the reply without this quest
 not that session has replied (the outcomes "note sent with no reply yet" and "note sent and
 replied"). The probe shows only that the session answered from the main checkout's path, not that
 it runs `dv:director-mode` (the known limit under "Deliver the note", step 4). The question is
-skipped because a Director Mode session there removes a finished worktree after this session ends
-if its checks pass (`dv:director-mode`, "Take closeout notes" and "End a finished worktree
-session"); never say that the Director removes this worktree. Say instead what Step 5's bullet
-gives: the note went to `<that session's name>`, which answered the probe from the main checkout;
-no removal question is asked; and if no Director removes the worktree after this session ends, I
-can run the command above from the main checkout (with an initialized submodule, the guarded
+skipped because a Director Mode session there removes a finished worktree after this session ends,
+or, in a project whose `AGENTS.md` or `CLAUDE.md` has a `Finished Manager removal: remove now`
+line, with this session still in it, if its checks pass (`dv:director-mode`, "Take closeout
+notes" and "End a finished worktree session"); never say that the Director removes this
+worktree. Say instead what Step 5's bullet gives: the note went to `<that session's name>`, which
+answered the probe from the main checkout; no removal question is asked; and if no Director
+removes the worktree (after this session ends, or under that line with this session still in
+it), I can run the command above from the main checkout (with an initialized submodule, the guarded
 procedure Step 5 names instead), which the reply names. When a Director ends this
 session itself, it keeps the worktree and tells me which check failed when, for example, the note
 has anything under WAITING ON or a REPLY NEEDED question (with a Head, an item not handed over:

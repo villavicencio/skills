@@ -159,8 +159,8 @@ Then carry on: from a linked worktree the Director advises but does no merge, pu
   engineers for its ticket, sends you highlights and questions, which you decide, hold for me, or
   forward to the department's Head ("Answer a worktree session's question"), opens the PR, and hands the PR to you once
   MergeWren passes. When you report the PR merged, it runs `dv:closeout` and sends you a note;
-  you ask me to close an ordinary session when the checks in "End a finished worktree session" allow it,
-  and clean up once it has ended ("Take closeout notes"). A session you started as a supervised
+  you hold an ordinary session's worktree when the checks in "End a finished worktree session" allow it,
+  and clean up once its chat has ended ("Take closeout notes"). A session you started as a supervised
   Orca worker you release yourself instead, once its closeout checks pass ("Release a supervised
   Manager chat").
 
@@ -346,7 +346,15 @@ otherwise learn of it only when its next send to the old address fails.
 - The live worktree sessions: for each linked worktree that `git worktree list` prints (every
   path after the first, which is the main checkout), each ListAgents peer whose name is that
   worktree folder's basename, then `-`, then a suffix with no `-` in it (the test under "Merge
-  and clean up"). The name proves nothing; the session's probe is what checks you.
+  and clean up"). The name proves nothing; the session's probe is what checks you. Before you
+  send, read the newest `director-state-*.md` and the main checkout's `HANDOFF.md` as steps 1
+  and 2 of "The previous Director's written state" read them, for `OWED hold` lines that neither
+  a later line nor a newer `HANDOFF.md` settles, and leave out each session whose worktree one
+  names ("Holding it", under "End a finished worktree session"): a held session gets nothing. If
+  the state logs can't be listed, the log exists but can't be read, a `HANDOFF.md` exists that
+  can't be read and isn't shown older than the log, or an unsettled `OWED hold` line names no
+  worktree path you can read, announce to no worktree session, and on the `Announced to:` line
+  name what couldn't be listed or read, and why.
 - Send each of them this one line, once, with SendMessage:
   `Director announcement, <main checkout path>: Director Mode is on in this session, the home session in the main checkout. No reply needed; send me your Director check.`
 - After the on line and any warning lines, add one line: `Announced to: <the sessions whose send
@@ -815,9 +823,9 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     travels in its own field").
   - A Head-only choice, and anything else under "What no default decides", stays pending.
 
-  If the session has ended, write his advice, with its `Approved by:` field, on the ticket as a
-  comment instead. For an item from a closeout note's `WAITING ON`, write it on the ticket as a
-  reply under the session's pickup note for it (with none, as a comment; with no ticket, put it in
+  If the session has ended or its worktree is held ("Holding it"), write his advice, with its
+  `Approved by:` field, on the ticket as a comment instead. For an item from a closeout note's
+  `WAITING ON`, write it on the ticket as a reply under the session's pickup note for it (with none, as a comment; with no ticket, put it in
   your highlight).
 - **Unanswered at the end.** When the session's other work is done, it sends you each question
   still without an answer that counts, as `Unanswered, VIL-N, Qk: …` (`dv:manager-mode`, "With a
@@ -1279,8 +1287,7 @@ asking, which he follows without turning Director Mode on.
   (`"${ORCA_CLI_COMMAND:-orca}" orchestration reply --id "<message id>" --from "orca_session_id:$ORCA_AGENT_SESSION_ID" --body-file "<file>" --json`),
   starting `Started, VIL-N, <request id>:`. Send me a highlight in this chat for every start he
   requested: `[VIL-N](<the ticket's link>): started at the Head's request <request id>: worktree <path>, chat <the chat's Orca session id, or the dispatch id for 2a>.`,
-  followed by anything step 4 says only I can act on (a chat I close myself, a terminal, a
-  `LINK: NOT LINKED` line). The Manager starts on its kickoff and waits for neither the Head nor
+  followed by anything step 4 says only I can act on (a terminal, a `LINK: NOT LINKED` line). The Manager starts on its kickoff and waits for neither the Head nor
   me. A start that fails at step 2 goes to him as a refusal naming the error, and to me as a
   highlight.
 - **Limits.** The transcript is a file in the same account as every session, so the check stops
@@ -1379,9 +1386,8 @@ where it would ask me for that start anyway, and the form only makes my answer o
   - **Started,** when step 2's start command succeeded (2a's receipt `"ok":true`, or 2b's reply
     with no error):
     `Started, VIL-N, owner approval <item>/<event id>: worktree <path>, chat <the chat's Orca session id, the dispatch id for 2a, or what 2b's reply showed instead of a chat>.`
-    When step 4 names anything only I can act on (a chat I close myself, a terminal or a session
-    that may be one, with its `receipt.detail`, the setup block's `FAIL` lines, a
-    `LINK: NOT LINKED` line), add ` Left to David: <each, as step 4 names it>.`
+    When step 4 names anything only I can act on (a terminal or a session that may be one,
+    with its `receipt.detail`, the setup block's `FAIL` lines, a `LINK: NOT LINKED` line), add ` Left to David: <each, as step 4 names it>.`
   - **Partly started,** when step 2's start failed in the end and left a worktree or a session
     behind, or when you can't tell whether it did: a failed 2a that doesn't pass the fall-back
     test above (so no 2b ran), or a failed 2b whose `git worktree list` shows a new worktree for
@@ -1463,8 +1469,9 @@ a no or no answer stops the command.
 
 **2. Create.** Start the session as a supervised Orca worker (2a) only when Orca shows, before
 anything is created, that `worker-start` can be asked for a chat: its chat is then yours to release
-once it has closed out ("Release a supervised Manager chat"), and I no longer close it. Otherwise
-use the ordinary start (2b), which asks for a chat and whose session I close (or report, if Orca opens a terminal). `worker-start` starts its agent as a chat or a
+once it has closed out ("Release a supervised Manager chat"), not to hold until it ends. Otherwise
+use the ordinary start (2b), which asks for a chat whose worktree you hold once it has closed out,
+until the chat ends (or report it, if Orca opens a terminal). `worker-start` starts its agent as a chat or a
 terminal by my setting for new agent tabs, and a terminal session can be neither released nor
 closed through your checks (VIL-1043). So run this probe first, from the main checkout; it creates
 nothing:
@@ -1489,7 +1496,7 @@ if [ -n "${ORCA_AGENT_SESSION_ID:-}" ] && printf '%s\n' "$H" | grep -qF -e '--ke
   accepts that and the chat does the task, but Orca records the chat as `external`
   (`"mode":"terminal"`, no `processIncarnation`) and never closes it: `worker-release` answers
   `retained` with `processAction` `none`, with or without `--keep-open`, and no automatic release
-  comes. So that chat still takes my close, as 2b's does (VIL-1206's live probe on hal, Orca
+  comes. So that chat can still only be held, as 2b's is (VIL-1206's live probe on hal, Orca
   1.4.277, scratch ticket VIL-1208, dispatches `ctx_b56e7bf263a8` and `ctx_fba11a16b2b1`). 2a needs
   `worker-start` to start an owned chat on request, or to take ownership of a chat Orca started.
 
@@ -1596,9 +1603,9 @@ With a pilot setting whose comment read back as the latest pilot comment, add `-
   record only when every part held. `<dispatch id>` is the receipt's `dispatchId` and
   `<ticket id>` is the ticket's id. Write each value on its own line as it is, with no quotes or
   escapes: the quoted here-document passes it to the block unchanged, `$`, quotes and backticks
-  included. If a value has a line break in it, don't run the block: the chat takes the manual
-  close and the worktree runs without its ticket link; say both in step 4, with the line break as
-  the reason.
+  included. If a value has a line break in it, don't run the block: the chat is held, not
+  released, and the worktree runs without its ticket link; say both in step 4, with the line break
+  as the reason.
 
 ```bash
 { IFS= read -r D; IFS= read -r T; } <<'VALUES'
@@ -1698,7 +1705,7 @@ PY
   releases may not be the one that started it.
   The block writes the record only once every part held, just before it prints `RESULT: setup
   complete`. Any other outcome, no `RESULT:` line included, means the chat takes the manual close
-  (I close it, as for 2b): say so in step 4 with each `FAIL` line. When its `LINK:` line reads
+  (no release: it is held as 2b's is): say so in step 4 with each `FAIL` line. When its `LINK:` line reads
   `NOT LINKED`, the worktree runs without its ticket link: say that too, in those words.
 
 **A 2a start that came up as a terminal.** When the receipt's `mode` is not `structured`, or the
@@ -1718,8 +1725,8 @@ neither released nor closed through your checks (step 2), so leave it running an
   reason `worker-show --dispatch <id> --full` gives under `startOptions.mode.detail`.
 - When it closes out, "End a finished worktree session" can't end it: VIL-1043 found such a
   session's `claude` with no `--session-id` and a login shell as its wrapper, so its closeout note
-  ends nothing ("The note's header, time and sender") and the wrapper check under "Asking me to
-  close it" can't run. "Release a supervised Manager chat" refuses it too, as it has no record. So
+  ends nothing ("The note's header, time and sender") and the wrapper check under "Holding it"
+  can't run. "Release a supervised Manager chat" refuses it too, as it has no record. So
   leave its worktree in place, and tell me which check can't run and that the session is mine to
   close. A closeout and close path for such a session is VIL-1217.
 
@@ -1999,7 +2006,7 @@ EOF
   starting with a dash; otherwise stop and tell me), and put its pilot line in the prompt. Pass
   neither flag and leave out the pilot line only on step 2's fallback, a launch on the default
   under "Before any default launch".
-- The successor is an ordinary session, as 2b's is: it takes my close.
+- The successor is an ordinary session, as 2b's is: it is held, not released.
 - The launch outcome's `kind` must be `structured` (a chat), the field 2b reads as
   `result.launch.outcome.kind`; `orca agent launch --help` names `outcome.kind` and
   `receipt.detail` but not where the reply nests them, so read them where the reply puts them.
@@ -2062,7 +2069,7 @@ comment or one reading `none`, posted a `none` comment and read it back, or laun
 because it couldn't settle the latest pilot comment. For a supervised
 start, add the dispatch and, when the setup
 block printed them, the chat's Orca session id and the workspace instance. If it printed anything
-but `RESULT: setup complete`, say so with each `FAIL` line: that chat I close myself. A
+but `RESULT: setup complete`, say so with each `FAIL` line: that chat is held as 2b's is, not released. A
 `LINK: NOT LINKED` line means the worktree runs without its ticket link. For a 2a start that came
 up as a terminal, say that the session is a terminal and takes my close, with its dispatch id and
 the `startOptions.mode.detail` reason. For a Head's request, this reply goes to him instead, and
@@ -2132,8 +2139,7 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   (it writes the note after its handoff archive step, and where the
   verdict would otherwise be safe, an archive it could not confirm or has not run makes it
   `not confirmed safe`, with no removal command in the note, which check 1 under "End a finished
-  worktree session" refuses, so you don't ask me to close that session or release it on that
-  note).
+  worktree session" refuses, so you neither hold nor release that session on that note).
 - File each item under
   "NOTICED, NOT FILED" with `dv:ticket`, under its exception (b) ("Filing without my
   confirmation"), and name the new ids in your reply to me. A session that ended with no note gets
@@ -2160,12 +2166,13 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
 - Run the cleanup the note names as soon as it arrives, without asking me. Do any part that
   doesn't touch the worktree or its branch (such as pulling the main checkout) now. While the
   worktree's session is still running, leave the worktree and its branch in place (see "Merge
-  and clean up"), and ask me to close an ordinary session under "End a finished worktree session"
+  and clean up"), and hold an ordinary session's worktree under "End a finished worktree session"
   below (a supervised one is released there instead: next bullet).
   When a check there fails or can't run, tell me, as a highlight, which check failed and why, and
-  that the session is still open in Orca for me to close. After the session has ended (closed by me, or
-  rechecked with the ListAgents test under "Merge and clean up" at each seam and whenever I say I
-  closed the session), first read the worktree's latest closeout note (below). When its Worktree
+  that the worktree stays until the session has ended. After the session has ended (for a held
+  worktree, found by its hold's recheck there and taken through "After the chat ends" first;
+  otherwise closed by me, or rechecked with the ListAgents test under "Merge and clean up" at each
+  seam and whenever I say I closed the session), first read the worktree's latest closeout note (below). When its Worktree
   line passes check 1's verdict rule under "End a finished worktree session" (it starts
   `Worktree: safe to delete,`, or `Worktree: safe once you accept losing:` with check 1's
   standing-yes pairing, run on that note, ending `RESULT: all covered`, and the yes of each
@@ -2204,9 +2211,10 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   pass`: on `RESULT: later session` there is no closeout note for the worktree (it is kept, and
   the stand-in closeout below runs for the sessions it lists), and on `RESULT: cannot run` it is
   a note you can't read (it is kept, and the stand-in closeout below still runs).
-- A session you started supervised (step 2a of "Open a worktree on request") you don't ask me to
-  close: "End a finished worktree session" releases its chat through Orca once the checks there
-  pass, and falls back to me when one fails or the release's outcome can't be confirmed. A
+- A session you started supervised (step 2a of "Open a worktree on request") you don't hold:
+  "End a finished worktree session" releases its chat through Orca once the checks there
+  pass, and falls back to me when one fails or the release's outcome can't be confirmed (a
+  refused or retained release goes on as for an ordinary session, to the hold). A
   release is Orca closing a chat its own dispatch owns, not a signal to a process. Its
   `worker_done` mail, which reaches you from Orca, is not a highlight: it is the session's last
   act, and you act on it with the idle notice.
@@ -2417,45 +2425,50 @@ transcript changed after its review.
 
 #### End a finished worktree session
 
-A session that has run `dv:closeout` stays open until something closes it, and Orca has no CLI
-command to close an ordinary chat (`orca --help`, `orca agent --help` and `orca terminal --help`
-list none, checked 2026-11-25; `orca terminal close` closes terminals, and a chat is not one). The
-one exception is a chat Orca's own dispatch owns, which "A supervised session" below covers. The global
-removal procedure keeps a worktree while another session is in it. So once the four checks below
-hold and the global procedure's own checks pass, you ask me to close that worktree's chat in
-Orca, and you remove the worktree after I say I did. You never signal or stop a session's
-process. Why: on 2026-11-25, SIGTERM to the `stdin-end-and-sigterm` wrapper did not end an open
-Orca chat; closing the chat in Orca did. If any check fails or can't run, do not ask me to close it
-and remove nothing: leave the worktree and tell me which check failed and why, naming each
-process the worktree process scan reported (`ps -ww -o pid=,ppid=,command= -p <pid>`). If I ask
+A session that has run `dv:closeout` stays open until something ends it, such as Orca's idle
+stop, and Orca has no CLI command to close an ordinary chat (`orca --help`, `orca agent --help`
+and `orca terminal --help` list none, checked 2026-11-25; `orca terminal close` closes terminals,
+and a chat is not one). The one exception is a chat Orca's own dispatch owns, which "A supervised
+session" below covers. The global removal procedure keeps a worktree while another session is in
+it. Its exception for a finished ordinary Manager (dotfiles `docs/reference/orca-worktrees.md`,
+"Removing a finished ordinary Manager's worktree") can't be used: its step 5 needs the checkout
+kept still through removal, and a message Orca accepts meanwhile kept from starting work, and
+VIL-1515's probe (hal, Orca 1.4.287, 2026-12-06) found Orca can do neither: no command holds a
+chat, and a message sent while Orca stops a chat, or after, starts it again. VIL-1518 tracks that
+live path. So once the four checks below hold and the global procedure's own checks pass, you
+hold the worktree ("Holding it", below): you keep it, ask no one to close the chat, and remove it
+once the chat has ended. You never signal or stop a session's process. Why: on 2026-11-25,
+SIGTERM to the `stdin-end-and-sigterm` wrapper did not end an open Orca chat; closing the chat in
+Orca did. If any check fails or can't run, hold nothing and remove nothing: leave the worktree and
+tell me which check failed and why, naming each process the worktree process scan reported (`ps -ww -o pid=,ppid=,command= -p <pid>`). If I ask
 you to try again after clearing it, send the session one line with `notify_when_idle: true` and
 start again from check 1 when the new notice arrives.
 
 The idle notice comes in a later turn than the note. So after your reply to the note, wait for
 the notice; don't poll ListAgents or ask the session whether it is done. When the notice
 arrives, or at once if the reply can't be sent because the session has gone, first run the
-`ps` check under "After I close it" with the `claude` pid (the one the note's `from` address
+`ps` check under "After the chat ends" with the `claude` pid (the one the note's `from` address
 names; a note with no `from` address ends nothing) in place of both pids. If it prints
-`GONE`, the session has already ended: skip the ask and this rule's checks, except that you apply
+`GONE`, the session has already ended: skip the hold and this rule's checks, except that you apply
 check 1's verdict rule to the worktree's latest closeout note and then run the closeout recheck
 (below) against that note, as "Take closeout notes" says for a session that has ended. When the
 note fails the rule, there is no note you can read, or the recheck differs or can't run, keep the
 worktree and tell me why, as "Take closeout notes" says (with no note, after "A stand-in closeout
 for a session that ended with no note"); when both pass, remove the worktree by the global
 procedure with check 4 in its removal form. If it doesn't print `GONE`, run checks 1, 3 and 4,
-then "Before asking me to close it", then "Asking me to close it".
+then "Before holding it", then "Holding it".
 
 **A supervised session** (one you started with step 2a of "Open a worktree on request", so its
-kickoff record exists) is released, not asked about. Its last act is `worker_done`, sent after it
+kickoff record exists) is released, not held. Its last act is `worker_done`, sent after it
 read your reply to the note (`dv:manager-mode`, "A supervised session"), so the idle notice
 follows it. When the notice arrives and the `ps` check above doesn't print `GONE`, run checks 1, 2
-and 3, find the session's wrapper as "Asking me to close it" says, then run "Release a supervised Manager chat" in place of check 4, "Before
-asking me to close it" and "Asking me to close it". Check 4 does not gate the release: its scan
+and 3, find the session's wrapper as "Holding it" says, then run "Release a supervised Manager chat" in place of check 4, "Before
+holding it" and "Holding it". Check 4 does not gate the release: its scan
 fails on any other chat in the worktree, which the release leaves running. What a release can end
 besides the chat is the terminals Orca closes with it, and the release block refuses while any
 terminal it could close is still open (its step 5). Check 4 and the global procedure's checks still run in their removal form,
-on their own, before anything is removed ("After I close it"). When check 1, 2 or 3 fails or can't run, release nothing and do what the rule above
-says for any session: ask nothing, remove nothing, and tell me which check failed. A decision
+on their own, before anything is removed ("After the chat ends"). When check 1, 2 or 3 fails or can't run, release nothing and do what the rule above
+says for any session: hold nothing, remove nothing, and tell me which check failed. A decision
 still with the Head fails check 1 as one waiting on me does, unless it is handed over (read
 back by the session before its `worker_done` and by you in check 1 after); otherwise such a
 session sends no `worker_done` (`dv:manager-mode`, "A supervised session"). If it later sends a new closeout note,
@@ -2465,8 +2478,8 @@ refused` or `RESULT: not released`, go on from check 4 as for an ordinary sessio
 block's reason in what you tell me. Any other outcome, no `RESULT:` line included, is a release
 whose outcome the block could not confirm: remove nothing and tell me, as its exit 5 says. A
 `worker_done` that reaches you after the block refused the session as not settled starts this
-paragraph again, unless I have already closed the chat. A session that tells you it worked again
-after its `worker_done` takes the manual path: ask me to close it, never release it.
+paragraph again, unless the chat has already ended. A session that tells you it worked again
+after its `worker_done` takes the ordinary path, never a release.
 
 **The note's header, time and sender.** The note's header is its first line, `CLOSEOUT NOTE
 from <branch> at <worktree path>, <date and time with zone>`. A note sent by SendMessage leaves
@@ -2550,7 +2563,7 @@ carries no session id or more than one, ends nothing.
    the check. `NOT safe to delete` and `not confirmed safe` fail the check. The section under its
    `WAITING ON` heading is `none`, and its `REPLY NEEDED` line reads
    `REPLY NEEDED: no`. A decision waiting on me or the Head, or a question waiting for a reply, fails the
-   check: the session may still be waiting for the answer, so do not ask me to close it, and tell me.
+   check: the session may still be waiting for the answer, so hold nothing, and tell me.
    With a Head, one exception: an item whose entry reads `Handed over: yes` (`dv:closeout`, "With
    a Head", "Handed over"), and a REPLY NEEDED line that names its Qk, don't fail the check when
    you read all three of these back now: your own acknowledgement of a copy from this session
@@ -2588,15 +2601,15 @@ carries no session id or more than one, ends nothing.
      whole scan. Its known limits: it looks only at this user's processes (`lsof` can't read
      another user's without root), so another user's, root's included, aren't seen; nor is a
      session that works in the worktree from a directory outside it with no file open there;
-     and a process that starts during or after its last run before I close the chat can be
-     caught only by the scan after I do. An Orca terminal left open in the worktree, such as the
+     and a process that starts during or after its last run before the chat ends can be
+     caught only by the scan after it has. An Orca terminal left open in the worktree, such as the
      Setup terminal that runs a repo's setup script or a default shell that 2b's plain-setup
      start left open, is another process and fails the check;
      name it by its title from `orca terminal list --worktree "path:<worktree path>" --json`.
 
    This check is what you run for the global removal procedure's "no other session still in
-   it", which names no command. Before I close the chat, the one session it allows is the one you are
-   about to ask me to close. For a removal (after I close it, and every removal under "Merge and clean
+   it", which names no command. Before the chat ends, the one session it allows is the one you are
+   about to hold. For a removal (after the chat ends, and every removal under "Merge and clean
    up") it allows none, and both parts still run: ListAgents lists neither the session that
    sent the note or handed you the PR nor any peer named for the worktree as above, and the
    scan, run with an empty `<claude pid>`, prints `RESULT: pass`.
@@ -2635,7 +2648,7 @@ check 1's reading of that yes in its source.
 
 **The worktree process scan.** Run it from the main checkout, never from a shell whose directory
 is in the worktree: that shell would count as another process. `<worktree path>` is the path the
-note's header names; `<claude pid>` is the session's `claude` process, or empty after I close it.
+note's header names; `<claude pid>` is the session's `claude` process, or empty after the chat ends.
 `lsof` prints real paths, so the scan matches the worktree path and its real path (`pwd -P`),
 ignoring case. Write each value on its own line as it is, with no quotes or escapes: the quoted
 here-document passes it to the scan unchanged, `$`, quotes and backticks included. An empty
@@ -2707,7 +2720,7 @@ of these hold:
   there, a `handoffs` or `_done` that is a symlink or not a directory, a listing that fails, a
   `cmp` error, or a proof that fails prints `HANDOFF: KEEP:` with the reason, and fails it.
 
-If the block can't run, or anything differs, keep the worktree, do not ask me to close it, and tell me. The
+If the block can't run, or anything differs, keep the worktree, hold nothing, remove nothing, and tell me. The
 recheck is only as good as closeout's inventory. The verdict line names each build-output line
 whole, as Step 1 printed it, so the word-for-word comparison covers its per-kind counts (same as
 the main checkout, only here, different, not examined), its fingerprint (a hash over its
@@ -2947,26 +2960,80 @@ record. Only
 read, a line in it that isn't a JSON record, a blank line before the last included, or no record
 dated at or after the note, so it may not be the live transcript) fails the check too, and so does output with no `RESULT:` line.
 
-**Before asking me to close it.** Run the global removal procedure's step 2 checks on this
+**Before holding it.** Run the global removal procedure's step 2 checks on this
 worktree (the Git bullet "Remove a finished Orca worktree yourself…"), all of them; its "no
 other session still in it" is check 4. They only inspect: run none of the procedure's removal
-steps yet. If one fails or can't run, do not ask me to close it, and leave the worktree.
+steps yet. If one fails or can't run, hold nothing, and leave the worktree.
 
-**Asking me to close it.** Find the session's wrapper before you ask, for the check afterwards:
+**Holding it.** Find the session's wrapper first, for the rechecks:
 it is the parent of its `claude` process (`ps -o ppid= -p <claude pid>`). Its command line
 (`ps -ww -o command= -p <wrapper pid>`) must start with `orca-provider-exec`, name the `session`
 subcommand, then `--` and `claude`, and carry the same `--session-id=<id>` or `--resume=<id>`
-value as the `claude` process. If the parent doesn't match that, the check can't run: do not ask
-me to close it, and leave the worktree. A second `orca-provider-exec` process with the same value
+value as the `claude` process. If the parent doesn't match that, the check can't run: hold
+nothing, and leave the worktree. A second `orca-provider-exec` process with the same value
 runs as a child of the `claude` process; it ends with the session, and the checks below cover
 it. Then, in the same turn, confirm the session's ListAgents row says it is idle and run checks 3
-and 4 again. If either fails, do not ask me to close it. Otherwise, as one highlight line, ask
-me to close that worktree's chat in Orca, naming the worktree folder (for example `Close the
-chat for <worktree folder> in Orca; its checks passed.`). Then wait until I say I closed it.
-Don't poll, and send nothing to any process.
+and 4 again. If either fails, hold nothing. Otherwise read each pid's start time
+(`LC_ALL=C TZ=UTC0 ps -o lstart= -p <pid>`, in that fixed locale and zone so a later recheck
+compares like with like; one that prints nothing, fails, or isn't the five fields `lstart`
+prints, weekday, month, day, time and year as in `Sat Dec  5 22:00:58 2026`, means the check
+can't run: hold nothing) and record the hold as one line in your state log ("The previous
+Director's written state"), which a restarted Director copies forward and acts on before its
+sweep:
+`OWED hold <worktree path>: session <session id>, wrapper <wrapper pid> started <its start time>, claude <claude pid> started <its start time>, note <the note's saved copy>; failing check: step 5 of the global "Removing a finished ordinary Manager's worktree" (VIL-1515's probe, Orca 1.4.287); live path VIL-1518`.
+Ask no one to close the chat, send me no highlight for the hold (only a refused or retained
+release's reason, when one brought a supervised session here, still goes to me once), and send
+the session nothing while the hold stands, by any route (SendMessage, `orca agent send`, Orca
+mail): a message to a chat Orca has stopped starts it again. If the session writes to you, it is
+working again: settle the hold (working again) and handle the message as for any live session;
+its next closeout note starts this section again.
 
-**After I close it.** The session has ended when this prints `GONE` (it prints `CANNOT RUN` if
-`ps` fails):
+While any hold is unsettled, recheck every one at the start of each of your turns (a hold whose
+session sent this turn's message is working again instead, as above), and also at each seam ("At
+each seam and each closeout"), the start of the session included, and whenever I say I closed
+its chat. A worktree whose directory no longer exists and that a `git worktree list` which ran
+and printed its list no longer prints was removed by another path. A list that fails or prints
+nothing, or only one of those two signs, counts as `CANNOT RUN`. Otherwise run the hold recheck
+(below) once for it, with its line's pids and start times. While it prints `STILL RUNNING`, keep
+the hold quietly: no ask, no highlight, nothing sent (a restart's first report still lists the
+line as owed). Once it prints `GONE`, go on with "After the chat ends". Nothing wakes you when
+Orca stops the chat, so a chat that stops while you are idle waits for your next turn, and the
+worktree stays until then. Settle the hold, with a later line naming the worktree and the
+outcome, when the worktree is removed (by this path or another) or the session is working again.
+When the hold recheck or its `git worktree list` step gives `CANNOT RUN`, or a check after
+`GONE` keeps the worktree, keep the hold, and the first time each does, tell me which and add a
+later line naming it; each later recheck runs again from the hold recheck.
+
+**The hold recheck.** Run it from the main checkout. A pid counts as running only when `ps` lists
+it with the start time the hold line recorded, so a pid reused by another process counts as gone.
+A recorded start time, or one `ps` lists for either pid, that is empty or isn't `lstart`'s five
+fields gives `CANNOT RUN`, never `GONE`. Write each value on its own line as it is, a start time with its spaces as `ps` printed them; if
+a value has a line break in it, don't run the block: the result is `CANNOT RUN`.
+
+```bash
+{ IFS= read -r WP; IFS= read -r WS; IFS= read -r CP; IFS= read -r CS; } <<'VALUES'
+<wrapper pid>
+<wrapper start time>
+<claude pid>
+<claude start time>
+VALUES
+P=$(LC_ALL=C TZ=UTC0 ps -axo pid=,lstart=) && [ -n "$P" ] || { echo "CANNOT RUN (ps failed)"; exit 1; }
+printf '%s\n' "$P" | WP="$WP" WS="$WS" CP="$CP" CS="$CS" awk '
+  function norm(s) { gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return s }
+  function shape(s,  f) { return split(s, f, " ") == 5 && f[1] ~ /^[A-Z][a-z][a-z]$/ && f[2] ~ /^[A-Z][a-z][a-z]$/ && f[3] ~ /^[0-9][0-9]?$/ && f[4] ~ /^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]$/ && f[5] ~ /^[0-9][0-9][0-9][0-9]$/ }
+  BEGIN { wp = ENVIRON["WP"]; ws = ENVIRON["WS"]; cp = ENVIRON["CP"]; cs = ENVIRON["CS"] }
+  { p = $(1); $(1) = ""; now[p] = norm($(0)) }
+  END {
+    if (wp !~ /^[1-9][0-9]*$/ || cp !~ /^[1-9][0-9]*$/ || !shape(norm(ws)) || !shape(norm(cs))) { print "CANNOT RUN (a recorded pid or start time is missing or malformed)"; exit 1 }
+    if (((wp in now) && !shape(now[wp])) || ((cp in now) && !shape(now[cp]))) { print "CANNOT RUN (ps listed a pid with no readable start time)"; exit 1 }
+    if (((wp in now) && now[wp] == norm(ws)) || ((cp in now) && now[cp] == norm(cs))) print "STILL RUNNING"; else print "GONE" }'
+```
+
+It prints `STILL RUNNING`, `GONE`, or `CANNOT RUN` with its reason; anything else, or no output,
+counts as `CANNOT RUN`.
+
+**After the chat ends.** The session has ended when this prints `GONE` (it prints `CANNOT RUN` if
+`ps` fails; for a hold, the hold recheck's `GONE` stands for it):
 
 ```bash
 P=$(ps -axo pid=) && [ -n "$P" ] && printf '%s\n' "$P" | awk -v a="<wrapper pid>" -v b="<claude pid>" '$(1) == a || $(1) == b { f = 1 } END { print (f ? "STILL RUNNING" : "GONE") }' || echo "CANNOT RUN"
@@ -2975,10 +3042,12 @@ P=$(ps -axo pid=) && [ -n "$P" ] && printf '%s\n' "$P" | awk -v a="<wrapper pid>
 and check 4 then passes in its removal form (no session allowed: ListAgents lists neither
 the session nor any other peer named for the worktree, and no process of this user has its
 directory or an open file in the worktree). A process the session started that outlives it,
-such as a background job, shows up there. If the check prints `STILL RUNNING`, run it once more
-in a later turn (my "closed" can arrive before Orca finishes ending the process). If anything but
-`GONE` and a pass still shows, remove nothing and tell me what is still running. Before removing, run check 3 again
-(the closeout recheck and the transcript test), since I may have taken a while to reply; if it
+such as a background job, shows up there. If the check prints `STILL RUNNING` after a release or
+my word that the chat closed, run it once more in a later turn (either can arrive before Orca
+finishes ending the process). If anything but
+`GONE` and a pass still shows, remove nothing and tell me what is still running (for a hold, the
+first time only, as "Holding it" says). Before removing, run check 3 again
+(the closeout recheck and the transcript test), since time has passed since checks 1 to 3; if it
 fails, remove nothing and tell me. The global procedure's own step 2 checks run again at removal. Otherwise remove the worktree and its branch as
 "Take closeout notes" says for a session that has ended, reading the worktree's latest closeout
 note again (the session may have saved a newer copy than the one checks 1 to 3 read), and report
@@ -3087,7 +3156,7 @@ def main():
         except Exception: r = None
         if not isinstance(r, dict): bad.append("unreadable record " + f); continue
         if str(r.get("path") or "").rstrip("/") == W: recs.append((f, r))
-    if not recs: stop(3, "refused: no supervised record for this worktree; it is an ordinary chat, so ask David to close it")
+    if not recs: stop(3, "refused: no supervised record for this worktree; it is an ordinary chat, so it takes the ordinary path")
     wt, err, _ = orca_json(["worktree", "show", "--worktree", "path:" + W])
     if err: stop(3, "refused: orca worktree show failed: " + err)
     live = wt["result"].get("worktree")
@@ -3223,7 +3292,7 @@ def main():
     res = rl.get("result") if isinstance(rl, dict) and isinstance(rl.get("result"), dict) else {}
     st = res.get("state")
     print("worker-release:", json.dumps(res or (rl or {}).get("error") or err)[:400])
-    if not err and st == "retained": stop(4, "not released (retained): Orca kept the chat open; ask David to close it")
+    if not err and st == "retained": stop(4, "not released (retained): Orca kept the chat open; it takes the ordinary path")
     if err or st not in ("released", "already_released"):
         stop(5, "release attempted, outcome unknown (%s): the chat may or may not be closed; remove nothing and tell David" % (st or err))
     phase = "released"
@@ -3325,7 +3394,7 @@ It releases nothing unless all of these hold, checked in this order:
    refuses until that terminal is closed. And on hal on 2026-11-26 a terminal in
    `/Users/david/Projects/axiom`, held by Orca's older pty daemon (`ptyId` `serve-…`, no
    `lastOutputAt`, no process in `orca diagnostics memory`), can't be dated, so every release
-   there refuses while it is open: those chats take my close. A terminal the session makes in the
+   there refuses while it is open: those chats take the ordinary path. A terminal the session makes in the
    seconds between this check and the release isn't seen; by then it has settled.
 
 Then it runs `orca orchestration worker-release --dispatch <dispatch>` once. Only Orca's answer
@@ -3340,21 +3409,21 @@ identity key and path are unchanged; and the worktree's directory still exists w
 was. It compares no file in the worktree. Only then does it move the record to `orca-supervised/_released/`, never over a file
 already there, and print `RESULT: released`.
 
-- **`RESULT: released`:** go on with "After I close it" as if I had closed the chat (the `GONE`
+- **`RESULT: released`:** go on with "After the chat ends" (the `GONE`
   check with the wrapper and `claude` pids, check 4 in its removal form, check 3 again, then the
   removal), and report it as a highlight: `Released the chat for <worktree folder> (dispatch
   <id>); removing the worktree next.`
 - **`RESULT: refused: …` (exit 3):** nothing was released: `worker-release` never ran. Go on from
   check 4 as for an ordinary session, and give the reason when you tell me.
 - **`RESULT: not released (retained)` (exit 4):** Orca answered that it kept the chat open. Go on
-  from check 4 as for an ordinary session, giving that state when you ask me to close it.
+  from check 4 as for an ordinary session, and give that state when you tell me.
 - **`RESULT: release attempted, outcome unknown …` or `RESULT: released, but …` (exit 5), or no
   `RESULT:` line at all:** the release ran, or may have, and the block could not confirm what it
   closed and what stayed: Orca's answer was neither a release nor `retained`, or a check after it
   failed or could not run, or the record could not be archived without overwriting a file.
   Remove nothing, and don't run `worker-release` again, not even with a `--retry-request` id.
   Tell me the worktree folder, what the block printed and each `FAIL` line, and wait for my
-  word: go on with "After I close it", whose checks still gate any removal, only once I say the
+  word: go on with "After the chat ends", whose checks still gate any removal, only once I say the
   chat is closed.
 
 Never run `worker-release` outside this block or for a dispatch with no record here, and never end
@@ -3574,9 +3643,9 @@ session never does.
   in its removal form: ListAgents lists no live session for the worktree (the test above), and
   the worktree process scan with an empty `<claude pid>` finds no process of this user with its
   directory or an open file in the worktree. Another user's processes are not seen.
-- Leave a worktree and its branch in place until its session has ended, by itself, closed by
-  me (including when you asked under "End a finished worktree session") or released by you
-  ("Release a supervised Manager chat"); the global procedure's own checks, including
+- Leave a worktree and its branch in place until its session has ended, by itself (Orca's idle
+  stop included, while you hold it under "End a finished worktree session"), closed by me, or
+  released by you ("Release a supervised Manager chat"); the global procedure's own checks, including
   that no other session is still in it, decide removal, and a `dv:closeout` note is context, not
   permission to delete, though once its session has ended, that worktree's latest closeout note,
   or the lack of one, can keep it ("Take closeout notes", and "No session is live" after the

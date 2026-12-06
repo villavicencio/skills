@@ -346,9 +346,12 @@ otherwise learn of it only when its next send to the old address fails.
 - The live worktree sessions: for each linked worktree that `git worktree list` prints (every
   path after the first, which is the main checkout), each ListAgents peer whose name is that
   worktree folder's basename, then `-`, then a suffix with no `-` in it (the test under "Merge
-  and clean up"). The name proves nothing; the session's probe is what checks you. Leave out a
-  session whose worktree an unsettled `OWED hold` line in the newest state log names ("Holding
-  it", under "End a finished worktree session"): a held session gets nothing.
+  and clean up"). The name proves nothing; the session's probe is what checks you. Before you
+  send, read the newest `director-state-*.md` (step 1 of "The previous Director's written
+  state") to its end for `OWED hold` lines that no later line settles, and leave out each session
+  whose worktree one names ("Holding it", under "End a finished worktree session"): a held
+  session gets nothing. If that log exists but can't be read, announce to no worktree session,
+  and say so on the `Announced to:` line.
 - Send each of them this one line, once, with SendMessage:
   `Director announcement, <main checkout path>: Director Mode is on in this session, the home session in the main checkout. No reply needed; send me your Director check.`
 - After the on line and any warning lines, add one line: `Announced to: <the sessions whose send
@@ -818,8 +821,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   - A Head-only choice, and anything else under "What no default decides", stays pending.
 
   If the session has ended or its worktree is held ("Holding it"), write his advice, with its
-  `Approved by:` field, on the ticket as a comment instead. For an item from a closeout note's `WAITING ON`, write it on the ticket as a
-  reply under the session's pickup note for it (with none, as a comment; with no ticket, put it in
+  `Approved by:` field, on the ticket as a comment instead. For an item from a closeout note's
+  `WAITING ON`, write it on the ticket as a reply under the session's pickup note for it (with none, as a comment; with no ticket, put it in
   your highlight).
 - **Unanswered at the end.** When the session's other work is done, it sends you each question
   still without an answer that counts, as `Unanswered, VIL-N, Qk: …` (`dv:manager-mode`, "With a
@@ -1597,9 +1600,9 @@ With a pilot setting whose comment read back as the latest pilot comment, add `-
   record only when every part held. `<dispatch id>` is the receipt's `dispatchId` and
   `<ticket id>` is the ticket's id. Write each value on its own line as it is, with no quotes or
   escapes: the quoted here-document passes it to the block unchanged, `$`, quotes and backticks
-  included. If a value has a line break in it, don't run the block: the chat takes the manual
-  close and the worktree runs without its ticket link; say both in step 4, with the line break as
-  the reason.
+  included. If a value has a line break in it, don't run the block: the chat is held, not
+  released, and the worktree runs without its ticket link; say both in step 4, with the line break
+  as the reason.
 
 ```bash
 { IFS= read -r D; IFS= read -r T; } <<'VALUES'
@@ -2981,10 +2984,14 @@ its next closeout note starts this section again.
 Recheck each hold at each seam ("At each seam and each closeout"), the start of the session
 included, and whenever I say I closed its chat: a worktree `git worktree list` no longer prints
 was removed by another path; otherwise run the `ps` check under "After the chat ends" with the
-line's two pids. Until it prints `GONE`, keep the hold quietly: no ask, no highlight, nothing sent (a restart's first report still
-lists the line as owed). Once it prints `GONE`, go on with "After the chat ends". Settle the hold
-with a later line naming the worktree and the outcome: removed, already removed by another path,
-or the check that kept it, which you tell me.
+line's two pids. While it prints `STILL RUNNING`, keep the hold quietly: no ask, no highlight,
+nothing sent (a restart's first report still lists the line as owed). Once it prints `GONE`, go
+on with "After the chat ends". Nothing wakes you when Orca stops the chat, so a chat that stops
+between seams waits for the next one, and the worktree stays until then. Settle the hold, with a
+later line naming the worktree and the outcome, when the worktree is removed (by this path or
+another) or the session is working again. When the `ps` check prints `CANNOT RUN`, or a check
+after `GONE` keeps the worktree, keep the hold, and the first time each does, tell me which and
+add a later line naming it; each later recheck runs again from the `ps` check.
 
 **After the chat ends.** The session has ended when this prints `GONE` (it prints `CANNOT RUN` if
 `ps` fails):
@@ -3109,7 +3116,7 @@ def main():
         except Exception: r = None
         if not isinstance(r, dict): bad.append("unreadable record " + f); continue
         if str(r.get("path") or "").rstrip("/") == W: recs.append((f, r))
-    if not recs: stop(3, "refused: no supervised record for this worktree; it is an ordinary chat, so ask David to close it")
+    if not recs: stop(3, "refused: no supervised record for this worktree; it is an ordinary chat, so it takes the ordinary path")
     wt, err, _ = orca_json(["worktree", "show", "--worktree", "path:" + W])
     if err: stop(3, "refused: orca worktree show failed: " + err)
     live = wt["result"].get("worktree")
@@ -3245,7 +3252,7 @@ def main():
     res = rl.get("result") if isinstance(rl, dict) and isinstance(rl.get("result"), dict) else {}
     st = res.get("state")
     print("worker-release:", json.dumps(res or (rl or {}).get("error") or err)[:400])
-    if not err and st == "retained": stop(4, "not released (retained): Orca kept the chat open; ask David to close it")
+    if not err and st == "retained": stop(4, "not released (retained): Orca kept the chat open; it takes the ordinary path")
     if err or st not in ("released", "already_released"):
         stop(5, "release attempted, outcome unknown (%s): the chat may or may not be closed; remove nothing and tell David" % (st or err))
     phase = "released"

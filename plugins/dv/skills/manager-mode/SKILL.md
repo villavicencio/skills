@@ -167,8 +167,8 @@ This is the path for every Claude or Codex hire:
    startup check's bound. A dialog on the worker's screen (the receipt's
    `screen`, `verify`'s `tail`, `worker-show`'s `lastError`) is mine to answer, never yours or an
    engineer's: type nothing into it, no `orca terminal send`. It makes the Orca path unavailable
-   for this hire: `worker-stop`, then that `release --reservation`, then release the worker as
-   "When an Orca worker's unit ends" says, and step 4; name the dialog in your report to me. Orca sends worker mail (`worker_done`, start
+   for this hire: `worker-stop` (as "When an Orca worker's unit ends" says), then that
+   `release --reservation`, and step 4; name the dialog in your report to me. Orca sends worker mail (`worker_done`, start
    escalations) to the session that owns its connection, not always to whoever launched, so the
    launcher reads state with `worker-show` and `worker-read` instead of waiting for mail.
 3. **On `decide`**, launch nothing. Write its `reasons` and `options` in your written state and
@@ -267,10 +267,10 @@ only to an engineer that passed it:
    matches. The evidence holds for that engineer only; another process or session takes its own
    check.
 6. **On a mismatch, or no verified evidence**, hold the production brief. Stop the engineer (an
-   Orca worker with `orca orchestration worker-stop --dispatch <id>`, then, if it has a
-   reservation, `orcacompass release --dispatch <id> --outcome cancelled`, then release it as
-   "When an Orca worker's unit ends" says; a native one still running with the harness's own
-   stop) and record what differed. The evidence applies to this job class (the same needs,
+   Orca worker with `orca orchestration worker-stop --dispatch <id>`, as "When an Orca worker's
+   unit ends" says, then, if it has a reservation,
+   `orcacompass release --dispatch <id> --outcome cancelled`; a native one still running with
+   the harness's own stop) and record what differed. The evidence applies to this job class (the same needs,
    demand or exact effort, and launch path): hire again without that route for this job class
    only (on OrcaCompass `--exclude-agent <id>` or another option's `use` flag; natively the
    authorized arguments if the launch got them wrong, else another model), and write the reason and that scope in your written state. Never turn it into a ban
@@ -309,13 +309,12 @@ only to an engineer that passed it:
   its output and report are read with `orca orchestration worker-read --dispatch <id>`.
 - **When an Orca worker's unit ends** (its final report checked) or you stop it, end its
   reservation, if it has one, with `orcacompass release --dispatch <id>` (`--outcome cancelled`
-  for one you stopped after it worked). `worker-release` also closes every terminal bound to
-  the worker, ending whatever runs in them, so run
-  `orca orchestration worker-release --dispatch <id>` only when `worker-show` shows it settled
-  (or a `worker-stop` you ran reported it stopped, not `stop_unknown`), its report (if any) says
-  it left no shell or terminal running, and check 5 of `dv:director-mode`'s "Release a
-  supervised Manager chat" (no terminal the release could also close is open) passes for this
-  dispatch. If any of these fails or can't be checked, leave the worker open and name it in your
+  for one you stopped after it worked). Release the worker itself, to clear `--keep-open`, with
+  `orca orchestration worker-release --dispatch <id>` only on a dispatch you recorded starting,
+  once `worker-show` shows it settled (`succeeded` or `failed`) and its final report is captured
+  with `worker-read`. A worker you stopped needs no release: `worker-stop` closes its agent
+  terminal itself; check that its result is not `stop_unknown`. On `release_unknown` or
+  `stop_unknown`, leave the worker, touch nothing else (no terminal close), and name it in your
   report to me.
 - **Record each hire** in the written state of who is doing what: its needs, demand or exact
   effort, route, reservation and dispatch ids, and its startup evidence, so I can see what was

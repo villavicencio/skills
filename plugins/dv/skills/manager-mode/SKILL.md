@@ -134,44 +134,35 @@ to `max`; `max` comes only as an owner's exact effort.
 
 **Owner constraints.** An agent, model or effort that I named for this hire, or that a dv skill
 or this project's instructions set for this kind of hire, is kept as given, and the brief cites
-its source, on every path. On a route call an agent replaces `--agent claude --agent codex` with
+its source, on every path. On a route call an agent replaces your own harness's `--agent` with
 `--agent <id>`, a model goes as `--use <agent>/<model>`, and an effort as `--effort <level>` in
 place of `--demand`; a native hire uses that agent's tool and that model, or holds if it can't.
 An owner's exact effort is never raised or lowered: when no route
 can apply it, the hire waits until that owner chooses another effort explicitly.
 
-### Launching through OrcaCompass and an Orca worker
+### Routing through OrcaCompass
 
-This is the path for every Claude or Codex hire:
+This is the path for every Claude or Codex hire. OrcaCompass chooses the model and effort and
+reserves the quota; you launch the engineer on the native path ("Native hires"):
 
 1. **Route**, one call per engineer:
-   `orcacompass route --need coding=<l>,agentic=<l>,reasoning=<l> --demand <d> --agent claude --agent codex --tier-reason "<one line>" --json`,
-   with any owner constraint applied as above. Read `status`, `reasons`, `warnings` and `effort`; exit 0
+   `orcacompass route --need coding=<l>,agentic=<l>,reasoning=<l> --demand <d> --agent <your harness> --tier-reason "<one line>" --json`,
+   where `<your harness>` is `claude` under Claude Code and `codex` under Codex, since the
+   native launch starts only your own harness's models; apply any owner constraint as above.
+   Read `status`, `reasons`, `warnings` and `effort`; exit 0
    alone does not mean a route exists. Put `downgraded`, `coverageNote` and a caution warning in
    the brief, as the `orcacompass` skill says ("Handle the result").
-2. **On `ok`**, record the host's terminal list ("When an Orca worker's unit ends"), then start
-   the engineer at once with the startup check below as its spec, never the production brief:
-   `orca orchestration worker-start --environment local --worktree current --keep-open --spec-file <a file outside the repo> --json`,
-   followed by each element of `launchArgs` as its own argument. Write down `reservation.id` and
-   the receipt's `dispatchId`, then run
-   `orcacompass verify --dispatch <dispatchId> --reservation <reservation.id> --json` and follow
-   its verdict as the `orcacompass` skill says ("Route, then launch", step 5); the startup check
-   runs on a worker it calls `started` or `reported`. The startup check's `worker_done` does not
-   end the reservation: release it when the unit ends ("Rules that go with hiring"). If you decide not
-   to launch, or `worker-start` fails, give the reservation back with
-   `orcacompass release --reservation <reservation.id> --outcome failed-before-launch`. A failed
-   `worker-start` is not rerun: write its `failedStage` and the recovery steps the CLI printed in
-   your written state. A start can also stall with exit 0: a `blockedReason`, a warning such as
-   `agent_not_ready` or `turn_start_unobserved`, a state such as `outcome_unknown` or
-   `start_unknown`, or `verify` `unknown`. With no dialog, keep reading `worker-show` until the
-   startup check's bound. A dialog on the worker's screen (the receipt's
-   `screen`, `verify`'s `tail`, `worker-show`'s `lastError`) is mine to answer, never yours or an
-   engineer's: type nothing into it, no `orca terminal send`. It makes the Orca path unavailable
-   for this hire: `worker-stop` (as "When an Orca worker's unit ends" says), then, unless it
-   returned `stop_unknown`, `orcacompass release --reservation <id> --outcome failed-before-launch`,
-   and step 4; name the dialog in your report to me. Orca sends worker mail (`worker_done`, start
-   escalations) to the session that owns its connection, not always to whoever launched, so the
-   launcher reads state with `worker-show` and `worker-read` instead of waiting for mail.
+2. **On `ok`**, write down `reservation.id` and the route's `route` and `effort`, then launch
+   the engineer at once on the native path with the route's model and effort and the startup
+   check below as its first task, never the production brief. No Orca dispatch attaches to
+   this reservation, so `orcacompass verify` does not apply; OrcaCompass treats a reservation
+   nobody confirms within `reservations.pendingMinutes` (default 10) as abandoned and still
+   counts it until a fresh usage snapshot covers it. End it yourself, by its id:
+   `orcacompass release --reservation <reservation.id>` when the unit ends (its final report
+   checked); add `--outcome cancelled` for an engineer you stopped after it started, and
+   `--outcome failed-before-launch` only when no engineer started on it (you decided not to
+   launch, or the launch failed). `failed-before-launch` stops counting the quota at once, so
+   it never goes on a reservation whose engineer started, even one you stopped.
 3. **On `decide`**, launch nothing. Write its `reasons` and `options` in your written state and
    send it as a question ("Questions go to the Director first"), with your recommendation. Offer
    only the entries it returned: WAIT when `options.wait` is set, each `options.use` entry, each
@@ -183,16 +174,20 @@ This is the path for every Claude or Codex hire:
    effort the `reasons` name, or routing without `--effort`, which you route again for before
    offering any route it gives.
 4. **When this path is unavailable** (`orcacompass` is missing, returns `none`, or exits 1 or 2
-   for a reason other than a mistake in your call, which you fix and route again; or no Orca
-   worker can start on the route), give back any reservation you hold and hire on the native
-   path below, when its startup check can verify the authorized settings; otherwise hold the
-   hire. Write why in your written state and in the brief.
+   for a reason other than a mistake in your call, which you fix and route again), hire on the
+   native path below by its own model rule, when its startup check can verify the authorized
+   settings; otherwise hold the hire. Write why in your written state and in the brief.
 
 ### Native hires
 
-- **Claude Code:** the Agent tool with `model` and `effort`. Unless an owner set it, the model follows the needs: every
+On an `ok` route, the engineer gets the route's model and effort. The model rules below choose
+the model only when OrcaCompass is unavailable (step 4 above).
+
+- **Claude Code:** the Agent tool with `model` and `effort`. On a route, `model` is the Agent
+  tool's value for the route model's family (`sonnet` for `claude-sonnet-5-5`), and the startup
+  check shows whether it reached the route's model. Without a route, unless an owner set it, the model follows the needs: every
   axis `low` or below, `haiku`; every axis `mid` or below, `sonnet`; any axis `high` or `top`,
-  `opus`. The effort is the demand's in the `balanced` map above, or the owner's exact effort.
+  `opus`. The effort is the route's, or without one the demand's in the `balanced` map above, or the owner's exact effort.
 - **On either native path, an effort the model lacks is never replaced by a lower one.** For a
   demand, take the next higher level the model offers and say so in the brief, or, with none,
   a stronger model that has it, or, with none, send it as a question as for `decide`. An owner's
@@ -201,80 +196,71 @@ This is the path for every Claude or Codex hire:
   Codex's fast, affordable model, the Sonnet role its balanced coding model, the Opus role its
   most capable model.
   - **The model list.** Before the first native hire, list the models with `codex debug models | jq -r '.models[] | select(.visibility=="list") | [.slug, .description, ([.supported_reasoning_levels[].effort] | join(","))] | @tsv'`. If the command fails or prints no models, report that the model list could not be read and hire no one natively until it can. The raw catalog is huge (about 165,000 tokens), so never read it unfiltered. For the Haiku and Sonnet roles, pick the slug whose `description` fits the role best. For the Opus role, take the first line of that output: Codex lists its default model first. Do not match the Opus role by description, because a description says what a model is good at, not how it ranks: in a live run the newest model read "efficient" and a match picked a previous-generation model. Name the slug and a one-line reason in each brief. Keep no table of slugs here: the list changes with each Codex release, so read it fresh.
-  - **Effort.** `reasoning_effort` takes the demand's effort, or the owner's exact effort. A model offers the levels in its `supported_reasoning_levels`; one it lacks takes the rule above.
+  - **Effort.** `reasoning_effort` takes the route's effort, or without a route the demand's effort, or the owner's exact effort. A model offers the levels in its `supported_reasoning_levels`; one it lacks takes the rule above.
   - **Names.** Wherever this skill says the Agent tool, `model` or `effort`, read `spawn_agent`, `model` or `reasoning_effort`, and `ListAgents` as `list_agents`, which lists only this session's agents. Other sessions are in the interactive `codex agents` browser, which you cannot drive. So the ticket check's lookup of running agents and sessions covers only this session's agents under Codex: say so, and by its own rule the verdict cannot be `ready`; it is `ready with caveats` or `blocked`. The brief's "Needs, effort and route" line carries the slug and the `reasoning_effort`.
   - **Every native Codex hire passes `model` and `reasoning_effort` with `fork_turns` set to `"none"` or a count.** A full-history fork (`fork_turns` omitted or `"all"`) inherits the parent's model and effort and ignores both settings, so it would run on yours.
 
 ### OpenCode hires
 
-Only when I name OpenCode for a hire. Its model choice is a role mapping of its own, kept apart
+Only when I name OpenCode for a hire, and not yet: there is no OpenCode launch whose startup
+evidence is tied to that engineer until VIL-1528 adds one, so an OpenCode hire holds; say so to
+me and offer a Claude or Codex route. Its model choice is a role mapping of its own, kept apart
 from OrcaCompass's quota routing:
 
 - **Default and alternate.** On the host, account and project the engineer will run in, list
   the live catalog with `opencode models`. From it, pick a default and an alternate whose models
   meet the hire's needs (`orcacompass ranking` shows each model's profile), when both are
   eligible. A model or variant on that list is not yet proof that it can be reached or set.
-- **Effort.** Orca refuses `--effort` for OpenCode before launching (exit 1, `invalid_argument`,
-  "does not support effort"; nothing to clean up). OpenCode takes effort as a model variant,
-  `--model 'provider/model#variant'`, and each model has its own; no command lists them, so a
-  variant is proven only by a launch whose session export shows it (startup check, step 2); an
-  export without it proves nothing. When
-  the launch path cannot set or prove the required effort, that model is unavailable for the
-  hire: write why, and send the compatible alternatives (the alternate, or a Claude or Codex
-  route) as a question, or hold the hire.
-- **Launch** with `orca orchestration worker-start --environment local --worktree current --keep-open --agent opencode --model <provider/model, with its variant if one is used> --spec-file <the startup check's file> --json`
-  (an existing worktree, as Orca requires for an OpenCode model), with no OrcaCompass route or
-  reservation, after recording the terminal list as for any worker.
+- **Effort.** OpenCode takes effort as a model variant (`provider/model#variant`), and each
+  model has its own; no command lists them, so a variant is proven only by launch evidence
+  that shows it.
 - **Use OpenCode as installed.** Change no host configuration: no `opencode auth`, `plugin`,
   `mcp` or config change, and no upgrade.
 
 ### The startup check
 
-Every engineer you hire, on any path, starts with this check, and the production brief goes
-only to an engineer that passed it:
+Every engineer you hire starts with this check, and the production brief goes only to an
+engineer that passed it:
 
 1. **The first task is the check only:** `Startup check: change nothing and read nothing in the
-   repository. Reply in one line with your harness, model and effort, then finish.` On an Orca
-   worker, finishing is `worker_done`; `--keep-open` keeps it open for the brief.
+   repository. Reply in one line with your harness, model and effort, then finish.`
 2. **Collect runtime evidence** of what runs, independent of what was requested: the
-   provider's own record of the engineer's turns, and, when you can identify the process
-   (`worker-show` names none), its live arguments (`ps -o args= -p <pid>`). The record is, for
-   Claude Code, the transcript's assistant entries (`message.model` and `effort`; a native
-   engineer's is `~/.claude/projects/<project folder>/<top-level session id>/subagents/agent-<its agent id>.jsonl`,
-   the top-level chat's id even when a sub-agent hired it); for Codex, the rollout under
-   `~/.codex/sessions/` (`session_meta`'s `model_provider`, `turn_context`'s `model` and
-   `effort`); for OpenCode, `opencode session export <id>` (`info.model`, with `variant`), the
-   session found with `opencode session list` in the worktree by title and start time. The
-   route output, the `worker-start` receipt, `launchArgs`, `verify`'s verdict, a sidecar
+   provider's own record of that engineer's turns, found by the id its launch returned. For
+   Claude Code it is the transcript
+   `~/.claude/projects/<project folder>/<top-level session id>/subagents/agent-<the agent id the Agent tool returned>.jsonl`
+   (the top-level chat's id even when a sub-agent hired it), its assistant entries'
+   `message.model` and `effort`. For Codex it is the rollout under `~/.codex/sessions/` whose
+   `session_meta` names your own thread as `parent_thread_id` and, as
+   `source.subagent.thread_spawn.agent_path`, the `task_name` that `spawn_agent` returned
+   (`session_meta`'s `model_provider`, `turn_context`'s `model` and `effort`). Exactly one
+   rollout must match both; when you cannot read your own thread id, or none or more than one
+   matches, there is no verified evidence. The route output, `launchArgs`, a sidecar
    `.meta.json` and the engineer's own reply show what was asked or claimed, so they are not
    runtime evidence (in the live checks every engineer misreported its effort or could not
    state it).
 3. **Record** in your written state: the route reason (the `--tier-reason` and the route's
-   `reasons`, or why the native path), the requested and the actual harness, provider, model and
+   `reasons`, or why OrcaCompass was unavailable), the requested and the actual harness, provider, model and
    effort, whether the effort is set by flag, model variant or provider default (a route's
    `effort.applied`: `flag`, `model-id` or `provider-default`), and where the evidence is (file
    and line, or command and output).
 4. **Bound it.** The evidence must be in hand within 10 minutes of the start, with a background
    timer as "Wait up to 10 minutes" under "Questions go to the Director first" says; otherwise
    it counts as not verified.
-5. **On a match, once the startup task has finished** (an Orca worker `succeeded` in
-   `worker-show`, a native one returned), send the production brief to that same engineer: an Orca worker with
-   `orca orchestration send --to dispatch:<id> --subject "<VIL-N: the unit>" --body-file <the brief's file>`,
-   a native Claude engineer by SendMessage to its agent id, a native Codex one with Codex's
+5. **On a match, once the startup task has finished** (the engineer returned), send the
+   production brief to that same engineer: a Claude engineer by SendMessage to its agent id, a
+   Codex one with Codex's
    follow-up tool for a spawned agent (`followup_task` or `send_input`, by Codex version). A match
    means the actual harness, provider and model are the authorized ones, and the actual effort
    is the authorized one: an owner's exact effort exactly, otherwise the effort the route or
    the native rule resolved. With `provider-default`, only evidence that shows that effort
-   matches. The evidence holds for that engineer only; another process or session takes its own
-   check.
-6. **On a mismatch, or no verified evidence**, hold the production brief. Stop the engineer (an
-   Orca worker with `orca orchestration worker-stop --environment local --dispatch <id>`, as "When an Orca worker's
-   unit ends" says, then, unless it returned `stop_unknown` and if it has a reservation,
-   `orcacompass release --dispatch <id> --outcome cancelled`; a native one still running with
-   the harness's own stop) and record what differed. The evidence applies to this job class (the same needs,
-   demand or exact effort, and launch path): hire again without that route for this job class
-   only (on OrcaCompass `--exclude-agent <id>` or another option's `use` flag; natively the
-   authorized arguments if the launch got them wrong, else another model), and write the reason and that scope in your written state. Never turn it into a ban
+   matches. The evidence holds for that engineer only; another engineer takes its own check.
+6. **On a mismatch, or no verified evidence**, hold the production brief. Stop the engineer if
+   it is still running, with the harness's own stop; end its reservation, if it has one, with
+   `--outcome cancelled` (step 2 of "Routing through OrcaCompass"); and record what differed.
+   The evidence applies to this job class (the same needs, demand or exact effort, and launch
+   path): hire again without that route for this job class only (the authorized arguments if
+   the launch got them wrong; else another model, through another option's `use` flag or
+   `--use <agent>/<model>` on OrcaCompass, or by the native rule without it), and write the reason and that scope in your written state. Never turn it into a ban
    or a settings change. With no other route, take the `decide` path above, or hold.
 
 ### Rules that go with hiring
@@ -305,33 +291,8 @@ only to an engineer that passed it:
   they produce. Say so in every brief. A background sub-agent's report can reach the session
   above the engineer instead of the engineer, so engineers should prefer foreground sub-agents,
   and you pass on any such report that reaches you.
-- **The rest of this skill is the same on every path**: the brief and its rules, the report and
-  the retro. An Orca worker's messages go by `orca orchestration send --to dispatch:<id>`, and
-  its output and report are read with `orca orchestration worker-read --dispatch <id>`.
-- **When an Orca worker's unit ends** (its final report checked) or you stop it (not
-  `stop_unknown`), end its reservation, if it has one, with `orcacompass release --dispatch <id>` (`--outcome cancelled`
-  for one you stopped after it worked). A release also closes the worker's startup tabs and
-  every terminal its agent made without `--keep-open`, in any workspace, so release the worker
-  (`orca orchestration worker-release --environment local --dispatch <id>`, which clears
-  `--keep-open`) only when all
-  hold: it is a dispatch you recorded starting; `worker-show` shows it settled (`succeeded` or
-  `failed`); its final report, captured with `worker-read`, says it left no shell or terminal
-  running; and the terminal check passes. For that check, just before `worker-start` record
-  `orca terminal list --limit 100000 --json` (no `--worktree`), and read it again the same way
-  just before the release. Each list counts only when it is whole, by the test of check 5 in
-  `dv:director-mode`'s "Release a supervised Manager chat": every `terminals` row has a
-  `handle`, `truncated` is false, `totalCount` equals the row count, and
-  `hostScope.omittedHostIds` is `[]`. The check passes only when every `handle` in the second
-  list not in the first is the worker's own agent terminal, `worker.agentTerminalHandle` from
-  `orca orchestration worker-show --dispatch <id> --full --json`. A worker you stopped needs no release: `worker-stop`
-  closes its agent terminal itself. On a failed condition, a release result other than
-  `released` or `already_released`, or `stop_unknown`,
-  leave the worker, release no reservation after a `stop_unknown`, touch nothing else (no
-  terminal close), and name it in your report to me.
 - **Record each hire** in the written state of who is doing what: its needs, demand or exact
-  effort, route, reservation and dispatch ids, and its startup evidence, so I can see what was
-  spent where. After a restart, check each recorded dispatch with `worker-show` before you hire
-  a replacement.
+  effort, route, reservation id, and its startup evidence, so I can see what was spent where.
 
 If you cannot rate a unit's needs and demand with a reason, the brief is not finished: split the
 unit until you can.
@@ -429,7 +390,7 @@ If you cannot write a clear brief, you do not understand the task well enough ye
 - **A message to another session has no read receipt.** Delivery can mean only that it is in that session's inbox, and it may not be read until that session's next step. "No reply needed" is for information only; a message the receiver must act on asks for a one-line reply saying what was done. Silence is neither non-delivery nor agreement: if the answer matters and none comes, ask again or check the result directly (the PR, the commit, the ticket). Anything that must outlive both chats goes in a shared record, such as a comment on the ticket, and the message points at it.
 - **Keep a short written state** of who is doing what (ticket, agent, route and effort, when it started, state, head, next step), so the work survives a context reset.
 - **Chase a silent agent.** Waiting for a report is not the same as ignoring an agent, and checking on one is not duplicating its work. When one has run well past what its unit should take and sent nothing, look at what it is doing, as far as you can see it: its last output, a prompt it may be waiting on, a hung command. Silence is not progress.
-- **Stop a finished agent left waiting.** If an agent is still listed as waiting on a shell after it has sent its final report (checked against evidence, as "A "completed" notification can be interim" says) and its PR has merged, stop that shell and the agent (TaskStop; an Orca worker as "When an Orca worker's unit ends" says), and say so in your next report to me.
+- **Stop a finished agent left waiting.** If an agent is still listed as waiting on a shell after it has sent its final report (checked against evidence, as "A "completed" notification can be interim" says) and its PR has merged, stop that shell and the agent (TaskStop), and say so in your next report to me.
 - **An agent can be lost outright**, for example when the session that hosts it restarts. Before you hire a replacement, look for what it left (uncommitted changes, a pushed branch, scratch files) and put that in the new brief as a draft to check, not as finished work. A session whose kickoff prompt says it takes over an earlier session's work does the same with what that session left, and counts it as its own under "Before the first brief: check the ticket". A notice that an agent or a shell was lost is not proof that it was: a session forked from another can be told that the original's agents did not finish while they are still running under the original. Before hiring a replacement, check for a live owner: list the running agents and sessions, and look at file times in the work area. A forked session does not take over the original's units: it hires nothing into them, and it tells the original by message what it did.
 - **Review rounds** follow the "Fix rounds" section of dotfiles `docs/agents/code-review.md` (https://github.com/villavicencio/dotfiles/blob/master/docs/agents/code-review.md#fix-rounds); they are not repeated here. If you cannot read that section, say so and ask me; do not guess the rules.
 - **Before prose goes to review**, ask the engineer to have a sub-agent check its diff for consistency before it pushes.
@@ -814,9 +775,8 @@ this chat, not that the PR is done.
   It asks for this skill: hire as it says, route each question as it says (to the Director, with
   a Head through it to him, and to me in this chat only where this skill says so), and reach the
   Director as it says (by SendMessage, with highlights, questions, the PR handoff and the closeout
-  note). Use `orca orchestration` only for `worker_done`, for the hire commands "Hiring an
-  engineer" gives, and, with a Head, for the mail "With a Head" sends him and the replies
-  `orca orchestration check` reads.
+  note). Use `orca orchestration` only for `worker_done` and, with a Head, for the mail "With a
+  Head" sends him and the replies `orca orchestration check` reads.
 
 ## Reporting to me
 

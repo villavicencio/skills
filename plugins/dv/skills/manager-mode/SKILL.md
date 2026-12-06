@@ -206,7 +206,7 @@ the model only when OrcaCompass itself fails (step 5 above).
   - **The model list.** Before the first native hire, list the models with `codex debug models | jq -r '.models[] | select(.visibility=="list") | [.slug, .description, ([.supported_reasoning_levels[].effort] | join(","))] | @tsv'`. If the command fails or prints no models, report that the model list could not be read and hire no one natively until it can. The raw catalog is huge (about 165,000 tokens), so never read it unfiltered. For the Haiku and Sonnet roles, pick the slug whose `description` fits the role best. For the Opus role, take the first line of that output: Codex lists its default model first. Do not match the Opus role by description, because a description says what a model is good at, not how it ranks: in a live run the newest model read "efficient" and a match picked a previous-generation model. Name the slug and a one-line reason in each brief. Keep no table of slugs here: the list changes with each Codex release, so read it fresh.
   - **Effort.** `reasoning_effort` takes the route's effort, or without a route the demand's effort, or the owner's exact effort. A model offers the levels in its `supported_reasoning_levels`; one it lacks takes the rule above.
   - **Names.** Wherever this skill says the Agent tool, `model` or `effort`, read `spawn_agent`, `model` or `reasoning_effort`, and `ListAgents` as `list_agents`, which lists only this session's agents. Other sessions are in the interactive `codex agents` browser, which you cannot drive. So the ticket check's lookup of running agents and sessions covers only this session's agents under Codex: say so, and by its own rule the verdict cannot be `ready`; it is `ready with caveats` or `blocked`. The brief's "Needs, effort and route" line carries the slug and the `reasoning_effort`.
-  - **Every native Codex hire passes `model` and `reasoning_effort` with `fork_turns` set to `"none"` or a count.** A full-history fork (`fork_turns` omitted or `"all"`) inherits the parent's model and effort and ignores both settings, so it would run on yours.
+  - **Every native Codex hire passes `model` and `reasoning_effort` with `fork_turns` set to `"none"`.** A full-history fork (`fork_turns` omitted or `"all"`) inherits the parent's model and effort and ignores both settings, so it would run on yours.
 
 ### OpenCode hires
 
@@ -275,18 +275,12 @@ engineer that passed it:
 
 - **Every hire names its needs, its effort demand or an owner's exact effort, and its route, with
   a one-line reason. This is a rule, not advice.** Set the model and the effort on every launch;
-  an agent started without a model may run on the session's own model. The one exception, for
-  procedures that start their own agents, is in the hire rule below.
+  an agent started without a model may run on the session's own model.
 - **The session's own model is not a choice.** Do not let an agent inherit the session's model
   unless I ask. A route that lands on the model the session runs on is fine; what counts is that
   you rated the hire and verified the route. A fork (`subagent_type: "fork"`) always runs on the
   session's model, so do not fork engineering work.
-- **Anything that starts agents is a hire.** A skill whose procedure spawns agents, a workflow
-  script, or a worker in another tool counts. Where it lets you set the model and effort of each
-  agent it starts, set them. Where it does not, that is the one exception to the rule above: an
-  engineer on a verified route runs it, so an agent it starts without a model runs on that
-  engineer's model instead of yours, and an agent it gives a model keeps that model. Record the
-  exception in the written state, with what each of its agents runs on. Agents such a procedure starts get no startup check of their own; the engineer that runs the procedure has passed its check, and you record the exception in the written state.
+- **Anything that starts agents is a hire.** A skill whose procedure spawns agents, a workflow script, or a worker in another tool counts. An engineer may run such a procedure only when the procedure names each agent's model and effort, and it records each agent's actual model and effort from that agent's own transcript before relying on its output; an agent whose transcript does not show its named model and effort is not relied on. Record each such agent in the written state, with what it runs on.
 - **When two ratings fit, take the lower one** and rely on the evidence check. This holds for
   each need and for the demand.
 - **Escalate on a failed check, one setting at a time.** If a report fails your evidence check,

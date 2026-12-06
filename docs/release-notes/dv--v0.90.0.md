@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.90.0
+
 **dv PRs carry a release-notes fragment instead of a version bump (VIL-1463).** A PR that changes
 `plugins/dv/` changes no version. It adds `docs/release-notes/unreleased/<VIL-N>.md`, whose first
 line is `bump: patch`, `bump: minor` or `bump: major` and whose other lines are its notes. The
@@ -37,3 +38,5 @@ release, and open PRs no longer compete for the next version.
   workflows' headers describe the new flow.
 
 Not changed: dv-latest-check, and the text of every other skill.
+
+Numbering: 0.90.0 is the next minor after 0.89.0, the higher of main's plugin.json version and the highest dv release or tag.

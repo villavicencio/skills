@@ -167,8 +167,8 @@ This is the path for every Claude or Codex hire:
    startup check's bound. A dialog on the worker's screen (the receipt's
    `screen`, `verify`'s `tail`, `worker-show`'s `lastError`) is mine to answer, never yours or an
    engineer's: type nothing into it, no `orca terminal send`. It makes the Orca path unavailable
-   for this hire: `worker-stop`, then that `release --reservation`, then `worker-release`, and
-   step 4; name the dialog in your report to me. Orca sends worker mail (`worker_done`, start
+   for this hire: `worker-stop`, then that `release --reservation`, then release the worker as
+   "When an Orca worker's unit ends" says, and step 4; name the dialog in your report to me. Orca sends worker mail (`worker_done`, start
    escalations) to the session that owns its connection, not always to whoever launched, so the
    launcher reads state with `worker-show` and `worker-read` instead of waiting for mail.
 3. **On `decide`**, launch nothing. Write its `reasons` and `options` in your written state and
@@ -268,8 +268,9 @@ only to an engineer that passed it:
    check.
 6. **On a mismatch, or no verified evidence**, hold the production brief. Stop the engineer (an
    Orca worker with `orca orchestration worker-stop --dispatch <id>`, then, if it has a
-   reservation, `orcacompass release --dispatch <id> --outcome cancelled`, then `worker-release`;
-   a native one still running with the harness's own stop) and record what differed. The evidence applies to this job class (the same needs,
+   reservation, `orcacompass release --dispatch <id> --outcome cancelled`, then release it as
+   "When an Orca worker's unit ends" says; a native one still running with the harness's own
+   stop) and record what differed. The evidence applies to this job class (the same needs,
    demand or exact effort, and launch path): hire again without that route for this job class
    only (on OrcaCompass `--exclude-agent <id>` or another option's `use` flag; natively the
    authorized arguments if the launch got them wrong, else another model), and write the reason and that scope in your written state. Never turn it into a ban
@@ -308,13 +309,14 @@ only to an engineer that passed it:
   its output and report are read with `orca orchestration worker-read --dispatch <id>`.
 - **When an Orca worker's unit ends** (its final report checked) or you stop it, end its
   reservation, if it has one, with `orcacompass release --dispatch <id>` (`--outcome cancelled`
-  for one you stopped after it worked). `worker-release` also closes terminals bound to the
-  worker, ending whatever runs in them, so release it with
-  `orca orchestration worker-release --dispatch <id>` only when `worker-show` shows it settled,
-  lists no terminal in `effects` or `residualResources` beyond its agent's own, and its report
-  says it left no shell or terminal running; otherwise leave it open and name it in your report
-  to me. A startup-only worker you stopped (a stalled start, a mismatch) ran no work, and
-  `worker-stop` already closed its other terminals, so it is released without that check.
+  for one you stopped after it worked). `worker-release` also closes every terminal bound to
+  the worker, ending whatever runs in them, so run
+  `orca orchestration worker-release --dispatch <id>` only when `worker-show` shows it settled
+  (or a `worker-stop` you ran reported it stopped, not `stop_unknown`), its report (if any) says
+  it left no shell or terminal running, and check 5 of `dv:director-mode`'s "Release a
+  supervised Manager chat" (no terminal the release could also close is open) passes for this
+  dispatch. If any of these fails or can't be checked, leave the worker open and name it in your
+  report to me.
 - **Record each hire** in the written state of who is doing what: its needs, demand or exact
   effort, route, reservation and dispatch ids, and its startup evidence, so I can see what was
   spent where. After a restart, check each recorded dispatch with `worker-show` before you hire

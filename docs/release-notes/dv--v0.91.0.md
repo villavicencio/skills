@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.91.0
+
 **The Director no longer asks David to close a finished ordinary Manager's chat (VIL-1515).** Once
 the checks in `dv:director-mode`'s "End a finished worktree session" pass, the Director holds the
 worktree instead: it keeps it, asks no one to close a tab, sends the session nothing, and records
@@ -44,3 +45,5 @@ starts it again. The live-removal path moved to VIL-1518; this release ships onl
   Director's check) no longer say the Director asks David to close the chat.
 - **Outside the plugin.** `tooling/evals/test_director_block_inputs.py` now also checks that the
   hold recheck block takes its four inputs byte for byte, under bash and zsh.
+
+Numbering: 0.91.0 is the next minor after 0.90.0, the higher of main's plugin.json version and the highest dv release or tag.

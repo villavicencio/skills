@@ -317,11 +317,13 @@ only to an engineer that passed it:
   hold: it is a dispatch you recorded starting; `worker-show` shows it settled (`succeeded` or
   `failed`); its final report, captured with `worker-read`, says it left no shell or terminal
   running; and the terminal check passes. For that check, just before `worker-start` record
-  `orca terminal list --environment local --json` (no `--worktree`), and read it again the same way just before the
-  release. Each list counts only when it is whole: `truncated` false, `totalCount` equal to the
-  number of `terminals` rows, `hostScope.omittedHostIds` empty. The check passes only when every
-  `handle` in the second list not in the first is the worker's own agent terminal
-  (`worker-show`'s `terminal.handle`). A worker you stopped needs no release: `worker-stop`
+  `orca terminal list --limit 100000 --json` (no `--worktree`), and read it again the same way
+  just before the release. Each list counts only when it is whole, by the test of check 5 in
+  `dv:director-mode`'s "Release a supervised Manager chat": every `terminals` row has a
+  `handle`, `truncated` is false, `totalCount` equals the row count, and
+  `hostScope.omittedHostIds` is `[]`. The check passes only when every `handle` in the second
+  list not in the first is the worker's own agent terminal, `worker.agentTerminalHandle` from
+  `orca orchestration worker-show --dispatch <id> --full --json`. A worker you stopped needs no release: `worker-stop`
   closes its agent terminal itself. On a failed condition, a release result other than
   `released` or `already_released`, or `stop_unknown`,
   leave the worker, release no reservation after a `stop_unknown`, touch nothing else (no

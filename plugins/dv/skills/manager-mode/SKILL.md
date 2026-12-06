@@ -268,7 +268,7 @@ engineer that passed it:
    The evidence applies to this job class (the same needs, demand or exact effort, and launch
    path): hire again without that route for this job class only (the authorized arguments if
    the launch got them wrong; else another model, through another option's `use` flag or
-   `--use <agent>/<model>` on OrcaCompass, or by the native rule without it), and write the reason and that scope in your written state. Never turn it into a ban
+   `--use <agent>/<model>` on OrcaCompass, or, only when OrcaCompass itself fails (step 5 of "Routing through OrcaCompass"), by the native rule), and write the reason and that scope in your written state. Never turn it into a ban
    or a settings change. With no other route, take the `decide` path above, or hold.
 
 ### Rules that go with hiring
@@ -286,7 +286,7 @@ engineer that passed it:
   agent it starts, set them. Where it does not, that is the one exception to the rule above: an
   engineer on a verified route runs it, so an agent it starts without a model runs on that
   engineer's model instead of yours, and an agent it gives a model keeps that model. Record the
-  exception in the written state, with what each of its agents runs on.
+  exception in the written state, with what each of its agents runs on. Agents such a procedure starts get no startup check of their own; the engineer that runs the procedure has passed its check, and you record the exception in the written state.
 - **When two ratings fit, take the lower one** and rely on the evidence check. This holds for
   each need and for the demand.
 - **Escalate on a failed check, one setting at a time.** If a report fails your evidence check,

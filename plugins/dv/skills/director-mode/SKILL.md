@@ -351,9 +351,10 @@ otherwise learn of it only when its next send to the old address fails.
   and 2 of "The previous Director's written state" read them, for `OWED hold` lines that neither
   a later line nor a newer `HANDOFF.md` settles, and leave out each session whose worktree one
   names ("Holding it", under "End a finished worktree session"): a held session gets nothing. If
-  the state logs can't be listed, the log exists but can't be read, or a `HANDOFF.md` exists that
-  can't be read and isn't shown older than the log, announce to no worktree session, and on the
-  `Announced to:` line name what couldn't be listed or read, and why.
+  the state logs can't be listed, the log exists but can't be read, a `HANDOFF.md` exists that
+  can't be read and isn't shown older than the log, or an unsettled `OWED hold` line names no
+  worktree path you can read, announce to no worktree session, and on the `Announced to:` line
+  name what couldn't be listed or read, and why.
 - Send each of them this one line, once, with SendMessage:
   `Director announcement, <main checkout path>: Director Mode is on in this session, the home session in the main checkout. No reply needed; send me your Director check.`
 - After the on line and any warning lines, add one line: `Announced to: <the sessions whose send
@@ -2974,9 +2975,11 @@ runs as a child of the `claude` process; it ends with the session, and the check
 it. Then, in the same turn, confirm the session's ListAgents row says it is idle and run checks 3
 and 4 again. If either fails, hold nothing. Otherwise read each pid's start time
 (`LC_ALL=C TZ=UTC0 ps -o lstart= -p <pid>`, in that fixed locale and zone so a later recheck
-compares like with like; one that prints nothing or fails means the check can't run: hold
-nothing) and record the hold as one line in your state log ("The previous Director's written
-state"), which a restarted Director copies forward and acts on before its sweep:
+compares like with like; one that prints nothing, fails, or isn't the five fields `lstart`
+prints, weekday, month, day, time and year as in `Sat Dec  5 22:00:58 2026`, means the check
+can't run: hold nothing) and record the hold as one line in your state log ("The previous
+Director's written state"), which a restarted Director copies forward and acts on before its
+sweep:
 `OWED hold <worktree path>: session <session id>, wrapper <wrapper pid> started <its start time>, claude <claude pid> started <its start time>, note <the note's saved copy>; failing check: step 5 of the global "Removing a finished ordinary Manager's worktree" (VIL-1515's probe, Orca 1.4.287); live path VIL-1518`.
 Ask no one to close the chat, send me no highlight for the hold (only a refused or retained
 release's reason, when one brought a supervised session here, still goes to me once), and send
@@ -2986,22 +2989,25 @@ working again: settle the hold (working again) and handle the message as for any
 its next closeout note starts this section again.
 
 While any hold is unsettled, recheck every one at the start of each of your turns (a hold whose
-session sent this turn's message is working again instead, as above), and also at
-each seam ("At each seam and each closeout"), the start of the session included, and whenever I
-say I closed its chat: a worktree `git worktree list` no longer prints was removed by another
-path; otherwise run the hold recheck (below) once for it, with its line's pids and start times.
-While it prints `STILL RUNNING`, keep the hold quietly: no ask, no highlight, nothing sent (a
-restart's first report still lists the line as owed). Once it prints `GONE`, go on with "After
-the chat ends". Nothing wakes you when Orca stops the chat, so a chat that stops while you are
-idle waits for your next turn, and the worktree stays until then. Settle the hold, with a later
-line naming the worktree and the outcome, when the worktree is removed (by this path or another)
-or the session is working again. When the hold recheck prints `CANNOT RUN`, or a check after
+session sent this turn's message is working again instead, as above), and also at each seam ("At
+each seam and each closeout"), the start of the session included, and whenever I say I closed
+its chat. A worktree whose directory no longer exists and that a `git worktree list` which ran
+and printed its list no longer prints was removed by another path. A list that fails or prints
+nothing, or only one of those two signs, counts as `CANNOT RUN`. Otherwise run the hold recheck
+(below) once for it, with its line's pids and start times. While it prints `STILL RUNNING`, keep
+the hold quietly: no ask, no highlight, nothing sent (a restart's first report still lists the
+line as owed). Once it prints `GONE`, go on with "After the chat ends". Nothing wakes you when
+Orca stops the chat, so a chat that stops while you are idle waits for your next turn, and the
+worktree stays until then. Settle the hold, with a later line naming the worktree and the
+outcome, when the worktree is removed (by this path or another) or the session is working again.
+When the hold recheck or its `git worktree list` step gives `CANNOT RUN`, or a check after
 `GONE` keeps the worktree, keep the hold, and the first time each does, tell me which and add a
 later line naming it; each later recheck runs again from the hold recheck.
 
 **The hold recheck.** Run it from the main checkout. A pid counts as running only when `ps` lists
 it with the start time the hold line recorded, so a pid reused by another process counts as gone.
-Write each value on its own line as it is, a start time with its spaces as `ps` printed them; if
+A recorded start time, or one `ps` lists for either pid, that is empty or isn't `lstart`'s five
+fields gives `CANNOT RUN`, never `GONE`. Write each value on its own line as it is, a start time with its spaces as `ps` printed them; if
 a value has a line break in it, don't run the block: the result is `CANNOT RUN`.
 
 ```bash
@@ -3012,11 +3018,14 @@ a value has a line break in it, don't run the block: the result is `CANNOT RUN`.
 <claude start time>
 VALUES
 P=$(LC_ALL=C TZ=UTC0 ps -axo pid=,lstart=) && [ -n "$P" ] || { echo "CANNOT RUN (ps failed)"; exit 1; }
-printf '%s\n' "$P" | awk -v wp="$WP" -v ws="$WS" -v cp="$CP" -v cs="$CS" '
+printf '%s\n' "$P" | WP="$WP" WS="$WS" CP="$CP" CS="$CS" awk '
   function norm(s) { gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return s }
+  function shape(s,  f) { return split(s, f, " ") == 5 && f[1] ~ /^[A-Z][a-z][a-z]$/ && f[2] ~ /^[A-Z][a-z][a-z]$/ && f[3] ~ /^[0-9][0-9]?$/ && f[4] ~ /^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]$/ && f[5] ~ /^[0-9][0-9][0-9][0-9]$/ }
+  BEGIN { wp = ENVIRON["WP"]; ws = ENVIRON["WS"]; cp = ENVIRON["CP"]; cs = ENVIRON["CS"] }
   { p = $(1); $(1) = ""; now[p] = norm($(0)) }
   END {
-    if (wp !~ /^[0-9]+$/ || cp !~ /^[0-9]+$/ || norm(ws) == "" || norm(cs) == "") { print "CANNOT RUN (a pid or start time is missing)"; exit 1 }
+    if (wp !~ /^[1-9][0-9]*$/ || cp !~ /^[1-9][0-9]*$/ || !shape(norm(ws)) || !shape(norm(cs))) { print "CANNOT RUN (a recorded pid or start time is missing or malformed)"; exit 1 }
+    if (((wp in now) && !shape(now[wp])) || ((cp in now) && !shape(now[cp]))) { print "CANNOT RUN (ps listed a pid with no readable start time)"; exit 1 }
     if (((wp in now) && now[wp] == norm(ws)) || ((cp in now) && now[cp] == norm(cs))) print "STILL RUNNING"; else print "GONE" }'
 ```
 

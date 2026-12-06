@@ -2964,10 +2964,11 @@ runs as a child of the `claude` process; it ends with the session, and the check
 it. Then, in the same turn, confirm the session's ListAgents row says it is idle and run checks 3
 and 4 again. If either fails, do not close it or ask me to. Otherwise, in that turn, close it
 yourself (or through an engineer you hire) as "Closing it through Desktop Commander" says. Only
-when that stops, as one highlight line, ask me to close that worktree's chat in Orca, naming the
-worktree folder and what stopped it (for example `Close the chat for <worktree folder> in Orca;
-its checks passed; Desktop Commander stopped at step <n>: <reason>.`). Then wait until I say I
-closed it. Don't poll, and send nothing to any process.
+when that stops before its hotkey, as one highlight line, ask me to close that worktree's chat in
+Orca, naming the worktree folder and what stopped it (for example `Close the chat for <worktree
+folder> in Orca; its checks passed; Desktop Commander stopped at step <n>: <reason>.`); a stop
+after the hotkey goes to me as its step 6 says. Then wait until I say I closed it. Don't poll,
+and send nothing to any process.
 
 **Closing it through Desktop Commander.** Until Orca ships its own close command (VIL-1504
 retires this stopgap), you close the chat's tab in the Orca app on my MacBook, in the foreground,
@@ -2984,7 +2985,9 @@ a file there and prints only what the checks need. Each `orca computer` command 
 1. The device: the connector's `list_devices` shows `zs-MacBook-Pro.local`, and on it `hostname`
    prints `zs-MacBook-Pro.local` and `id -un` prints `dvillavicencio`.
 2. The screen: `orca computer list-windows --app com.stablyai.orca --json` succeeds without
-   reporting `screen_locked` and lists exactly one Orca window; its id is `<id>`.
+   reporting `screen_locked` and lists exactly one Orca window; its id is `<id>`. And I am not
+   using the Mac: `ioreg -c IOHIDSystem` reports a `HIDIdleTime` (nanoseconds since the last
+   keyboard or mouse input) of at least 120 seconds.
 3. A unique title: the session's own chat id is in its `claude` process's environment:
    `ps eww -o command= -p <claude pid> | tr ' ' '\n' | grep '^ORCA_AGENT_SESSION_ID='` prints
    exactly one line, `ORCA_AGENT_SESSION_ID=<chat id>` (print no other variable: that environment
@@ -2992,6 +2995,7 @@ a file there and prints only what the checks need. Each `orca computer` command 
    once, as `kind` `chat` with `state` `done`. Rename that chat with
    `orca chat rename --session <chat id> --name "<title>"`, `<title>` being
    `Closing <worktree folder> <8 random hex characters>`, and read the title back from that list.
+   Run that list check again as the last command on this host before step 4's script starts.
 4. Select: allow the title 10 seconds to appear (`orca computer wait --text "<title>"`), then take
    a fresh `orca computer get-app-state`. Exactly one tab (an element of role `sortable`) must
    contain the title; if none or more than one does, select nothing. Keep every tab's title,
@@ -2999,15 +3003,21 @@ a file there and prints only what the checks need. Each `orca computer` command 
    `orca computer click --element-index <its index> --mouse-button left`.
 5. Confirm: a fresh snapshot has step 4's tab set and marks that tab as the active one: its index
    is the snapshot's `focusedElementId`, or its line is flagged selected. Otherwise send nothing.
+   This snapshot is the last command before the hotkey.
 6. Close: `orca computer hotkey --key CmdOrCtrl+W` (Orca's "Close active tab"), then a fresh
-   snapshot, whose tab set must be step 5's without that one tab.
+   snapshot, whose tab set must be step 5's without that one tab. Once the hotkey has gone out, a
+   failed or different snapshot leaves the outcome unknown: tell me the hotkey was sent and which
+   tabs changed (or that the snapshot failed), and ask me to check that chat and those tabs in
+   Orca, not to close it.
 
 A result of `ok:true` with `verification: unverified` does not count as done; only the snapshot
-after it does. No live run has yet checked steps 4 and 5 on a Manager chat: its tab may be in the
-snapshot only while its worktree is the one shown, and the snapshot may mark no tab active; either
-stops the close there, before the hotkey. One try per chat: after any stop, send no more input
-for that chat and make no second attempt on it; record in your written state the step, why it
-stopped and each tab that changed, and ask me as above. When step 6 passes, go on to
+after it does. Steps 5 and 6 are still two commands, so a tab selected between them could be the
+one closed; step 6's snapshot shows it. No live run has yet checked steps 4 and 5 on a Manager
+chat: its tab may be in the snapshot only while its worktree is the one shown, and the snapshot
+may mark no tab active; either stops the close there, before the hotkey. One try per chat: after
+any stop, send no more input for that chat and make no second attempt on it; record in your
+written state the step, why it stopped and each tab that changed, and ask me as above. When step
+6 passes, go on to
 "After I close it": the tab can close while the session keeps running (VIL-1272's Head chat kept
 its pane on hal).
 

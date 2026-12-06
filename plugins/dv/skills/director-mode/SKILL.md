@@ -177,9 +177,11 @@ the two ever disagree, say so to me.
   and has no worktree session, recommend one to me. The one exception is updating a stale PR
   that has no live worktree session ("Merge and clean up").
 - You may hire for work that is not a ticket's own (a survey across tickets, a check of the
-  repo), or when I ask. Each such hire follows `dv:manager-mode`'s tier and effort rules
-  ("Choosing the tier", "Choosing the effort" and the rules under them): name the model and the
-  effort on every hire, with a one-line reason.
+  repo), or when I ask. Each such hire follows `dv:manager-mode`'s hiring rules
+  ("Hiring an engineer" and the rules under it): name the model and the
+  effort on every hire, with a one-line reason. A `decide` result or any other question from
+  your own hire goes by your own rules for a question to me ("The Head and the CEO's 1%" with a
+  Head), not to "the Director".
 - **Collect a retro from every hire**, the stale-PR update engineer included, as `dv:manager-mode`
   ("Collect a retro from every engineer you hire") says: every brief asks for the retro in its
   report, you read it with the report, and an engineer that finished without one gets a message
@@ -3820,8 +3822,8 @@ session never does.
   - **Its worktree session is live:** tell that session in one line that its PR is behind. The
     session updates the PR by merge itself (`dv:manager-mode`, "Decisions and escalation") and
     hands it back once MergeWren passes the new head.
-  - **No session is live:** hire one engineer to update it, under `dv:manager-mode`'s tier and
-    effort rules. A pilot PR (one the hal pilot runner opened, titled `[pilot] …`) has no
+  - **No session is live:** hire one engineer to update it, under `dv:manager-mode`'s hiring
+    rules. A pilot PR (one the hal pilot runner opened, titled `[pilot] …`) has no
     worktree session. Until that runner updates its own PRs (VIL-879), treat a pilot PR whose
     pilot run has ended as having no live session, unless the test above finds one; when you
     can't tell whether its run has ended, ask me. Before starting, the engineer checks the PR's

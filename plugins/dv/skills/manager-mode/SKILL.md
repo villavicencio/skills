@@ -179,7 +179,9 @@ reserves the quota; you launch the engineer on the native path ("Native hires"):
    offering any route it gives.
 4. **On a mistake in your call**, fix it and route again: exit 1 whose stderr gives a message
    followed by the usage text (an unknown flag, value, effort or demand, a missing `--need` or
-   `--tier-reason`, a malformed `--use`), or a warning that names an unknown agent id.
+   `--tier-reason`, a malformed `--use`), or a warning that names an unknown agent id. When
+   that warning comes on an `ok` route, first release its unused reservation with
+   `orcacompass release --reservation <reservation.id> --outcome failed-before-launch`.
 5. **Only when OrcaCompass itself fails**, outside its routing answer (`orcacompass` is
    missing; exit 2, `config error:`, which you report and do not fix; or exit 1 with any other
    `error:`, such as a crash), hire on the native path below by its own model rule, when its
@@ -265,10 +267,12 @@ engineer that passed it:
 6. **On a mismatch, or no verified evidence**, hold the production brief. Stop the engineer if
    it is still running, with the harness's own stop; end its reservation, if it has one, with
    `--outcome cancelled` (step 2 of "Routing through OrcaCompass"); and record what differed.
-   The evidence applies to this job class (the same needs, demand or exact effort, and launch
-   path): hire again without that route for this job class only (the authorized arguments if
-   the launch got them wrong; else another model, through another option's `use` flag or
-   `--use <agent>/<model>` on OrcaCompass, or, only when OrcaCompass itself fails (step 5 of "Routing through OrcaCompass"), by the native rule), and write the reason and that scope in your written state. Never turn it into a ban
+   When only the launch arguments were wrong, retry the same route (on OrcaCompass,
+   `--use <agent>/<model>` for it) with the authorized arguments; when the route itself can't
+   give the authorized settings, the evidence applies to this job class (the same needs, demand
+   or exact effort, and launch path): hire again without that route for this job class only
+   (another model, through another option's `use` flag or `--use <agent>/<model>` on
+   OrcaCompass, or, only when OrcaCompass itself fails (step 5 of "Routing through OrcaCompass"), by the native rule), and write the reason and that scope in your written state. Never turn it into a ban
    or a settings change. With no other route, take the `decide` path above, or hold.
 
 ### Rules that go with hiring

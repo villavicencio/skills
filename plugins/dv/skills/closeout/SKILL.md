@@ -1526,18 +1526,22 @@ Do not run it.
   probe picked answered it with the main checkout's path: the answer is that session's own
   claim, not proof that it runs `dv:director-mode` ("Deliver the note", step 4, known limit). "Offer the
   removal", below, asks no removal question, because a Director Mode session in the main checkout
-  removes a finished worktree after its session ends if its checks pass (`dv:director-mode`,
-  "Take closeout notes" and "End a finished worktree session"). Never say that the Director
-  removes this worktree. Say that the note went to `<that session's name>`, which answered the
-  probe from the main checkout; that no removal question is asked; and that if no Director removes
-  the worktree after this session ends, I can run the removal command, which the reply always
+  removes a finished worktree after its session ends, or, in a project whose `AGENTS.md` or
+  `CLAUDE.md` has a `Finished Manager removal: remove now` line, with this session still in it,
+  if its checks pass (`dv:director-mode`, "Take closeout notes" and "End a finished worktree
+  session"). Never say that the Director removes this worktree. Say that the note went to
+  `<that session's name>`, which answered the probe from the main checkout; that no removal
+  question is asked; and that if no Director removes the worktree (after this session ends, or
+  under that line with this session still in it), I can run the removal command, which the reply always
   names (with an initialized submodule, the guarded procedure the bullet "Initialized
   submodules" names instead). Losses I accepted only in this session, with no standing yes
   covering every one, fail the Director's check on the note
   (`dv:director-mode`, "End a finished worktree session", check 1), and an acceptance after the
   note is a message from me after it (check 3), so in either case the removal stays mine and the
   question is asked, as when no note was sent. Those checks hold while a Director ends this
-  session itself; if the session ends another way, the Director reads the worktree's latest saved
+  session itself, removing the worktree after this session ends or, in a project whose
+  `AGENTS.md` or `CLAUDE.md` has a `Finished Manager removal: remove now` line, with this session
+  still in it; if the session ends another way, the Director reads the worktree's latest saved
   note before any removal and keeps the worktree on any verdict check 1 refuses, when it finds no
   note, or when the closeout recheck fails (`dv:director-mode`, "Take closeout notes" and "Merge
   and clean up").
@@ -1607,7 +1611,9 @@ Reply in this order, short:
    command, and why removal is blocked), and, when Step 5's bullet "The probe's peer has the
    note" applies, the words that bullet gives: the note went to `<that session's name>`, which
    answered the probe from the main checkout; no removal question is asked; and if no Director
-   removes the worktree after this session ends, I can run the removal command named here (with
+   removes the worktree (after this session ends, or, in a project with the
+   `Finished Manager removal: remove now` line, with this session still in it), I can run the
+   removal command named here (with
    an initialized submodule, the guarded procedure Step 5 names instead).
 4. The line the optional section below tells you to add, if any.
 5. The full note itself in a fenced code block, whatever the clipboard status, so I can copy it.
@@ -1806,12 +1812,14 @@ note is sent, in that turn and every later one, end the reply without this quest
 not that session has replied (the outcomes "note sent with no reply yet" and "note sent and
 replied"). The probe shows only that the session answered from the main checkout's path, not that
 it runs `dv:director-mode` (the known limit under "Deliver the note", step 4). The question is
-skipped because a Director Mode session there removes a finished worktree after this session ends
-if its checks pass (`dv:director-mode`, "Take closeout notes" and "End a finished worktree
-session"); never say that the Director removes this worktree. Say instead what Step 5's bullet
-gives: the note went to `<that session's name>`, which answered the probe from the main checkout;
-no removal question is asked; and if no Director removes the worktree after this session ends, I
-can run the command above from the main checkout (with an initialized submodule, the guarded
+skipped because a Director Mode session there removes a finished worktree after this session ends,
+or, in a project whose `AGENTS.md` or `CLAUDE.md` has a `Finished Manager removal: remove now`
+line, with this session still in it, if its checks pass (`dv:director-mode`, "Take closeout
+notes" and "End a finished worktree session"); never say that the Director removes this
+worktree. Say instead what Step 5's bullet gives: the note went to `<that session's name>`, which
+answered the probe from the main checkout; no removal question is asked; and if no Director
+removes the worktree (after this session ends, or under that line with this session still in
+it), I can run the command above from the main checkout (with an initialized submodule, the guarded
 procedure Step 5 names instead), which the reply names. When a Director ends this
 session itself, it keeps the worktree and tells me which check failed when, for example, the note
 has anything under WAITING ON or a REPLY NEEDED question (with a Head, an item not handed over:
@@ -1869,8 +1877,9 @@ counts as my yes.
   permission prompt, a harness approval, a barrier set for me) and what only my hands can do.
 - No removal question is asked, whether or not a Director has the note ("Offer the removal"). When
   the removal is cleared, the reply still names the removal command (Step 5) and says the worktree
-  stays until a Director removes it after this session ends, or I run that command, which ends
-  this session, so an item not yet delivered then gets no mail. With no Director verified, nothing
+  stays until a Director removes it (after this session ends, or, in a project with the
+  `Finished Manager removal: remove now` line, with this session still in it), or I run that
+  command, which ends this session, so an item not yet delivered then gets no mail. With no Director verified, nothing
   else removes it.
 - The note goes only by the chat path ("Delivery", below), so neither terminal bullet runs, and
   no question about which terminal is asked.

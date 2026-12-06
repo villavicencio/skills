@@ -88,4 +88,4 @@ Use `jq` to extract. Present as:
 ## Notes
 - This works without auth, API keys, or MCP servers
 - Always use this approach for Reddit URLs — WebFetch cannot access Reddit
-- If the URL returns an error, check that `.json` was appended correctly
+- If the URL returns an error, check that `.json` was appended to the URL correctly

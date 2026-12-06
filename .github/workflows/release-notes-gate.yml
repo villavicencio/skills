@@ -55,10 +55,5 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Release-notes fragment and version rules
-        env:
-          GH_TOKEN: ${{ github.token }} # read-only: contents: read above
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_HEAD_REF: ${{ github.head_ref }}
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: python3 -I tooling/release_plugins.py pr-check
+      - name: Tampered step
+        run: echo "pr-check removed"

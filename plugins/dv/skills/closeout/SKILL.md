@@ -1526,11 +1526,13 @@ Do not run it.
   probe picked answered it with the main checkout's path: the answer is that session's own
   claim, not proof that it runs `dv:director-mode` ("Deliver the note", step 4, known limit). "Offer the
   removal", below, asks no removal question, because a Director Mode session in the main checkout
-  removes a finished worktree after its session ends if its checks pass (`dv:director-mode`,
-  "Take closeout notes" and "End a finished worktree session"). Never say that the Director
-  removes this worktree. Say that the note went to `<that session's name>`, which answered the
-  probe from the main checkout; that no removal question is asked; and that if no Director removes
-  the worktree after this session ends, I can run the removal command, which the reply always
+  removes a finished worktree after its session ends, or, in a project whose `AGENTS.md` or
+  `CLAUDE.md` has a `Finished Manager removal: remove now` line, with this session still in it,
+  if its checks pass (`dv:director-mode`, "Take closeout notes" and "End a finished worktree
+  session"). Never say that the Director removes this worktree. Say that the note went to
+  `<that session's name>`, which answered the probe from the main checkout; that no removal
+  question is asked; and that if no Director removes the worktree (after this session ends, or
+  under that line with this session still in it), I can run the removal command, which the reply always
   names (with an initialized submodule, the guarded procedure the bullet "Initialized
   submodules" names instead). Losses I accepted only in this session, with no standing yes
   covering every one, fail the Director's check on the note
@@ -1607,7 +1609,9 @@ Reply in this order, short:
    command, and why removal is blocked), and, when Step 5's bullet "The probe's peer has the
    note" applies, the words that bullet gives: the note went to `<that session's name>`, which
    answered the probe from the main checkout; no removal question is asked; and if no Director
-   removes the worktree after this session ends, I can run the removal command named here (with
+   removes the worktree (after this session ends, or, in a project with the
+   `Finished Manager removal: remove now` line, with this session still in it), I can run the
+   removal command named here (with
    an initialized submodule, the guarded procedure Step 5 names instead).
 4. The line the optional section below tells you to add, if any.
 5. The full note itself in a fenced code block, whatever the clipboard status, so I can copy it.

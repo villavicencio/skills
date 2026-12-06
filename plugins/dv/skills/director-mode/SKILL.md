@@ -351,8 +351,9 @@ otherwise learn of it only when its next send to the old address fails.
   and 2 of "The previous Director's written state" read them, for `OWED hold` lines that neither
   a later line nor a newer `HANDOFF.md` settles, and leave out each session whose worktree one
   names ("Holding it", under "End a finished worktree session"): a held session gets nothing. If
-  the log exists but can't be read, announce to no worktree session, and say so on the
-  `Announced to:` line.
+  the state logs can't be listed, the log exists but can't be read, or a `HANDOFF.md` exists that
+  can't be read and isn't shown older than the log, announce to no worktree session, and on the
+  `Announced to:` line name what couldn't be listed or read, and why.
 - Send each of them this one line, once, with SendMessage:
   `Director announcement, <main checkout path>: Director Mode is on in this session, the home session in the main checkout. No reply needed; send me your Director check.`
 - After the on line and any warning lines, add one line: `Announced to: <the sessions whose send
@@ -2971,10 +2972,12 @@ value as the `claude` process. If the parent doesn't match that, the check can't
 nothing, and leave the worktree. A second `orca-provider-exec` process with the same value
 runs as a child of the `claude` process; it ends with the session, and the checks below cover
 it. Then, in the same turn, confirm the session's ListAgents row says it is idle and run checks 3
-and 4 again. If either fails, hold nothing. Otherwise record the hold as one line in your state
-log ("The previous Director's written state"), which a restarted Director copies forward and acts
-on before its sweep:
-`OWED hold <worktree path>: session <session id>, wrapper <wrapper pid>, claude <claude pid>, note <the note's saved copy>; failing check: step 5 of the global "Removing a finished ordinary Manager's worktree" (VIL-1515's probe, Orca 1.4.287); live path VIL-1518`.
+and 4 again. If either fails, hold nothing. Otherwise read each pid's start time
+(`LC_ALL=C TZ=UTC0 ps -o lstart= -p <pid>`, in that fixed locale and zone so a later recheck
+compares like with like; one that prints nothing or fails means the check can't run: hold
+nothing) and record the hold as one line in your state log ("The previous Director's written
+state"), which a restarted Director copies forward and acts on before its sweep:
+`OWED hold <worktree path>: session <session id>, wrapper <wrapper pid> started <its start time>, claude <claude pid> started <its start time>, note <the note's saved copy>; failing check: step 5 of the global "Removing a finished ordinary Manager's worktree" (VIL-1515's probe, Orca 1.4.287); live path VIL-1518`.
 Ask no one to close the chat, send me no highlight for the hold (only a refused or retained
 release's reason, when one brought a supervised session here, still goes to me once), and send
 the session nothing while the hold stands, by any route (SendMessage, `orca agent send`, Orca
@@ -2982,20 +2985,46 @@ mail): a message to a chat Orca has stopped starts it again. If the session writ
 working again: settle the hold (working again) and handle the message as for any live session;
 its next closeout note starts this section again.
 
-Recheck each hold at each seam ("At each seam and each closeout"), the start of the session
-included, and whenever I say I closed its chat: a worktree `git worktree list` no longer prints
-was removed by another path; otherwise run the `ps` check under "After the chat ends" with the
-line's two pids. While it prints `STILL RUNNING`, keep the hold quietly: no ask, no highlight,
-nothing sent (a restart's first report still lists the line as owed). Once it prints `GONE`, go
-on with "After the chat ends". Nothing wakes you when Orca stops the chat, so a chat that stops
-between seams waits for the next one, and the worktree stays until then. Settle the hold, with a
-later line naming the worktree and the outcome, when the worktree is removed (by this path or
-another) or the session is working again. When the `ps` check prints `CANNOT RUN`, or a check
-after `GONE` keeps the worktree, keep the hold, and the first time each does, tell me which and
-add a later line naming it; each later recheck runs again from the `ps` check.
+While any hold is unsettled, recheck every one at the start of each of your turns (a hold whose
+session sent this turn's message is working again instead, as above), and also at
+each seam ("At each seam and each closeout"), the start of the session included, and whenever I
+say I closed its chat: a worktree `git worktree list` no longer prints was removed by another
+path; otherwise run the hold recheck (below) once for it, with its line's pids and start times.
+While it prints `STILL RUNNING`, keep the hold quietly: no ask, no highlight, nothing sent (a
+restart's first report still lists the line as owed). Once it prints `GONE`, go on with "After
+the chat ends". Nothing wakes you when Orca stops the chat, so a chat that stops while you are
+idle waits for your next turn, and the worktree stays until then. Settle the hold, with a later
+line naming the worktree and the outcome, when the worktree is removed (by this path or another)
+or the session is working again. When the hold recheck prints `CANNOT RUN`, or a check after
+`GONE` keeps the worktree, keep the hold, and the first time each does, tell me which and add a
+later line naming it; each later recheck runs again from the hold recheck.
+
+**The hold recheck.** Run it from the main checkout. A pid counts as running only when `ps` lists
+it with the start time the hold line recorded, so a pid reused by another process counts as gone.
+Write each value on its own line as it is, a start time with its spaces as `ps` printed them; if
+a value has a line break in it, don't run the block: the result is `CANNOT RUN`.
+
+```bash
+{ IFS= read -r WP; IFS= read -r WS; IFS= read -r CP; IFS= read -r CS; } <<'VALUES'
+<wrapper pid>
+<wrapper start time>
+<claude pid>
+<claude start time>
+VALUES
+P=$(LC_ALL=C TZ=UTC0 ps -axo pid=,lstart=) && [ -n "$P" ] || { echo "CANNOT RUN (ps failed)"; exit 1; }
+printf '%s\n' "$P" | awk -v wp="$WP" -v ws="$WS" -v cp="$CP" -v cs="$CS" '
+  function norm(s) { gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return s }
+  { p = $(1); $(1) = ""; now[p] = norm($(0)) }
+  END {
+    if (wp !~ /^[0-9]+$/ || cp !~ /^[0-9]+$/ || norm(ws) == "" || norm(cs) == "") { print "CANNOT RUN (a pid or start time is missing)"; exit 1 }
+    if (((wp in now) && now[wp] == norm(ws)) || ((cp in now) && now[cp] == norm(cs))) print "STILL RUNNING"; else print "GONE" }'
+```
+
+It prints `STILL RUNNING`, `GONE`, or `CANNOT RUN` with its reason; anything else, or no output,
+counts as `CANNOT RUN`.
 
 **After the chat ends.** The session has ended when this prints `GONE` (it prints `CANNOT RUN` if
-`ps` fails):
+`ps` fails; for a hold, the hold recheck's `GONE` stands for it):
 
 ```bash
 P=$(ps -axo pid=) && [ -n "$P" ] && printf '%s\n' "$P" | awk -v a="<wrapper pid>" -v b="<claude pid>" '$(1) == a || $(1) == b { f = 1 } END { print (f ? "STILL RUNNING" : "GONE") }' || echo "CANNOT RUN"
@@ -3007,7 +3036,8 @@ directory or an open file in the worktree). A process the session started that o
 such as a background job, shows up there. If the check prints `STILL RUNNING` after a release or
 my word that the chat closed, run it once more in a later turn (either can arrive before Orca
 finishes ending the process). If anything but
-`GONE` and a pass still shows, remove nothing and tell me what is still running. Before removing, run check 3 again
+`GONE` and a pass still shows, remove nothing and tell me what is still running (for a hold, the
+first time only, as "Holding it" says). Before removing, run check 3 again
 (the closeout recheck and the transcript test), since time has passed since checks 1 to 3; if it
 fails, remove nothing and tell me. The global procedure's own step 2 checks run again at removal. Otherwise remove the worktree and its branch as
 "Take closeout notes" says for a session that has ended, reading the worktree's latest closeout

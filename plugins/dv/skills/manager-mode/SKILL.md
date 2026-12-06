@@ -163,25 +163,33 @@ reserves the quota; you launch the engineer on the native path ("Native hires"):
    `--outcome failed-before-launch` only when no engineer started on it (you decided not to
    launch, or the launch failed). `failed-before-launch` stops counting the quota at once, so
    it never goes on a reservation whose engineer started, even one you stopped.
-3. **On `decide`**, launch nothing. Write its `reasons` and `options` in your written state and
-   send it as a question ("Questions go to the Director first"), with your recommendation. Offer
-   only the entries it returned: WAIT when `options.wait` is set, each `options.use` entry, each
-   `options.lower` entry with its `shortfall` and `use` flag. The way forward meanwhile is to
-   wait: no hire for that unit, while work that doesn't depend on it goes on. On an answer that
+3. **On no eligible route**: `decide`, `none`, or a refused reservation (exit 1 with
+   `quota could not be reserved` on stderr, nothing routed). Launch nothing. Write the
+   `reasons` and `options` it returned, or the error, in your written state and send it as a
+   question ("Questions go to the Director first"), with your recommendation. Offer
+   only the entries `decide` returned: WAIT when `options.wait` is set, each `options.use` entry, each
+   `options.lower` entry with its `shortfall` and `use` flag; after `none` or a refused
+   reservation, offer WAIT (route again later). The way forward meanwhile is to
+   wait: no hire for that unit, while work that doesn't depend on it goes on; with no answer
+   that counts, the hire holds. On an answer that
    counts, route again as the chosen option says. An option that changes or drops an owner's
    exact effort (a `lower` entry with `effort: null` drops it) needs that owner's own explicit
    choice (mine, for an effort a rule sets), never a Director's or Head's answer; so does another
    effort the `reasons` name, or routing without `--effort`, which you route again for before
    offering any route it gives.
-4. **When this path is unavailable** (`orcacompass` is missing, returns `none`, or exits 1 or 2
-   for a reason other than a mistake in your call, which you fix and route again), hire on the
-   native path below by its own model rule, when its startup check can verify the authorized
-   settings; otherwise hold the hire. Write why in your written state and in the brief.
+4. **On a mistake in your call**, fix it and route again: exit 1 whose stderr gives a message
+   followed by the usage text (an unknown flag, value, effort or demand, a missing `--need` or
+   `--tier-reason`, a malformed `--use`), or a warning that names an unknown agent id.
+5. **Only when OrcaCompass itself fails**, outside its routing answer (`orcacompass` is
+   missing; exit 2, `config error:`, which you report and do not fix; or exit 1 with any other
+   `error:`, such as a crash), hire on the native path below by its own model rule, when its
+   startup check can verify the authorized settings; otherwise hold the hire. Write why in your
+   written state and in the brief.
 
 ### Native hires
 
 On an `ok` route, the engineer gets the route's model and effort. The model rules below choose
-the model only when OrcaCompass is unavailable (step 4 above).
+the model only when OrcaCompass itself fails (step 5 above).
 
 - **Claude Code:** the Agent tool with `model` and `effort`. On a route, `model` is the Agent
   tool's value for the route model's family (`sonnet` for `claude-sonnet-5-5`), and the startup
@@ -239,7 +247,7 @@ engineer that passed it:
    runtime evidence (in the live checks every engineer misreported its effort or could not
    state it).
 3. **Record** in your written state: the route reason (the `--tier-reason` and the route's
-   `reasons`, or why OrcaCompass was unavailable), the requested and the actual harness, provider, model and
+   `reasons`, or why OrcaCompass failed), the requested and the actual harness, provider, model and
    effort, whether the effort is set by flag, model variant or provider default (a route's
    `effort.applied`: `flag`, `model-id` or `provider-default`), and where the evidence is (file
    and line, or command and output).

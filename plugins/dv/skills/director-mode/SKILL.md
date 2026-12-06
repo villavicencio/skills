@@ -347,11 +347,12 @@ otherwise learn of it only when its next send to the old address fails.
   path after the first, which is the main checkout), each ListAgents peer whose name is that
   worktree folder's basename, then `-`, then a suffix with no `-` in it (the test under "Merge
   and clean up"). The name proves nothing; the session's probe is what checks you. Before you
-  send, read the newest `director-state-*.md` (step 1 of "The previous Director's written
-  state") to its end for `OWED hold` lines that no later line settles, and leave out each session
-  whose worktree one names ("Holding it", under "End a finished worktree session"): a held
-  session gets nothing. If that log exists but can't be read, announce to no worktree session,
-  and say so on the `Announced to:` line.
+  send, read the newest `director-state-*.md` and the main checkout's `HANDOFF.md` as steps 1
+  and 2 of "The previous Director's written state" read them, for `OWED hold` lines that neither
+  a later line nor a newer `HANDOFF.md` settles, and leave out each session whose worktree one
+  names ("Holding it", under "End a finished worktree session"): a held session gets nothing. If
+  the log exists but can't be read, announce to no worktree session, and say so on the
+  `Announced to:` line.
 - Send each of them this one line, once, with SendMessage:
   `Director announcement, <main checkout path>: Director Mode is on in this session, the home session in the main checkout. No reply needed; send me your Director check.`
 - After the on line and any warning lines, add one line: `Announced to: <the sessions whose send

@@ -1,4 +1,83 @@
-bump: minor
+# dv — v0.92.0
+
+**Manager Mode hires engineers by job needs through OrcaCompass and proves each route at startup (VIL-1363).**
+A Manager no longer picks a Haiku, Sonnet or Opus tier when OrcaCompass routes. It rates each brief on three needs
+(coding, agentic, reasoning) and, separately, an effort demand, routes Claude and Codex hires
+through OrcaCompass, which picks the model and effort and reserves the quota, launches them on
+the native path (Claude Code's Agent tool, Codex's `spawn_agent`), and sends the production brief
+only after a startup check shows, in that engineer's own transcript or rollout, that it runs on
+the authorized harness, provider, model and effort (agents a procedure starts are checked from their own transcripts before their output is relied on). Effort is never lowered on its own. The
+Orca-worker launch is not part of this release (VIL-1528).
+
+Why: the provider-specific tiers did not carry over to Codex or OpenCode, the Codex rule took the
+nearest lower effort when a model lacked the one asked for, and nothing checked that a launched
+engineer ran on the requested model and effort. In live checks on hal (2026-12-06) every engineer
+misreported its own effort or could not state it, while its transcript or session export showed the real one.
+
+- **`dv:manager-mode`, "Hiring an engineer"** (replaces "Choosing the tier" and "Choosing the
+  effort"). Needs start from the approved mappings: mechanical work is `low` on all three axes,
+  engineering is `mid` on all three, and an open brief is rated on each axis from its work. The
+  effort demand (`low`, `moderate`, `high`, `exceptional`) is chosen per brief; OrcaCompass maps
+  it to an effort the route supports, the next higher one when a model lacks it, never a lower
+  one. An agent, model or effort the owner set is kept as given and cited in the brief on every
+  path: an owner's agent replaces the session's own harness in `--agent`, and a native hire
+  that can't use the owner's agent or model holds. An owner's exact effort that no route can
+  apply waits for that owner's explicit choice. The Manager changes no OrcaCompass or Orca
+  setting.
+- **Launch.** The Manager routes with the `orcacompass route` command, limited to its own
+  harness unless an owner names another agent, whose hire then holds, since the native launch starts only that harness's models, then the Agent tool (the route model's family as
+  `model`, its effort as `effort`) or `spawn_agent` (the route's slug and `reasoning_effort`).
+  No Orca dispatch attaches to the reservation, so `orcacompass verify` does not apply; the
+  Manager ends the reservation by its id: `orcacompass release --reservation <id>` when the unit
+  ends, `--outcome cancelled` for an engineer it stopped, and `--outcome failed-before-launch`
+  (which stops counting the quota at once) only when no engineer started on it. When an
+  owner-named agent can't launch natively and the hire holds, the `ok` route's reservation is
+  released with `orcacompass release --reservation <id> --outcome failed-before-launch`. No eligible
+  route (`decide`, `none`, or a reservation refused with `quota could not be reserved`)
+  launches nothing: the options returned (wait when set, each use, each lower with its
+  shortfall; wait after `none` or a refused reservation) go to the Director as a question, and
+  the unit waits meanwhile or holds. An option that changes or drops an owner's exact
+  effort, or another effort the reasons name, needs that owner, never a Director's or Head's
+  answer, and is routed again before any route it gives is offered. A mistake in the
+  Manager's own call is fixed and routed again, after an `ok` route that carried an
+  unknown-agent warning has its unused reservation released as `failed-before-launch`. Only when OrcaCompass itself fails (missing,
+  a config error, or another error outside its routing answer) does the Manager hire natively
+  by the needs-to-model rule, or hold when the startup check can't verify the settings, and
+  record why.
+- **Codex.** The model-list command and role rules are kept under "Native hires". The "take the
+  nearest level below" rule is gone: a demand's effort the model lacks takes the next higher
+  level it lists, or a stronger model, or a question; an owner's exact effort takes the owner's
+  choice or a hold. `fork_turns` stays `"none"`.
+- **OpenCode.** Only when David names it, and held for now: no OpenCode launch has startup
+  evidence tied to its engineer until VIL-1528. The role mapping stays: a default and an
+  alternate come from the live `opencode models` catalog on the engineer's host, account and
+  project, apart from OrcaCompass's quota routing; effort is a model variant
+  (`provider/model#variant`), proven only by launch evidence that shows it. No host
+  configuration changes.
+- **The startup check.** The first task of every engineer you hire yourself is a one-line startup report. The Manager reads
+  runtime evidence found by the id the launch returned: for Claude, the transcript
+  `subagents/agent-<agent id>.jsonl` under the top-level session's id (its model and effort);
+  for Codex, the one rollout whose `session_meta` names the Manager's thread as
+  `parent_thread_id` and the `task_name` `spawn_agent` returned as its `agent_path`, with no
+  verified evidence when the Manager can't read its own thread id or not exactly one rollout
+  matches. The route output, `launchArgs`, a sidecar `.meta.json` and the engineer's own words
+  are not evidence. It records the route reason, requested and actual harness, provider, model
+  and effort, and how the effort is set. The production brief goes only after the evidence
+  matches and the startup task has finished. With no match, or no evidence within 10 minutes,
+  the production brief is held, a still-running engineer stopped and its reservation released
+  as cancelled, and a re-hire retries the same route with corrected arguments when only the
+  launch got them wrong, and otherwise excludes that route for the same job class only, never
+  as a ban, and takes another model.
+- **Elsewhere in `dv:manager-mode`.** The escalation, reviewer, sub-agent and record rules, the
+  brief's "Needs, effort and route" line and the Codex expected-setting pointer use needs and
+  routes instead of tiers.
+- **`dv:director-mode`.** Its two pointers to the Manager's tier rules now point to "Hiring an
+  engineer", and a `decide` result or other question from the Director's own hire goes by the
+  Director's own question rules, not to "the Director".
+- **Descriptions.** `README.md`'s `dv:manager-mode` entry, `plugin.json`'s description and the
+  manager-mode trigger-eval description no longer name model tiers, and the README's
+  `dv:director-mode` entry points to the Manager's hiring rules.
+
 **A project can have its Director remove a finished ordinary Manager's worktree with the chat still
 in it, instead of holding it (VIL-1518).** In a project whose `AGENTS.md` or `CLAUDE.md` has a line
 that starts `Finished Manager removal: remove now` (skills now has one), `dv:director-mode`'s "End a
@@ -94,3 +173,5 @@ and the hold; their guarded live-removal path is VIL-1523.
   line, `README.md`'s `dv:director-mode` entry describes both modes, and
   `tooling/evals/test_director_live_removal_blocks.py` tests the three new blocks (the line read,
   the removal block and the processes check) under bash and zsh.
+
+Numbering: 0.92.0 is the next minor after 0.91.0, the higher of main's plugin.json version and the highest dv release or tag.

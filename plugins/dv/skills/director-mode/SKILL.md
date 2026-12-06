@@ -3473,6 +3473,8 @@ session never does.
   or a peer whose name is the PR's worktree folder's basename, then `-`, then a suffix with no
   `-` in it. When that can't be told, treat the session as live and ask me.
 - Merge one PR at a time. When a PR falls behind the default branch after another merged:
+  - **A release PR** (`release/dv-v<version>` in the skills repo): don't update it; replace it
+    ("Release dv", below).
   - **Its worktree session is live:** tell that session in one line that its PR is behind. The
     session updates the PR by merge itself (`dv:manager-mode`, "Decisions and escalation") and
     hands it back once MergeWren passes the new head.
@@ -3488,8 +3490,10 @@ session never does.
     -C "<main checkout>" fetch origin` and `git -C "<main checkout>" worktree add --detach
     "<temporary path>" "origin/<branch>"`, with the temporary path outside the main checkout;
     these change only the shared repository, not the main checkout's files or HEAD. In the
-    temporary worktree it merges `origin/<default branch>` in, bumps the version in a repo that
-    versions its releases, and commits the merge and any bump. For the conflict rule and
+    temporary worktree it merges `origin/<default branch>` in, raises the version above the
+    default branch's in a repo whose PRs each raise it (not in the skills repo, where a dv PR
+    keeps its release-notes fragment and changes no version), and commits the merge and any
+    raise. For the conflict rule and
     the check before the push, it follows `dv:manager-mode`'s "Update a stale PR" bullet (under
     "Decisions and escalation") and reports the check's result to you. It pushes with `git push
     origin HEAD:<branch>`, which only fast-forwards: if the push is rejected, it stops and reports,
@@ -3505,6 +3509,15 @@ session never does.
     you set in your brief; those reruns are your instruction. It reports the verdict. Report
     the update to me as a highlight; any finding comes to me.
   - Either way, never merge a PR that MergeWren has not passed on its new head.
+- **Release dv** (skills repo). A dv PR carries a release-notes fragment and changes no version
+  (AGENTS.md, "Releases publish themselves"); you make the release. Whenever main holds a
+  fragment and no other dv PR (one that changes `plugins/dv/`) is open, or when I ask, run
+  `python3 tooling/release_plugins.py prepare` from the main checkout, pulled to origin's main;
+  it opens the release PR from `release/dv-v<version>`, which MergeWren reviews like any PR.
+  Before merging it, if anything merged to main since `prepare` ran, run
+  `python3 tooling/release_plugins.py prepare --replace-release-pr` instead of merging main into
+  it: that closes it and opens a new release PR, which MergeWren reviews in turn. After merging
+  it, run dv-latest-check with `--pr <release PR>` ("First step").
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
   `--pr <N>` to your later dv-latest-check runs until your next seam ("First step"); this PR's
   cleanup is part of this merge, not a new seam.

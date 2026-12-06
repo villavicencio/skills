@@ -8,11 +8,17 @@ name: release
 # on the tag (a tag made with GITHUB_TOKEN does not start workflows on its own;
 # workflow_dispatch is the exception). It skips a version that already has a
 # release, publishes on an existing tag without moving it, and runs its checks
-# (notes file included) before creating anything. A person bumps the version,
-# writes the notes file and merges; this does the rest.
+# (notes file included) before creating anything. A dv version changes only in a
+# release PR (VIL-1463): the Director runs `release_plugins.py prepare`, which
+# turns the release-notes fragments into a PR that sets the version, writes the
+# notes file and deletes the fragments; MergeWren reviews it, and merging it
+# publishes the release through this workflow.
 #
 # On a pull request it runs the same script with --dry-run and a read-only token,
-# so a release PR whose notes file is missing fails before it merges.
+# so a release PR whose notes file is missing fails before it merges. That job runs
+# the PR's own copy of this file and of the script, so it is not the release-notes
+# gate: the fragment and version rules run in release-notes-gate.yml, from the
+# default branch's code (VIL-1463).
 
 on:
   # Fires when any `validate` run whose head branch is main completes, whatever

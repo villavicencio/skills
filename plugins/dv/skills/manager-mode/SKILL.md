@@ -629,13 +629,14 @@ this chat, not that the PR is done.
 - **If the work ends any other way** (handed to a later session, blocked, abandoned, a decision
   still waiting on me, the Director or the Head that the note does not hand over, or the note not
   sent or not replied), don't send
-  `worker_done`, and say so in this chat and to the Director. I then close the chat myself, as
-  for an ordinary one. If everything that waited settles while this chat is still open, run
-  `dv:closeout` again; its new note, once replied with nothing waiting that it doesn't hand over,
+  `worker_done`, and say so in this chat and to the Director. The chat is then closed as an
+  ordinary one is (`dv:director-mode`, "Asking me to close it"). If everything that waited
+  settles while this chat is still open, run `dv:closeout` again; its new note, once replied with nothing waiting that it doesn't hand over,
   meets the conditions above.
 - **After `worker_done`, start nothing new.** If a message comes in after it anyway, answer it,
   and in the same turn tell the Director that this session worked again after `worker_done`, so
-  that it asks me to close the chat instead of releasing it.
+  that the chat is closed as an ordinary one is (`dv:director-mode`, "Asking me to close it")
+  instead of released.
 - **The preamble's limits are Orca's defaults for any worker; the kickoff prompt sets this task.**
   It asks for this skill: hire as it says, route each question as it says (to the Director, with
   a Head through it to him, and to me in this chat only where this skill says so), and reach the

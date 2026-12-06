@@ -1382,7 +1382,7 @@ and why removal is blocked (what would be lost, the check that did not run, the 
 confirmed, or the losses waiting on my yes), and, when Step 4 did not run, that the handoff was
 left where it is. The Director's check on the note (`dv:director-mode`, "End a finished worktree
 session", check 1) refuses `NOT safe to delete` and `not confirmed safe`, so it leaves the
-worktree and tells me instead of asking me to close the session or releasing it. If the session
+worktree and tells me instead of holding it for removal or releasing the session. If the session
 ends anyway, the Director reads the worktree's latest saved note before it removes the worktree,
 a note that never reached it included, and keeps the worktree on those verdicts too, and when it
 finds no note (one saved before a branch rename or a detached HEAD, or hidden by a newer copy

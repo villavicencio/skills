@@ -629,9 +629,11 @@ this chat, not that the PR is done.
 - **If the work ends any other way** (handed to a later session, blocked, abandoned, a decision
   still waiting on me, the Director or the Head that the note does not hand over, or the note not
   sent or not replied), don't send
-  `worker_done`, and say so in this chat and to the Director. The chat is then closed as an
-  ordinary one is (`dv:director-mode`, "Asking me to close it"). If everything that waited
-  settles while this chat is still open, run `dv:closeout` again; its new note, once replied with nothing waiting that it doesn't hand over,
+  `worker_done`, and say so in this chat and to the Director. The chat then ends as an ordinary
+  one does: closed under `dv:director-mode`'s "Asking me to close it" once the checks of "End a
+  finished worktree session" pass, and left open, with the Director telling me which check
+  failed, while they don't. If
+  everything that waited settles while this chat is still open, run `dv:closeout` again; its new note, once replied with nothing waiting that it doesn't hand over,
   meets the conditions above.
 - **After `worker_done`, start nothing new.** If a message comes in after it anyway, answer it,
   and in the same turn tell the Director that this session worked again after `worker_done`, so

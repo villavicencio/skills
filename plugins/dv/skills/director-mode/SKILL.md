@@ -159,7 +159,8 @@ Then carry on: from a linked worktree the Director advises but does no merge, pu
   engineers for its ticket, sends you highlights and questions, which you decide, hold for me, or
   forward to the department's Head ("Answer a worktree session's question"), opens the PR, and hands the PR to you once
   MergeWren passes. When you report the PR merged, it runs `dv:closeout` and sends you a note;
-  you ask me to close an ordinary session when the checks in "End a finished worktree session" allow it,
+  you close an ordinary session through Desktop Commander, or ask me to, when the checks in "End a
+  finished worktree session" allow it,
   and clean up once it has ended ("Take closeout notes"). A session you started as a supervised
   Orca worker you release yourself instead, once its closeout checks pass ("Release a supervised
   Manager chat").
@@ -2160,10 +2161,10 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
 - Run the cleanup the note names as soon as it arrives, without asking me. Do any part that
   doesn't touch the worktree or its branch (such as pulling the main checkout) now. While the
   worktree's session is still running, leave the worktree and its branch in place (see "Merge
-  and clean up"), and ask me to close an ordinary session under "End a finished worktree session"
-  below (a supervised one is released there instead: next bullet).
+  and clean up"), and close an ordinary session, or ask me to, under "End a finished worktree
+  session" below (a supervised one is released there instead: next bullet).
   When a check there fails or can't run, tell me, as a highlight, which check failed and why, and
-  that the session is still open in Orca for me to close. After the session has ended (closed by me, or
+  that the session is still open in Orca for me to close. After the session has ended (closed in Orca, or
   rechecked with the ListAgents test under "Merge and clean up" at each seam and whenever I say I
   closed the session), first read the worktree's latest closeout note (below). When its Worktree
   line passes check 1's verdict rule under "End a finished worktree session" (it starts
@@ -2467,7 +2468,7 @@ block's reason in what you tell me. Any other outcome, no `RESULT:` line include
 whose outcome the block could not confirm: remove nothing and tell me, as its exit 5 says. A
 `worker_done` that reaches you after the block refused the session as not settled starts this
 paragraph again, unless I have already closed the chat. A session that tells you it worked again
-after its `worker_done` takes the manual path: ask me to close it, never release it.
+after its `worker_done` takes the ordinary path ("Asking me to close it"), never the release.
 
 **The note's header, time and sender.** The note's header is its first line, `CLOSEOUT NOTE
 from <branch> at <worktree path>, <date and time with zone>`. A note sent by SendMessage leaves
@@ -2984,9 +2985,12 @@ a file there and prints only what the checks need. Each `orca computer` command 
    prints `zs-MacBook-Pro.local` and `id -un` prints `dvillavicencio`.
 2. The screen: `orca computer list-windows --app com.stablyai.orca --json` succeeds without
    reporting `screen_locked` and lists exactly one Orca window; its id is `<id>`.
-3. A unique title: `orca agent list --worktree "path:<worktree path>" --json` lists exactly one
-   row of `kind` `chat`, with `state` `done`. Rename it with
-   `orca chat rename --session <its orcaSessionId> --name "<title>"`, `<title>` being
+3. A unique title: the session's own chat id is in its `claude` process's environment:
+   `ps eww -o command= -p <claude pid> | tr ' ' '\n' | grep '^ORCA_AGENT_SESSION_ID='` prints
+   exactly one line, `ORCA_AGENT_SESSION_ID=<chat id>` (print no other variable: that environment
+   holds tokens). `orca agent list --worktree "path:<worktree path>" --json` lists that id exactly
+   once, as `kind` `chat` with `state` `done`. Rename that chat with
+   `orca chat rename --session <chat id> --name "<title>"`, `<title>` being
    `Closing <worktree folder> <8 random hex characters>`, and read the title back from that list.
 4. Select: allow the title 10 seconds to appear (`orca computer wait --text "<title>"`), then take
    a fresh `orca computer get-app-state`. Exactly one tab (an element of role `sortable`) must

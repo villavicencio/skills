@@ -134,8 +134,10 @@ to `max`; `max` comes only as an owner's exact effort.
 
 **Owner constraints.** An agent, model or effort that I named for this hire, or that a dv skill
 or this project's instructions set for this kind of hire, is kept as given, and the brief cites
-its source. It goes on the route call as `--agent <id>`, `--use <agent>/<model>` or, in place of
-`--demand`, `--effort <level>`. An owner's exact effort is never raised or lowered: when no route
+its source, on every path. On a route call an agent replaces `--agent claude --agent codex` with
+`--agent <id>`, a model goes as `--use <agent>/<model>`, and an effort as `--effort <level>` in
+place of `--demand`; a native hire uses that agent's tool and that model, or holds if it can't.
+An owner's exact effort is never raised or lowered: when no route
 can apply it, the hire waits until that owner chooses another effort explicitly.
 
 ### Launching through OrcaCompass and an Orca worker
@@ -144,7 +146,7 @@ This is the path for every Claude or Codex hire:
 
 1. **Route**, one call per engineer:
    `orcacompass route --need coding=<l>,agentic=<l>,reasoning=<l> --demand <d> --agent claude --agent codex --tier-reason "<one line>" --json`,
-   plus any owner constraint's flag. Read `status`, `reasons`, `warnings` and `effort`; exit 0
+   with any owner constraint applied as above. Read `status`, `reasons`, `warnings` and `effort`; exit 0
    alone does not mean a route exists. Put `downgraded`, `coverageNote` and a caution warning in
    the brief, as the `orcacompass` skill says ("Handle the result").
 2. **On `ok`**, start the engineer at once with the startup check below as its spec, never the
@@ -170,14 +172,15 @@ This is the path for every Claude or Codex hire:
    escalations) to the session that owns its connection, not always to whoever launched, so the
    launcher reads state with `worker-show` and `worker-read` instead of waiting for mail.
 3. **On `decide`**, launch nothing. Write its `reasons` and `options` in your written state and
-   send it as a question ("Questions go to the Director first"), with your recommendation. The
-   options are those it returned: WAIT when `options.wait` is set, each `options.use` entry, each
-   `options.lower` entry with its `shortfall` and `use` flag, and, for an exact effort no route
-   offers, each effort the `reasons` list or routing without `--effort`. The way forward meanwhile
-   is to wait: no hire for that unit, while work that doesn't depend on it goes on. On an answer
-   that counts, route again as the chosen option says. An option that changes or drops an owner's
+   send it as a question ("Questions go to the Director first"), with your recommendation. Offer
+   only the entries it returned: WAIT when `options.wait` is set, each `options.use` entry, each
+   `options.lower` entry with its `shortfall` and `use` flag. The way forward meanwhile is to
+   wait: no hire for that unit, while work that doesn't depend on it goes on. On an answer that
+   counts, route again as the chosen option says. An option that changes or drops an owner's
    exact effort (a `lower` entry with `effort: null` drops it) needs that owner's own explicit
-   choice (mine, for an effort a rule sets), never a Director's or Head's answer.
+   choice (mine, for an effort a rule sets), never a Director's or Head's answer; so does another
+   effort the `reasons` name, or routing without `--effort`, which you route again for before
+   offering any route it gives.
 4. **When this path is unavailable** (`orcacompass` is missing, returns `none`, or exits 1 or 2
    for a reason other than a mistake in your call, which you fix and route again; or no Orca
    worker can start on the route), give back any reservation you hold and hire on the native
@@ -186,7 +189,7 @@ This is the path for every Claude or Codex hire:
 
 ### Native hires
 
-- **Claude Code:** the Agent tool with `model` and `effort`. The model follows the needs: every
+- **Claude Code:** the Agent tool with `model` and `effort`. Unless an owner set it, the model follows the needs: every
   axis `low` or below, `haiku`; every axis `mid` or below, `sonnet`; any axis `high` or `top`,
   `opus`. The effort is the demand's in the `balanced` map above, or the owner's exact effort.
 - **On either native path, an effort the model lacks is never replaced by a lower one.** For a
@@ -253,7 +256,8 @@ only to an engineer that passed it:
 4. **Bound it.** The evidence must be in hand within 10 minutes of the start, with a background
    timer as "Wait up to 10 minutes" under "Questions go to the Director first" says; otherwise
    it counts as not verified.
-5. **On a match**, send the production brief to that same engineer: an Orca worker with
+5. **On a match, once the startup task has finished** (an Orca worker `succeeded` in
+   `worker-show`, a native one returned), send the production brief to that same engineer: an Orca worker with
    `orca orchestration send --to dispatch:<id> --subject "<VIL-N: the unit>" --body-file <the brief's file>`,
    a native Claude engineer by SendMessage to its agent id, a native Codex one with Codex's
    follow-up tool for a spawned agent (`followup_task` or `send_input`, by Codex version). A match
@@ -264,8 +268,8 @@ only to an engineer that passed it:
    check.
 6. **On a mismatch, or no verified evidence**, hold the production brief. Stop the engineer (an
    Orca worker with `orca orchestration worker-stop --dispatch <id>`, then, if it has a
-   reservation, `orcacompass release --dispatch <id> --outcome cancelled`; a native one still
-   running with the harness's own stop) and record what differed. The evidence applies to this job class (the same needs,
+   reservation, `orcacompass release --dispatch <id> --outcome cancelled`, then `worker-release`;
+   a native one still running with the harness's own stop) and record what differed. The evidence applies to this job class (the same needs,
    demand or exact effort, and launch path): hire again without that route for this job class
    only (on OrcaCompass `--exclude-agent <id>` or another option's `use` flag; natively the
    authorized arguments if the launch got them wrong, else another model), and write the reason and that scope in your written state. Never turn it into a ban
@@ -303,9 +307,14 @@ only to an engineer that passed it:
   the retro. An Orca worker's messages go by `orca orchestration send --to dispatch:<id>`, and
   its output and report are read with `orca orchestration worker-read --dispatch <id>`.
 - **When an Orca worker's unit ends** (its final report checked) or you stop it, end its
-  reservation, if it has one, with `orcacompass release --dispatch <id>` (`--outcome cancelled` for one you
-  stopped after it worked) and release it with
-  `orca orchestration worker-release --dispatch <id>`.
+  reservation, if it has one, with `orcacompass release --dispatch <id>` (`--outcome cancelled`
+  for one you stopped after it worked). `worker-release` also closes terminals bound to the
+  worker, ending whatever runs in them, so release it with
+  `orca orchestration worker-release --dispatch <id>` only when `worker-show` shows it settled,
+  lists no terminal in `effects` or `residualResources` beyond its agent's own, and its report
+  says it left no shell or terminal running; otherwise leave it open and name it in your report
+  to me. A startup-only worker you stopped (a stalled start, a mismatch) ran no work, and
+  `worker-stop` already closed its other terminals, so it is released without that check.
 - **Record each hire** in the written state of who is doing what: its needs, demand or exact
   effort, route, reservation and dispatch ids, and its startup evidence, so I can see what was
   spent where. After a restart, check each recorded dispatch with `worker-show` before you hire
@@ -792,8 +801,9 @@ this chat, not that the PR is done.
   It asks for this skill: hire as it says, route each question as it says (to the Director, with
   a Head through it to him, and to me in this chat only where this skill says so), and reach the
   Director as it says (by SendMessage, with highlights, questions, the PR handoff and the closeout
-  note). Use `orca orchestration` only for `worker_done` and, with a Head, for the mail "With a
-  Head" sends him and the replies `orca orchestration check` reads.
+  note). Use `orca orchestration` only for `worker_done`, for the hire commands "Hiring an
+  engineer" gives, and, with a Head, for the mail "With a Head" sends him and the replies
+  `orca orchestration check` reads.
 
 ## Reporting to me
 

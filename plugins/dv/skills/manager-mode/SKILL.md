@@ -137,6 +137,8 @@ or this project's instructions set for this kind of hire, is kept as given, and 
 its source, on every path. On a route call an agent replaces your own harness's `--agent` with
 `--agent <id>`, a model goes as `--use <agent>/<model>`, and an effort as `--effort <level>` in
 place of `--demand`; a native hire uses that agent's tool and that model, or holds if it can't.
+When an owner-named agent can't launch natively and the hire holds, release the `ok` route's
+reservation with `orcacompass release --reservation <reservation.id> --outcome failed-before-launch`.
 An owner's exact effort is never raised or lowered: when no route
 can apply it, the hire waits until that owner chooses another effort explicitly.
 

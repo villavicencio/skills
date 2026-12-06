@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the two blocks of dv:director-mode's "Removing it with its chat still in it" (VIL-1518).
+"""Checks the three blocks of dv:director-mode's "Removing it with its chat still in it" (VIL-1518).
 
   1. The project-line read: the first ```bash block after the line that starts
      "**Removing it with its chat still in it.**". It prints `REMOVAL: on` only when AGENTS.md or
@@ -18,6 +18,12 @@
      on `RESULT: pass` adds `OWED removal <path>: command issued <time>` to the state log and runs
      `orca worktree rm --worktree "path:$W" --force` once; then waits up to 12 times 5 seconds
      for the directory to go. Anything else prints `NOT REMOVED: <why>`.
+  3. The processes check: the first ```bash block after the line that starts
+     "   **The processes check.**". It reads the wrapper's, `claude`'s and the child wrapper's
+     pids and start times from a quoted here-document (the child's two may both be empty) and
+     checks up to 10 times, a second apart, that none of them runs with its recorded start time:
+     `GONE` (exit 0) at the first check that finds none, `STILL RUNNING <pids>` (exit 3) after the
+     tenth, `CANNOT RUN (<why>)` (exit 1) for a value that is missing or malformed.
 
 These checks cut each block from the shipped SKILL.md, never a copy, and run it under bash, which
 is required (with no bash on PATH the test fails), and under zsh when it is installed (Claude
@@ -49,12 +55,15 @@ Code's Bash tool runs zsh), in a scratch directory with a stand-in HOME and PATH
     removed  only the session's three processes (the command runs once, logged before it runs,
              the path byte for byte, 0 sleeps); a removal that finishes on the second sleep (2
              sleeps); one that never finishes (12 sleeps of 5, the directory left); the child
-             wrapper inside the worktree; `claude` with no child wrapper (an empty line)
+             wrapper inside the worktree; `claude` with no child wrapper (an empty line);
+             wrappers whose command lines start with a full path and options before `session`,
+             as on hal; wrappers whose first word is the bare file name
     kept     an extra descendant of `claude` in the worktree; one outside it; a child of the
              child wrapper; `claude` outside the worktree; a child wrapper with another session
-             value, another file name, no `session` subcommand, `session` after `--`, or no
-             `claude` path right after `--` (one later on its line); `claude` with two session
-             values; no state log; a state log that can't be written (skipped as root); the child
+             value, another file name (one that only ends or only starts with
+             `orca-provider-exec` included), no `session` subcommand, `session` after `--`, or no
+             `claude` path right after `--` (one later on its line); a parent wrapper with another
+             file name; `claude` with two session values; no state log; a state log that can't be written (skipped as root); the child
              wrapper left out; the child wrapper named as the parent; the parent named as the
              child, with and without a real child wrapper; a pid that is not a number; no
              wrapper pid; a process the scan can't attribute (a stand-in `lsof` leaves it out, so
@@ -63,10 +72,23 @@ Code's Bash tool runs zsh), in a scratch directory with a stand-in HOME and PATH
              exist. Each prints `NOT REMOVED` with its reason, writes no command-issued line and
              never runs `orca`
 
+  the processes check with real processes (macOS only, as above): `/bin/sleep` processes whose
+  parent has exited stand in for the three, and a stand-in `sleep` counts the waits between
+  checks and, when a case asks, kills them during a given wait:
+    GONE      all three gone (0 sleeps); all three killed during the third wait, so GONE at the
+              fourth check (3 sleeps); no child wrapper, two empty lines; a running pid recorded
+              with another start time
+    STILL RUNNING  all three running (the three pids, 9 sleeps, the bound); only the child
+              wrapper running (its pid, 9 sleeps)
+    CANNOT RUN  a child pid with no start time; a start time that isn't `lstart`'s five fields;
+              a pid that is not a number; no `claude` pid; a hostile start time, which runs
+              nothing
+
 Static checks: each block exists once after its anchor; the removal block names each placeholder
 once, inside its here-document; its orca line is exactly
 `orca worktree rm --worktree "path:$W" --force` (no other flag) and it names `orca` nowhere else;
-and its scan lines from `BEGIN` up to `END` are the worktree process scan's, word for word.
+and its scan lines from `BEGIN` up to `END` are the worktree process scan's, word for word; the
+processes check names each of its six placeholders once, inside its quoted here-document.
 
 Every value is hand-written: no real paths or ids. Stdlib only, no network.
 
@@ -92,6 +114,8 @@ SKILL_MD = REPO_ROOT / "plugins" / "dv" / "skills" / "director-mode" / "SKILL.md
 LINE_ANCHOR = "**Removing it with its chat still in it.**"
 RM_ANCHOR = "4. **The final scan and the removal.**"
 SCAN_ANCHOR = "**The worktree process scan.**"
+PROC_ANCHOR = "   **The processes check.**"
+HAL_WRAPPER = "/x/.orca-remote/orcad-0.1.0+4a78f382ffff/bin/orca-provider-exec"
 RM_LINE = 'orca worktree rm --worktree "path:$W" --force'
 
 failures: list[str] = []
@@ -323,8 +347,13 @@ if ($role eq "P") {
   sleep 300 }
 if ($role eq "T") {
   my $csv = $mode eq "c-other-session" ? "--session-id=ffff0000-0000-4000-8000-000000000000" : $sv;
-  my $name = $mode eq "c-other-name" ? "/x/bin/provider-exec" : "/x/bin/orca-provider-exec";
+  my $name = $mode eq "c-other-name" ? "/x/bin/provider-exec"
+    : $mode eq "c-prefixed-name" ? "/x/bin/my-orca-provider-exec"
+    : $mode eq "c-suffixed-name" ? "/x/bin/orca-provider-exec2"
+    : $mode eq "hal-shape" ? $ENV{HAL_WRAPPER}
+    : $mode eq "bare-name" ? "orca-provider-exec" : "/x/bin/orca-provider-exec";
   my @tail = $mode eq "c-no-session" ? ("stdin-end-and-sigterm", "--", "/x/bin/claude", $csv)
+    : $mode eq "hal-shape" ? ("--cli-input-fd7", "1000", "3000", "session", "stdin-end", "--", "/x/bin/claude", $csv)
     : $mode eq "c-session-after" ? ("stdin-end-and-sigterm", "--", "/x/bin/claude", "session", $csv)
     : $mode eq "c-no-claude" ? ("session", "stdin-end-and-sigterm", "--", "/x/bin/other", "--add-dir=/x/claude", $csv)
     : ("session", "stdin-end-and-sigterm", "--", "/x/bin/claude", $csv);
@@ -363,10 +392,15 @@ def behaviour(shell: str, block: str, root: Path) -> None:
     def session(mode: str) -> tuple[int, int, int | None]:
         """(wrapper, claude, child wrapper) pids of a new stand-in session (no child wrapper in
         mode no-child)."""
-        top = subprocess.Popen(["/x/bin/orca-provider-exec", str(tree), "P", str(wt), str(away), mode,
-                                "session", "stdin-end-and-sigterm", "--", "/x/bin/claude",
-                                "--session-id=0000aaaa-0000-4000-8000-000000000000"],
-                               executable="/usr/bin/perl", cwd=away)
+        head = [HAL_WRAPPER, str(tree), "P", str(wt), str(away), mode, "--cli-input-fd7", "1000",
+                "3000", "session", "stdin-end"] if mode == "hal-shape" else \
+            [{"p-other-name": "/x/bin/provider-exec", "bare-name": "orca-provider-exec"}.get(
+                mode, "/x/bin/orca-provider-exec"), str(tree), "P", str(wt), str(away), mode,
+             "session", "stdin-end-and-sigterm"]
+        top = subprocess.Popen(head + ["--", "/x/bin/claude",
+                                       "--session-id=0000aaaa-0000-4000-8000-000000000000"],
+                               executable="/usr/bin/perl", cwd=away,
+                               env={**os.environ, "HAL_WRAPPER": HAL_WRAPPER})
         tops.append(top)
         for _ in range(50):
             time.sleep(0.1)
@@ -375,7 +409,7 @@ def behaviour(shell: str, block: str, root: Path) -> None:
             if t_ and mode == "no-child":
                 return top.pid, t_[0], None
             if t_:
-                c_ = [q for q, (pp, c) in rows.items() if pp == t_[0] and c.split()[0].startswith("/x/bin/")]
+                c_ = [q for q, (pp, c) in rows.items() if pp == t_[0] and not c.split()[0].startswith("/bin/")]
                 if c_ and (mode not in ("extra", "extra-outside") or len([q for q, (pp, _c) in rows.items() if pp == t_[0]]) == 2) \
                         and (mode != "c-grandchild" or any(pp == c_[0] for pp, _c in rows.values())):
                     return top.pid, t_[0], c_[0]
@@ -452,7 +486,11 @@ def behaviour(shell: str, block: str, root: Path) -> None:
                 ("a removal that finishes on the second sleep", "plain", {"REMOVE_AT": "2"}, 2, True),
                 ("a removal that never finishes", "plain", {}, 12, False),
                 ("the child wrapper inside the worktree", "c-in-wt", "remove", 0, True),
-                ("claude with no child wrapper (an empty line)", "no-child", "remove", 0, True)):
+                ("claude with no child wrapper (an empty line)", "no-child", "remove", 0, True),
+                ("wrappers whose command lines start with a full path, as on hal", "hal-shape",
+                 "remove", 0, True),
+                ("wrappers whose command lines start with the bare file name", "bare-name",
+                 "remove", 0, True)):
             wt.mkdir(exist_ok=True)
             pw, tc, cw = session(mode)
             res = run(ids(pw, tc, cw), {"ORCA_REMOVES": str(wt)} if extra == "remove" else extra)
@@ -473,6 +511,11 @@ def behaviour(shell: str, block: str, root: Path) -> None:
                 ("claude outside the worktree", "t-away", scan_fail),
                 ("a child wrapper with another session value", "c-other-session", not_wrapper),
                 ("a child wrapper with another file name", "c-other-name", not_wrapper),
+                ("a parent wrapper with another file name", "p-other-name", not_wrapper),
+                ("a child wrapper whose file name only ends in orca-provider-exec", "c-prefixed-name",
+                 not_wrapper),
+                ("a child wrapper whose file name only starts with orca-provider-exec",
+                 "c-suffixed-name", not_wrapper),
                 ("a child wrapper with no session subcommand", "c-no-session", not_wrapper),
                 ("a child wrapper whose session subcommand comes after --", "c-session-after", not_wrapper),
                 ("a child wrapper with no claude path right after -- (one later)", "c-no-claude",
@@ -522,12 +565,128 @@ def behaviour(shell: str, block: str, root: Path) -> None:
             wt.rmdir()
 
 
+# A stand-in `sleep` for the processes check: it counts its calls and, on call KILL_AT, kills
+# KILL_PIDS and waits (bounded) until ps no longer lists them, as processes that exit within the
+# check's bound.
+STUB_PROC_SLEEP = r"""#!/bin/sh
+printf '%s\n' "$1" >> "$SLEEP_LOG"
+n=$(wc -l < "$SLEEP_LOG" | tr -d ' ')
+if [ -n "$KILL_AT" ] && [ "$n" -eq "$KILL_AT" ]; then
+  for p in $KILL_PIDS; do
+    kill -9 "$p" 2>/dev/null
+    j=0; while [ "$j" -lt 50 ] && ps -o pid= -p "$p" | grep -q .; do /bin/sleep 0.1; j=$((j+1)); done
+  done
+fi
+"""
+
+
+def processes(shell: str, block: str, root: Path) -> None:
+    """c. The processes check with real processes: three pids and start times, up to 10 checks a
+    second apart (a stand-in `sleep` counts them), GONE, STILL RUNNING or CANNOT RUN."""
+    tag = f"[{Path(shell).name}] processes check"
+    stub = root / "stub-proc"
+    stub.mkdir(exist_ok=True)
+    (stub / "sleep").write_text(STUB_PROC_SLEEP)
+    os.chmod(stub / "sleep", 0o755)
+    sleeps_log = root / "proc-sleeps.txt"
+    work = root / "proc-work"
+    work.mkdir(exist_ok=True)
+    started: list[int] = []
+
+    def daemon() -> int:
+        """A /bin/sleep whose parent has exited, so launchd reaps it when it is killed."""
+        out = subprocess.run(["/usr/bin/perl", "-e",
+                              'my $p = fork; die unless defined $p; if ($p) { print "$p\\n"; exit 0 } '
+                              'open STDIN, "<", "/dev/null"; open STDOUT, ">", "/dev/null"; open STDERR, ">", "/dev/null"; '
+                              'exec {"/bin/sleep"} "/bin/sleep", "300"'],
+                             capture_output=True, text=True, check=True, timeout=10).stdout
+        pid = int(out.strip())
+        started.append(pid)
+        time.sleep(0.1)
+        return pid
+
+    def lstart(pid: int) -> str:
+        return subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+                              env={**os.environ, "LC_ALL": "C", "TZ": "UTC0"}).stdout.strip()
+
+    def gone(*pids: int) -> None:
+        for q in pids:
+            try:
+                os.kill(q, 9)
+            except OSError:
+                pass
+            for _ in range(50):
+                if not subprocess.run(["ps", "-o", "pid=", "-p", str(q)], capture_output=True,
+                                      text=True).stdout.strip():
+                    break
+                time.sleep(0.1)
+
+    def run(vals: list[str], extra: dict[str, str] | None = None):
+        sleeps_log.write_text("")
+        script = block
+        for ph, v in zip(("<wrapper pid>", "<wrapper start time>", "<claude pid>",
+                          "<claude start time>", "<child wrapper pid>", "<child wrapper start time>"),
+                         vals):
+            script = script.replace(ph, v)
+        env = {"HOME": str(root / "home"), "LC_ALL": "C", "SLEEP_LOG": str(sleeps_log),
+               "PATH": f"{stub}:/usr/bin:/bin:/usr/sbin:/sbin", **(extra or {})}
+        pr = subprocess.run([shell, "-c", script], cwd=work, env=env, capture_output=True,
+                            text=True, timeout=120)
+        return pr, len(sleeps_log.read_text().split())
+
+    def want(label: str, res, out: str, code: int, sleeps: int) -> None:
+        pr, n = res
+        check(f"{tag}: {label} prints {out!r} (exit {code}) after {sleeps} sleep(s)",
+              pr.stdout.strip() == out and pr.returncode == code and n == sleeps and not pr.stderr,
+              f"stdout {pr.stdout!r}; exit {pr.returncode}; sleeps {n}; stderr {pr.stderr[-200:]!r}")
+
+    try:
+        w, t, c = daemon(), daemon(), daemon()
+        ws, ts, cs = lstart(w), lstart(t), lstart(c)
+        vals = [str(w), ws, str(t), ts, str(c), cs]
+        want("all three still running", run(vals), f"STILL RUNNING {w} {t} {c}", 3, 9)
+        want("all three exiting during the third wait", run(vals, {"KILL_AT": "3", "KILL_PIDS": f"{w} {t} {c}"}),
+             "GONE", 0, 3)
+        want("all three gone", run(vals), "GONE", 0, 0)
+        want("no child wrapper (two empty lines), the others gone",
+             run([str(w), ws, str(t), ts, "", ""]), "GONE", 0, 0)
+        c2 = daemon()
+        c2s = lstart(c2)
+        want("only the child wrapper still running", run([str(w), ws, str(t), ts, str(c2), c2s]),
+             f"STILL RUNNING {c2}", 3, 9)
+        want("a running pid recorded with another start time (a reused pid)",
+             run([str(w), ws, str(t), ts, str(c2), "Mon Jan  1 00:00:00 2001"]), "GONE", 0, 0)
+        cant = "CANNOT RUN (a recorded pid or start time is missing or malformed)"
+        want("a child wrapper pid with no start time", run([str(w), ws, str(t), ts, str(c2), ""]),
+             cant, 1, 0)
+        want("a start time that isn't lstart's five fields", run([str(w), "yesterday", str(t), ts, "", ""]),
+             cant, 1, 0)
+        want("a pid that is not a number", run(["12x", ws, str(t), ts, "", ""]), cant, 1, 0)
+        want("no claude pid", run([str(w), ws, "", ts, "", ""]), cant, 1, 0)
+        hostile = "$(touch made) `touch made2` $HOME"
+        want("a hostile start time", run([str(w), hostile, str(t), ts, "", ""]), cant, 1, 0)
+        check(f"{tag}: a hostile start time runs nothing",
+              not (work / "made").exists() and not (work / "made2").exists())
+        gone(c2)
+    finally:
+        gone(*started)
+
+
 def main() -> int:
     skill_md = Path(sys.argv[1]) if len(sys.argv) > 1 else SKILL_MD
     md = skill_md.read_text()
     line_block = bash_block_after(md, LINE_ANCHOR)
     rm_block = bash_block_after(md, RM_ANCHOR)
     scan_block = bash_block_after(md, SCAN_ANCHOR)
+    proc_block = bash_block_after(md, PROC_ANCHOR)
+    proc_part = input_part(proc_block)
+    for ph in ("<wrapper pid>", "<wrapper start time>", "<claude pid>", "<claude start time>",
+               "<child wrapper pid>", "<child wrapper start time>"):
+        n = proc_block.count(ph)
+        check(f"the processes check names {ph} once, in its here-document", n == 1 and ph in proc_part,
+              f"found {n}")
+    check("the processes check reads its values from a quoted here-document",
+          proc_part.splitlines()[0].endswith("} <<'VALUES'"), proc_part.splitlines()[0])
     part = input_part(rm_block)
     for ph, _var, _v in RM_INPUTS:
         n = rm_block.count(ph)
@@ -565,9 +724,10 @@ def main() -> int:
             inputs(shell, rm_block, root)
             if live:
                 behaviour(shell, rm_block, root)
+                processes(shell, proc_block, root)
         if not live:
-            skipped.append("the removal block's scan and command with real processes: they run "
-                           "on macOS only (ps -axo and lsof as on hal)")
+            skipped.append("the removal block's scan and command, and the processes check, with "
+                           "real processes: they run on macOS only (ps -axo and lsof as on hal)")
     finally:
         for p in root.rglob("*"):
             if not p.is_symlink():
@@ -583,7 +743,7 @@ def main() -> int:
         for f in failures:
             print("  -", f)
         return 1
-    print(f"ok: the line read and the removal block passed under "
+    print(f"ok: the line read, the removal block and the processes check passed under "
           f"{', '.join(Path(s).name for s in shells)}")
     return 0
 

@@ -1539,7 +1539,9 @@ Do not run it.
   (`dv:director-mode`, "End a finished worktree session", check 1), and an acceptance after the
   note is a message from me after it (check 3), so in either case the removal stays mine and the
   question is asked, as when no note was sent. Those checks hold while a Director ends this
-  session itself; if the session ends another way, the Director reads the worktree's latest saved
+  session itself, removing the worktree after this session ends or, in a project whose
+  `AGENTS.md` or `CLAUDE.md` has a `Finished Manager removal: remove now` line, with this session
+  still in it; if the session ends another way, the Director reads the worktree's latest saved
   note before any removal and keeps the worktree on any verdict check 1 refuses, when it finds no
   note, or when the closeout recheck fails (`dv:director-mode`, "Take closeout notes" and "Merge
   and clean up").
@@ -1875,8 +1877,9 @@ counts as my yes.
   permission prompt, a harness approval, a barrier set for me) and what only my hands can do.
 - No removal question is asked, whether or not a Director has the note ("Offer the removal"). When
   the removal is cleared, the reply still names the removal command (Step 5) and says the worktree
-  stays until a Director removes it after this session ends, or I run that command, which ends
-  this session, so an item not yet delivered then gets no mail. With no Director verified, nothing
+  stays until a Director removes it (after this session ends, or, in a project with the
+  `Finished Manager removal: remove now` line, with this session still in it), or I run that
+  command, which ends this session, so an item not yet delivered then gets no mail. With no Director verified, nothing
   else removes it.
 - The note goes only by the chat path ("Delivery", below), so neither terminal bullet runs, and
   no question about which terminal is asked.

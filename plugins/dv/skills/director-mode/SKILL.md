@@ -3015,12 +3015,17 @@ its chat still in it".
 
 **Holding it.** Find the session's wrapper first, for the rechecks:
 it is the parent of its `claude` process (`ps -o ppid= -p <claude pid>`). Its command line
-(`ps -ww -o command= -p <wrapper pid>`) must start with `orca-provider-exec`, name the `session`
-subcommand, then `--` and `claude`, and carry the same `--session-id=<id>` or `--resume=<id>`
-value as the `claude` process. If the parent doesn't match that, the check can't run: hold
-nothing, and leave the worktree. A second `orca-provider-exec` process with the same value
-runs as a child of the `claude` process; it ends with the session, and the checks below cover
-it. Then, in the same turn, confirm the session's ListAgents row says it is idle and run checks 3
+(`ps -ww -o command= -p <wrapper pid>`) must have as its first word an executable whose file
+name, the part after the last `/`, is `orca-provider-exec` (on hal the word is a full path
+ending in `/bin/orca-provider-exec`, so never match the start of the line), name the `session`
+subcommand before its first `--`, have a `claude` path as the word right after that `--`, and
+carry the same `--session-id=<id>` or `--resume=<id>` value as the `claude` process. That is
+the test the block in step 4 of "Removing it with its chat still in it" makes. If the parent
+doesn't match it, the check can't run: hold nothing, and leave the worktree. A second wrapper
+that passes the same test runs as a child of the `claude` process; it ends with the session.
+The hold path doesn't track it by pid: on hal its working directory is `/`, outside the
+worktree, and check 4's removal form would still find it if it had anything open there. Under
+the removal line, "Removing it with its chat still in it" identifies it and confirms it gone. Then, in the same turn, confirm the session's ListAgents row says it is idle and run checks 3
 and 4 again. If either fails, hold nothing, remove nothing, and leave the worktree. Otherwise
 read each pid's start time
 (`LC_ALL=C TZ=UTC0 ps -o lstart= -p <pid>`, in that fixed locale and zone so a later recheck
@@ -3068,8 +3073,8 @@ hold, and the first time each does, tell me which and add a later line naming it
 recheck runs again from the hold recheck.
 
 **The hold recheck.** Run it from the main checkout. A pid counts as running only when `ps` lists
-it with the start time the hold line recorded (after a removal with its chat still in it, the
-one "Holding it" read), so a pid reused by another process counts as gone.
+it with the start time the hold line recorded, so a pid reused by another process counts as
+gone.
 A recorded start time, or one `ps` lists for either pid, that is empty or isn't `lstart`'s five
 fields gives `CANNOT RUN`, never `GONE`. Write each value on its own line as it is, a start time with its spaces as `ps` printed them; if
 a value has a line break in it, don't run the block: the result is `CANNOT RUN`.
@@ -3138,7 +3143,8 @@ When both hold, then, in that same turn, straight after "Holding it"'s rechecks 
 nothing sent to the session meanwhile, run these from the main checkout, in this order. When the
 removal command runs, nothing may still use the worktree but the session's `claude` process and
 its individually identified, session-owned Orca wrappers (the global exception's step 3): the
-parent wrapper "Holding it" found, and the child wrapper step 1 finds. Any other process of this
+parent wrapper "Holding it" found, and the child wrapper step 1 finds, when it finds one. Any
+other process of this
 user using it, any other descendant of `claude` wherever it runs (a background job, a shell), or
 a process the scan can't attribute means the hold. Like check 4, the scan can't see another
 user's processes.
@@ -3152,14 +3158,18 @@ user's processes.
      `orca-provider-exec`, names the `session` subcommand before its first `--`, has a `claude`
      path as the word right after that `--`, and carries the same `--session-id=<id>` or
      `--resume=<id>` value as the `claude` process ("Holding it"). Its pid is
-     `<child wrapper pid>`; with none, that is an empty line.
+     `<child wrapper pid>`. Read its start time as "Holding it" reads the other two
+     (`LC_ALL=C TZ=UTC0 ps -o lstart= -p <child wrapper pid>`, `lstart`'s five fields). With no
+     such child, the pid and its start time are both empty lines.
 
-   Any other output, or more than one such child, means the check can't run: remove nothing, and
-   take the hold ("Holding it"; a hold carried forward stays). Tell me once which check failed;
+   Any other output, more than one such child, or a start time for it that is empty or isn't
+   `lstart`'s five fields means the check can't run: remove nothing, and take the hold
+   ("Holding it"; a hold carried forward stays). Tell me once which check failed;
    the hold itself gets no highlight, as "Holding it" says.
 2. **The record, prepared.** Write one line to your state log ("The previous Director's written
    state"), which a restarted Director copies forward:
-   `OWED removal <worktree path>: prepared; session <session id>, wrapper <wrapper pid> started <its start time>, claude <claude pid> started <its start time>, Orca id <its Orca id>, note <the note's saved copy>`.
+   `OWED removal <worktree path>: prepared; session <session id>, wrapper <wrapper pid> started <its start time>, claude <claude pid> started <its start time>, child wrapper <child wrapper pid> started <its start time>, Orca id <its Orca id>, note <the note's saved copy>`
+   (`child wrapper none` when step 1 found none).
    If the write fails, remove nothing, leave the worktree and tell me.
 3. **The chat, before.** `orca agent show "orca_session_id:<its Orca id>" --json` must answer
    `ok` true with `result.orcaSessionId` that id, `result.kind` `chat`, and a place in
@@ -3178,12 +3188,13 @@ user's processes.
    nothing, settle the prepared line saying so, and take the hold. In one run, with nothing that
    waits in between, the block:
    - checks that the `claude` process carries one `--session-id=` or `--resume=` value and that
-     the wrapper and the child wrapper are the session's own: each command line's first word has
+     the wrapper and the child wrapper (when there is one) are the session's own: each command
+     line's first word has
      the file name `orca-provider-exec`, it names `session` before its first `--`, the word right
      after that `--` is a `claude` path, and it carries that same value;
    - runs the worktree process scan afresh, its lines word for word but for the end, where the
-     wrapper must be the parent of `claude` and the child wrapper its child, and only those three
-     count as `SESSION`. Any other descendant of `claude`, in the worktree or not, prints `EXTRA`,
+     wrapper must be the parent of `claude` and the child wrapper its child, and only those
+     processes count as `SESSION`. Any other descendant of `claude`, in the worktree or not, prints `EXTRA`,
      any other process in the worktree `OTHER`, and either, or a `NOT THE PARENT`,
      `NOT A CHILD`, `UNREADABLE` or `NOT IN WORKTREE` line, makes `RESULT: fail`;
    - only on `RESULT: pass`, adds a second line,
@@ -3260,24 +3271,38 @@ orca worktree rm --worktree "path:$W" --force
 i=0; while [ -e "$W" ] && [ "$i" -lt 12 ]; do sleep 5; i=$((i+1)); done
 ```
 
-5. **The confirmations**, every one before any branch cleanup:
+5. **The confirmations**, every one before any branch cleanup, in this order:
    - The worktree's directory no longer exists, and a `git worktree list` that ran and printed
-     its list no longer prints it.
+     its list no longer prints it. This runs first, so a removal that failed is never taken for
+     processes slow to exit.
+   - The session's processes are gone: the processes check (below), run with the prepared line's
+     wrapper, `claude` and child wrapper pids and start times (the child's two values empty lines
+     when the line records `child wrapper none`), prints `GONE`: none of them runs with the start
+     time recorded for it, so a reused pid counts as gone. The processes can take a moment to
+     exit after the worktree goes, so it checks up to 10 times, a second apart (about 10
+     seconds), and stops at the first `GONE`. The confirmations below run only after it prints
+     `GONE`.
    - Orca no longer lists it: `orca worktree list --limit 100000 --json` answers `ok` true with a
      whole list (`result.truncated` false, `result.totalCount` the number of rows in
      `result.worktrees`, every row a `path` string, and `result.hostScope.omittedHostIds` []),
      and no row's `path` is the worktree's. Any other answer means the check can't run.
-   - The session's `claude` and wrapper processes are gone: the hold recheck (above), run with
-     the two pids and the start times "Holding it" read, prints `GONE`.
    - `orca agent show "orca_session_id:<its Orca id>" --json` answers `ok` true with
      `result.orcaSessionId` that same id and `result.places` an empty list (`"places": []`), or
      fails with `ok` false and exactly the error code `agent_unknown` (Orca no longer knows the
      chat), the two answers "Release a supervised Manager chat" accepts. A reply for another id, a
      malformed reply, any other error or a timeout proves nothing, so the check can't run.
-   - The transcript is still readable: the transcript test, run again with check 3's values,
-     prints `RESULT: pass`.
+   - The transcript is still readable and has no message from me after the note: the transcript
+     test, run again with check 3's values, prints `RESULT: pass`.
 
-   If any of them fails or can't run, clean up nothing more: keep the branch, add a third line,
+   If the processes check still prints `STILL RUNNING` after its last check, that is not a
+   failure and not a question for me: run no confirmation after it this turn, write no
+   `confirmation failed` line, keep both `OWED removal` lines unsettled, and run step 5 again,
+   from its first confirmation, at the start of each of your later turns and at each seam until
+   the processes check prints anything else. Tell me once, as a highlight, which of them were
+   still running after the removal, and ask me nothing.
+
+   If any of them fails or can't run (the processes check's `CANNOT RUN`, or any output but
+   `GONE` and `STILL RUNNING`, included), clean up nothing more: keep the branch, add a third line,
    `OWED removal <worktree path>: confirmation failed: <which>`, to your state log (an `OWED`
    line, so a restart copies it forward), leave all three unsettled, and tell me which one and
    what is left, with its output. Never signal or stop a
@@ -3285,12 +3310,53 @@ i=0; while [ -e "$W" ] && [ "$i" -lt 12 ]; do sleep 5; i=$((i+1)); done
    means: what is left, the worktree and its branch included, waits for my word, and no later
    recheck, seam or cleanup removes or deletes it on its own. A restarted Director lists those
    lines as owed and waits for my go ("The previous Director's written state", step 5).
+
+   **The processes check.** Run it from the main checkout. Write each value on its own line as
+   it is, a start time with its spaces as `ps` printed them; if a value has a line break in it,
+   don't run the block: the result is `CANNOT RUN`. A recorded pid or start time that is
+   missing or malformed, or a start time `ps` lists for a recorded pid that isn't `lstart`'s
+   five fields, gives `CANNOT RUN`, never `GONE` (the child wrapper's two values may both be
+   empty, for none). It prints `GONE`, `STILL RUNNING` with the pids still running, or
+   `CANNOT RUN` with its reason; anything else, or no output, counts as `CANNOT RUN`.
+
+```bash
+{ IFS= read -r WP; IFS= read -r WS; IFS= read -r CP; IFS= read -r CS; IFS= read -r KP; IFS= read -r KS; } <<'VALUES'
+<wrapper pid>
+<wrapper start time>
+<claude pid>
+<claude start time>
+<child wrapper pid>
+<child wrapper start time>
+VALUES
+i=0
+while :; do
+  P=$(LC_ALL=C TZ=UTC0 ps -axo pid=,lstart=) && [ -n "$P" ] || { echo "CANNOT RUN (ps failed)"; exit 1; }
+  R=$(printf '%s\n' "$P" | WP="$WP" WS="$WS" CP="$CP" CS="$CS" KP="$KP" KS="$KS" awk '
+    function norm(s) { gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return s }
+    function shape(s,  f) { return split(s, f, " ") == 5 && f[1] ~ /^[A-Z][a-z][a-z]$/ && f[2] ~ /^[A-Z][a-z][a-z]$/ && f[3] ~ /^[0-9][0-9]?$/ && f[4] ~ /^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]$/ && f[5] ~ /^[0-9][0-9][0-9][0-9]$/ }
+    { p = $(1); $(1) = ""; now[p] = norm($(0)) }
+    END {
+      split("WP CP KP", pk, " "); split("WS CS KS", sk, " ")
+      for (j = 1; j <= 3; j++) { q = ENVIRON[pk[j]]; t = norm(ENVIRON[sk[j]])
+        if (j == 3 && q == "" && t == "") continue
+        if (q !~ /^[1-9][0-9]*$/ || !shape(t)) { print "CANNOT RUN (a recorded pid or start time is missing or malformed)"; exit }
+        if ((q in now) && !shape(now[q])) { print "CANNOT RUN (ps listed a pid with no readable start time)"; exit }
+        if ((q in now) && now[q] == t) left = left " " q }
+      print (left == "" ? "GONE" : "STILL RUNNING" left) }')
+  case "$R" in
+    "STILL RUNNING"*) i=$((i+1)); [ "$i" -lt 10 ] || { printf '%s\n' "$R"; exit 3; }; sleep 1 ;;
+    GONE) echo GONE; exit 0 ;;
+    *) printf '%s\n' "${R:-CANNOT RUN (no output)}"; exit 1 ;;
+  esac
+done
+```
+
 6. **The branch.** When every confirmation passes, delete the branch by the global procedure's
    branch bullets ("After a PR merges…" for a merged PR's branch, "A leftover local branch…"
    otherwise), run from the main checkout; their own checks decide what is deleted. This is the
    branch part of what "Take closeout notes" does for a session that has ended; its note reading
-   and closeout recheck don't run again, since checks 1 and 3 ran in this turn and the worktree
-   is gone. Settle every `OWED removal` line for the worktree with a later line naming it and the
+   and closeout recheck don't run again, since checks 1 and 3 ran before the removal and the
+   worktree is gone. Settle every `OWED removal` line for the worktree with a later line naming it and the
    outcome, and report the removal as a highlight: the host (`hostname`), the worktree path,
    the session id and its Orca id, each confirmation's result, and what the branch bullets
    deleted or kept and why.
@@ -3298,8 +3364,10 @@ i=0; while [ -e "$W" ] && [ "$i" -lt 12 ]; do sleep 5; i=$((i+1)); done
 A restarted Director that finds unsettled `OWED removal` lines for a worktree goes by them. With
 a `confirmation failed` one, it runs nothing for that worktree and waits for my go. With a
 `command issued` one and no `confirmation failed` one, it runs step 5 with the prepared line's
-values (the hold recheck with its pids and start times, `agent show` with its Orca id, the
-transcript test with its note's values), then step 6 or the failure above, and settles any
+values (the processes check with its pids and start times, `agent show` with its Orca id, the
+transcript test with its note's values; a prepared line with no `child wrapper` part leaves the
+processes check without its values, so that confirmation can't run), then step 6, the failure above, or, while the
+processes still run, step 5 again at each later turn, and settles any
 `OWED hold` line for the worktree; it never runs the block again. With only `prepared`, the
 command never ran: it settles that line with a later line saying so and records
 an `OWED hold` line for the same worktree, session, pids, start times and note in its place, so

@@ -1214,8 +1214,8 @@ verified Head request and David's verified item answer use the same `claimed-sta
 point on the designated Skills authority host. The caller may reach that host over an
 existing authorized connection. Each caller must use the same canonical checkout, local Orca
 runtime and store. A clone or another runtime is not a fallback. This route is not enabled
-by installing this skill. It requires a separately provisioned owner-writable
-`<git-common-dir>/skills-start-authority.json` with schema `1` and the exact fields
+by installing this skill. It requires a separately provisioned, owner-controlled
+`<git-common-dir>/skills-start-authority.json` with integer schema `1` and the required fields
 `checkout`, `runtimeId` and `repoId`. If any value or the authority connection cannot be
 verified, hold the start.
 

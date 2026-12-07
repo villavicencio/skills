@@ -26,27 +26,26 @@ def unique_fields(pairs):
 class StartClaim:
     def __init__(self, folder, ticket, *, existing_only=False):
         self.folder = Path(folder)
-        self.existing_only = existing_only
         self.path = self.folder / (ticket + ".json")
         lock_path = self.folder / (ticket + ".lock")
         if existing_only:
             if not os.path.lexists(self.path):
                 raise FileNotFoundError("there is no original claim to reconcile")
-            info = self.folder.lstat()
-            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
-                raise ValueError("the existing claim directory is not owner-controlled")
-            self.lock = self.open_owned(lock_path)
         else:
             self.folder.mkdir(mode=0o700, exist_ok=True)
             sync_directory(self.folder.parent)
-            self.lock = lock_path.open("a")
+        info = self.folder.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise ValueError("the claim directory is not owner-controlled")
+        flags = os.O_RDONLY if existing_only else os.O_RDWR | os.O_CREAT
+        self.lock = self.open_owned(lock_path, flags)
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            if existing_only:
+            if existing_only or os.path.lexists(self.path):
                 with self.open_owned(self.path) as record:
                     self.record = json.load(record, object_pairs_hook=unique_fields)
             else:
-                self.record = json.loads(self.path.read_text()) if self.path.exists() else None
+                self.record = None
         except BaseException:
             self.lock.close()
             raise
@@ -58,9 +57,9 @@ class StartClaim:
         self.lock.close()
 
     @staticmethod
-    def open_owned(path):
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        stream = os.fdopen(fd, encoding="utf-8")
+    def open_owned(path, flags=os.O_RDONLY):
+        fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        stream = os.fdopen(fd, "w" if flags & os.O_WRONLY else "r", encoding="utf-8")
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
             stream.close()
@@ -91,7 +90,8 @@ class StartClaim:
         # inherited descriptor keeps reconciliation from racing that in-flight process.
         reply_path = self.receipt_path(phase)
         error_path = reply_path.with_suffix(".stderr")
-        with reply_path.open("x") as reply, error_path.open("x") as error:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        with self.open_owned(reply_path, flags) as reply, self.open_owned(error_path, flags) as error:
             proc = subprocess.run(argv, stdout=reply, stderr=error, text=True,
                                   stdin=subprocess.DEVNULL, pass_fds=(self.lock.fileno(),),
                                   start_new_session=True, timeout=timeout)
@@ -103,14 +103,9 @@ class StartClaim:
     def receipt(self, phase):
         try:
             path = self.receipt_path(phase)
-            if self.existing_only:
-                with self.open_owned(path) as receipt:
-                    data = json.load(receipt, object_pairs_hook=unique_fields)
-                if data.get("error") is not None:
-                    return None
-            else:
-                data = json.loads(path.read_text())
-            if (data.get("ok") is True and isinstance(data.get("result"), dict)
+            with self.open_owned(path) as receipt:
+                data = json.load(receipt, object_pairs_hook=unique_fields)
+            if (data.get("ok") is True and data.get("error") is None and isinstance(data.get("result"), dict)
                     and data.get("_meta", {}).get("runtimeId") == self.record["destination"]["runtimeId"]):
                 return data["result"]
         except (OSError, ValueError, AttributeError):

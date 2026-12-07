@@ -71,6 +71,8 @@ if a[:2] == ["agent", "launch"]:
         await_file(root / "receipt-release")
     path = opt("--worktree")[5:]
     launch = {"operationId": "fixture-op", "outcome": {"kind": "structured", "sessionId": "fixture-session"}}
+    if state.get("omit_operation"):
+        del launch["operationId"]
     if not state["interrupt"]:
         launch["worktreeId"] = "fixture-repo::" + path
     result(launch)
@@ -126,7 +128,7 @@ class ClaimCase(StartCase):
                                          FIXTURE_LAUNCH_MODE=launch_mode,
                                          ORCA_AGENT_SESSION_ID=approvals.DIRECTOR))
         return subprocess.Popen([sys.executable, "-I", str(SCRIPT), *args], cwd=self.main, env=env,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, umask=0o002)
 
     def record(self):
         return json.loads((self.claims / (approvals.TICKET + ".json")).read_text())
@@ -192,6 +194,8 @@ def interrupted_receipt():
         assert "worktree create" not in case.names() and "agent launch" not in case.names()
         original = case.spawn(approvals.ITEM, "local-a", launch_mode="unreadable")
         await_mark(case.root / "dispatched")
+        for file in case.claims.iterdir():
+            assert file.stat().st_mode & 0o777 == 0o600, file
         original.kill()
         assert finish(original)[0] < 0
         case.evidence("launching")
@@ -272,6 +276,9 @@ def interrupted_receipt():
             if evidence is not None:
                 receipt.write_bytes(evidence)
             held("original launch receipt")
+            case.state.write_bytes(original_state)
+            held("no exact structured launch", normal=True)
+            case.state.write_text(json.dumps(unavailable))
         for mismatch in ({"worktreeId": "different"}, {"operationId": None},
                          {"outcome": {"kind": "terminal", "sessionId": "fixture-session"}}):
             payload = json.loads(original_receipt)
@@ -283,7 +290,16 @@ def interrupted_receipt():
         receipt.write_text(json.dumps(payload))
         held("original launch receipt")
         receipt.write_bytes(original_receipt)
+        create_path = case.claims / (approvals.TICKET + ".creating.json")
+        original_create = create_path.read_bytes()
+        record_path.write_text(json.dumps(dict(json.loads(original_record), phase="creating")))
+        case.state.write_bytes(original_state)
+        create_path.write_bytes(original_create.replace(b'"ok": true', b'"ok": false, "ok": true', 1))
+        assert create_path.read_bytes() != original_create
+        held("no exact new worktree", normal=True)
+        create_path.write_bytes(original_create)
         record_path.write_text(json.dumps(dict(json.loads(original_record), claimedAt="corrupt")))
+        case.state.write_text(json.dumps(unavailable))
         held("START: HELD")
         record_path.write_bytes(original_record)
         case.state.write_text(json.dumps(dict(unavailable, duplicate_session=True)))
@@ -317,11 +333,11 @@ def interrupted_receipt():
         case.close()
 
 
-def unresolved_reply_is_not_reported_as_failed():
+def unresolved_reply_is_not_reported_as_failed(**changes):
     case = ClaimCase()
     try:
         state = json.loads(case.state.read_text())
-        case.state.write_text(json.dumps(dict(state, hide_agent_show=True)))
+        case.state.write_text(json.dumps(dict(state, **changes)))
         rc, body = finish(case.spawn(approvals.ITEM, "local-a"))
         assert rc == 1 and "LAUNCH: unresolved:" in body, (rc, body)
         assert "SHELL: left open: close not attempted" in body, body
@@ -335,4 +351,5 @@ def unresolved_reply_is_not_reported_as_failed():
 if __name__ == "__main__":
     competing_requests()
     interrupted_receipt()
-    unresolved_reply_is_not_reported_as_failed()
+    unresolved_reply_is_not_reported_as_failed(hide_agent_show=True)
+    unresolved_reply_is_not_reported_as_failed(omit_operation=True)

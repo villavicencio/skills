@@ -701,8 +701,11 @@ def orca_json(args, claim=None, phase=None):
             or not isinstance(d.get("result"), dict):
         err = d.get("error", d) if isinstance(d, dict) else d
         return None, "%s failed (exit %d): %s" % (name, p.returncode, json.dumps(err)[:400]), d, False
-    if claim is not None and d.get("_meta", {}).get("runtimeId") != claim.record["destination"]["runtimeId"]:
-        return None, "Orca mutation returned a different runtime", d, False
+    if claim is not None:
+        saved = claim.receipt(phase)
+        if saved is None:
+            return None, "Orca mutation did not save an exact receipt for this runtime", d, False
+        return saved, None, d, False
     return d["result"], None, d, False
 
 
@@ -891,7 +894,8 @@ def authority(main_path):
         config = json.load(stream)
     if info.st_uid != os.getuid() or info.st_mode & 0o022:
         raise NotRun("the authority configuration needs to be owned by this user and writable only by its owner")
-    if not isinstance(config, dict) or config.get("schema") != 1 or config.get("checkout") != main_path:
+    if (not isinstance(config, dict) or type(config.get("schema")) is not int
+            or config["schema"] != 1 or config.get("checkout") != main_path):
         raise NotRun("the authority configuration does not name this canonical checkout")
     os.environ.pop("ORCA_PAIRING_CODE", None)
     os.environ["ORCA_ENVIRONMENT"] = "local"
@@ -975,9 +979,10 @@ def reconcile_create(claim, receipt, main_path):
         raise NotRun("no exact new worktree in the original create receipt")
     if worktree_paths(path)[2] != main_path:
         raise NotRun("the created worktree is outside the authority checkout")
-    res, err, _, _ = orca_json(["worktree", "show", "--worktree", "path:" + path])
+    res, err, reply, _ = orca_json(["worktree", "show", "--worktree", "path:" + path])
     current = (res or {}).get("worktree") or {}
-    if (err or worktree_identity(current) != ident
+    if (err or not isinstance(current, dict) or worktree_identity(current) != ident
+            or reply.get("_meta", {}).get("runtimeId") != rec["destination"]["runtimeId"]
             or current.get("linkedLinearIssue") != rec["ticket"]):
         raise NotRun("the original worktree identity and ticket could not be reconciled")
     claim.save(phase="created", worktree=ident)
@@ -1008,39 +1013,36 @@ def reconcile_launch(claim, receipt):
         raise NotRun("no exact structured launch in the original Orca receipt")
     sid = outcome.get("sessionId")
     wt = claim.record["worktree"]
-    receipt_only = claim.existing_only
-    runtime = claim.record["destination"]["runtimeId"] if receipt_only else None
+    runtime = claim.record["destination"]["runtimeId"]
     operation = receipt.get("operationId")
     if (not isinstance(sid, str) or not sid or outcome.get("kind") != "structured"
             or ("worktreeId" in receipt and receipt["worktreeId"] != wt["id"])):
         raise NotRun("no exact structured launch in the original Orca receipt")
-    if receipt_only:
-        if not isinstance(operation, str) or not WORD.fullmatch(operation):
-            raise NotRun("the original receipt has no exact operation ID")
-        record = claim.record
-        if record["phase"] == "started":
-            if record.get("session") != sid or record.get("operationId") != operation:
-                raise NotRun("the original receipt disagrees with the recorded launch")
-        elif "session" in record or "operationId" in record:
-            raise NotRun("the unresolved record already names an ambiguous launch")
+    if not isinstance(operation, str) or not WORD.fullmatch(operation):
+        raise NotRun("the original receipt has no exact operation ID")
+    record = claim.record
+    if record["phase"] == "started":
+        if record.get("session") != sid or record.get("operationId") != operation:
+            raise NotRun("the original receipt disagrees with the recorded launch")
+    elif "session" in record or "operationId" in record:
+        raise NotRun("the unresolved record already names an ambiguous launch")
     ids = (sid, "orca_session_id:" + sid)
-    if receipt_only or "worktreeId" not in receipt:
-        current, err, reply, _ = orca_json(["worktree", "show", "--worktree", "path:" + wt["path"]])
-        row = (current or {}).get("worktree") or {}
-        if err or not isinstance(row, dict) or worktree_identity(row) != wt:
-            raise NotRun("the claimed worktree identity could not be read back")
-        if receipt_only and (reply.get("_meta", {}).get("runtimeId") != runtime
-                             or row.get("linkedLinearIssue") != claim.record["ticket"]):
-            raise NotRun("the claimed worktree no longer matches its runtime and ticket")
+    current, err, reply, _ = orca_json(["worktree", "show", "--worktree", "path:" + wt["path"]])
+    row = (current or {}).get("worktree") or {}
+    if err or not isinstance(row, dict) or worktree_identity(row) != wt:
+        raise NotRun("the claimed worktree identity could not be read back")
+    if (reply.get("_meta", {}).get("runtimeId") != runtime
+            or row.get("linkedLinearIssue") != claim.record["ticket"]):
+        raise NotRun("the claimed worktree no longer matches its runtime and ticket")
     if "worktreeId" not in receipt:
         matches = sum(agent["orcaSessionId"] in ids for agent in worktree_agents(wt["path"], runtime))
         if not matches:
             raise NotRun("the original Orca chat was not found in the claimed worktree")
-        if receipt_only and matches != 1:
+        if matches != 1:
             raise NotRun("the original Orca chat is ambiguous in the claimed worktree")
     res, err, reply, _ = orca_json(["agent", "show", "orca_session_id:" + sid])
     if (err or (res or {}).get("orcaSessionId") not in ids
-            or (receipt_only and (res.get("kind") != "chat" or reply.get("_meta", {}).get("runtimeId") != runtime))):
+            or res.get("kind") != "chat" or reply.get("_meta", {}).get("runtimeId") != runtime):
         raise NotRun("the original Orca chat could not be reconciled")
     if claim.record["phase"] != "started":
         claim.save(phase="started", session=sid, operationId=operation,
@@ -1182,10 +1184,8 @@ def claimed_start(a, me):
                 check_claimed_start_mode()
                 a.worktree = claim.record["worktree"]["path"]
                 return resume(a, me)
-            if phase == "launching":
+            if phase in ("launching", "started"):
                 reconcile_launch(claim, claim.receipt("launching"))
-                phase = "started"
-            if phase == "started":
                 return report_started_claim(claim.record)
             raise NotRun("the claim has an unknown phase")
     except (NotRun, OSError, ValueError, subprocess.TimeoutExpired) as exc:

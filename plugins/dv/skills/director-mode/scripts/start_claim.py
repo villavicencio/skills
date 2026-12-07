@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import tempfile
 
@@ -15,16 +16,37 @@ def sync_directory(path):
         os.close(fd)
 
 
+def unique_fields(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("the durable evidence contains duplicate fields")
+    return obj
+
+
 class StartClaim:
-    def __init__(self, folder, ticket):
+    def __init__(self, folder, ticket, *, existing_only=False):
         self.folder = Path(folder)
-        self.folder.mkdir(mode=0o700, exist_ok=True)
-        sync_directory(self.folder.parent)
+        self.existing_only = existing_only
         self.path = self.folder / (ticket + ".json")
-        self.lock = (self.folder / (ticket + ".lock")).open("a")
+        lock_path = self.folder / (ticket + ".lock")
+        if existing_only:
+            if not os.path.lexists(self.path):
+                raise FileNotFoundError("there is no original claim to reconcile")
+            info = self.folder.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                raise ValueError("the existing claim directory is not owner-controlled")
+            self.lock = self.open_owned(lock_path)
+        else:
+            self.folder.mkdir(mode=0o700, exist_ok=True)
+            sync_directory(self.folder.parent)
+            self.lock = lock_path.open("a")
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            self.record = json.loads(self.path.read_text()) if self.path.exists() else None
+            if existing_only:
+                with self.open_owned(self.path) as record:
+                    self.record = json.load(record, object_pairs_hook=unique_fields)
+            else:
+                self.record = json.loads(self.path.read_text()) if self.path.exists() else None
         except BaseException:
             self.lock.close()
             raise
@@ -34,6 +56,16 @@ class StartClaim:
 
     def __exit__(self, *exc):
         self.lock.close()
+
+    @staticmethod
+    def open_owned(path):
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        stream = os.fdopen(fd, encoding="utf-8")
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            stream.close()
+            raise ValueError("the existing claim file is not owner-controlled")
+        return stream
 
     def save(self, **changes):
         record = {**(self.record or {}), **changes}
@@ -70,7 +102,14 @@ class StartClaim:
 
     def receipt(self, phase):
         try:
-            data = json.loads(self.receipt_path(phase).read_text())
+            path = self.receipt_path(phase)
+            if self.existing_only:
+                with self.open_owned(path) as receipt:
+                    data = json.load(receipt, object_pairs_hook=unique_fields)
+                if data.get("error") is not None:
+                    return None
+            else:
+                data = json.loads(path.read_text())
             if (data.get("ok") is True and isinstance(data.get("result"), dict)
                     and data.get("_meta", {}).get("runtimeId") == self.record["destination"]["runtimeId"]):
                 return data["result"]

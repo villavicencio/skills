@@ -78,7 +78,8 @@ if a[:2] == ["agent", "list"]:
     path = opt("--worktree")[5:]
     assignment = json.loads((root / "assignment.json").read_text())
     visible = (root / "session-visible").exists() and assignment["workspace"] == path
-    result({"agents": [{"orcaSessionId": "orca_session_id:fixture-session"}] if visible else [],
+    count = 2 if state.get("duplicate_session") else 1
+    result({"agents": [{"orcaSessionId": "orca_session_id:fixture-session"}] * count if visible else [],
             "truncated": False, "hostScope": {"omittedHostIds": []}})
 if a[:2] == ["agent", "show"]:
     assert a[2] == "orca_session_id:fixture-session" and (root / "assignment.json").exists()
@@ -115,8 +116,8 @@ class ClaimCase(StartCase):
                                       "repoId": "fixture-repo"}))
         self.claims = self.main / ".git" / "skills-start-claims"
 
-    def spawn(self, item, origin, *, launch_mode="ordinary", reconcile_only=False):
-        args = self.start_args("--owner-item", item, "--owner-answer", approvals.ANSWER,
+    def spawn(self, item, origin, *, launch_mode="ordinary", reconcile_only=False, answer=approvals.ANSWER):
+        args = self.start_args("--owner-item", item, "--owner-answer", answer,
                                ticket=approvals.TICKET)
         args[0] = "claimed-start"
         if reconcile_only:
@@ -211,14 +212,100 @@ def interrupted_receipt():
         assert rc == 2 and "not found in the claimed worktree" in body, (rc, body)
         case.evidence("launching")
         (case.root / "session-visible").touch()
+        state = json.loads(case.state.read_text())
+        original_state = case.state.read_bytes()
+        record_path = case.claims / (approvals.TICKET + ".json")
+        original_record = record_path.read_bytes()
+        original_receipt = receipt.read_bytes()
+        original_prompt = case.prompt.read_bytes()
+        assignment = case.root / "assignment.json"
+        original_assignment = assignment.read_bytes()
+
+        def held(reason, *, normal=False, item=approvals.ITEM, answer=approvals.ANSWER):
+            recorded = record_path.read_bytes()
+            saved_receipt = receipt.read_bytes() if receipt.exists() else None
+            prior_calls = len(case.calls())
+            rc, body = finish(case.spawn(item, "local-a", reconcile_only=not normal, answer=answer))
+            assert rc == 2 and reason in body, (rc, body)
+            assert record_path.read_bytes() == recorded
+            assert (receipt.read_bytes() if receipt.exists() else None) == saved_receipt
+            assert assignment.read_bytes() == original_assignment
+            assert list(case.ws.iterdir()) == [case.wt]
+            mutations = [["worktree", "create"], ["agent", "launch"], ["terminal", "close"]]
+            assert all(args[:2] not in mutations for args in case.calls()[prior_calls:])
+
+        rejected = json.loads(original_state)
+        for event in rejected["items"][approvals.ITEM]["events"]:
+            if event["id"] == approvals.ANSWER:
+                event["data"]["text"] = approvals.no()
+        case.state.write_text(json.dumps(rejected))
+        held("authority verifier did not verify")
+        case.state.write_text(json.dumps(dict(state, raw="unrecognized item response")))
+        held("authority verifier did not verify")
+        unavailable = dict(state, fail=["bot item show"])
+        case.state.write_text(json.dumps(unavailable))
+        held("authority verifier did not verify", normal=True)
+        held("different binding", item=OTHER)
+        held("different binding", answer="e9999")
+        case.prompt.write_bytes(original_prompt + b"changed")
+        held("different binding")
+        case.prompt.write_bytes(original_prompt)
+        record = json.loads(original_record)
+        record_path.write_text(json.dumps(dict(record, destination=dict(record["destination"], runtimeId="other"))))
+        held("different binding")
+        del record["model"]
+        record_path.write_text(json.dumps(record))
+        held("different binding")
+        for phase in ("reserved", "creating", "created", "unknown"):
+            record_path.write_text(json.dumps(dict(json.loads(original_record), phase=phase)))
+            held("START: HELD")
+            held("authority verifier did not verify", normal=True)
+        record_path.write_bytes(original_record)
+        corrupt = (
+            None,
+            b"not json",
+            b'{"ok":false,"ok":true}',
+            json.dumps(dict(json.loads(original_receipt), ok=False)).encode(),
+        )
+        for evidence in corrupt:
+            receipt.unlink(missing_ok=True)
+            if evidence is not None:
+                receipt.write_bytes(evidence)
+            held("original launch receipt")
+        for mismatch in ({"worktreeId": "different"}, {"operationId": None},
+                         {"outcome": {"kind": "terminal", "sessionId": "fixture-session"}}):
+            payload = json.loads(original_receipt)
+            payload["result"].update(mismatch)
+            receipt.write_text(json.dumps(payload))
+            held("original")
+        payload = json.loads(original_receipt)
+        payload["_meta"]["runtimeId"] = "other-runtime"
+        receipt.write_text(json.dumps(payload))
+        held("original launch receipt")
+        receipt.write_bytes(original_receipt)
+        record_path.write_text(json.dumps(dict(json.loads(original_record), claimedAt="corrupt")))
+        held("START: HELD")
+        record_path.write_bytes(original_record)
+        case.state.write_text(json.dumps(dict(unavailable, duplicate_session=True)))
+        held("ambiguous in the claimed worktree")
+        case.state.write_text(json.dumps(unavailable))
         rc, body = finish(case.spawn(approvals.ITEM, "local-a", reconcile_only=True))
         assert rc == 0 and "original Orca launch fixture-op, chat fixture-session" in body, (rc, body)
         assert body.splitlines()[-1].startswith("START: started worktree "), body
         assert "SHELL: close not confirmed; check the default shell" in body, body
         assert "terminal close" not in case.names(), case.calls()
         assert case.record()["shellStatus"] == "close not confirmed; check the default shell"
-        rc, body = finish(case.spawn(approvals.ITEM, "local-a"))
+        started_record = record_path.read_bytes()
+        payload = json.loads(original_receipt)
+        payload["result"]["operationId"] = "different-operation"
+        receipt.write_text(json.dumps(payload))
+        held("disagrees with the recorded launch")
+        receipt.write_bytes(original_receipt)
+        rc, body = finish(case.spawn(approvals.ITEM, "local-a", reconcile_only=True))
         assert rc == 0 and "SHELL: close not confirmed; check the default shell" in body, (rc, body)
+        assert record_path.read_bytes() == started_record
+        held("authority verifier did not verify", normal=True)
+        case.state.write_bytes(original_state)
         rc, body = finish(case.spawn(OTHER, "local-b"))
         assert rc == 2 and "different binding" in body, (rc, body)
         case.evidence("started")

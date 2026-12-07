@@ -1243,8 +1243,10 @@ as a hold on assignment. Never fall back to raw Orca or ordinary `start` or `res
 To recover an interrupted start, first run the same command on the authority host with
 `--reconcile-only` and the original verified approval, ticket, destination, and kickoff
 bytes. This command can read and record the original outcome without creating or launching.
-It still requires the live verifier to read and verify the original approval. If that
-source is unavailable, the claim stays held even if it contains a launch receipt.
+If the former live source is unavailable, this route can use the matching, already-verified
+approval in the locked claim for an exact original launch receipt. An explicit live
+rejection, a different binding, ambiguous evidence, or a missing receipt keeps the claim
+held. Every call that could create or launch still requires live approval verification.
 Run it before the normal ownership check that could stop on the original chat itself.
 It reconciles only the exact launch in this claim's stored Orca response. When that response
 omits the worktree ID, the exact chat must appear in Orca's complete list for the claimed
@@ -1253,7 +1255,7 @@ Started receipt for that original chat. It gives no authority to assign work aga
 If reconciliation reports no original claim or a reservation with no launch attempt,
 the verified journal has no create attempt for this approval. Rerun step 1 and the
 original command without `--reconcile-only`. Treat an unreadable journal or a different
-binding as a hold.
+binding as a hold. A create in progress or with an unresolved receipt stays held.
 If the journal instead confirms a checkout with no launch attempt, rerun step 1 before a
 normal claimed start can resume. Count only that exact checkout as the original start's
 workspace and stop if another owner is found. Recovery reports

@@ -905,7 +905,31 @@ def authority(main_path):
     return {"checkout": main_path, "runtimeId": runtime, "repoId": repo_id}
 
 
-def verify_start_approval(a, me, main_path):
+def former_source_unavailable(first, a, recorded):
+    if a.head_message:
+        chat = recorded["approval"].split("/")[1]
+        if first == f"NOT VERIFIED mail: {a.head_message} is not in this session's mailbox":
+            return True
+        if re.fullmatch(rf"NOT VERIFIED record: search found no transcript for chat {chat} after [0-9]+ tries", first):
+            return True
+        source = r"(?:mail: orca orchestration inbox|record: orca search)"
+    else:
+        if re.fullmatch(rf"UNREADABLE item: item {a.owner_item} has more than [0-9]+ pages of events", first):
+            return True
+        source = r"item: orca bot item show"
+    if re.fullmatch(rf"UNREADABLE {source} gave no answer in [0-9]+ s", first):
+        return True
+    failure = re.fullmatch(rf"UNREADABLE {source} failed \(exit [0-9]+\): (.+)", first)
+    if failure:
+        try:
+            error = json.loads(failure[1])
+        except ValueError:
+            return False
+        return isinstance(error, dict) and error.get("code") in ("runtime_unavailable", "not_found")
+    return False
+
+
+def verify_start_approval(a, me, main_path, *, recorded=None):
     if a.head_message and not (a.owner_item or a.owner_answer):
         helper = "head_request_check.py"
         flags = ["--message", a.head_message]
@@ -920,6 +944,8 @@ def verify_start_approval(a, me, main_path):
                            *flags, "--check-only"], cwd=main_path, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, timeout=570)
     first = proc.stdout.splitlines()[0] if proc.stdout.splitlines() else ""
+    if recorded is not None and proc.returncode == 1 and former_source_unavailable(first, a, recorded):
+        return recorded, None
     verified = re.fullmatch(r"CHECK ONLY (VIL-[0-9]+) " + key +
                             r": verified, nothing claimed; start nothing on this line", first)
     if proc.returncode or not verified or verified[1] != a.ticket:
@@ -957,10 +983,12 @@ def reconcile_create(claim, receipt, main_path):
     claim.save(phase="created", worktree=ident)
 
 
-def worktree_agents(path):
-    res3, err, _, _ = orca_json(["agent", "list", "--worktree", "path:" + path])
+def worktree_agents(path, runtime=None):
+    res3, err, reply, _ = orca_json(["agent", "list", "--worktree", "path:" + path])
     if err:
         raise NotRun("agents: %s" % err)
+    if runtime is not None and reply.get("_meta", {}).get("runtimeId") != runtime:
+        raise NotRun("the agent list came from a different runtime")
     # `agents()` in SKILL.md (every row names its session), and the list says it is whole:
     # `truncated` false and no omitted host, so an empty list means no agent there.
     agents, hs = res3.get("agents"), res3.get("hostScope")
@@ -976,23 +1004,47 @@ def worktree_agents(path):
 def reconcile_launch(claim, receipt):
     receipt = receipt or {}
     outcome = receipt.get("outcome") or {}
+    if not isinstance(outcome, dict):
+        raise NotRun("no exact structured launch in the original Orca receipt")
     sid = outcome.get("sessionId")
     wt = claim.record["worktree"]
+    receipt_only = claim.existing_only
+    runtime = claim.record["destination"]["runtimeId"] if receipt_only else None
+    operation = receipt.get("operationId")
     if (not isinstance(sid, str) or not sid or outcome.get("kind") != "structured"
             or ("worktreeId" in receipt and receipt["worktreeId"] != wt["id"])):
         raise NotRun("no exact structured launch in the original Orca receipt")
+    if receipt_only:
+        if not isinstance(operation, str) or not WORD.fullmatch(operation):
+            raise NotRun("the original receipt has no exact operation ID")
+        record = claim.record
+        if record["phase"] == "started":
+            if record.get("session") != sid or record.get("operationId") != operation:
+                raise NotRun("the original receipt disagrees with the recorded launch")
+        elif "session" in record or "operationId" in record:
+            raise NotRun("the unresolved record already names an ambiguous launch")
     ids = (sid, "orca_session_id:" + sid)
-    if "worktreeId" not in receipt:
-        current, err, _, _ = orca_json(["worktree", "show", "--worktree", "path:" + wt["path"]])
-        if err or worktree_identity((current or {}).get("worktree") or {}) != wt:
+    if receipt_only or "worktreeId" not in receipt:
+        current, err, reply, _ = orca_json(["worktree", "show", "--worktree", "path:" + wt["path"]])
+        row = (current or {}).get("worktree") or {}
+        if err or not isinstance(row, dict) or worktree_identity(row) != wt:
             raise NotRun("the claimed worktree identity could not be read back")
-        if not any(agent["orcaSessionId"] in ids for agent in worktree_agents(wt["path"])):
+        if receipt_only and (reply.get("_meta", {}).get("runtimeId") != runtime
+                             or row.get("linkedLinearIssue") != claim.record["ticket"]):
+            raise NotRun("the claimed worktree no longer matches its runtime and ticket")
+    if "worktreeId" not in receipt:
+        matches = sum(agent["orcaSessionId"] in ids for agent in worktree_agents(wt["path"], runtime))
+        if not matches:
             raise NotRun("the original Orca chat was not found in the claimed worktree")
-    res, err, _, _ = orca_json(["agent", "show", "orca_session_id:" + sid])
-    if err or (res or {}).get("orcaSessionId") not in ids:
+        if receipt_only and matches != 1:
+            raise NotRun("the original Orca chat is ambiguous in the claimed worktree")
+    res, err, reply, _ = orca_json(["agent", "show", "orca_session_id:" + sid])
+    if (err or (res or {}).get("orcaSessionId") not in ids
+            or (receipt_only and (res.get("kind") != "chat" or reply.get("_meta", {}).get("runtimeId") != runtime))):
         raise NotRun("the original Orca chat could not be reconciled")
-    claim.save(phase="started", session=sid, operationId=receipt.get("operationId"),
-               shellStatus="close not confirmed; check the default shell")
+    if claim.record["phase"] != "started":
+        claim.save(phase="started", session=sid, operationId=operation,
+                   shellStatus="close not confirmed; check the default shell")
 
 
 def check_claimed_start_mode():
@@ -1009,6 +1061,70 @@ def check_claimed_start_mode():
         raise NotRun("supervised step 2a is outside the ordinary claimed start route")
 
 
+def require_binding(record, binding):
+    if record is not None and (not isinstance(record, dict)
+                               or any(k not in record or record[k] != v for k, v in binding.items())):
+        raise NotRun("this ticket already has a claim with a different binding or unreadable record")
+
+
+def reconcile_existing_start(a, me, main_path, claim, binding):
+    rec = claim.record
+    if not isinstance(rec, dict):
+        raise NotRun("the original claim is unreadable")
+    recorded = rec.get("authority")
+    if a.head_message and not (a.owner_item or a.owner_answer):
+        matches = (isinstance(recorded, dict) and set(recorded) == {"kind", "approval", "message"}
+                   and recorded["kind"] == "head" and recorded["message"] == a.head_message
+                   and re.fullmatch(r"msg_[0-9a-f]{12}", a.head_message)
+                   and isinstance(recorded["approval"], str)
+                   and re.fullmatch(re.escape(a.ticket) +
+                                    r"/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/R[1-9][0-9]*",
+                                    recorded["approval"]))
+    else:
+        matches = (not a.head_message and a.owner_item and a.owner_answer
+                   and re.fullmatch(r"[1-9][0-9]{0,8}", a.owner_item)
+                   and re.fullmatch(r"e[0-9]{1,12}", a.owner_answer)
+                   and recorded == {"kind": "owner", "approval": f"{a.owner_item}/{a.owner_answer}"})
+    if not matches:
+        raise NotRun("this ticket already has a claim with a different binding or malformed approval")
+    require_binding(rec, {**binding, "authority": recorded})
+    if type(rec["schema"]) is not int or not isinstance(rec.get("claimedAt"), str):
+        raise NotRun("the claim has no recorded approval time or valid schema")
+    if dt.datetime.fromisoformat(rec["claimedAt"]).tzinfo is None:
+        raise NotRun("the claim has no recorded approval time")
+    if rec.get("phase") == "reserved":
+        raise NotRun("the reservation has no launch attempt to reconcile")
+    if rec.get("phase") == "created":
+        raise NotRun("the claimed checkout has no launch attempt to reconcile")
+    if rec.get("phase") not in ("launching", "started"):
+        raise NotRun("the original launch phase is unresolved")
+    wt = rec.get("worktree")
+    if (not isinstance(wt, dict) or set(wt) != {"id", "path", "instanceId", "repoId"}
+            or not all(isinstance(v, str) and v for v in wt.values())
+            or wt["repoId"] != binding["destination"]["repoId"]
+            or wt["path"] == main_path or not named(wt["path"], a.name)
+            or worktree_paths(wt["path"])[2] != main_path):
+        raise NotRun("the recorded worktree does not match the authority checkout")
+    creation = (claim.receipt("creating") or {}).get("worktree")
+    if not isinstance(creation, dict) or worktree_identity(creation) != wt:
+        raise NotRun("the original create receipt does not match the claimed worktree")
+    receipt = claim.receipt("launching")
+    if receipt is None:
+        raise NotRun("the original launch receipt is missing, unreadable or rejected")
+    checked, _ = verify_start_approval(a, me, main_path, recorded=recorded)
+    if checked != recorded:
+        raise NotRun("the live approval differs from the recorded approval")
+    reconcile_launch(claim, receipt)
+    return report_started_claim(claim.record)
+
+
+def report_started_claim(rec):
+    out(f"CLAIM: original Orca launch {rec['operationId']}, chat {rec['session']}; nothing dispatched")
+    out("SHELL: " + rec.get("shellStatus", "close not confirmed; check the default shell"))
+    out(f"START: started worktree {rec['worktree']['path']}, chat {rec['session']}")
+    return 0
+
+
 def claimed_start(a, me):
     try:
         prompt = check_inputs(a, need_name=True)
@@ -1017,26 +1133,25 @@ def claimed_start(a, me):
             raise NotRun("the authority destination must be its main checkout")
         check_gate(main_path)
         destination = authority(main_path)
-        approval, legacy = verify_start_approval(a, me, main_path)
-        binding = {"schema": 1, "ticket": a.ticket, "destination": destination, "authority": approval,
+        binding = {"schema": 1, "ticket": a.ticket, "destination": destination,
                    "name": a.name, "model": a.model, "effort": a.effort, "timeout": a.timeout,
                    "promptSha256": hashlib.sha256(prompt.encode()).hexdigest()}
+        if not a.reconcile_only:
+            approval, legacy = verify_start_approval(a, me, main_path)
+            binding["authority"] = approval
         StartClaim = runpy.run_path(os.path.join(os.path.dirname(me), "start_claim.py"))["StartClaim"]
         try:
-            claim = StartClaim(os.path.join(main_path, ".git", "skills-start-claims"), a.ticket)
+            claim = StartClaim(os.path.join(main_path, ".git", "skills-start-claims"), a.ticket,
+                               existing_only=a.reconcile_only)
         except BlockingIOError:
             out("START: HELD ticket claim is busy; nothing dispatched by this call")
             return 2
         with claim:
+            if a.reconcile_only:
+                return reconcile_existing_start(a, me, main_path, claim, binding)
             rec = claim.record
-            if rec is None and a.reconcile_only:
-                raise NotRun("there is no original claim to reconcile")
-            if rec is not None and (not isinstance(rec, dict)
-                                    or any(rec.get(k) != v for k, v in binding.items())):
-                raise NotRun("this ticket already has a claim with a different binding or unreadable record")
+            require_binding(rec, binding)
             phase = rec.get("phase") if rec else "reserved"
-            if phase == "reserved" and a.reconcile_only:
-                raise NotRun("the reservation has no launch attempt to reconcile")
             if phase == "reserved":
                 check_claimed_start_mode()
                 if os.path.lexists(legacy):
@@ -1062,8 +1177,6 @@ def claimed_start(a, me):
                 reconcile_create(claim, claim.receipt("creating"), main_path)
                 phase = "created"
             if phase == "created":
-                if a.reconcile_only:
-                    raise NotRun("the claimed checkout has no launch attempt to reconcile")
                 # This journal has no launch attempt. Existing resume checks the exact worktree,
                 # locks setup and requires an empty complete agent list before launching.
                 check_claimed_start_mode()
@@ -1073,11 +1186,7 @@ def claimed_start(a, me):
                 reconcile_launch(claim, claim.receipt("launching"))
                 phase = "started"
             if phase == "started":
-                rec = claim.record
-                out(f"CLAIM: original Orca launch {rec['operationId']}, chat {rec['session']}; nothing dispatched")
-                out("SHELL: " + rec.get("shellStatus", "close not confirmed; check the default shell"))
-                out(f"START: started worktree {rec['worktree']['path']}, chat {rec['session']}")
-                return 0
+                return report_started_claim(claim.record)
             raise NotRun("the claim has an unknown phase")
     except (NotRun, OSError, ValueError, subprocess.TimeoutExpired) as exc:
         out(f"START: HELD {exc}; no fresh dispatch authorized by this result")
@@ -1120,7 +1229,7 @@ def launch_and_shell(a, path, prompt, me, shell_handle, shell_why, created=None)
             except NotRun as exc:
                 err = str(exc)
         if err:
-            out("CLAIM: launch unresolved; reconcile using " + resume_command(a, me, path))
+            out("CLAIM: launch unresolved; reconcile using " + resume_command(a, me, path) + " --reconcile-only")
             out("LAUNCH: unresolved: " + err)
             out("SHELL: left open: close not attempted")
             out("START: PARTLY STARTED worktree %s, session unknown: the launch is unresolved" % path)

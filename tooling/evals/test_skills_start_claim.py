@@ -36,9 +36,13 @@ def await_file(path):
         if time.monotonic() >= deadline:
             sys.exit("fixture barrier timed out")
         time.sleep(0.02)
+if a[:2] == ["orchestration", "worker-start"]:
+    assert "--help" in a
+    print("--keep-open --surface chat|terminal" if os.environ.get("FIXTURE_SUPERVISED") == "1" else "--keep-open")
+    sys.exit(0)
 if a[0] == "status":
     result({"runtime": {"runtimeId": runtime}})
-if a[:2] == ["bot", "list"] and state["race"]:
+if a[:2] == ["bot", "list"] and state["race"] and os.environ.get("FIXTURE_SUPERVISED") != "1":
     (root / ("ready-" + os.environ["FIXTURE_ORIGIN"])).touch()
     await_file(root / "ready-local-a")
     await_file(root / "ready-local-b")
@@ -69,9 +73,12 @@ if a[:2] == ["agent", "show"]:
     assert a[2] == "orca_session_id:fixture-session" and (root / "assignment.json").exists()
     result({"orcaSessionId": "fixture-session", "kind": "chat", "places": []})
 if a[:2] == ["terminal", "list"]:
-    result({"terminals": [{"handle": "fixture-terminal", "worktreePath": opt("--worktree")[5:]},
-                          {"handle": "other-terminal", "worktreePath": opt("--worktree")[5:]}],
-            "truncated": False, "totalCount": 2, "hostScope": {"omittedHostIds": []}})
+    path = opt("--worktree")[5:]
+    rows = [{"handle": "fixture-terminal", "worktreePath": path}]
+    if not state["interrupt"]:
+        rows.append({"handle": "other-terminal", "worktreePath": path})
+    result({"terminals": rows, "truncated": False, "totalCount": len(rows),
+            "hostScope": {"omittedHostIds": []}})
 '''
 
 
@@ -95,11 +102,13 @@ class ClaimCase(StartCase):
                                       "repoId": "fixture-repo"}))
         self.claims = self.main / ".git" / "skills-start-claims"
 
-    def spawn(self, item, origin):
+    def spawn(self, item, origin, *, supervised=False):
         args = self.start_args("--owner-item", item, "--owner-answer", approvals.ANSWER,
                                ticket=approvals.TICKET)
         args[0] = "claimed-start"
-        env = dict(os.environ, **self.env(FAKE_ORCA_STATE=str(self.state), FIXTURE_ORIGIN=origin))
+        env = dict(os.environ, **self.env(FAKE_ORCA_STATE=str(self.state), FIXTURE_ORIGIN=origin,
+                                         FIXTURE_SUPERVISED=str(int(supervised)),
+                                         ORCA_AGENT_SESSION_ID=approvals.DIRECTOR))
         return subprocess.Popen([sys.executable, "-I", str(SCRIPT), *args], cwd=self.main, env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
@@ -142,6 +151,10 @@ def await_mark(path, predicate=Path.exists):
 def competing_requests():
     case = ClaimCase(race=True)
     try:
+        rc, body = finish(case.spawn(approvals.ITEM, "local-a", supervised=True))
+        assert rc == 2 and "supervised step 2a" in body, (rc, body)
+        assert not case.claims.exists() or not list(case.claims.glob("*.json"))
+        assert "worktree create" not in case.names() and "agent launch" not in case.names()
         procs = [case.spawn(approvals.ITEM, "local-a"), case.spawn(OTHER, "local-b")]
         results = [finish(proc) for proc in procs]
         assert sorted(rc for rc, _ in results) == [0, 2], results
@@ -176,6 +189,10 @@ def interrupted_receipt():
                 break
             assert time.monotonic() < deadline
         assert rc == 0 and "original Orca launch fixture-op, chat fixture-session" in body, (rc, body)
+        assert "SHELL: close not confirmed; check the default shell" in body, body
+        assert "terminal close" not in case.names(), case.calls()
+        rc, body = finish(case.spawn(approvals.ITEM, "local-a"))
+        assert rc == 0 and "SHELL: close not confirmed; check the default shell" in body, (rc, body)
         rc, body = finish(case.spawn(OTHER, "local-b"))
         assert rc == 2 and "different binding" in body, (rc, body)
         case.evidence("started")

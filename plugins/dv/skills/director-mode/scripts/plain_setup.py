@@ -970,6 +970,19 @@ def reconcile_launch(claim, receipt):
     claim.save(phase="started", session=sid, operationId=receipt.get("operationId"))
 
 
+def check_claimed_start_mode():
+    # Apply the skill's 2a capability probe before any new ordinary creation or launch.
+    probe = subprocess.run([orca_cli(), "orchestration", "worker-start", "--help"],
+                           capture_output=True, text=True, timeout=ORCA_TIMEOUT,
+                           stdin=subprocess.DEVNULL)
+    help_text = probe.stdout + probe.stderr
+    if probe.returncode or not help_text.strip():
+        raise NotRun("the launch mode probe could not be read")
+    if (os.environ.get("ORCA_AGENT_SESSION_ID")
+            and "--keep-open" in help_text and "--surface chat|terminal" in help_text):
+        raise NotRun("supervised step 2a is outside the ordinary claimed start route")
+
+
 def claimed_start(a, me):
     try:
         prompt = check_inputs(a, need_name=True)
@@ -995,6 +1008,7 @@ def claimed_start(a, me):
                 raise NotRun("this ticket already has a claim with a different binding or unreadable record")
             phase = rec.get("phase") if rec else "reserved"
             if phase == "reserved":
+                check_claimed_start_mode()
                 if os.path.lexists(legacy):
                     raise NotRun("this authority was already consumed by a legacy start")
                 res, err, _, _ = orca_json(["worktree", "list", "--repo", "id:" + destination["repoId"]])
@@ -1020,6 +1034,7 @@ def claimed_start(a, me):
             if phase == "created":
                 # This journal has no launch attempt. Existing resume checks the exact worktree,
                 # locks setup and requires an empty complete agent list before launching.
+                check_claimed_start_mode()
                 a.worktree = claim.record["worktree"]["path"]
                 return resume(a, me)
             if phase == "launching":
@@ -1028,6 +1043,7 @@ def claimed_start(a, me):
             if phase == "started":
                 rec = claim.record
                 out(f"CLAIM: original Orca launch {rec['operationId']}, chat {rec['session']}")
+                out("SHELL: " + rec.get("shellStatus", "close not confirmed; check the default shell"))
                 out(f"START: reconciled worktree {rec['worktree']['path']}, chat {rec['session']}; nothing dispatched")
                 return 0
             raise NotRun("the claim has an unknown phase")
@@ -1103,7 +1119,10 @@ def launch_and_shell(a, path, prompt, me, shell_handle, shell_why, created=None)
     run_ids = dict(created or {})
     run_ids.update({"launch's session id": sid, "launch's handle": outcome.get("handle"),
                     "launch's tab": outcome.get("tabId"), "launch's operation id": find_key(res, "operationId")})
-    out("SHELL: " + close_default_shell(path, shell_handle, shell_why, run_ids))
+    shell_status = close_default_shell(path, shell_handle, shell_why, run_ids)
+    if claim is not None:
+        claim.save(shellStatus=shell_status)
+    out("SHELL: " + shell_status)
     out("START: started worktree %s, chat %s" % (path, sid))
     return 0
 

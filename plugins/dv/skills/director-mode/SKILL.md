@@ -1222,8 +1222,11 @@ verified, hold the start.
 For this route run the appropriate sender or item verifier below with `--check-only` as
 read-only preflight. A matching check result permits step 1's checks, not work creation.
 Do not consume its legacy claim first. Run the ticket-state and full ownership checks and
-prepare the kickoff as usual. After the checks, use this in place of all step 2a and 2b
-create and launch commands, including any fallback:
+prepare the kickoff as usual. Run the existing launch-mode probe in step 2. This claimed route
+covers ordinary plain-setup starts (2b) only. If the probe selects supervised 2a, hold the
+claimed start. Supervised dispatch and release custody require their own support before 2a
+can use this route. After the checks and a 2b result, use this in place of the ordinary
+create and launch command:
 
 ```bash
 python3 -I "<this skill's directory>/scripts/plain_setup.py" claimed-start --repo "<authority main checkout>" --name "<short name>" --ticket "VIL-N" --prompt-file "<kickoff file>" --head-message "<Orca message id>"
@@ -1241,7 +1244,9 @@ To recover an interrupted start, use the same command on the authority host, wit
 verified approval, ticket, destination, and kickoff bytes, after rerunning the applicable
 ownership and ticket-state checks. The journal keeps the original Orca response and
 reconciles its exact checkout or chat. A recorded checkout with no launch attempt may
-resume in that exact checkout after the existing setup and owner checks. If dispatch may
+resume in that exact checkout after the existing setup and owner checks. Recovery reports
+shell cleanup separately from the launch outcome. If the original run did not save a cleanup
+result, check the worktree's default shell before treating cleanup as complete. If dispatch may
 have reached Orca and no exact receipt can be reconciled, keep the claim reserved. A
 missing receipt or empty agent list does not prove no launch. Do not clear the record, try
 another request, or reuse the raw retry commands. Escalate the held outcome with the

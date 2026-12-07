@@ -1248,6 +1248,10 @@ It reconciles only the exact launch in this claim's stored Orca response. When t
 omits the worktree ID, the exact chat must appear in Orca's complete list for the claimed
 worktree. A `CLAIM:` line naming the original launch followed by `START: started` is a
 Started receipt for that original chat. It gives no authority to assign work again.
+If reconciliation reports no original claim or a reservation with no launch attempt,
+the verified journal has no create attempt for this approval. Rerun step 1 and the
+original command without `--reconcile-only`. Treat an unreadable journal or a different
+binding as a hold.
 If the journal instead confirms a checkout with no launch attempt, rerun step 1 before a
 normal claimed start can resume. Count only that exact checkout as the original start's
 workspace and stop if another owner is found. Recovery reports

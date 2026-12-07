@@ -1209,6 +1209,46 @@ check, never on the text that told you of it, mailed or not. With no Head (no `H
 with no `bot:` address, as "The Head and the CEO's 1%" defines it), a mailed `open worktree`
 starts nothing: tell me in one line, with the sender its mail names.
 
+**Skills shared start claim (only for a separately authorized use of this route).** Both the
+verified Head request and David's verified item answer use the same `claimed-start` entry
+point on the designated Skills authority host. The caller may reach that host over an
+existing authorized connection. Each caller must use the same canonical checkout, local Orca
+runtime and store. A clone or another runtime is not a fallback. This route is not enabled
+by installing this skill. It requires a separately provisioned owner-writable
+`<git-common-dir>/skills-start-authority.json` with schema `1` and the exact fields
+`checkout`, `runtimeId` and `repoId`. If any value or the authority connection cannot be
+verified, hold the start.
+
+For this route run the appropriate sender or item verifier below with `--check-only` as
+read-only preflight. A matching check result permits step 1's checks, not work creation.
+Do not consume its legacy claim first. Run the ticket-state and full ownership checks and
+prepare the kickoff as usual. After the checks, use this in place of all step 2a and 2b
+create and launch commands, including any fallback:
+
+```bash
+python3 -I "<this skill's directory>/scripts/plain_setup.py" claimed-start --repo "<authority main checkout>" --name "<short name>" --ticket "VIL-N" --prompt-file "<kickoff file>" --head-message "<Orca message id>"
+```
+
+For an owner answer replace `--head-message` with `--owner-item "<item>" --owner-answer
+"<event id>"`. Pass the verified pilot model and effort together when applicable. A direct
+chat command has no verified item or Head receipt for this route. Hold it until one exists.
+The entry point verifies authority again and atomically records one consumed approval and
+one per-ticket claim before it sends a create. A different request, even from a different
+machine, cannot acquire that ticket's claim. Treat a `HELD` or partly started outcome
+as a hold on assignment. Never fall back to raw Orca or ordinary `start` or `resume`.
+
+To recover an interrupted start, use the same command on the authority host, with the same
+verified approval, ticket, destination, and kickoff bytes, after rerunning the applicable
+ownership and ticket-state checks. The journal keeps the original Orca response and
+reconciles its exact checkout or chat. A recorded checkout with no launch attempt may
+resume in that exact checkout after the existing setup and owner checks. If dispatch may
+have reached Orca and no exact receipt can be reconciled, keep the claim reserved. A
+missing receipt or empty agent list does not prove no launch. Do not clear the record, try
+another request, or reuse the raw retry commands. Escalate the held outcome with the
+ticket, authority, worktree and any original Orca operation ID known. The journal lives
+under `<git-common-dir>/skills-start-claims/`; stopping a caller does not release it.
+This slice does not transfer launch or merge custody or change other projects' start paths.
+
 **A request from the Head.** When this project has a Head, he may ask you for this start by Orca
 mail, so that I don't repeat a start he has already asked for (I approved this on 2026-11-28). It
 runs steps 1 to 4 below with the changes this block gives. This block is also his procedure for

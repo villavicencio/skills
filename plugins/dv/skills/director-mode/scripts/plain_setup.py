@@ -9,6 +9,9 @@ Manager chat only once setup passed, so Orca leaves no Setup tab.
                                     --prompt-file <file> [--model <id> --effort <level>]
     python3 -I plain_setup.py resume --worktree <worktree> --ticket <VIL-N> --prompt-file <file>
                                      [--model <id> --effort <level>] [--retry-launch <operationId>]
+    python3 -I plain_setup.py claimed-start --repo <authority checkout> --name <short name>
+                  --ticket <VIL-N> --prompt-file <file> (--head-message <id> |
+                  --owner-item <number> --owner-answer <event id>)
     python3 -I plain_setup.py run --worktree <worktree> [--timeout <seconds>]
 
 Every orca call runs the Orca CLI the skill's commands run, `"${ORCA_CLI_COMMAND:-orca}"`: the one
@@ -204,6 +207,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import shlex
 import shutil
 import signal
@@ -218,6 +222,12 @@ FIRST_LIST_READS = 3
 KILL_GRACE = 3
 TAIL_LINES = 20
 RESULT_DIR = "dv-setup"
+AUTHORITY_FILE = "skills-start-authority.json"
+SKILLS_ORIGINS = {
+    "https://github.com/villavicencio/skills",
+    "git@github.com:villavicencio/skills",
+    "ssh://git@github.com/villavicencio/skills",
+}
 # Setup keeps only these of the caller's ORCA_* variables: an Orca terminal has them too (an `env`
 # in a new Orca terminal on hal, Orca 1.4.277), and their values are this host's, not a session's.
 # Every other ORCA_* variable names the calling session, chat, terminal, tab, pane, worktree or
@@ -668,13 +678,16 @@ def orca_cli() -> str:
     return os.environ.get("ORCA_CLI_COMMAND") or ORCA
 
 
-def orca_json(args):
+def orca_json(args, claim=None, phase=None):
     """(result, None, reply, False) on an ok reply; otherwise (None, why, reply or None, timed out)."""
     cmd = [orca_cli()] + args + ["--json"]
     name = "%s %s" % (orca_cli(), " ".join(args[:2]))
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=ORCA_TIMEOUT,
-                           stdin=subprocess.DEVNULL)
+        if claim is None:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=ORCA_TIMEOUT,
+                               stdin=subprocess.DEVNULL)
+        else:
+            p = claim.mutate(phase, cmd + ["--environment", "local"], ORCA_TIMEOUT)
     except subprocess.TimeoutExpired:
         return None, "%s got no reply within %d s" % (name, ORCA_TIMEOUT), None, True
     except Exception as e:
@@ -688,6 +701,8 @@ def orca_json(args):
             or not isinstance(d.get("result"), dict):
         err = d.get("error", d) if isinstance(d, dict) else d
         return None, "%s failed (exit %d): %s" % (name, p.returncode, json.dumps(err)[:400]), d, False
+    if claim is not None and d.get("_meta", {}).get("runtimeId") != claim.record["destination"]["runtimeId"]:
+        return None, "Orca mutation returned a different runtime", d, False
     return d["result"], None, d, False
 
 
@@ -850,10 +865,14 @@ def check_inputs(a, need_name: bool):
         raise NotRun("prompt: the prompt file is not UTF-8")
     if "\0" in text or not text.strip():
         raise NotRun("prompt: the prompt file is empty or holds a NUL")
+    prompt = text.rstrip("\n")
+    claim = getattr(a, "claim", None)
+    if claim is not None and hashlib.sha256(prompt.encode()).hexdigest() != claim.record["promptSha256"]:
+        raise NotRun("the prompt changed since this ticket was claimed")
     cli = orca_cli()
     if not (os.path.sep in cli and os.access(cli, os.X_OK)) and not shutil.which(cli):
         raise NotRun("orca: the Orca CLI %r can't be found" % cli)
-    return text.rstrip("\n")
+    return prompt
 
 
 def check_gate(main: str):
@@ -863,7 +882,171 @@ def check_gate(main: str):
     return line
 
 
+def authority(main_path):
+    if git(["remote", "get-url", "origin"], main_path).rstrip("/").removesuffix(".git") not in SKILLS_ORIGINS:
+        raise NotRun("claimed starts are limited to villavicencio/skills")
+    common = os.path.join(main_path, ".git")
+    with open(os.path.join(common, AUTHORITY_FILE), encoding="utf-8") as stream:
+        info = os.fstat(stream.fileno())
+        config = json.load(stream)
+    if info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise NotRun("the authority configuration needs to be owned by this user and writable only by its owner")
+    if not isinstance(config, dict) or config.get("schema") != 1 or config.get("checkout") != main_path:
+        raise NotRun("the authority configuration does not name this canonical checkout")
+    os.environ.pop("ORCA_PAIRING_CODE", None)
+    os.environ["ORCA_ENVIRONMENT"] = "local"
+    _, err, reply, _ = orca_json(["status", "--environment", "local"])
+    runtime = reply.get("_meta", {}).get("runtimeId") if not err else None
+    res, err, _, _ = orca_json(["worktree", "show", "--worktree", "path:" + main_path])
+    wt = (res or {}).get("worktree") or {}
+    repo_id = wt.get("repoId") if not err and same_path(wt.get("path"), main_path) else None
+    if not runtime or not repo_id or (runtime, repo_id) != (config.get("runtimeId"), config.get("repoId")):
+        raise NotRun("the local Orca runtime and canonical project do not match the configured authority")
+    return {"checkout": main_path, "runtimeId": runtime, "repoId": repo_id}
+
+
+def verify_start_approval(a, me, main_path):
+    if a.head_message and not (a.owner_item or a.owner_answer):
+        helper = "head_request_check.py"
+        flags = ["--message", a.head_message]
+        key = r"(VIL-[0-9]+/[a-f0-9-]{36}/R[1-9][0-9]*)"
+    elif a.owner_item and a.owner_answer and not a.head_message:
+        helper = "owner_start_check.py"
+        flags = ["--item", a.owner_item, "--answer", a.owner_answer]
+        key = r"([0-9]+/e[0-9]+)"
+    else:
+        raise NotRun("supply one Head message or one owner item and answer")
+    proc = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(me), helper),
+                           *flags, "--check-only"], cwd=main_path, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, timeout=570)
+    first = proc.stdout.splitlines()[0] if proc.stdout.splitlines() else ""
+    verified = re.fullmatch(r"CHECK ONLY (VIL-[0-9]+) " + key +
+                            r": verified, nothing claimed; start nothing on this line", first)
+    if proc.returncode or not verified or verified[1] != a.ticket:
+        raise NotRun("existing authority verifier did not verify this ticket")
+    approval = verified[2]
+    if a.head_message:
+        _, chat, number = approval.split("/")
+        legacy = os.path.join(main_path, ".git", "head-requests", f"{a.ticket}--{chat}--{number}.json")
+        return {"kind": "head", "approval": approval, "message": a.head_message}, legacy
+    item, answer = approval.split("/")
+    legacy = os.path.join(main_path, ".git", "owner-starts", f"item-{item}--{answer}.json")
+    return {"kind": "owner", "approval": approval}, legacy
+
+
+def worktree_identity(wt):
+    return {key: wt.get(key) for key in ("id", "path", "instanceId", "repoId")}
+
+
+def reconcile_create(claim, receipt, main_path):
+    wt = (receipt or {}).get("worktree") or {}
+    ident = worktree_identity(wt)
+    path = ident["path"]
+    rec = claim.record
+    if (not all(isinstance(v, str) and v for v in ident.values())
+            or ident["repoId"] != rec["destination"]["repoId"]
+            or os.path.realpath(path) in rec["before"] or not named(path, rec["name"])):
+        raise NotRun("no exact new worktree in the original create receipt")
+    if worktree_paths(path)[2] != main_path:
+        raise NotRun("the created worktree is outside the authority checkout")
+    res, err, _, _ = orca_json(["worktree", "show", "--worktree", "path:" + path])
+    current = (res or {}).get("worktree") or {}
+    if (err or worktree_identity(current) != ident
+            or current.get("linkedLinearIssue") != rec["ticket"]):
+        raise NotRun("the original worktree identity and ticket could not be reconciled")
+    claim.save(phase="created", worktree=ident)
+
+
+def reconcile_launch(claim, receipt):
+    receipt = receipt or {}
+    outcome = receipt.get("outcome") or {}
+    sid = outcome.get("sessionId")
+    if (receipt.get("worktreeId") != claim.record["worktree"]["id"]
+            or not isinstance(sid, str) or not sid or outcome.get("kind") != "structured"):
+        raise NotRun("no exact structured launch in the original Orca receipt")
+    res, err, _, _ = orca_json(["agent", "show", "orca_session_id:" + sid])
+    if err or (res or {}).get("orcaSessionId") not in (sid, "orca_session_id:" + sid):
+        raise NotRun("the original Orca chat could not be reconciled")
+    claim.save(phase="started", session=sid, operationId=receipt.get("operationId"))
+
+
+def claimed_start(a, me):
+    try:
+        prompt = check_inputs(a, need_name=True)
+        main_path, _, root = worktree_paths(a.repo)
+        if main_path != root:
+            raise NotRun("the authority destination must be its main checkout")
+        check_gate(main_path)
+        destination = authority(main_path)
+        approval, legacy = verify_start_approval(a, me, main_path)
+        binding = {"schema": 1, "ticket": a.ticket, "destination": destination, "authority": approval,
+                   "name": a.name, "model": a.model, "effort": a.effort, "timeout": a.timeout,
+                   "promptSha256": hashlib.sha256(prompt.encode()).hexdigest()}
+        StartClaim = runpy.run_path(os.path.join(os.path.dirname(me), "start_claim.py"))["StartClaim"]
+        try:
+            claim = StartClaim(os.path.join(main_path, ".git", "skills-start-claims"), a.ticket)
+        except BlockingIOError:
+            out("START: HELD ticket claim is busy; nothing dispatched by this call")
+            return 2
+        with claim:
+            rec = claim.record
+            if rec is not None and (not isinstance(rec, dict)
+                                    or any(rec.get(k) != v for k, v in binding.items())):
+                raise NotRun("this ticket already has a claim with a different binding or unreadable record")
+            phase = rec.get("phase") if rec else "reserved"
+            if phase == "reserved":
+                if os.path.lexists(legacy):
+                    raise NotRun("this authority was already consumed by a legacy start")
+                res, err, _, _ = orca_json(["worktree", "list", "--repo", "id:" + destination["repoId"]])
+                res = res or {}
+                rows = res.get("worktrees")
+                if (err or not isinstance(rows, list) or res.get("truncated") is not False
+                        or res.get("totalCount") != len(rows)
+                        or (res.get("hostScope") or {}).get("omittedHostIds") != []
+                        or any(not isinstance(row, dict) or row.get("repoId") != destination["repoId"]
+                               for row in rows)):
+                    raise NotRun("the authority's worktree list is incomplete")
+                if any(str(row.get("linkedLinearIssue") or "").upper() == a.ticket for row in rows):
+                    raise NotRun("the ticket already has an Orca worktree")
+                if rec is None:
+                    claim.save(**binding, phase="reserved", claimedAt=dt.datetime.now(dt.timezone.utc).isoformat())
+            a.claim = claim
+            a.retry_launch = None
+            if phase == "reserved":
+                return start(a, me)
+            if phase == "creating":
+                reconcile_create(claim, claim.receipt("creating"), main_path)
+                phase = "created"
+            if phase == "created":
+                # This journal has no launch attempt. Existing resume checks the exact worktree,
+                # locks setup and requires an empty complete agent list before launching.
+                a.worktree = claim.record["worktree"]["path"]
+                return resume(a, me)
+            if phase == "launching":
+                reconcile_launch(claim, claim.receipt("launching"))
+                phase = "started"
+            if phase == "started":
+                rec = claim.record
+                out(f"CLAIM: original Orca launch {rec['operationId']}, chat {rec['session']}")
+                out(f"START: reconciled worktree {rec['worktree']['path']}, chat {rec['session']}; nothing dispatched")
+                return 0
+            raise NotRun("the claim has an unknown phase")
+    except (NotRun, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        out(f"START: HELD {exc}; no fresh dispatch authorized by this result")
+        return 2
+
+
 def resume_command(a, me, path, retry_launch=None):
+    if getattr(a, "claim", None) is not None:
+        cmd = ["python3", "-I", me, "claimed-start", "--repo", a.repo, "--name", a.name,
+               "--ticket", a.ticket, "--prompt-file", a.prompt_file, "--timeout", str(a.timeout)]
+        if a.head_message:
+            cmd += ["--head-message", a.head_message]
+        else:
+            cmd += ["--owner-item", a.owner_item, "--owner-answer", a.owner_answer]
+        if a.model:
+            cmd += ["--model", a.model, "--effort", a.effort]
+        return shlex.join(cmd)
     cmd = ["python3", "-I", me, "resume", "--worktree", path, "--ticket", a.ticket, "--prompt-file", a.prompt_file]
     if a.model:
         cmd += ["--model", a.model, "--effort", a.effort]
@@ -880,11 +1063,20 @@ def launch_and_shell(a, path, prompt, me, shell_handle, shell_why, created=None)
     if getattr(a, "retry_launch", None):
         args += ["--retry-launch", a.retry_launch]
     STAGE["stage"] = "launch"
-    res, err, reply, _ = orca_json(args)
+    claim = getattr(a, "claim", None)
+    res, err, reply, _ = orca_json(args, claim, "launching") if claim else orca_json(args)
+    if claim is not None:
+        if err is None:
+            try:
+                reconcile_launch(claim, res)
+            except NotRun as exc:
+                err = str(exc)
+        if err:
+            out("CLAIM: launch unresolved; reconcile using " + resume_command(a, me, path))
     if err:
         out("LAUNCH: FAILED %s" % err)
         op = find_key(reply, "operationId")
-        if op and WORD.fullmatch(op):
+        if claim is None and op and WORD.fullmatch(op):
             out("relaunch after a lost reply: " + resume_command(a, me, path, op))
         out("SHELL: left open: no launch")
         out("START: PARTLY STARTED worktree %s, session unknown: the launch failed" % path)
@@ -954,6 +1146,8 @@ def start(a, me) -> int:
             raise NotRun("repo: %s" % e)
         if main_path != root:
             raise NotRun("repo: %s is a linked worktree, not the main checkout %s" % (main_path, root))
+        if getattr(a, "claim", None) is None and os.path.lexists(os.path.join(main_path, ".git", AUTHORITY_FILE)):
+            raise NotRun("this checkout requires claimed-start")
         out(check_gate(main_path))
         # The worktrees there before the create, so a failed create reports only what it left.
         try:
@@ -964,10 +1158,18 @@ def start(a, me) -> int:
         out("START: NOT STARTED %s; nothing was created" % e)
         return 2
     STAGE["stage"] = "create"
-    res, err, reply, timed_out = orca_json(["worktree", "create", "--repo", "path:" + main_path, "--name", a.name,
-                                            "--linear-issue", a.ticket, "--setup", "skip"])
+    claim = getattr(a, "claim", None)
+    if claim is not None:
+        claim.save(before=sorted(before))
+    args = ["worktree", "create", "--repo", "path:" + main_path, "--name", a.name,
+            "--linear-issue", a.ticket, "--setup", "skip"]
+    res, err, reply, timed_out = orca_json(args, claim, "creating") if claim else orca_json(args)
     if err:
         out("CREATE: FAILED %s" % err)
+        if claim is not None:
+            out("SHELL: left open: " + NO_SHELL_CLOSED)
+            out("START: PARTLY STARTED unknown: the durable ticket claim is held for reconciliation")
+            return 1
         try:
             left = sorted(p for p in worktree_snapshot(main_path) - before if named(p, a.name))
         except NotRun as e:
@@ -1006,6 +1208,13 @@ def start(a, me) -> int:
         out("START: PARTLY STARTED unknown: the create reply names %s, which %s; check git worktree list "
             "for %s" % (path, why, a.name))
         return 1
+    if claim is not None:
+        try:
+            reconcile_create(claim, res, main_path)
+        except NotRun as exc:
+            out("SHELL: left open: " + NO_SHELL_CLOSED)
+            out(f"START: PARTLY STARTED unknown: {exc}; the durable ticket claim is held")
+            return 1
     STAGE.update(stage="created", path=path)
     out("CREATE: ok, worktree %s" % path)
     # The worktree's lock, from here to the end: the shell's lists and its close, the setup and
@@ -1038,6 +1247,8 @@ def resume(a, me) -> int:
             path, git_dir, main_path = worktree_paths(a.worktree)
         except NotRun as e:
             raise NotRun("worktree: %s" % e)
+        if getattr(a, "claim", None) is None and os.path.lexists(os.path.join(main_path, ".git", AUTHORITY_FILE)):
+            raise NotRun("this checkout requires claimed-start")
         # The worktree's lock, from here to the end: every check below and the setup, launch and
         # shell step after them run with no other start, resume or run in this worktree between.
         try:
@@ -1059,6 +1270,9 @@ def resume(a, me) -> int:
         repo_id = (res2.get("worktree") or {}).get("repoId") if isinstance(res2.get("worktree"), dict) else None
         if not repo_id or wt.get("repoId") != repo_id:
             raise NotRun("worktree: its repoId %r is not the main checkout's %r" % (wt.get("repoId"), repo_id))
+        claim = getattr(a, "claim", None)
+        if claim is not None and worktree_identity(wt) != claim.record.get("worktree"):
+            raise NotRun("worktree: its identity changed since the claimed create")
         if a.retry_launch:
             if not WORD.fullmatch(a.retry_launch):
                 raise NotRun("retry-launch: %r is not one operation id" % a.retry_launch)
@@ -1156,14 +1370,18 @@ def main(argv=None) -> int:
     r.add_argument("--worktree", required=True)
     r.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
     # No --help on start and resume, so every argument error, --help included, ends with START:.
-    s = sub.add_parser("start", add_help=False)
-    s.add_argument("--repo", required=True)
-    s.add_argument("--name", required=True)
-    s.add_argument("--ticket", required=True)
-    s.add_argument("--prompt-file", required=True)
-    s.add_argument("--model")
-    s.add_argument("--effort")
-    s.add_argument("--timeout", type=int, default=STEP_SETUP_TIMEOUT)
+    for command in ("start", "claimed-start"):
+        s = sub.add_parser(command, add_help=False)
+        s.add_argument("--repo", required=True)
+        s.add_argument("--name", required=True)
+        s.add_argument("--ticket", required=True)
+        s.add_argument("--prompt-file", required=True)
+        s.add_argument("--model")
+        s.add_argument("--effort")
+        s.add_argument("--timeout", type=int, default=STEP_SETUP_TIMEOUT)
+    s.add_argument("--head-message")
+    s.add_argument("--owner-item")
+    s.add_argument("--owner-answer")
     u = sub.add_parser("resume", add_help=False)
     u.add_argument("--worktree", required=True)
     u.add_argument("--ticket", required=True)
@@ -1175,7 +1393,7 @@ def main(argv=None) -> int:
     try:
         a = ap.parse_args(argv)
     except ArgError as e:
-        if cmd in ("start", "resume"):
+        if cmd in ("start", "resume", "claimed-start"):
             out("START: NOT STARTED arguments: %s; nothing was %s" % (e, "created" if cmd == "start" else "changed"))
             return 2
         if cmd == "gate":
@@ -1186,7 +1404,7 @@ def main(argv=None) -> int:
         return 2
     if a.cmd == "gate":
         return gate(a.repo)
-    if a.cmd not in ("run", "start", "resume"):
+    if a.cmd not in ("run", "start", "resume", "claimed-start"):
         out("SETUP: NOT RUN no command: use gate, start, resume or run")
         return 2
     if a.cmd == "run" and a.timeout < 1:
@@ -1197,9 +1415,9 @@ def main(argv=None) -> int:
     try:
         if a.cmd == "run":
             return run(a.worktree, a.timeout, me)
-        if a.cmd == "start":
-            return start(a, me)
-        return resume(a, me)
+        if a.cmd == "claimed-start":
+            return claimed_start(a, me)
+        return start(a, me) if a.cmd == "start" else resume(a, me)
     except Exception as e:  # anything unforeseen still ends with a true outcome line
         if a.cmd != "run":
             unforeseen(a.cmd, e)

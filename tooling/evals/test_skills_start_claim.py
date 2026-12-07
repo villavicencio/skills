@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Two local end-to-end checks of the Skills claim with synthetic Orca responses."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import uuid
+
+import test_owner_start_check as approvals
+from test_plain_setup import StartCase
+
+SCRIPT = approvals.REPO_ROOT / "plugins/dv/skills/director-mode/scripts/plain_setup.py"
+OTHER = "161"
+
+CLAIM_COMMANDS = r'''
+from pathlib import Path
+import subprocess, time
+root = Path(state["root"])
+runtime = "synthetic-runtime"
+def result(value):
+    print(json.dumps({"id": "mock", "ok": True, "result": value, "_meta": {"runtimeId": runtime}}))
+    sys.exit(0)
+def opt(flag):
+    return a[a.index(flag) + 1]
+def worktree(path):
+    ident = {"id": "fixture-repo::" + path, "repoId": "fixture-repo", "path": path}
+    if path != state["main"]:
+        ident.update(instanceId="fixture-workspace", linkedLinearIssue=state["ticket"])
+    return ident
+def await_file(path):
+    deadline = time.monotonic() + 12
+    while not path.exists():
+        if time.monotonic() >= deadline:
+            sys.exit("fixture barrier timed out")
+        time.sleep(0.02)
+if a[0] == "status":
+    result({"runtime": {"runtimeId": runtime}})
+if a[:2] == ["bot", "list"] and state["race"]:
+    (root / ("ready-" + os.environ["FIXTURE_ORIGIN"])).touch()
+    await_file(root / "ready-local-a")
+    await_file(root / "ready-local-b")
+if a[:2] == ["worktree", "list"]:
+    rows = [worktree(state["main"])]
+    result({"worktrees": rows, "totalCount": len(rows), "truncated": False,
+            "hostScope": {"omittedHostIds": []}})
+if a[:2] == ["worktree", "show"]:
+    result({"worktree": worktree(opt("--worktree")[5:])})
+if a[:2] == ["worktree", "create"]:
+    assert opt("--environment") == "local" and opt("--linear-issue") == state["ticket"]
+    path = root / "ws" / opt("--name")
+    subprocess.run(["git", "-C", state["main"], "worktree", "add", "-qb", "synthetic-start", str(path)],
+                   check=True, capture_output=True, timeout=8)
+    result({"worktree": worktree(str(path))})
+if a[:2] == ["agent", "launch"]:
+    assert opt("--environment") == "local"
+    with (root / "assignment.json").open("x") as f:
+        json.dump({"owner": "fixture-session", "ticket": state["ticket"],
+                   "workspace": opt("--worktree")[5:]}, f)
+    (root / "dispatched").touch()
+    if state["interrupt"]:
+        await_file(root / "receipt-release")
+    path = opt("--worktree")[5:]
+    result({"worktreeId": "fixture-repo::" + path, "operationId": "fixture-op",
+            "outcome": {"kind": "structured", "sessionId": "fixture-session"}})
+if a[:2] == ["agent", "show"]:
+    assert a[2] == "orca_session_id:fixture-session" and (root / "assignment.json").exists()
+    result({"orcaSessionId": "fixture-session", "kind": "chat", "places": []})
+if a[:2] == ["terminal", "list"]:
+    result({"terminals": [{"handle": "fixture-terminal", "worktreePath": opt("--worktree")[5:]},
+                          {"handle": "other-terminal", "worktreePath": opt("--worktree")[5:]}],
+            "truncated": False, "totalCount": 2, "hostScope": {"omittedHostIds": []}})
+'''
+
+
+class ClaimCase(StartCase):
+    def __init__(self, *, race=False, interrupt=False):
+        super().__init__()
+        self.fake.write_text(approvals.FAKE_ORCA.replace('for key in (" ".join',
+                                                         CLAIM_COMMANDS + '\nfor key in (" ".join', 1))
+        self.state = self.root / "state.json"
+        items = {}
+        for number in (approvals.ITEM, OTHER):
+            items[number] = {"item": dict(approvals.item(number), uid=str(uuid.uuid4())),
+                             "events": approvals.genuine()}
+        self.state.write_text(json.dumps({"items": items, "bots": approvals.bots(), "root": str(self.root),
+                                          "main": str(self.main), "ticket": approvals.TICKET,
+                                          "race": race, "interrupt": interrupt}))
+        subprocess.run(["git", "remote", "add", "origin", "https://github.com/villavicencio/skills.git"],
+                       cwd=self.main, check=True)
+        config = self.main / ".git" / "skills-start-authority.json"
+        config.write_text(json.dumps({"schema": 1, "checkout": str(self.main), "runtimeId": "synthetic-runtime",
+                                      "repoId": "fixture-repo"}))
+        self.claims = self.main / ".git" / "skills-start-claims"
+
+    def spawn(self, item, origin):
+        args = self.start_args("--owner-item", item, "--owner-answer", approvals.ANSWER,
+                               ticket=approvals.TICKET)
+        args[0] = "claimed-start"
+        env = dict(os.environ, **self.env(FAKE_ORCA_STATE=str(self.state), FIXTURE_ORIGIN=origin))
+        return subprocess.Popen([sys.executable, "-I", str(SCRIPT), *args], cwd=self.main, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def record(self):
+        return json.loads((self.claims / (approvals.TICKET + ".json")).read_text())
+
+    def evidence(self, phase):
+        record = self.record()
+        assert record["phase"] == phase, record
+        assignment = json.loads((self.root / "assignment.json").read_text())
+        assert assignment["ticket"] == approvals.TICKET
+        rows = list(self.ws.iterdir())
+        durable = [p for p in self.claims.glob("*.json") if p.name == approvals.TICKET + ".json"]
+        assert len(rows) == len(durable) == 1
+        assert str(rows[0]) == assignment["workspace"] == record["worktree"]["path"]
+        assert self.names().count("worktree create") == self.names().count("agent launch") == 1, self.calls()
+        assert not (self.main / ".git" / "owner-starts").exists()
+        print(json.dumps({"phase": phase, "claimCount": 1, "consumedApproval": record["authority"]["approval"],
+                          "workspace": record["worktree"]["id"], "owner": assignment["owner"],
+                          "operation": record.get("operationId"), "createCount": 1, "launchCount": 1}))
+
+
+def finish(proc):
+    try:
+        body, _ = proc.communicate(timeout=20)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate(timeout=5)
+        raise
+    return proc.returncode, body
+
+
+def await_mark(path, predicate=Path.exists):
+    end = time.monotonic() + 10
+    while not predicate(path):
+        assert time.monotonic() < end, f"fixture marker timeout: {path.name}"
+        time.sleep(0.02)
+
+
+def competing_requests():
+    case = ClaimCase(race=True)
+    try:
+        procs = [case.spawn(approvals.ITEM, "local-a"), case.spawn(OTHER, "local-b")]
+        results = [finish(proc) for proc in procs]
+        assert sorted(rc for rc, _ in results) == [0, 2], results
+        assert all((case.root / ("ready-local-" + suffix)).exists() for suffix in "ab")
+        assert all("START: HELD" in body for rc, body in results if rc == 2), results
+        assert all("START: started" in body for rc, body in results if rc == 0), results
+        case.evidence("started")
+    finally:
+        case.close()
+
+
+def interrupted_receipt():
+    case = ClaimCase(interrupt=True)
+    original = case.spawn(approvals.ITEM, "local-a")
+    try:
+        await_mark(case.root / "dispatched")
+        original.kill()
+        assert finish(original)[0] < 0
+        case.evidence("launching")
+        for item in (approvals.ITEM, OTHER):
+            rc, body = finish(case.spawn(item, "local-b"))
+            assert rc == 2 and "START: HELD" in body, (rc, body)
+        case.evidence("launching")
+        (case.root / "receipt-release").touch()
+        receipt = case.claims / (approvals.TICKET + ".launching.json")
+        await_mark(receipt, lambda p: p.exists() and p.stat().st_size > 0)
+        # Reconcile only after the original subprocess drops the inherited lock.
+        deadline = time.monotonic() + 10
+        while True:
+            rc, body = finish(case.spawn(approvals.ITEM, "local-a"))
+            if "claim is busy" not in body:
+                break
+            assert time.monotonic() < deadline
+        assert rc == 0 and "original Orca launch fixture-op, chat fixture-session" in body, (rc, body)
+        rc, body = finish(case.spawn(OTHER, "local-b"))
+        assert rc == 2 and "different binding" in body, (rc, body)
+        case.evidence("started")
+    finally:
+        (case.root / "receipt-release").touch(exist_ok=True)
+        if original.poll() is None:
+            original.kill()
+            finish(original)
+        case.close()
+
+
+if __name__ == "__main__":
+    competing_requests()
+    interrupted_receipt()

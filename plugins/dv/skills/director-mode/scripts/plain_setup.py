@@ -1121,6 +1121,10 @@ def launch_and_shell(a, path, prompt, me, shell_handle, shell_why, created=None)
                 err = str(exc)
         if err:
             out("CLAIM: launch unresolved; reconcile using " + resume_command(a, me, path))
+            out("LAUNCH: unresolved: " + err)
+            out("SHELL: left open: close not attempted")
+            out("START: PARTLY STARTED worktree %s, session unknown: the launch is unresolved" % path)
+            return 1
     if err:
         out("LAUNCH: FAILED %s" % err)
         op = find_key(reply, "operationId")

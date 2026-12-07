@@ -82,6 +82,8 @@ if a[:2] == ["agent", "list"]:
             "truncated": False, "hostScope": {"omittedHostIds": []}})
 if a[:2] == ["agent", "show"]:
     assert a[2] == "orca_session_id:fixture-session" and (root / "assignment.json").exists()
+    if state.get("hide_agent_show"):
+        err("runtime_unavailable")
     result({"orcaSessionId": "fixture-session", "kind": "chat", "places": []})
 if a[:2] == ["terminal", "list"]:
     path = opt("--worktree")[5:]
@@ -228,6 +230,22 @@ def interrupted_receipt():
         case.close()
 
 
+def unresolved_reply_is_not_reported_as_failed():
+    case = ClaimCase()
+    try:
+        state = json.loads(case.state.read_text())
+        case.state.write_text(json.dumps(dict(state, hide_agent_show=True)))
+        rc, body = finish(case.spawn(approvals.ITEM, "local-a"))
+        assert rc == 1 and "LAUNCH: unresolved:" in body, (rc, body)
+        assert "SHELL: left open: close not attempted" in body, body
+        assert body.splitlines()[-1].endswith("session unknown: the launch is unresolved"), body
+        assert "terminal close" not in case.names(), case.calls()
+        case.evidence("launching")
+    finally:
+        case.close()
+
+
 if __name__ == "__main__":
     competing_requests()
     interrupted_receipt()
+    unresolved_reply_is_not_reported_as_failed()

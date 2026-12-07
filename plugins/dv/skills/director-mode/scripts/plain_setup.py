@@ -957,15 +957,39 @@ def reconcile_create(claim, receipt, main_path):
     claim.save(phase="created", worktree=ident)
 
 
+def worktree_agents(path):
+    res3, err, _, _ = orca_json(["agent", "list", "--worktree", "path:" + path])
+    if err:
+        raise NotRun("agents: %s" % err)
+    # `agents()` in SKILL.md (every row names its session), and the list says it is whole:
+    # `truncated` false and no omitted host, so an empty list means no agent there.
+    agents, hs = res3.get("agents"), res3.get("hostScope")
+    if not (isinstance(agents, list) and all(
+            isinstance(x, dict) and isinstance(x.get("orcaSessionId"), str) and x["orcaSessionId"]
+            for x in agents) and res3.get("truncated") is False
+            and isinstance(hs, dict) and hs.get("omittedHostIds") == []):
+        raise NotRun("agents: the agent list can't be read: %s" % json.dumps(
+            {k: res3.get(k) for k in ("agents", "truncated", "hostScope")})[:200])
+    return agents
+
+
 def reconcile_launch(claim, receipt):
     receipt = receipt or {}
     outcome = receipt.get("outcome") or {}
     sid = outcome.get("sessionId")
-    if (receipt.get("worktreeId") != claim.record["worktree"]["id"]
-            or not isinstance(sid, str) or not sid or outcome.get("kind") != "structured"):
+    wt = claim.record["worktree"]
+    if (not isinstance(sid, str) or not sid or outcome.get("kind") != "structured"
+            or ("worktreeId" in receipt and receipt["worktreeId"] != wt["id"])):
         raise NotRun("no exact structured launch in the original Orca receipt")
+    ids = (sid, "orca_session_id:" + sid)
+    if "worktreeId" not in receipt:
+        current, err, _, _ = orca_json(["worktree", "show", "--worktree", "path:" + wt["path"]])
+        if err or worktree_identity((current or {}).get("worktree") or {}) != wt:
+            raise NotRun("the claimed worktree identity could not be read back")
+        if not any(agent["orcaSessionId"] in ids for agent in worktree_agents(wt["path"])):
+            raise NotRun("the original Orca chat was not found in the claimed worktree")
     res, err, _, _ = orca_json(["agent", "show", "orca_session_id:" + sid])
-    if err or (res or {}).get("orcaSessionId") not in (sid, "orca_session_id:" + sid):
+    if err or (res or {}).get("orcaSessionId") not in ids:
         raise NotRun("the original Orca chat could not be reconciled")
     claim.save(phase="started", session=sid, operationId=receipt.get("operationId"),
                shellStatus="close not confirmed; check the default shell")
@@ -1308,18 +1332,7 @@ def resume(a, me) -> int:
                 raise NotRun("setup: the saved setup result is not this worktree's schema-1 result (schema %r, "
                              "worktree %r)" % (saved.get("schema"), saved.get("worktree")))
         else:
-            res3, err, _, _ = orca_json(["agent", "list", "--worktree", "path:" + path])
-            if err:
-                raise NotRun("agents: %s" % err)
-            # `agents()` in SKILL.md (every row names its session), and the list says it is whole:
-            # `truncated` false and no omitted host, so an empty list means no agent there.
-            agents, hs = res3.get("agents"), res3.get("hostScope")
-            if not (isinstance(agents, list) and all(
-                    isinstance(x, dict) and isinstance(x.get("orcaSessionId"), str) and x["orcaSessionId"]
-                    for x in agents) and res3.get("truncated") is False
-                    and isinstance(hs, dict) and hs.get("omittedHostIds") == []):
-                raise NotRun("agents: the agent list can't be read: %s" % json.dumps(
-                    {k: res3.get(k) for k in ("agents", "truncated", "hostScope")})[:200])
+            agents = worktree_agents(path)
             if agents:
                 raise NotRun("agents: Orca lists %d agent(s) in the worktree: %s" % (
                     len(agents), ", ".join(x["orcaSessionId"] for x in agents)))

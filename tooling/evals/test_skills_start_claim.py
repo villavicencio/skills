@@ -70,8 +70,16 @@ if a[:2] == ["agent", "launch"]:
     if state["interrupt"]:
         await_file(root / "receipt-release")
     path = opt("--worktree")[5:]
-    result({"worktreeId": "fixture-repo::" + path, "operationId": "fixture-op",
-            "outcome": {"kind": "structured", "sessionId": "fixture-session"}})
+    launch = {"operationId": "fixture-op", "outcome": {"kind": "structured", "sessionId": "fixture-session"}}
+    if not state["interrupt"]:
+        launch["worktreeId"] = "fixture-repo::" + path
+    result(launch)
+if a[:2] == ["agent", "list"]:
+    path = opt("--worktree")[5:]
+    assignment = json.loads((root / "assignment.json").read_text())
+    visible = (root / "session-visible").exists() and assignment["workspace"] == path
+    result({"agents": [{"orcaSessionId": "orca_session_id:fixture-session"}] if visible else [],
+            "truncated": False, "hostScope": {"omittedHostIds": []}})
 if a[:2] == ["agent", "show"]:
     assert a[2] == "orca_session_id:fixture-session" and (root / "assignment.json").exists()
     result({"orcaSessionId": "fixture-session", "kind": "chat", "places": []})
@@ -191,6 +199,10 @@ def interrupted_receipt():
             if "claim is busy" not in body:
                 break
             assert time.monotonic() < deadline
+        assert rc == 2 and "not found in the claimed worktree" in body, (rc, body)
+        case.evidence("launching")
+        (case.root / "session-visible").touch()
+        rc, body = finish(case.spawn(approvals.ITEM, "local-a"))
         assert rc == 0 and "original Orca launch fixture-op, chat fixture-session" in body, (rc, body)
         assert "SHELL: close not confirmed; check the default shell" in body, body
         assert "terminal close" not in case.names(), case.calls()

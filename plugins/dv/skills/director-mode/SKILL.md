@@ -1243,7 +1243,9 @@ as a hold on assignment. Never fall back to raw Orca or ordinary `start` or `res
 To recover an interrupted start, use the same command on the authority host, with the same
 verified approval, ticket, destination, and kickoff bytes, after rerunning the applicable
 ownership and ticket-state checks. The journal keeps the original Orca response and
-reconciles its exact checkout or chat. A recorded checkout with no launch attempt may
+reconciles its exact checkout or chat. When a launch reply omits the worktree ID, recovery
+requires the exact chat to appear in Orca's complete list for the claimed worktree.
+A recorded checkout with no launch attempt may
 resume in that exact checkout after the existing setup and owner checks. Recovery reports
 shell cleanup separately from the launch outcome. If the original run did not save a cleanup
 result, check the worktree's default shell before treating cleanup as complete. If dispatch may

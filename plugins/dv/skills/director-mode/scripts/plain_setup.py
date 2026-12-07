@@ -967,18 +967,20 @@ def reconcile_launch(claim, receipt):
     res, err, _, _ = orca_json(["agent", "show", "orca_session_id:" + sid])
     if err or (res or {}).get("orcaSessionId") not in (sid, "orca_session_id:" + sid):
         raise NotRun("the original Orca chat could not be reconciled")
-    claim.save(phase="started", session=sid, operationId=receipt.get("operationId"))
+    claim.save(phase="started", session=sid, operationId=receipt.get("operationId"),
+               shellStatus="close not confirmed; check the default shell")
 
 
 def check_claimed_start_mode():
     # Apply the skill's 2a capability probe before any new ordinary creation or launch.
-    probe = subprocess.run([orca_cli(), "orchestration", "worker-start", "--help"],
-                           capture_output=True, text=True, timeout=ORCA_TIMEOUT,
-                           stdin=subprocess.DEVNULL)
+    try:
+        probe = subprocess.run([orca_cli(), "orchestration", "worker-start", "--help"],
+                               capture_output=True, text=True, timeout=ORCA_TIMEOUT,
+                               stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return  # The skill's existing capability probe falls back to ordinary 2b.
     help_text = probe.stdout + probe.stderr
-    if probe.returncode or not help_text.strip():
-        raise NotRun("the launch mode probe could not be read")
-    if (os.environ.get("ORCA_AGENT_SESSION_ID")
+    if (probe.returncode == 0 and os.environ.get("ORCA_AGENT_SESSION_ID")
             and "--keep-open" in help_text and "--surface chat|terminal" in help_text):
         raise NotRun("supervised step 2a is outside the ordinary claimed start route")
 

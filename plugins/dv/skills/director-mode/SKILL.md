@@ -1240,13 +1240,17 @@ one per-ticket claim before it sends a create. A different request, even from a 
 machine, cannot acquire that ticket's claim. Treat a `HELD` or partly started outcome
 as a hold on assignment. Never fall back to raw Orca or ordinary `start` or `resume`.
 
-To recover an interrupted start, use the same command on the authority host, with the same
-verified approval, ticket, destination, and kickoff bytes, after rerunning the applicable
-ownership and ticket-state checks. The journal keeps the original Orca response and
-reconciles its exact checkout or chat. When a launch reply omits the worktree ID, recovery
-requires the exact chat to appear in Orca's complete list for the claimed worktree.
-A recorded checkout with no launch attempt may
-resume in that exact checkout after the existing setup and owner checks. Recovery reports
+To recover an interrupted start, first run the same command on the authority host with
+`--reconcile-only` and the original verified approval, ticket, destination, and kickoff
+bytes. This command can read and record the original outcome without creating or launching.
+Run it before the normal ownership check that could stop on the original chat itself.
+It reconciles only the exact launch in this claim's stored Orca response. When that response
+omits the worktree ID, the exact chat must appear in Orca's complete list for the claimed
+worktree. A `CLAIM:` line naming the original launch followed by `START: started` is a
+Started receipt for that original chat. It gives no authority to assign work again.
+If the journal instead confirms a checkout with no launch attempt, rerun step 1 before a
+normal claimed start can resume. Count only that exact checkout as the original start's
+workspace and stop if another owner is found. Recovery reports
 shell cleanup separately from the launch outcome. If the original run did not save a cleanup
 result, check the worktree's default shell before treating cleanup as complete. If dispatch may
 have reached Orca and no exact receipt can be reconciled, keep the claim reserved. A

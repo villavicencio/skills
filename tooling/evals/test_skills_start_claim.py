@@ -113,10 +113,12 @@ class ClaimCase(StartCase):
                                       "repoId": "fixture-repo"}))
         self.claims = self.main / ".git" / "skills-start-claims"
 
-    def spawn(self, item, origin, *, launch_mode="ordinary"):
+    def spawn(self, item, origin, *, launch_mode="ordinary", reconcile_only=False):
         args = self.start_args("--owner-item", item, "--owner-answer", approvals.ANSWER,
                                ticket=approvals.TICKET)
         args[0] = "claimed-start"
+        if reconcile_only:
+            args.append("--reconcile-only")
         env = dict(os.environ, **self.env(FAKE_ORCA_STATE=str(self.state), FIXTURE_ORIGIN=origin,
                                          FIXTURE_LAUNCH_MODE=launch_mode,
                                          ORCA_AGENT_SESSION_ID=approvals.DIRECTOR))
@@ -179,8 +181,13 @@ def competing_requests():
 
 def interrupted_receipt():
     case = ClaimCase(interrupt=True)
-    original = case.spawn(approvals.ITEM, "local-a", launch_mode="unreadable")
+    original = None
     try:
+        rc, body = finish(case.spawn(approvals.ITEM, "local-a", reconcile_only=True))
+        assert rc == 2 and "no original claim" in body, (rc, body)
+        assert not list(case.claims.glob("*.json"))
+        assert "worktree create" not in case.names() and "agent launch" not in case.names()
+        original = case.spawn(approvals.ITEM, "local-a", launch_mode="unreadable")
         await_mark(case.root / "dispatched")
         original.kill()
         assert finish(original)[0] < 0
@@ -195,15 +202,16 @@ def interrupted_receipt():
         # Reconcile only after the original subprocess drops the inherited lock.
         deadline = time.monotonic() + 10
         while True:
-            rc, body = finish(case.spawn(approvals.ITEM, "local-a"))
+            rc, body = finish(case.spawn(approvals.ITEM, "local-a", reconcile_only=True))
             if "claim is busy" not in body:
                 break
             assert time.monotonic() < deadline
         assert rc == 2 and "not found in the claimed worktree" in body, (rc, body)
         case.evidence("launching")
         (case.root / "session-visible").touch()
-        rc, body = finish(case.spawn(approvals.ITEM, "local-a"))
+        rc, body = finish(case.spawn(approvals.ITEM, "local-a", reconcile_only=True))
         assert rc == 0 and "original Orca launch fixture-op, chat fixture-session" in body, (rc, body)
+        assert body.splitlines()[-1].startswith("START: started worktree "), body
         assert "SHELL: close not confirmed; check the default shell" in body, body
         assert "terminal close" not in case.names(), case.calls()
         assert case.record()["shellStatus"] == "close not confirmed; check the default shell"
@@ -214,7 +222,7 @@ def interrupted_receipt():
         case.evidence("started")
     finally:
         (case.root / "receipt-release").touch(exist_ok=True)
-        if original.poll() is None:
+        if original is not None and original.poll() is None:
             original.kill()
             finish(original)
         case.close()

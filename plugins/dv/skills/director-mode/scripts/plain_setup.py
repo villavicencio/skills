@@ -1029,10 +1029,14 @@ def claimed_start(a, me):
             return 2
         with claim:
             rec = claim.record
+            if rec is None and a.reconcile_only:
+                raise NotRun("there is no original claim to reconcile")
             if rec is not None and (not isinstance(rec, dict)
                                     or any(rec.get(k) != v for k, v in binding.items())):
                 raise NotRun("this ticket already has a claim with a different binding or unreadable record")
             phase = rec.get("phase") if rec else "reserved"
+            if phase == "reserved" and a.reconcile_only:
+                raise NotRun("the reservation has no launch attempt to reconcile")
             if phase == "reserved":
                 check_claimed_start_mode()
                 if os.path.lexists(legacy):
@@ -1058,6 +1062,8 @@ def claimed_start(a, me):
                 reconcile_create(claim, claim.receipt("creating"), main_path)
                 phase = "created"
             if phase == "created":
+                if a.reconcile_only:
+                    raise NotRun("the claimed checkout has no launch attempt to reconcile")
                 # This journal has no launch attempt. Existing resume checks the exact worktree,
                 # locks setup and requires an empty complete agent list before launching.
                 check_claimed_start_mode()
@@ -1068,9 +1074,9 @@ def claimed_start(a, me):
                 phase = "started"
             if phase == "started":
                 rec = claim.record
-                out(f"CLAIM: original Orca launch {rec['operationId']}, chat {rec['session']}")
+                out(f"CLAIM: original Orca launch {rec['operationId']}, chat {rec['session']}; nothing dispatched")
                 out("SHELL: " + rec.get("shellStatus", "close not confirmed; check the default shell"))
-                out(f"START: reconciled worktree {rec['worktree']['path']}, chat {rec['session']}; nothing dispatched")
+                out(f"START: started worktree {rec['worktree']['path']}, chat {rec['session']}")
                 return 0
             raise NotRun("the claim has an unknown phase")
     except (NotRun, OSError, ValueError, subprocess.TimeoutExpired) as exc:
@@ -1416,6 +1422,7 @@ def main(argv=None) -> int:
     s.add_argument("--head-message")
     s.add_argument("--owner-item")
     s.add_argument("--owner-answer")
+    s.add_argument("--reconcile-only", action="store_true")
     u = sub.add_parser("resume", add_help=False)
     u.add_argument("--worktree", required=True)
     u.add_argument("--ticket", required=True)

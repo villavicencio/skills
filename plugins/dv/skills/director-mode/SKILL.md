@@ -4011,11 +4011,14 @@ session never does.
     `release/dv-v<version>`, your written state records that run with the repository it used,
     the head it pushed and the parent it built on, and the PR's head is still that head; the
     `pr-check` check passes on that head (the PR is exactly what `prepare` writes); the bump is
-    `patch` or `minor`; the PR's base branch (`gh pr view <N> --json baseRefName`, read just
-    before the merge) is `main`, and that parent is that repository's current `main`; `mergewren_review` exits 0
+    `patch` or `minor`; the PR's base branch (`gh pr view <N> -R <owner>/<repo> --json
+    baseRefName`, read just before the merge) is `main`, and that parent is that repository's current `main`; `mergewren_review` exits 0
     with `MergeWren: mergeable` naming that head, and no finding was declined; every required
-    check passes; and the unresolved-threads query prints nothing.
-  Then merge with `gh pr merge <N> --squash --match-head-commit <that head>` and do what the line
+    check passes; the unresolved-threads query prints nothing; and that repository's releases and
+    tags are as `prepare` found them (no release or tag `dv--v<version>` yet, and none above it),
+    read just before the merge. Every `gh pr` command names that repository with
+    `-R <owner>/<repo>`, the one your written state records for the run.
+  Then merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <that head>` and do what the line
   says after the merge. Everything the line keeps with me, and a release PR that fails any gate
   or that you can't check, still needs my own yes for that exact choice.
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add

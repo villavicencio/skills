@@ -192,8 +192,11 @@ checkout.
   6. No MergeWren finding was declined.
   7. The required checks (`validate`, `dry-run`, `pr-check`) pass on that head.
   8. The unresolved-threads query prints nothing.
+  9. The repository's releases and tags are as `prepare` found them: no release or tag `dv--v<version>` exists yet, and no dv release or tag above `<version>` (`gh release list -R <owner>/<repo>` and `git ls-remote --tags https://github.com/<owner>/<repo>.git 'dv--v*'`, read just before the merge). If they changed, replace the PR.
 
-  The merge is `gh pr merge <N> --squash --match-head-commit <the reviewed head>`. After it, the Director confirms the release is published (the tag `dv--v<version>` at the merge commit, not a draft), updates hal's dv install and runs dv-latest-check with `--pr <N>` (`dv:director-mode`, "First step").
+  Every `gh pr` command here names that repository with `-R <owner>/<repo>`, and the PR it reads must belong to it.
+
+  The merge is `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <the reviewed head>`. After it, the Director confirms the release is published (the tag `dv--v<version>` at the merge commit, not a draft), updates hal's dv install and runs dv-latest-check with `--pr <N>` (`dv:director-mode`, "First step").
 
   Log each release:
   - a comment on each ticket whose fragment the release carries (version, tag, merge commit, reviewed head, MergeWren run id, publish time);

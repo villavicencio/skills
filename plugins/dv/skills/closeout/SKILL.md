@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.92.3"
+  version: "0.93.0"
 ---
 
 # /closeout — close out a finished worktree session

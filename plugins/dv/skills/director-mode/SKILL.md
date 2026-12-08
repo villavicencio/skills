@@ -4138,19 +4138,36 @@ does.
      not a draft, with `headRefOid` exactly the reviewed head. A PR already `MERGED` at the
      reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
      when no `Merge received` reply is under the record and you haven't sent one for that key.
-  2. **CI:** `gh pr checks <N> --repo <owner/repo> --json name,bucket` shows every check `pass` or
-     `skipping`, and every required check is in that list at the reviewed head as `pass` or
-     `skipping` (the skip this gate accepts). The required checks are those `gh pr checks <N>
-     --repo <owner/repo> --required` lists. Where it lists none (it prints `no required checks
-     reported on the '<branch>' branch` and exits 1, as it does in the skills repo, whose `main`
-     has no branch protection: AGENTS.md), they are the ones the repo's `AGENTS.md` or
-     `CLAUDE.md` names (the skills repo's `validate`, `dry-run` and `pr-check`, in its
-     routine-release tests); where neither names any, the every-check rule above is the whole
-     gate. A required check missing from the list, or a list that can't be read, holds the merge
-     under the failed-gate rule below. A `fail` or `cancel` fails the gate; a `pending` one means
-     not yet: read it again later, and the PR stays yours. For a release PR, gates 2 and 3 apply
-     alongside "Release dv"'s stricter requirements (below); a feature PR keeps gate 3's
-     finding-disposition rules as they are.
+  2. **CI:** `gh pr checks <N> --repo <owner/repo> --json name,bucket` lists the checks at the
+     reviewed head. A `fail` or `cancel` anywhere in it fails the gate; a `pending` one means
+     not yet: read it again later, and the PR stays yours. Every check in the required
+     inventory must also be in that list, by name, as `pass` or `skipping` (the skip this gate
+     accepts). Build the inventory yourself, not from that list, so that it holds a check that
+     has not registered yet. It is the union of:
+     - the base branch's own rules, read through the API with `<base>` the PR's base branch
+       (`gh pr view <N> --json baseRefName`): the `contexts` and each `checks[].context` of
+       `gh api repos/<owner/repo>/branches/<base>/protection/required_status_checks`, and the
+       `parameters.required_status_checks[].context` of every `required_status_checks` rule in
+       `gh api repos/<owner/repo>/rules/branches/<base>`. Each call must exit 0, except that a
+       branch with no classic protection reads as none: HTTP 404 with the message `Branch not
+       protected` (`gh api` exits non-zero and prints `gh: Branch not protected (HTTP 404)`), as
+       it does on the skills repo's `main`. The rules call reads none as an empty list, `[]`,
+       with exit 0. Any other error or unreadable result (another 404 message, a 403, a 5xx,
+       output that is not the JSON above) means the inventory can't be established;
+     - the gates the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills repo's `validate`,
+       `dry-run` and `pr-check`, in its routine-release tests), which count even when the API
+       shows none.
+
+     A check in the inventory that is absent from the list, or an inventory that can't be
+     established, holds the merge under the failed-gate rule below. Where both sources are
+     empty, only the rule against a `fail` or `cancel` applies.
+     Don't take the inventory from `gh pr checks --required`: it filters only the checks already
+     on the PR head, so it can't list one that hasn't registered, and its "no required checks
+     reported" doesn't show the base branch has none. `gh pr checks` exits 0 when every check
+     passes, 1 on a failure or when no checks are reported, and 8 while one is pending, so read
+     its JSON, not its exit code. For a release PR, gates 2 and 3 apply alongside "Release dv"'s
+     stricter requirements (below); a feature PR keeps gate 3's finding-disposition rules as
+     they are.
   3. **MergeWren:** `mergewren_review <N> <owner/repo>` exits 0 with a verdict for the reviewed
      head that "Merging on a MergeWren review" lets you merge on: `mergeable`, or one whose every
      finding is fixed or declined as that section and "Answer a worktree session's question"

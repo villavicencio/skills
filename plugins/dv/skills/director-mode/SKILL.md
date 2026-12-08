@@ -4129,7 +4129,9 @@ does.
   names. After a stale-PR repair you ran for a PR whose deciding record is yours (no live
   session), post a new record for the head the engineer handed back, once MergeWren passed it,
   as `dv:manager-mode`'s step 1 gives it, with yourself as Merger and `Manager: none, no live
-  session`; at its new head it supersedes the old one.
+  session`; at its new head it supersedes the old one. Where "Skills routine feature merges and dv
+  reload" (above) applies, its verifier runs too, and these five gates are the "existing merge
+  procedure" that bullet rechecks through.
   1. **Head:** `gh pr view <N> --repo <owner/repo> --json state,isDraft,headRefOid` shows `OPEN`,
      not a draft, with `headRefOid` exactly the reviewed head. A PR already `MERGED` at the
      reviewed head is not a failed gate: merge nothing, and send the merge report (below) only

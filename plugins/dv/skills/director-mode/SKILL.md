@@ -4139,7 +4139,8 @@ does.
   still be the reviewed head and the verified base. On a mismatch, or a read that fails, merge
   nothing and rerun the gates from gate 1. A head that moved fails gate 1, and a base that
   changed, even at the same head, is a failed gate too (the review was of the old base); a read
-  that fails is read again.
+  that fails counts as a mismatch. The base is verified from gate 1 on: the handoff record names
+  no base, so a retarget before gate 1 isn't caught by this comparison.
   1. **Head:** `gh pr view <N> --repo <owner/repo> --json state,isDraft,headRefOid,baseRefName`
      shows `OPEN`, not a draft, with `headRefOid` exactly the reviewed head; its `baseRefName`
      is the verified base, which you write down beside the reviewed head and carry through the
@@ -4147,13 +4148,14 @@ does.
      reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
      when no `Merge received` reply is under the record and you haven't sent one for that key.
   2. **CI:** run the read-only script
-     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --base <the verified base> --require <gate> … --strict <workflow file>=<job> …`
+     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --base <the verified base> --require <gate> … --strict <workflow path>=<job> …`
      with one `--require` for each gate the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills
      repo's `validate` and `dry-run`, in its routine-release tests), which count even when the
      API shows no rule. A gate that gate 5 needs to conclude exactly `success` from one workflow
      file goes in `--strict` instead of `--require`: in the skills repo,
      `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is its declared
-     `pr-check` gate. It reads everything through `gh api`, never from the checks already
+     `pr-check` gate (that workflow runs on every PR into `main`, so the call applies to each such
+     PR, and a PR into another base has no such job and holds). It reads everything through `gh api`, never from the checks already
      reported on the PR: the PR's base branch and head (the head must be the reviewed one and the
      base the verified one, so a base changed at the same head holds); the base branch's classic
      protection and every page of its rules (the base encoded as one path segment, so
@@ -4168,7 +4170,7 @@ does.
      `pull_request`, `pull_request_review`, `pull_request_target`, `deployment`,
      `deployment_status`; a manual `workflow_dispatch` run is not evidence), and only the newest
      check suite of a workflow decides (a newer run still pending is `NOT YET`, whatever an older
-     one concluded). No check at the head, required or not, may have failed, been cancelled,
+     one concluded, and a job missing from the newest suite is missing). No check at the head, required or not, may have failed, been cancelled,
      timed out or needed action. A same-name result from another app, or from another workflow
      for a `--strict` job, never counts. A rule with no readable type, or a required-workflows
      rule (`workflows`, which the script can't list), is a hold. The first line of its stdout
@@ -4199,7 +4201,9 @@ does.
        registered.
      - any other exit (a bad argument, a crash, an unusable python): also a hold, never a pass.
 
-     When several apply, `FAIL` beats `HOLD`, which beats `NOT YET`, which beats `PASS`.
+     When several apply, `FAIL` beats `HOLD`, which beats `NOT YET`, which beats `PASS`, among
+     what the script could read (an unreadable PR or check list, or a head or base other than
+     the one given, holds before anything else is looked at).
 
      Example: the rules or declared gates require `validate` and `pr-check`; the script finds
      `validate` green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so

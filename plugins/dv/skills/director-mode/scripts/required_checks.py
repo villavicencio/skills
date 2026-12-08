@@ -45,9 +45,10 @@ was triggered by `push`, `pull_request`, `pull_request_review`, `pull_request_ta
 `deployment` or `deployment_status`, and "only evaluates the latest check suite for each
 workflow" (docs: Troubleshooting required status checks). So a run from any other event
 (`workflow_dispatch`, `schedule`, ...) is never evidence that a required check passed, and among
-the eligible runs of one workflow file that hold a job of the same name only the newest check
-suite (by the workflow run's start time) decides; older ones are ignored. A newer suite still
-pending is NOT YET, even with an older green one. A run that is not eligible can still FAIL the
+the eligible runs of one workflow file only its newest check suite (by the workflow run's start
+time) decides; every older suite of that file is ignored, so a required job missing from the
+newest suite is missing, whatever an older suite held. A newer suite still pending is NOT YET,
+even with an older green one. A run that is not eligible can still FAIL the
 gate or leave it NOT YET (it is a check at the head), but never passes a required check.
 
 Identity: a classic `checks[].app_id` or a ruleset `integration_id` that is set matches only a
@@ -73,7 +74,9 @@ Outcomes (the first stdout line starts with the word; the line names the check o
             or its base not `--base`
   When several apply: FAIL, then HOLD, then NOT YET, then PASS. The new outcomes sit in the old
   order: a skipped strict job, an ineligible-only check, an unsupported rule and a base change
-  are HOLD; a newer pending suite is NOT YET; a failure still beats all of them.
+  are HOLD; a newer pending suite is NOT YET; a failure still beats all of them, among what it
+  could read (a HOLD that stops it reading, an unreadable PR or check list or a head or base
+  that isn't the given one, comes first).
 
 Exit codes: 0 PASS; 3 NOT YET; 4 FAIL; 5 HOLD (a crash inside the script prints `HOLD: unexpected
 error` and exits 5 too). Exit 2 is a bad argument (`-h` included); exit 1 comes only from outside
@@ -281,8 +284,8 @@ def workflow_of(repo: str, suite: int) -> dict:
 
 def annotate(repo: str, runs: list) -> None:
     """Give each GitHub Actions check run its workflow run (`wf`), whether GitHub evaluates it for
-    a PR (`eligible`: its event is in PR_EVENTS), and whether a newer check suite of the same
-    workflow file holding a job of the same name supersedes it (`superseded`)."""
+    a PR (`eligible`: its event is in PR_EVENTS), and whether a newer eligible check suite of the
+    same workflow file supersedes it (`superseded`)."""
     suites = sorted({e["suite"] for e in runs if is_actions(e)}, key=lambda x: (x is None, x))
     if None in suites:
         raise Unreadable("a GitHub Actions check run names no check suite")
@@ -294,11 +297,11 @@ def annotate(repo: str, runs: list) -> None:
         e["wf"] = flows[e["suite"]] if is_actions(e) else None
         e["eligible"] = e["wf"] is None or e["wf"]["event"] in PR_EVENTS
         if e["wf"] and e["eligible"]:
-            key = (e["wf"]["path"], e["name"])
-            newest[key] = max(newest.get(key, e["wf"]["order"]), e["wf"]["order"])
+            path = e["wf"]["path"]
+            newest[path] = max(newest.get(path, e["wf"]["order"]), e["wf"]["order"])
     for e in runs:
         e["superseded"] = bool(e["wf"] and e["eligible"]
-                               and e["wf"]["order"] < newest[(e["wf"]["path"], e["name"])])
+                               and e["wf"]["order"] < newest[e["wf"]["path"]])
 
 
 def judge(n: dict, runs: list, statuses: list) -> tuple:
@@ -438,9 +441,10 @@ def main(argv: list) -> int:
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", a.repo) \
             or not re.fullmatch(r"[0-9]+", a.pr) or not re.fullmatch(r"[0-9a-f]{40}", a.head) \
             or not re.fullmatch(r"[ -~]{1,255}", a.base) \
-            or not all(re.fullmatch(r"[ -~]{1,100}", r) for r in a.require) \
+            or not all(re.fullmatch(r"[ -~]{1,100}", r) and r.strip() for r in a.require) \
             or not all(len(x) == 2 and re.fullmatch(r"[A-Za-z0-9_./-]{1,200}", x[0])
-                       and re.fullmatch(r"[ -~]{1,100}", x[1]) for x in strict):
+                       and re.fullmatch(r"[ -~]{1,100}", x[1]) and x[1].strip()
+                       for x in strict):
         p.error("--repo owner/repo, --pr digits, --head a full lowercase sha, --base a branch, "
                 "--require a name, --strict <workflow path>=<job name>")
     outcome, reasons = evaluate(a.repo, a.pr, a.head, a.base, a.require, strict)

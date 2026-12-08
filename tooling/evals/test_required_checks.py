@@ -449,6 +449,9 @@ def case_newest_suite_decides(s):
     # an old green run, a newer failure
     fx = world(runs=[run("validate", t=1), run("validate", "failure", t=2)])
     out += problems(go(s, fx, *req("validate")), 4, "FAIL", "validate failure")
+    # the newest suite of the workflow holds no job of that name: an older green one doesn't count
+    fx = world(runs=[run("validate", t=1), run("other", t=2)])
+    out += problems(go(s, fx, *req("validate")), 5, "HOLD", "validate", "not registered")
     # another workflow's job of the same name is its own group: both are read
     fx = world(runs=[run("validate", wf="a", t=2), run("validate", "failure", wf="b", t=1)])
     return out + problems(go(s, fx, *req("validate")), 4, "FAIL")
@@ -601,7 +604,7 @@ MUTANTS = (
      'e["eligible"] = e["wf"] is None or e["wf"]["event"] in PR_EVENTS', 'e["eligible"] = True',
      ("a green run from a workflow run GitHub doesn't evaluate for a PR is not evidence",)),
     ("newest-run check off (an older suite still counts)",
-     'and e["wf"]["order"] < newest[(e["wf"]["path"], e["name"])])', "and False)",
+     'and e["wf"]["order"] < newest[e["wf"]["path"]])', "and False)",
      ("of one workflow's suites only the newest decides (a newer pending run is NOT YET)",)),
     ("base check off (the PR's base isn't compared)", "    if base != base_expected:",
      "    if False:", ("a base changed at the same head holds",)),

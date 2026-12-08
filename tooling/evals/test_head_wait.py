@@ -3109,7 +3109,7 @@ def test_merge_handoff() -> None:
 # 3cacae8 (from `--required`) and of 468e5a6 (an inventory built by hand in the prose).
 GATE2_WANTS = (
     "scripts/required_checks.py\" --repo <owner/repo> --pr <N> --head <the reviewed head> "
-    "--base <the verified base> --require <gate> … --strict <workflow file>=<job> …",
+    "--base <the verified base> --require <gate> … --strict <workflow path>=<job> …",
     "`validate` and `dry-run`, in its routine-release tests", "which count even when the API shows no rule",
     "`--strict .github/workflows/release-notes-gate.yml=pr-check`",
     "never from the checks already reported on the PR", "every page of its rules",
@@ -3119,6 +3119,7 @@ GATE2_WANTS = (
     "a declared gate must come from GitHub Actions",
     "a manual `workflow_dispatch` run is not evidence",
     "only the newest check suite of a workflow decides",
+    "a job missing from the newest suite is missing",
     "a newer run still pending is `NOT YET`, whatever an older one concluded",
     "A same-name result from another app, or from another workflow for a `--strict` job, never counts",
     "A rule with no readable type, or a required-workflows rule (`workflows`, which the script "
@@ -3141,6 +3142,7 @@ RECHECK_WANTS = (
     "`gh pr view <N> --repo <owner/repo> --json headRefOid,baseRefName` once more",
     "both must still be the reviewed head and the verified base",
     "On a mismatch, or a read that fails, merge nothing and rerun the gates from gate 1",
+    "so a retarget before gate 1 isn't caught by this comparison",
     "--json state,isDraft,headRefOid,baseRefName", "its `baseRefName` is the verified base",
 )
 GATE5_WANTS = (

@@ -10,23 +10,33 @@ flag that would make a write (-X, -f, -F, --input) fails the run, and every case
 log. Paths not in the fixture answer 404 Not Found, so a wrong path (an unencoded base, a page
 that isn't asked for) shows as a hold, not a pass.
 
-Cases (each name is printed with ok or FAIL): all green; pending (exit 3); fail, cancelled,
-timed out (exit 4); a required check missing; a required check on page 2 of the rules; a check
-run on page 2 of the check runs; an unreadable rules page (an error, not JSON, a short count);
-a slash in the base name (the encoded path is what is read); a green same-name check from the
-wrong app (ruleset and classic); an identity that can't be verified (no app on the run, a status
-beside an app id, a malformed id); the protection 404 `Branch not protected` read as none;
-any other protection error read as hold; the declared gates required with no rules and only from
-GitHub Actions; a required context met by a commit status; the head not the reviewed head; no
-result at all; precedence (fail, then hold, then not yet); a bad argument (-h included) exiting 2;
-a crash inside the script exiting 5; the PASS line naming each declared gate; a --require name
-with a comma and parentheses; and the script making no write.
+Cases (each name is printed with ok or FAIL):
+  declared gates: all green; skipped by its own condition; pending; fail, cancelled, timed out;
+  missing; on page 2 of the check runs; from the wrong app; an identity that can't be verified;
+  met only by a commit status (never); the PASS line naming each gate; a comma in a gate's name;
+  precedence (fail, then hold, then not yet);
+  configured requirements (each holds with exactly `configured requirements: verify by hand`, every
+  declared gate green): classic contexts, classic checks[], a classic answer of a shape the script
+  doesn't know, a required_status_checks rule (also on page 2 of the rules), a workflows rule,
+  code_scanning, merge_queue and required_deployments rules, an unknown rule type, an untyped
+  rule, a rule that is not an object; no requirement at all (no protection, no rules, an empty
+  classic answer, harmless rule types): PASS; unreadable reads, each with its own reason (a rules
+  page, protection 403, another 404, 5xx, output that isn't JSON); a slash in the base name (the
+  encoded path is what is read); the head or the base not the given one;
+  the head's workflow runs: a required job in a workflow run GitHub doesn't evaluate for a PR; the
+  newest suite of a workflow decides, from the run inventory (a newer pending run is NOT YET; a
+  newer run with no job yet is NOT YET while incomplete and a HOLD when finished; an old green
+  suite never passes for it); a rerun of an older suite (same suite and run id, new attempt) does
+  not become the newest and is judged on its current attempt; an inventory or a suite that can't
+  be read;
+  --strict: the real job from its workflow file, `success` exactly (skipped and neutral hold); a
+  same-name job from another workflow; trusted provenance (event pull_request_target, this PR,
+  the reviewed head, the verified base);
+  bad arguments, a crash, and the script making no write.
 
-Mutation checks: for each feature, a scratch copy of the script with that one line changed (paging
-off, encoding off, the app match off, the unreadable-page hold off, an unknown app counted as a
-match, any protection error read as none, the declared gates dropped) must make the cases that
-cover the feature fail. A mutant whose line has moved fails the test, so the check can't go
-vacuous.
+Mutation checks: for each feature, a scratch copy of the script with that one line (or two) changed
+must make the cases that cover the feature fail, and the real script passes them. A mutant whose
+line has moved fails the test, so the check can't go vacuous.
 
 Stdlib only, no network.
 
@@ -52,9 +62,10 @@ REPO, PR = "acme/widgets", "7"
 HEAD = "1234567890abcdef1234567890abcdef12345678"
 ACTIONS = (15368, "github-actions")
 OTHER = (999, "evil-app")
-GATES = ("validate", "dry-run", "pr-check")
+GATES = ("validate", "dry-run")
 GATE_FILE = ".github/workflows/release-notes-gate.yml"
 STRICT = ["--strict", f"{GATE_FILE}=pr-check"]  # the skills repo's release-notes gate
+CONFIGURED = "configured requirements: verify by hand"
 
 failures: list = []
 
@@ -100,8 +111,8 @@ def go(script: Path, fixture: dict, *args: str, head: str = HEAD, base: str = "m
                    FAKE_GH_LOG=str(root / "log.jsonl"),
                    PATH=f"{root / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}")
         p = subprocess.run([sys.executable, "-I", str(script), "--repo", REPO, "--pr", PR,
-                            "--head", head, "--base", base, *args], capture_output=True, text=True, env=env,
-                           timeout=120)
+                            "--head", head, "--base", base, *args], capture_output=True,
+                           text=True, env=env, timeout=120)
         log = root / "log.jsonl"
         lines = log.read_text().splitlines() if log.exists() else []
         return {"code": p.returncode, "out": p.stdout.strip(), "err": p.stderr,
@@ -110,13 +121,15 @@ def go(script: Path, fixture: dict, *args: str, head: str = HEAD, base: str = "m
         shutil.rmtree(root, ignore_errors=True)
 
 
-def problems(r: dict, code: int, *has: str, hasnt: tuple = ()) -> list:
+def problems(r: dict, code: int, *has: str, hasnt: tuple = (), exact: str | None = None) -> list:
     """What differs from the expected exit code and words in the one-line summary."""
     out = []
     if r["code"] != code:
         out.append(f"exit {r['code']}, wanted {code}: {r['out']} {r['err'][-200:]}")
     out += [f"summary lacks {w!r}: {r['out']}" for w in has if w not in r["out"]]
     out += [f"summary has {w!r}: {r['out']}" for w in hasnt if w in r["out"]]
+    if exact is not None and r["out"] != exact:
+        out.append(f"summary is {r['out']!r}, not {exact!r}")
     if len(r["out"].splitlines()) > 1 and code != 2:
         out.append("more than one stdout line")
     out += [f"not a plain read: {a}" for a in r["log"]
@@ -127,29 +140,61 @@ def problems(r: dict, code: int, *has: str, hasnt: tuple = ()) -> list:
 # ------------------------------------------------------------------------------ fixtures
 
 
+def iso(t: int) -> str:
+    return f"2026-12-08T10:{t:02d}:00Z"
+
+
 def run(name: str, conclusion: str = "success", status: str = "completed", app=ACTIONS,
-        wf: str = "ci", event: str = "pull_request", t: int = 1) -> dict:
+        wf: str = "ci", event: str = "pull_request", t: int = 1, started: int | None = None,
+        attempt: int = 1, links="ok") -> dict:
     """A check run. For a GitHub Actions run, `wf` is its workflow file (.github/workflows/<wf>.yml)
-    and `event` and `t` (minutes) its workflow run's trigger and start; the jobs of one wf, event
-    and t share a check suite."""
+    and `event`, `t` (the workflow run's creation, in minutes), `started` (its latest attempt's
+    start) and `attempt` describe its workflow run; the jobs of one wf, event and t share a check
+    suite. `links` is the run's pull_requests: "ok" (this PR, the base, the head) or a list of
+    (number, base, head)."""
     suite = int(hashlib.sha1(f"{wf}|{event}|{t}".encode()).hexdigest()[:7], 16)
     return {"name": name, "status": status, "app": None if app is None else
             {"id": app[0], "slug": app[1]}, "check_suite": {"id": suite},
             "conclusion": conclusion if status == "completed" else None,
-            "_wf": [suite, f".github/workflows/{wf}.yml", event, f"2026-12-08T10:{t:02d}:00Z"]}
+            "_wf": {"suite": suite, "wf": wf, "event": event, "t": t,
+                    "started": t if started is None else started, "attempt": attempt,
+                    "links": links, "status": None}}
 
 
-def suite_runs(runs: list) -> dict:
-    """The workflow run of each GitHub Actions check suite, as `actions/runs?check_suite_id=` answers."""
-    out = {}
+def wfrun(wf: str = "ci", event: str = "pull_request", t: int = 1, status: str = "in_progress",
+          started: int | None = None, attempt: int = 1, links="ok") -> dict:
+    """A workflow run of the head's inventory that has no check run yet."""
+    suite = int(hashlib.sha1(f"{wf}|{event}|{t}".encode()).hexdigest()[:7], 16)
+    return {"suite": suite, "wf": wf, "event": event, "t": t,
+            "started": t if started is None else started, "attempt": attempt, "links": links,
+            "status": status}
+
+
+def inventory(runs: list, wfruns: list, base: str) -> dict:
+    """The head's workflow runs, as `actions/runs?head_sha=` answers: one per check suite of a
+    GitHub Actions check run, plus the wfruns."""
+    suites: dict = {}
     for r in runs:
         if r["app"] and r["app"]["id"] == ACTIONS[0]:
-            suite, path, event, started = r["_wf"]
-            out[f"repos/{REPO}/actions/runs?check_suite_id={suite}&per_page=100&page=1"] = [
-                0, json.dumps({"total_count": 1, "workflow_runs": [{
-                    "id": suite + 1, "check_suite_id": suite, "path": path, "event": event,
-                    "run_started_at": started, "created_at": started}]}), ""]
-    return out
+            w = dict(r["_wf"])
+            done = r["status"] == "completed"
+            prev = suites.get(w["suite"])
+            w["status"] = "completed" if done and (prev is None or prev["status"] == "completed") \
+                else "in_progress"
+            suites[w["suite"]] = w
+    for w in wfruns:
+        suites[w["suite"]] = w
+    records = []
+    for w in suites.values():
+        links = [(int(PR), base, HEAD)] if w["links"] == "ok" else w["links"]
+        records.append({
+            "id": w["suite"] + 1, "check_suite_id": w["suite"],
+            "path": f".github/workflows/{w['wf']}.yml", "event": w["event"],
+            "created_at": iso(w["t"]), "run_started_at": iso(w["started"]),
+            "run_attempt": w["attempt"], "status": w["status"], "head_sha": HEAD,
+            "pull_requests": [{"number": n, "base": {"ref": b}, "head": {"sha": h}}
+                              for n, b, h in links]})
+    return paged(f"repos/{REPO}/actions/runs", records, "workflow_runs", extra=f"head_sha={HEAD}&")
 
 
 def rule(*entries) -> dict:
@@ -159,9 +204,10 @@ def rule(*entries) -> dict:
         for c, i in entries]}}
 
 
-def classic(*entries) -> list:
+def classic(*entries, contexts=None) -> list:
     """Classic protection's answer; each entry (context, app id or None)."""
-    return [0, json.dumps({"strict": True, "contexts": [c for c, _ in entries],
+    return [0, json.dumps({"strict": True,
+                           "contexts": [c for c, _ in entries] if contexts is None else contexts,
                            "checks": [{"context": c, "app_id": i} for c, i in entries]}), ""]
 
 
@@ -169,16 +215,18 @@ def filler_rules(n: int = 100) -> list:
     return [{"type": "deletion"} for _ in range(n)]
 
 
-def paged(path: str, items: list, key: str | None = None, size: int = 100) -> dict:
+def paged(path: str, items: list, key: str | None = None, size: int = 100,
+          extra: str = "") -> dict:
     chunks = [items[i:i + size] for i in range(0, len(items), size)] or [[]]
     if len(chunks[-1]) == size:
         chunks.append([])  # the script stops at a short page
-    return {f"{path}?per_page=100&page={n}": [0, json.dumps(
+    return {f"{path}?{extra}per_page=100&page={n}": [0, json.dumps(
         c if key is None else {"total_count": len(items), key: c}), ""]
         for n, c in enumerate(chunks, 1)}
 
 
-def world(base: str = "main", prot=None, rules=(), runs=(), statuses=(), pr_head: str = HEAD) -> dict:
+def world(base: str = "main", prot=None, rules=(), runs=(), statuses=(), pr_head: str = HEAD,
+          wfruns=()) -> dict:
     """The recorded answers for a PR into `base`. prot: None is "Branch not protected", else the
     [exit, stdout, stderr] triple (`classic(...)` builds a good one)."""
     enc = quote(base, safe="")
@@ -188,7 +236,7 @@ def world(base: str = "main", prot=None, rules=(), runs=(), statuses=(), pr_head
     fx.update(paged(f"repos/{REPO}/rules/branches/{enc}", list(rules)))
     fx.update(paged(f"repos/{REPO}/commits/{HEAD}/check-runs",
                     [{k: v for k, v in r.items() if k != "_wf"} for r in runs], "check_runs"))
-    fx.update(suite_runs(list(runs)))
+    fx.update(inventory(list(runs), list(wfruns), base))
     fx.update(paged(f"repos/{REPO}/commits/{HEAD}/status", list(statuses), "statuses"))
     return fx
 
@@ -197,76 +245,58 @@ def req(*names: str) -> list:
     return [x for n in names for x in ("--require", n)]
 
 
+def green(*names: str) -> list:
+    return [run(n) for n in names]
+
+
 # ------------------------------------------------------------------------------ the cases
 # Each returns the problems it found (none: the case passes). `s` is the script under test.
 
 
 def case_all_green(s):
-    fx = world(prot=classic(("lint", ACTIONS[0])), rules=[rule(("build", None))],
-               runs=[run("lint"), run("build"), run("extra", "skipped"), run("n", "neutral")])
-    return problems(go(s, fx), 0, "PASS", "build", "lint")
+    fx = world(runs=green(*GATES) + [run("extra", "skipped"), run("n", "neutral")])
+    return problems(go(s, fx, *req(*GATES)), 0, "PASS", "validate", "dry-run", "on main")
 
 
-def case_skipped_required(s):
-    fx = world(rules=[rule(("deploy", None))], runs=[run("deploy", "skipped"), run("build")])
-    return problems(go(s, fx), 0, "PASS", "deploy")
+def case_skipped_declared(s):
+    fx = world(runs=[run("deploy", "skipped"), run("build")])
+    return problems(go(s, fx, *req("deploy")), 0, "PASS", "deploy")
 
 
 def case_pending(s):
-    fx = world(rules=[rule(("build", None))], runs=[run("build", status="in_progress"),
-                                                    run("lint")])
-    out = problems(go(s, fx), 3, "NOT YET", "build")
-    fx = world(rules=[rule(("build", None))], runs=[run("build"), run("slow", status="queued")])
-    return out + problems(go(s, fx), 3, "NOT YET", "slow")
+    fx = world(runs=[run("build", status="in_progress"), run("lint")])
+    out = problems(go(s, fx, *req("build")), 3, "NOT YET", "build")
+    fx = world(runs=[run("build"), run("slow", status="queued")])
+    return out + problems(go(s, fx, *req("build")), 3, "NOT YET", "slow")
 
 
 def case_fail(s):
     out = []
     for conclusion in ("failure", "cancelled", "timed_out"):
-        fx = world(rules=[rule(("build", None))], runs=[run("build"), run("lint", conclusion)])
-        out += problems(go(s, fx), 4, "FAIL", f"lint {conclusion}")
+        fx = world(runs=[run("build"), run("lint", conclusion)])
+        out += problems(go(s, fx, *req("build")), 4, "FAIL", f"lint {conclusion}")
     fx = world(runs=[run("build")], statuses=[{"context": "ci/x", "state": "failure"}])
-    return out + problems(go(s, fx), 4, "FAIL", "ci/x")
+    return out + problems(go(s, fx, *req("build")), 4, "FAIL", "ci/x")
 
 
 def case_missing(s):
-    fx = world(rules=[rule(("build", None), ("deploy-check", None))], runs=[run("build")])
-    return problems(go(s, fx), 5, "HOLD", "deploy-check", "not registered")
-
-
-def case_rules_page2(s):
-    fx = world(rules=filler_rules() + [rule(("p2-check", None))], runs=[run("build")])
-    return problems(go(s, fx), 5, "HOLD", "p2-check")
+    fx = world(runs=[run("build")])
+    return problems(go(s, fx, *req("build", "deploy-check")), 5, "HOLD", "deploy-check",
+                    "not registered")
 
 
 def case_runs_page2(s):
     fillers = [run(f"filler-{i}") for i in range(100)]
-    fx = world(rules=[rule(("needle", None))], runs=fillers + [run("needle")])
-    out = problems(go(s, fx), 0, "PASS", "needle")
-    fx = world(rules=[rule(("needle", None))], runs=fillers + [run("needle", "failure")])
-    return out + problems(go(s, fx), 4, "FAIL", "needle")
-
-
-def case_unreadable_page(s):
-    out = []
-    for broken in ([1, "", "gh: Server Error (HTTP 502)\n"], [0, "<html>not json", ""],
-                   [0, json.dumps({"not": "a list"}), ""]):
-        fx = world(rules=filler_rules(), runs=[run("build")])
-        fx[f"repos/{REPO}/rules/branches/main?per_page=100&page=2"] = broken
-        out += problems(go(s, fx), 5, "HOLD", "rules")
-    fx = world(runs=[run("build")])
-    fx[f"repos/{REPO}/rules/branches/main?per_page=100&page=1"] = [1, "", "gh: Forbidden (HTTP 403)\n"]
-    out += problems(go(s, fx), 5, "HOLD", "rules")
-    fx = world(runs=[run("build")] * 3)  # a check-run list that doesn't add up to its count
-    fx[f"repos/{REPO}/commits/{HEAD}/check-runs?per_page=100&page=1"] = [0, json.dumps(
-        {"total_count": 5, "check_runs": [run("build")]}), ""]
-    return out + problems(go(s, fx), 5, "HOLD", "check-runs")
+    fx = world(runs=fillers + [run("needle")])
+    out = problems(go(s, fx, *req("needle")), 0, "PASS", "needle")
+    fx = world(runs=fillers + [run("needle", "failure")])
+    return out + problems(go(s, fx, *req("needle")), 4, "FAIL", "needle")
 
 
 def case_slash_base(s):
     enc = "release%2F1.0"
-    fx = world(base="release/1.0", prot=classic(("build", None)), runs=[run("build")])
-    r = go(s, fx, base="release/1.0")
+    fx = world(base="release/1.0", runs=[run("build")])
+    r = go(s, fx, *req("build"), base="release/1.0")
     paths = [a[1] for a in r["log"]]
     out = problems(r, 0, "PASS")
     for want in (f"repos/{REPO}/branches/{enc}/protection/required_status_checks",
@@ -277,137 +307,172 @@ def case_slash_base(s):
 
 
 def case_wrong_app(s):
-    out = []
-    fx = world(rules=[rule(("build", 111))], runs=[run("build", app=(222, "other"))])
-    out += problems(go(s, fx), 5, "HOLD", "build", "another app", hasnt=("PASS",))
-    fx = world(prot=classic(("build", 111)), runs=[run("build", app=(222, "other"))])
-    out += problems(go(s, fx), 5, "HOLD", "build", "another app", hasnt=("PASS",))
-    fx = world(rules=[rule(("build", 111))], runs=[run("build", app=(111, "right")),
-                                                   run("other", app=(222, "other"))])
-    return out + problems(go(s, fx), 0, "PASS", "build")
+    """A same-name check from another app never counts as a declared gate."""
+    out = problems(go(s, world(runs=[run("build", app=(222, "other"))]), *req("build")), 5,
+                   "HOLD", "build", "another app", hasnt=("PASS",))
+    fx = world(runs=[run("build", app=(222, "other")), run("build", t=2)])
+    return out + problems(go(s, fx, *req("build")), 0, "PASS", "build")
 
 
 def case_unverifiable_identity(s):
-    out = []
-    fx = world(rules=[rule(("build", 111))], runs=[run("build", app=None)])
-    out += problems(go(s, fx), 5, "HOLD", "build", "can't be verified")
-    fx = world(rules=[rule(("build", 111))], runs=[run("lint")],
-               statuses=[{"context": "build", "state": "success"}])
-    out += problems(go(s, fx), 5, "HOLD", "build", "can't be verified")
-    for bad in ("111", 0, True, 1.5):
-        fx = world(rules=[rule(("build", bad))], runs=[run("build", app=(111, "right"))])
-        out += problems(go(s, fx), 5, "HOLD", "can't be read")
-    return out
+    out = problems(go(s, world(runs=[run("build", app=None)]), *req("build")), 5, "HOLD",
+                   "build", "can't be verified")
+    fx = world(runs=[run("build", app=(15368, "not-actions"))])
+    return out + problems(go(s, fx, *req("build")), 5, "HOLD", "build", "can't be verified")
 
 
-def case_status_context(s):
-    out = []
-    fx = world(prot=classic(("ci/legacy", None)), runs=[run("build")],
-               statuses=[{"context": "ci/legacy", "state": "success"}])
-    out += problems(go(s, fx), 0, "PASS", "ci/legacy")
-    fx = world(prot=classic(("ci/legacy", None)), runs=[run("build")],
-               statuses=[{"context": "ci/legacy", "state": "pending"}])
-    return out + problems(go(s, fx), 3, "NOT YET", "ci/legacy")
+def case_status_not_a_gate(s):
+    """A commit status can fail or delay the gate but never satisfies a declared gate."""
+    out = problems(go(s, world(runs=[run("lint")], statuses=[{"context": "build",
+                                                              "state": "success"}]),
+                      *req("build")), 5, "HOLD", "build", "not registered")
+    fx = world(runs=[run("build")], statuses=[{"context": "ci/x", "state": "pending"}])
+    return out + problems(go(s, fx, *req("build")), 3, "NOT YET", "ci/x")
 
 
-def case_protection_404_is_none(s):
-    fx = world(rules=[rule(("build", None))], runs=[run("build")])  # NOT_PROTECTED, one rule
-    out = problems(go(s, fx), 0, "PASS", "build")
-    fx = world(runs=[run("build")])  # nothing anywhere: the check runs alone, no rules
-    return out + problems(go(s, fx), 0, "PASS")
+def case_no_requirement_passes(s):
+    """Nothing configured: no protection (404), no rules, an empty classic answer, harmless rules."""
+    gates = green(*GATES)
+    out = problems(go(s, world(runs=gates), *req(*GATES)), 0, "PASS", "validate", "dry-run")
+    empty = [0, json.dumps({"strict": True, "contexts": [], "checks": []}), ""]
+    out += problems(go(s, world(prot=empty, runs=gates), *req(*GATES)), 0, "PASS")
+    harmless = [{"type": t} for t in ("deletion", "pull_request", "non_fast_forward",
+                                      "required_signatures")]
+    return out + problems(go(s, world(rules=harmless, runs=gates), *req(*GATES)), 0, "PASS")
 
 
 def case_other_protection_error(s):
+    """An unreadable protection answer holds with its own reason, not the configured one."""
     out = []
     for answer in ([1, '{"message":"Not Found"}', "gh: Not Found (HTTP 404)\n"],
                    [1, '{"message":"Branch not found"}', "gh: Branch not found (HTTP 404)\n"],
                    [1, '{"message":"Upgrade"}', "gh: Upgrade to GitHub Pro (HTTP 403)\n"],
-                   [1, "", "gh: Server Error (HTTP 500)\n"], [0, "not json", ""],
-                   [0, json.dumps(["not", "an object"]), ""]):
-        fx = world(prot=answer, runs=[run("build")])
-        out += problems(go(s, fx), 5, "HOLD", "classic protection")
+                   [1, "", "gh: Server Error (HTTP 500)\n"], [0, "not json", ""]):
+        fx = world(prot=answer, runs=green(*GATES))
+        out += problems(go(s, fx, *req(*GATES)), 5, "HOLD", "classic protection",
+                        hasnt=(CONFIGURED, "PASS"))
+    return out
+
+
+def case_unreadable_rules_page(s):
+    """An unreadable rules page holds with its own reason (an error, not JSON, a wrong shape)."""
+    out = []
+    gates = green(*GATES)
+    for broken in ([1, "", "gh: Server Error (HTTP 502)\n"], [0, "<html>not json", ""],
+                   [0, json.dumps({"not": "a list"}), ""]):
+        fx = world(rules=filler_rules(), runs=gates)
+        fx[f"repos/{REPO}/rules/branches/main?per_page=100&page=2"] = broken
+        out += problems(go(s, fx, *req(*GATES)), 5, "HOLD", "rules can't be read",
+                        hasnt=("PASS",))
+    fx = world(runs=gates)
+    fx[f"repos/{REPO}/rules/branches/main?per_page=100&page=1"] = [1, "", "gh: Forbidden (HTTP 403)\n"]
+    out += problems(go(s, fx, *req(*GATES)), 5, "HOLD", "rules can't be read")
+    fx = world(runs=[run("build")] * 3)  # a check-run list that doesn't add up to its count
+    fx[f"repos/{REPO}/commits/{HEAD}/check-runs?per_page=100&page=1"] = [0, json.dumps(
+        {"total_count": 5, "check_runs": [run("build")]}), ""]
+    return out + problems(go(s, fx, *req("build")), 5, "HOLD", "check-runs")
+
+
+def hold_configured(s, **kw):
+    """A configured requirement holds with exactly the one reason, every declared gate green."""
+    r = go(s, world(runs=green(*GATES), **kw), *req(*GATES))
+    return problems(r, 5, exact=f"HOLD: {CONFIGURED}") + \
+        ([] if "diagnostic:" in r["err"] else ["no diagnostic on stderr"])
+
+
+def case_classic_contexts(s):
+    return hold_configured(s, prot=classic(("validate", None), ("lint", None))) + \
+        hold_configured(s, prot=classic(contexts=["lint"]))
+
+
+def case_classic_checks(s):
+    return hold_configured(s, prot=classic(("lint", 111))) + \
+        hold_configured(s, prot=classic(("validate", 15368))) + \
+        hold_configured(s, prot=classic(("lint", None), ("x", 222)))
+
+
+def case_classic_ambiguous(s):
+    return hold_configured(s, prot=[0, json.dumps(["not", "an object"]), ""]) + \
+        hold_configured(s, prot=[0, json.dumps({"strict": True}), ""])
+
+
+def case_rsc_rule(s):
+    out = hold_configured(s, rules=[rule(("lint", None))]) + \
+        hold_configured(s, rules=[rule(("validate", 111))])
+    # a required_status_checks rule on page 2 of the rules is read
+    return out + hold_configured(s, rules=filler_rules() + [rule(("p2-check", None))])
+
+
+def case_workflows_rule(s):
+    rw = {"type": "workflows", "parameters": {"workflows": [{"path": ".github/workflows/x.yml",
+                                                             "repository_id": 1}]}}
+    return hold_configured(s, rules=[rw]) + hold_configured(s, rules=filler_rules() + [rw])
+
+
+def case_other_requirement_rules(s):
+    out = []
+    for kind in ("code_scanning", "merge_queue", "required_deployments"):
+        out += hold_configured(s, rules=[{"type": kind, "parameters": {}}])
+    return out
+
+
+def case_unknown_rule_type(s):
+    return hold_configured(s, rules=[{"type": "frobnicate"}]) + \
+        hold_configured(s, rules=[{"type": "workflows_v2", "parameters": {}}])
+
+
+def case_untyped_rule(s):
+    out = []
+    for bad in ({"parameters": {}}, {"type": ""}, {"type": "  "}, {"type": 5}, {"type": None},
+                "not an object", None):
+        out += hold_configured(s, rules=[bad])
     return out
 
 
 def case_declared_gates(s):
-    gates = [run(g) for g in GATES]
-    out = problems(go(s, world(runs=gates), *req(*GATES)), 0, "PASS", "pr-check", "validate")
-    out += problems(go(s, world(runs=gates[:2] + [run("lint")]), *req(*GATES)), 5, "HOLD",
-                    "pr-check", "not registered")
-    wrong = [run("validate", app=OTHER), run("dry-run"), run("pr-check")]
-    out += problems(go(s, world(runs=wrong), *req(*GATES)), 5, "HOLD", "validate", "another app")
-    odd = [run("validate", app=(15368, "not-actions")), run("dry-run"), run("pr-check")]
-    return out + problems(go(s, world(runs=odd), *req(*GATES)), 5, "HOLD", "validate",
-                          "can't be verified")
+    """The declared gates with no rules at all: required, and only from GitHub Actions."""
+    gates = green(*GATES)
+    out = problems(go(s, world(runs=gates), *req(*GATES)), 0, "PASS", "dry-run", "validate")
+    out += problems(go(s, world(runs=gates[:1] + [run("lint")]), *req(*GATES)), 5, "HOLD",
+                    "dry-run", "not registered")
+    wrong = [run("validate", app=OTHER), run("dry-run")]
+    return out + problems(go(s, world(runs=wrong), *req(*GATES)), 5, "HOLD", "validate",
+                          "another app")
 
 
 def case_head_not_reviewed(s):
     fx = world(runs=[run("build")], pr_head="f" * 40)
-    return problems(go(s, fx), 5, "HOLD", "not the reviewed head")
+    return problems(go(s, fx, *req("build")), 5, "HOLD", "not the reviewed head")
+
+
+def case_base_changed(s):
+    """The PR's base differs from the verified base at the same head: hold."""
+    fx = world(base="release/2", runs=[run("build")])
+    out = problems(go(s, fx, *req("build"), base="main"), 5, "HOLD", "base is release/2",
+                   "verified base main", hasnt=("PASS",))
+    return out + problems(go(s, world(runs=[run("build")]), *req("build"), base="main"), 0,
+                          "PASS", "on main")
 
 
 def case_no_result_at_all(s):
-    return problems(go(s, world()), 5, "HOLD", "no check result")
+    return problems(go(s, world(), *req()), 5, "HOLD", "no check result")
 
 
 def case_unknown_state(s):
     fx = world(runs=[run("build", "mystery")])
-    return problems(go(s, fx), 5, "HOLD", "build")
+    return problems(go(s, fx, *req("build")), 5, "HOLD", "build")
 
 
 def case_precedence(s):
-    fx = world(rules=[rule(("gone", None))], runs=[run("bad", "failure"),
-                                                   run("slow", status="queued")])
-    out = problems(go(s, fx), 4, "FAIL", "bad")
-    fx = world(rules=[rule(("gone", None))], runs=[run("slow", status="queued")])
-    return out + problems(go(s, fx), 5, "HOLD", "gone")
-
-
-def case_strict_gate(s):
-    """--strict: the real job from its workflow file, `success` exactly."""
-    real = run("pr-check", wf="release-notes-gate", event="pull_request_target")
-    out = problems(go(s, world(runs=[real, run("validate")]), *STRICT, *req("validate")), 0,
-                   "PASS", "pr-check (strict)")
-    # a same-name green job from another workflow beside the real one doesn't matter
-    out += problems(go(s, world(runs=[real, run("pr-check")]), *STRICT), 0, "PASS")
-    # the real job skipped or neutral is not success
-    for c in ("skipped", "neutral"):
-        skipped = run("pr-check", c, wf="release-notes-gate", event="pull_request_target")
-        out += problems(go(s, world(runs=[skipped, run("validate")]), *STRICT), 5, "HOLD",
-                        "pr-check", c, "strict check needs success", hasnt=("PASS",))
-    # the same, generic: a skipped declared gate still passes
-    skipped = run("pr-check", "skipped", wf="release-notes-gate", event="pull_request_target")
-    return out + problems(go(s, world(runs=[skipped]), *req("pr-check")), 0, "PASS")
-
-
-def case_strict_wrong_workflow(s):
-    """A same-name Actions job from another workflow, the real job absent: hold."""
-    fx = world(runs=[run("pr-check", wf="validate"), run("validate")])
-    out = problems(go(s, fx, *STRICT), 5, "HOLD", "pr-check", "another workflow",
-                   "validate.yml", hasnt=("PASS",))
-    fx = world(runs=[run("pr-check", app=OTHER, wf="release-notes-gate",
-                         event="pull_request_target")])
-    return out + problems(go(s, fx, *STRICT), 5, "HOLD", "pr-check", "another app")
-
-
-def case_rule_without_type(s):
-    """A rule with a missing, empty or unreadable type holds even when the declared gates are green."""
     out = []
-    green = [run(g) for g in GATES]
-    for bad in ({"parameters": {}}, {"type": ""}, {"type": "  "}, {"type": 5}, {"type": None}):
-        out += problems(go(s, world(rules=[bad], runs=green), *req(*GATES)), 5, "HOLD",
-                        "no readable type", hasnt=("PASS",))
-    return out + problems(go(s, world(rules=[{"type": "deletion"}], runs=green), *req(*GATES)),
-                          0, "PASS")
-
-
-def case_unsupported_rule(s):
-    """A required-workflows rule holds with a clear reason, with every declared gate green."""
-    rw = {"type": "workflows", "parameters": {"workflows": [{"path": ".github/workflows/x.yml",
-                                                             "repository_id": 1}]}}
-    fx = world(rules=[rw], runs=[run(g) for g in GATES])
-    return problems(go(s, fx, *req(*GATES)), 5, "HOLD", "unsupported rule",
-                    "required-workflows", hasnt=("PASS",))
+    # a failure beats a configured-requirement hold and a missing gate
+    fx = world(prot=classic(contexts=["lint"]), runs=[run("bad", "failure"), run("build")])
+    out += problems(go(s, fx, *req("build", "gone")), 4, "FAIL", "bad")
+    # a hold (configured, or a missing gate) beats a pending check
+    fx = world(prot=classic(contexts=["lint"]), runs=[run("build"), run("slow", status="queued")])
+    out += problems(go(s, fx, *req("build")), 5, "HOLD", CONFIGURED)
+    fx = world(runs=[run("slow", status="queued")])
+    return out + problems(go(s, fx, *req("gone")), 5, "HOLD", "gone")
 
 
 def case_event_not_evaluated(s):
@@ -416,8 +481,6 @@ def case_event_not_evaluated(s):
     manual = run("validate", event="workflow_dispatch")
     out += problems(go(s, world(runs=[manual]), *req("validate")), 5, "HOLD", "validate",
                     "workflow_dispatch", hasnt=("PASS",))
-    out += problems(go(s, world(rules=[rule(("validate", None))], runs=[manual])), 5, "HOLD",
-                    "validate", "workflow_dispatch")
     out += problems(go(s, world(runs=[manual, run("validate", t=2)]), *req("validate")), 0,
                     "PASS")  # a manual run beside a real one changes nothing
     for event in ("push", "pull_request", "pull_request_target", "pull_request_review",
@@ -437,59 +500,150 @@ def case_event_not_evaluated(s):
 
 
 def case_newest_suite_decides(s):
-    """Of one workflow file's eligible check suites, only the newest decides."""
+    """Of one workflow file's eligible runs at the head, only the newest decides."""
     out = []
     # a stale green run, a newer run still pending: NOT YET (nothing failed, nothing missing)
     fx = world(runs=[run("validate", t=1), run("validate", status="in_progress", t=2)])
-    out += problems(go(s, fx, *req("validate")), 3, "NOT YET", "validate in_progress",
-                    hasnt=("PASS",))
+    out += problems(go(s, fx, *req("validate")), 3, "NOT YET", "validate pending", hasnt=("PASS",))
     # an old failure, a newer green run: the old one is superseded
     fx = world(runs=[run("validate", "failure", t=1), run("validate", t=2)])
     out += problems(go(s, fx, *req("validate")), 0, "PASS", "validate")
     # an old green run, a newer failure
     fx = world(runs=[run("validate", t=1), run("validate", "failure", t=2)])
-    out += problems(go(s, fx, *req("validate")), 4, "FAIL", "validate failure")
-    # the newest suite of the workflow holds no job of that name: an older green one doesn't count
-    fx = world(runs=[run("validate", t=1), run("other", t=2)])
-    out += problems(go(s, fx, *req("validate")), 5, "HOLD", "validate", "not registered")
+    out += problems(go(s, fx, *req("validate")), 4, "FAIL", "validate failed")
     # a manual run newer than the real one supersedes nothing
-    fx = world(runs=[run("validate", t=1), run("validate", "failure", event="workflow_dispatch", t=9)])
-    out += problems(go(s, fx, *req("validate")), 4, "FAIL", "validate failure")
     fx = world(runs=[run("validate", t=1), run("other", event="workflow_dispatch", t=9)])
     out += problems(go(s, fx, *req("validate")), 0, "PASS", "validate")
     # two jobs of one suite share its order: both are current
     fx = world(runs=[run("validate", t=2), run("dry-run", t=2), run("dry-run", "failure", t=1)])
     out += problems(go(s, fx, *req("validate", "dry-run")), 0, "PASS", "dry-run")
-    # a strict job whose older suite held it, the newest suite of the file lacking it: hold
-    real = dict(wf="release-notes-gate", event="pull_request_target")
-    fx = world(runs=[run("pr-check", t=1, **real), run("other", t=2, **real)])
-    out += problems(go(s, fx, *STRICT), 5, "HOLD", "pr-check", "not registered")
     # another workflow's job of the same name is its own group: both are read
     fx = world(runs=[run("validate", wf="a", t=2), run("validate", "failure", wf="b", t=1)])
     return out + problems(go(s, fx, *req("validate")), 4, "FAIL")
 
 
-def case_base_changed(s):
-    """The PR's base differs from the verified base at the same head: hold."""
-    fx = world(base="release/2", runs=[run("build")])
-    out = problems(go(s, fx, base="main"), 5, "HOLD", "base is release/2", "verified base main",
-                   hasnt=("PASS",))
-    return out + problems(go(s, world(runs=[run("build")]), base="main"), 0, "PASS", "on main")
-
-
-def case_suite_unreadable(s):
-    """A GitHub Actions run whose workflow run can't be read holds (no mapping, none, or two)."""
+def case_missing_job_window(s):
+    """The newest run of the workflow has no job registered yet: never a pass on an older suite."""
     out = []
-    r = run("validate")
-    key = f"repos/{REPO}/actions/runs?check_suite_id={r['check_suite']['id']}&per_page=100&page=1"
-    for answer in ([1, "", "gh: Server Error (HTTP 502)\n"],
-                   [0, json.dumps({"total_count": 0, "workflow_runs": []}), ""],
-                   [0, json.dumps({"total_count": 2, "workflow_runs": [{}, {}]}), ""]):
-        fx = world(runs=[r])
+    old = run("validate", t=1)
+    # the newer run is in the head's inventory only: incomplete, so NOT YET
+    out += problems(go(s, world(runs=[old], wfruns=[wfrun(t=2, status="in_progress")]),
+                       *req("validate")), 3, "NOT YET", "no such job yet", hasnt=("PASS",))
+    out += problems(go(s, world(runs=[old], wfruns=[wfrun(t=2, status="queued")]),
+                       *req("validate")), 3, "NOT YET")
+    # it finished without the job: a HOLD
+    out += problems(go(s, world(runs=[old], wfruns=[wfrun(t=2, status="completed")]),
+                       *req("validate")), 5, "HOLD", "finished without it", hasnt=("PASS",))
+    # a newer suite that holds another job but not this one
+    fx = world(runs=[old, run("other", status="in_progress", t=2)])
+    out += problems(go(s, fx, *req("validate")), 3, "NOT YET")
+    # a newer run of another workflow file doesn't matter
+    return out + problems(go(s, world(runs=[old], wfruns=[wfrun(wf="other", t=2)]),
+                             *req("validate")), 0, "PASS")
+
+
+def case_rerun_of_older_suite(s):
+    """A rerun keeps its suite and run id and moves only its start: it stays older, and is judged on
+    its current attempt."""
+    out = []
+    # the older suite was rerun (attempt 2, started later than the newer suite was created): the
+    # newer suite is still the newest, so its failure decides
+    rerun = run("validate", t=1, started=5, attempt=2)
+    fx = world(runs=[rerun, run("validate", "failure", t=3)])
+    out += problems(go(s, fx, *req("validate")), 4, "FAIL", "validate failed")
+    # a lone suite whose attempt 2 passed (check runs are the latest attempt): PASS
+    out += problems(go(s, world(runs=[rerun]), *req("validate")), 0, "PASS", "validate")
+    # the newer suite pending still holds the gate back while the older one was rerun
+    fx = world(runs=[rerun, run("validate", status="in_progress", t=3)])
+    return out + problems(go(s, fx, *req("validate")), 3, "NOT YET")
+
+
+def case_inventory_unreadable(s):
+    """The head's workflow runs can't be read, or don't cover a check run: hold."""
+    out = []
+    key = f"repos/{REPO}/actions/runs?head_sha={HEAD}&per_page=100&page=1"
+    for answer in ([1, "", "gh: Server Error (HTTP 502)\n"], [0, "not json", ""],
+                   [0, json.dumps({"total_count": 3, "workflow_runs": []}), ""],
+                   [0, json.dumps({"total_count": 1, "workflow_runs": [{"id": 1}]}), ""]):
+        fx = world(runs=[run("validate")])
         fx[key] = answer
         out += problems(go(s, fx, *req("validate")), 5, "HOLD", "evidence at the head")
-    bare = {k: v for k, v in r.items() if k != "check_suite"}
-    return out + problems(go(s, world(runs=[bare]), *req("validate")), 5, "HOLD", "check suite")
+    # an Actions check run whose suite is not in the inventory
+    fx = world(runs=[run("validate")])
+    fx[key] = [0, json.dumps({"total_count": 0, "workflow_runs": []}), ""]
+    out += problems(go(s, fx, *req("validate")), 5, "HOLD", "not in the head's workflow runs")
+    bare = {k: v for k, v in run("validate").items() if k not in ("check_suite", "_wf")}
+    fx = world(runs=[run("validate")])
+    fx[f"repos/{REPO}/commits/{HEAD}/check-runs?per_page=100&page=1"] = [0, json.dumps(
+        {"total_count": 1, "check_runs": [bare]}), ""]
+    return out + problems(go(s, fx, *req("validate")), 5, "HOLD", "not in the head's workflow runs")
+
+
+def real(name="pr-check", conclusion="success", **kw):
+    """The release-notes job of the trusted workflow run."""
+    kw.setdefault("wf", "release-notes-gate")
+    kw.setdefault("event", "pull_request_target")
+    return run(name, conclusion, **kw)
+
+
+def case_strict_gate(s):
+    """--strict: the real job from its workflow file, `success` exactly."""
+    out = problems(go(s, world(runs=[real(), run("validate")]), *STRICT, *req("validate")), 0,
+                   "PASS", "pr-check (strict)")
+    # a same-name green job from another workflow beside the real one doesn't matter
+    out += problems(go(s, world(runs=[real(), run("pr-check")]), *STRICT), 0, "PASS")
+    for c in ("skipped", "neutral"):
+        out += problems(go(s, world(runs=[real(conclusion=c), run("validate")]), *STRICT), 5,
+                        "HOLD", "pr-check", c, "strict check needs success", hasnt=("PASS",))
+    # the same job as a generic gate: skipped still passes
+    return out + problems(go(s, world(runs=[real(conclusion="skipped")]), *req("pr-check")), 0,
+                          "PASS")
+
+
+def case_strict_wrong_workflow(s):
+    """A same-name Actions job from another workflow, the real job absent: hold."""
+    fx = world(runs=[run("pr-check", wf="validate"), run("validate")])
+    out = problems(go(s, fx, *STRICT), 5, "HOLD", "pr-check", "another workflow", "validate.yml",
+                   hasnt=("PASS",))
+    fx = world(runs=[real(app=OTHER)])
+    return out + problems(go(s, fx, *STRICT), 5, "HOLD", "pr-check", "another app")
+
+
+def case_strict_unexpected_trigger(s):
+    """The job from the right file but an unexpected trigger is not the trusted run."""
+    out = []
+    for event in ("pull_request", "push", "workflow_dispatch", "pull_request_review"):
+        out += problems(go(s, world(runs=[real(event=event)]), *STRICT), 5, "HOLD", "pr-check",
+                        "pull_request_target run", hasnt=("PASS",))
+    # a trusted run beside an untrusted newer one: the untrusted one is not a candidate
+    fx = world(runs=[real(t=1), real(event="pull_request", t=2)])
+    return out + problems(go(s, fx, *STRICT), 0, "PASS", "pr-check (strict)")
+
+
+def case_strict_mismatched_pr(s):
+    """The run isn't linked to this PR, the reviewed head and the verified base: hold."""
+    out = []
+    other_pr = [(99, "main", HEAD)]
+    other_base = [(int(PR), "develop", HEAD)]
+    other_head = [(int(PR), "main", "e" * 40)]
+    for links in (other_pr, other_base, other_head, [], [(99, "main", HEAD), (int(PR), "x", HEAD)]):
+        out += problems(go(s, world(runs=[real(links=links)]), *STRICT), 5, "HOLD", "pr-check",
+                        "for PR 7", hasnt=("PASS",))
+    # linked to this PR among others: fine
+    fx = world(runs=[real(links=[(99, "main", HEAD), (int(PR), "main", HEAD)])])
+    return out + problems(go(s, fx, *STRICT), 0, "PASS", "pr-check (strict)")
+
+
+def case_strict_window(s):
+    """The newest trusted run of the strict workflow has no job yet: not an older suite's pass."""
+    out = []
+    old = real(t=1)
+    out += problems(go(s, world(runs=[old], wfruns=[wfrun(wf="release-notes-gate",
+                                                           event="pull_request_target", t=2)]),
+                       *STRICT), 3, "NOT YET", "no such job yet", hasnt=("PASS",))
+    fx = world(runs=[old], wfruns=[wfrun(wf="release-notes-gate", event="pull_request_target",
+                                         t=2, status="completed")])
+    return out + problems(go(s, fx, *STRICT), 5, "HOLD", "finished without it")
 
 
 def case_bad_arguments(s):
@@ -506,16 +660,23 @@ def case_bad_arguments(s):
 
 
 def case_crash_holds(s):
-    """A shape the script doesn't expect (an unhashable context) crashes inside it: HOLD, exit 5."""
-    fx = world(prot=[0, json.dumps({"contexts": [["not", "a", "name"]], "checks": []}), ""],
-               runs=[run("build")])
-    return problems(go(s, fx), 5, "HOLD", "unexpected error")
+    """A crash inside the script prints HOLD and exits 5 (here `evaluate` raises)."""
+    code = ("import importlib.util, sys\n"
+            "spec = importlib.util.spec_from_file_location('rc', sys.argv[1])\n"
+            "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+            "m.evaluate = lambda *a: 1 / 0\n"
+            "sys.exit(m.guarded(sys.argv[2:]))\n")
+    p = subprocess.run([sys.executable, "-I", "-c", code, str(s), "--repo", REPO, "--pr", PR,
+                        "--head", HEAD, "--base", "main"], capture_output=True, text=True,
+                       timeout=60)
+    return [] if p.returncode == 5 and p.stdout.startswith("HOLD: unexpected error") else \
+        [f"exit {p.returncode}: {p.stdout} {p.stderr[-200:]}"]
 
 
 def case_declared_gate_named_in_pass(s):
-    """The PASS line names every declared gate, so a Director can see a `--require` left out."""
-    r = go(s, world(runs=[run(g) for g in GATES]), *req(*GATES))
-    return problems(r, 0, "PASS", *GATES)
+    """The PASS line names every declared gate, so a Director can see a flag left out."""
+    r = go(s, world(runs=green(*GATES) + [real()]), *req(*GATES), *STRICT)
+    return problems(r, 0, "PASS", *GATES, "pr-check (strict)")
 
 
 def case_name_with_comma(s):
@@ -525,36 +686,50 @@ def case_name_with_comma(s):
 
 
 CASES = {
-    "all green: PASS, exit 0": case_all_green,
-    "a required check skipped by its own condition counts": case_skipped_required,
+    "all green declared gates: PASS, exit 0": case_all_green,
+    "a declared gate skipped by its own condition counts": case_skipped_declared,
     "a pending check: NOT YET, exit 3": case_pending,
     "failure, cancelled and timed_out anywhere (a status too): FAIL, exit 4": case_fail,
-    "a required check missing: HOLD, exit 5": case_missing,
-    "a required check on page 2 of the rules is read": case_rules_page2,
+    "a declared gate missing: HOLD, exit 5": case_missing,
     "a check run on page 2 of the check runs is read": case_runs_page2,
-    "an unreadable rules page holds": case_unreadable_page,
     "a slash in the base name is read as one encoded path segment": case_slash_base,
     "a green same-name check from the wrong app doesn't count": case_wrong_app,
     "an identity that can't be verified holds": case_unverifiable_identity,
-    "a required context met by a commit status": case_status_context,
-    "the protection 404 `Branch not protected` reads as none": case_protection_404_is_none,
-    "any other protection error holds": case_other_protection_error,
-    "the declared gates are required with no rules, and only from GitHub Actions": case_declared_gates,
+    "a commit status never satisfies a declared gate": case_status_not_a_gate,
+    "no configured requirement: the declared gates alone pass": case_no_requirement_passes,
+    "any other protection error holds with its own reason": case_other_protection_error,
+    "an unreadable rules page holds with its own reason": case_unreadable_rules_page,
+    "configured classic contexts hold: configured requirements, verify by hand":
+        case_classic_contexts,
+    "configured classic checks[] hold, whatever the app": case_classic_checks,
+    "a classic answer of an unknown shape holds as configured": case_classic_ambiguous,
+    "a required_status_checks rule holds (on page 2 too)": case_rsc_rule,
+    "a workflows rule holds": case_workflows_rule,
+    "code_scanning, merge_queue and required_deployments rules hold": case_other_requirement_rules,
+    "an unknown rule type holds": case_unknown_rule_type,
+    "an untyped or non-object rule holds": case_untyped_rule,
+    "the declared gates are required with no rules, and only from GitHub Actions":
+        case_declared_gates,
     "a head that isn't the reviewed head holds": case_head_not_reviewed,
+    "a base changed at the same head holds": case_base_changed,
     "no check result at all at the head holds": case_no_result_at_all,
     "a state the script doesn't know holds": case_unknown_state,
-    "fail beats hold, hold beats not yet": case_precedence,
+    "fail beats hold, hold (configured included) beats not yet": case_precedence,
+    "a green run from a workflow run GitHub doesn't evaluate for a PR is not evidence":
+        case_event_not_evaluated,
+    "of one workflow's runs only the newest decides": case_newest_suite_decides,
+    "a newest run with no job yet is not a pass on an older suite": case_missing_job_window,
+    "a rerun of an older suite stays older and is judged on its current attempt":
+        case_rerun_of_older_suite,
+    "a workflow-run inventory that can't be read or doesn't cover a check run holds":
+        case_inventory_unreadable,
     "--strict: the real job from its workflow file, success exactly": case_strict_gate,
     "--strict: a same-name job from another workflow, the real one absent, holds":
         case_strict_wrong_workflow,
-    "a rule with no readable type holds even with the declared gates green": case_rule_without_type,
-    "a required-workflows rule holds as an unsupported rule": case_unsupported_rule,
-    "a green run from a workflow run GitHub doesn't evaluate for a PR is not evidence":
-        case_event_not_evaluated,
-    "of one workflow's suites only the newest decides (a newer pending run is NOT YET)":
-        case_newest_suite_decides,
-    "a base changed at the same head holds": case_base_changed,
-    "a workflow run that can't be read holds": case_suite_unreadable,
+    "--strict: an unexpected trigger is not the trusted run": case_strict_unexpected_trigger,
+    "--strict: a run for another PR, head or base is not the trusted run":
+        case_strict_mismatched_pr,
+    "--strict: a newest trusted run with no job yet is not an older suite's pass": case_strict_window,
     "a bad argument (-h included) exits 2 and never passes": case_bad_arguments,
     "a crash inside the script is a HOLD, exit 5": case_crash_holds,
     "the PASS line names every declared gate": case_declared_gate_named_in_pass,
@@ -583,50 +758,99 @@ def test_read_only(s: Path) -> None:
 
 
 # ------------------------------------------------------------------------------ the mutants
-# Each: (what is turned off, the exact old text, the new text, the cases that must then fail).
+# Each: (what is turned off, [(exact old text, new text), ...], the cases that must then fail).
 
+CLASSIC_CASES = ("configured classic contexts hold: configured requirements, verify by hand",
+                 "configured classic checks[] hold, whatever the app")
 MUTANTS = (
-    ("paging off (stop after page 1)", "        if len(page) < PER_PAGE:", "        if True:",
-     ("a required check on page 2 of the rules is read",
+    ("paging off (stop after page 1)",
+     [("        if len(page) < PER_PAGE:", "        if True:")],
+     ("a required_status_checks rule holds (on page 2 too)",
       "a check run on page 2 of the check runs is read")),
-    ("encoding off (the base used as given)", 'base = quote(base, safe="")', "base = base",
+    ("encoding off (the base used as given)", [('base = quote(base, safe="")', "base = base")],
      ("a slash in the base name is read as one encoded path segment",)),
     ("app match off (a same-name check from any app counts)",
-     '            elif e["app"] != n["app"]:', "            elif False:",
+     [('        elif e["app"] != n["app"]:', "        elif False:"),
+      ('        elif e["slug"] != n["slug"]:\n            unverified.append(e)',
+       '        elif False:\n            unverified.append(e)')],
      ("a green same-name check from the wrong app doesn't count",)),
-    ("unreadable-page hold off (a page that can't be read reads as empty)",
-     '        raise Unreadable(f"{path} can\'t be read ({why[:120]})")', "        return []",
-     ("an unreadable rules page holds",)),
-    ("identity check off (a run with no app counts as the right app)",
-     '            if e["app"] is None:\n                unverified.append(e)',
-     '            if e["app"] is None:\n                good.append(e)',
+    ("unreadable-rules hold off (a rules page that can't be read is ignored)",
+     [('        holds.append(f"rules can\'t be read: {e}")', "        pass")],
+     ("an unreadable rules page holds with its own reason",)),
+    ("identity check off (a run with no app counts as GitHub Actions)",
+     [('        if e["app"] is None:\n            unverified.append(e)',
+       '        if e["app"] is None:\n            good.append(e)')],
      ("an identity that can't be verified holds",)),
-    ("protection errors all read as none", "        if NOT_PROTECTED in err.splitlines():",
-     "        if True:", ("any other protection error holds",)),
+    ("protection errors all read as none",
+     [("            if NOT_PROTECTED not in err.splitlines():", "            if False:")],
+     ("any other protection error holds with its own reason",)),
+    ("declared gates dropped",
+     [('    needs = [need(g, "declared gate") for g in declared]', "    needs = []")],
+     ("the declared gates are required with no rules, and only from GitHub Actions",)),
+    ("classic requirements left out (contexts, checks)",
+     [("                elif contexts or checks:", "                elif False:")], CLASSIC_CASES),
+    ("classic unknown shape left out",
+     [('                    configured.append("classic protection answered a shape this script "\n'
+       '                                      "doesn\'t know")', "                    pass")],
+     ("a classic answer of an unknown shape holds as configured",)),
+    ("required_status_checks rules left out",
+     [("            elif kind not in HARMLESS_RULES:",
+       '            elif kind not in HARMLESS_RULES and kind != "required_status_checks":')],
+     ("a required_status_checks rule holds (on page 2 too)",)),
+    ("workflows rules left out",
+     [("            elif kind not in HARMLESS_RULES:",
+       '            elif kind not in HARMLESS_RULES and kind != "workflows":')],
+     ("a workflows rule holds",)),
+    ("code_scanning, merge_queue and required_deployments rules left out",
+     [("            elif kind not in HARMLESS_RULES:",
+       '            elif kind not in HARMLESS_RULES and kind not in ("code_scanning", "merge_queue",'
+       ' "required_deployments"):')],
+     ("code_scanning, merge_queue and required_deployments rules hold",)),
+    ("unknown rule types left out",
+     [("            elif kind not in HARMLESS_RULES:",
+       '            elif kind in ("required_status_checks", "workflows", "code_scanning", '
+       '"merge_queue", "required_deployments"):')],
+     ("an unknown rule type holds",)),
+    ("untyped rules left out",
+     [('                configured.append("a ruleset rule has no readable type")',
+       "                pass")],
+     ("an untyped or non-object rule holds",)),
+    ("event check off (a manual run counts as evidence)",
+     [('"eligible": w["event"] in PR_EVENTS,', '"eligible": True,')],
+     ("a green run from a workflow run GitHub doesn't evaluate for a PR is not evidence",)),
+    ("run inventory taken from the check runs only (a newest run with no job yet is invisible)",
+     [('        annotate(inventory, runs)',
+       '        inventory = [w for w in inventory if w["check_suite_id"] in '
+       '{e["suite"] for e in runs}]\n        annotate(inventory, runs)')],
+     ("a newest run with no job yet is not a pass on an older suite",
+      "--strict: a newest trusted run with no job yet is not an older suite's pass")),
+    ("newest run not decided (an older run still counts)",
+     [('            e["superseded"] = w["eligible"] and w["order"] < newest[w["path"]]',
+       '            e["superseded"] = False')],
+     ("of one workflow's runs only the newest decides",)),
+    ("creation order off (the latest attempt's start orders the runs)",
+     [('"order": (w["created_at"], w["id"])}', '"order": (w["run_started_at"], w["id"])}')],
+     ("a rerun of an older suite stays older and is judged on its current attempt",)),
+    ("base check off (the PR's base isn't compared)", [("    if base != base_expected:",
+                                                         "    if False:")],
+     ("a base changed at the same head holds",)),
     ("strict workflow identity off (a same-name job from any workflow counts)",
-     '        good = [e for e in good if e["wf"]["path"] == n["strict"]]', "        good = good",
+     [('    paths = [n["strict"]] if n["strict"] else sorted(',
+       '    paths = [n["strict"]] if False else sorted('),
+      ('                and (trusted(w, ctx) if n["strict"] else w["eligible"])]',
+       '                and w["eligible"]]')],
      ("--strict: a same-name job from another workflow, the real one absent, holds",)),
     ("strict success off (skipped and neutral count)",
-     '    if n["strict"] and any(e["what"] != "success" for e in good):', "    if False:",
+     [('        elif n["strict"] and any(e["what"] != "success" for e in jobs):',
+       "        elif False:")],
      ("--strict: the real job from its workflow file, success exactly",)),
-    ("rule type check off (a rule with no type is left out)",
-     '        if not isinstance(kind, str) or not kind.strip():', "        if False:",
-     ("a rule with no readable type holds even with the declared gates green",)),
-    ("unsupported-rule hold off (a required-workflows rule is left out)",
-     '        if kind == "workflows":', "        if False:",
-     ("a required-workflows rule holds as an unsupported rule",)),
-    ("event check off (a manual run counts as evidence)",
-     'e["eligible"] = e["wf"] is None or e["wf"]["event"] in PR_EVENTS', 'e["eligible"] = True',
-     ("a green run from a workflow run GitHub doesn't evaluate for a PR is not evidence",)),
-    ("newest-run check off (an older suite still counts)",
-     'and e["wf"]["order"] < newest[e["wf"]["path"]])', "and False)",
-     ("of one workflow's suites only the newest decides (a newer pending run is NOT YET)",)),
-    ("base check off (the PR's base isn't compared)", "    if base != base_expected:",
-     "    if False:", ("a base changed at the same head holds",)),
-    ("declared gates dropped",
-     '    needs = [need(g, ACTIONS_APP[0], "declared gate", ACTIONS_APP[1]) for g in declared]',
-     "    needs = []",
-     ("the declared gates are required with no rules, and only from GitHub Actions",)),
+    ("strict trigger check off (any eligible event is the trusted run)",
+     [('    return w["event"] == "pull_request_target" and w["head_sha"] == ctx["head"] \\',
+       '    return w["head_sha"] == ctx["head"] \\')],
+     ("--strict: an unexpected trigger is not the trusted run",)),
+    ("strict PR linkage off (the run needn't be linked to this PR, head and base)",
+     [('        and (ctx["pr"], ctx["base"], ctx["head"]) in w["links"]', "        and True")],
+     ("--strict: a run for another PR, head or base is not the trusted run",)),
 )
 
 
@@ -634,12 +858,18 @@ def test_mutants(s: Path) -> None:
     text = s.read_text()
     root = Path(tempfile.mkdtemp(prefix="rc-mutant-"))
     try:
-        for what, old, new, expect in MUTANTS:
-            if text.count(old) != 1:
-                check(f"mutant ({what}): its line is in the script exactly once", False, old)
+        for what, edits, expect in MUTANTS:
+            mutated, ok = text, True
+            for old, new in edits:
+                if mutated.count(old) != 1:
+                    check(f"mutant ({what}): its line is in the script exactly once", False, old)
+                    ok = False
+                    break
+                mutated = mutated.replace(old, new)
+            if not ok:
                 continue
             mutant = root / "required_checks.py"
-            mutant.write_text(text.replace(old, new))
+            mutant.write_text(mutated)
             for name in expect:
                 found = CASES[name](mutant)
                 check(f"mutant ({what}): `{name}` fails without it", bool(found),

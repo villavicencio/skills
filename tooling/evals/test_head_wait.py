@@ -3109,20 +3109,44 @@ def test_merge_handoff() -> None:
 # 3cacae8 (from `--required`) and of 468e5a6 (an inventory built by hand in the prose).
 GATE2_WANTS = (
     "scripts/required_checks.py\" --repo <owner/repo> --pr <N> --head <the reviewed head> "
-    "--require <gate>",
-    "`validate`, `dry-run` and `pr-check`", "which count even when the API shows no rule",
+    "--base <the verified base> --require <gate> … --strict <workflow file>=<job> …",
+    "`validate` and `dry-run`, in its routine-release tests", "which count even when the API shows no rule",
+    "`--strict .github/workflows/release-notes-gate.yml=pr-check`",
     "never from the checks already reported on the PR", "every page of its rules",
     "`release/1.0` is `release%2F1.0`", "`Branch not protected`", "any other error as a hold",
+    "so a base changed at the same head holds",
     "a rule's app or integration id matches only a check run from that app",
     "a declared gate must come from GitHub Actions",
-    "A same-name result from another app never counts",
+    "a manual `workflow_dispatch` run is not evidence",
+    "only the newest check suite of a workflow decides",
+    "a newer run still pending is `NOT YET`, whatever an older one concluded",
+    "A same-name result from another app, or from another workflow for a `--strict` job, never counts",
+    "A rule with no readable type, or a required-workflows rule (`workflows`, which the script "
+    "can't list), is a hold",
+    "a `--strict` job only as `success`, from that workflow file",
     "- exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you "
-    "gave with `--require` as an entry of its list of green checks",
+    "gave with `--require` or `--strict` as an entry of its list of green checks",
+    "With no `--require` and no `--strict` it still passes on the API's inventory alone",
     "- exit 3, `NOT YET`", "- exit 4, `FAIL`",
     "- exit 5, `HOLD`", "The failed-gate rule below applies",
     "is held under the failed-gate rule below",
+    "PR's head is not the reviewed one or its base not the verified one",
     "any other exit (a bad argument, a crash, an unusable python): also a hold",
+    "`FAIL` beats `HOLD`, which beats `NOT YET`, which beats `PASS`",
     "Don't take the inventory from `gh pr checks --required`",
+)
+# the recheck's own text (before gate 1) and gate 1, and gate 5's fragment case
+RECHECK_WANTS = (
+    "The recheck carries two values, the reviewed head and the verified base",
+    "`gh pr view <N> --repo <owner/repo> --json headRefOid,baseRefName` once more",
+    "both must still be the reviewed head and the verified base",
+    "On a mismatch, or a read that fails, merge nothing and rerun the gates from gate 1",
+    "--json state,isDraft,headRefOid,baseRefName", "its `baseRefName` is the verified base",
+)
+GATE5_WANTS = (
+    "gate 2's `--strict .github/workflows/release-notes-gate.yml=pr-check` is this gate's proof",
+    "conclude exactly `success`",
+    "skipped, neutral, absent or only a same-name job of another workflow is gate 2's exit 5",
 )
 GATE2_EXAMPLE = re.compile(r"Example: the rules or declared gates require `validate` and "
                            r"`pr-check`; the script finds `validate` green and no `pr-check` at "
@@ -3145,6 +3169,15 @@ def gate2_inventory_problems(director: str) -> list:
     for sentence in re.split(r"(?<=[.!?])\s+", gate):
         if "--required" in sentence and "Don't take the inventory from" not in sentence:
             problems.append("`--required` named as a source: " + sentence[:160])
+    start = director.find("- **The recheck before every merge,**")
+    recheck = " ".join(director[start:a].split()) if 0 <= start < a else ""
+    problems += [f"missing from the recheck's text: {want}" for want in RECHECK_WANTS
+                 if want not in recheck + " " + gate]
+    c, d = director.find("  5. **Release order,**"), director.find("  A gate that fails or can't be read")
+    gate5 = " ".join(director[c:d].split()) if 0 <= c < d else ""
+    problems += [f"missing from gate 5: {want}" for want in GATE5_WANTS if want not in gate5]
+    if "green or skipped" in gate5:
+        problems.append("gate 5 still takes a skipped `pr-check`: it must conclude exactly `success`")
     return problems
 
 
@@ -3193,6 +3226,98 @@ GATE2_AT_468E5A6 = r"""  2. **CI:** `gh pr checks <N> --repo <owner/repo> --json
   3. **MergeWren:**"""
 
 
+# the whole recheck as 3045a7a had it (gate 2 without --base or --strict, gate 5 taking a skipped
+# `pr-check`, no base carried to the merge), the exact text of
+# `git show 3045a7a:plugins/dv/skills/director-mode/SKILL.md` from the recheck bullet to the
+# failed-gate rule; the checks below must fail on it
+RECHECK_AT_3045A7A = r"""- **The recheck before every merge,** a handed-over, re-sent or repaired PR alike: just before
+  the merge command, read the PR's records again (the deciding record must still be yours, as
+  above) and each gate fresh, and merge only when all five pass. The reviewed head is the
+  deciding record's, or, with no record, the head the engineer handed back or MergeWren's verdict
+  names. After a stale-PR repair you ran for a PR whose deciding record is yours (no live
+  session), post a new record for the head the engineer handed back, once MergeWren passed it,
+  as `dv:manager-mode`'s step 1 gives it, with yourself as Merger and `Manager: none, no live
+  session`; at its new head it supersedes the old one. Where "Skills routine feature merges and dv
+  reload" (above) applies, its verifier runs too, and these five gates are the "existing merge
+  procedure" that bullet rechecks through.
+  1. **Head:** `gh pr view <N> --repo <owner/repo> --json state,isDraft,headRefOid` shows `OPEN`,
+     not a draft, with `headRefOid` exactly the reviewed head. A PR already `MERGED` at the
+     reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
+     when no `Merge received` reply is under the record and you haven't sent one for that key.
+  2. **CI:** run the read-only script
+     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --require <gate> …`
+     with one `--require` for each gate the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills
+     repo's `validate`, `dry-run` and `pr-check`, in its routine-release tests), which count even
+     when the API shows no rule. It reads everything through `gh api`, never from the checks
+     already reported on the PR: the PR's base branch and head (the head must be the reviewed
+     one); the base branch's classic protection and every page of its rules (the base encoded as
+     one path segment, so `release/1.0` is `release%2F1.0`), read as `Branch not protected`
+     (HTTP 404) meaning none and any other error as a hold; and every page of the check runs and
+     commit statuses at the reviewed head. Each required check must be there from the right
+     source (a rule's app or integration id matches only a check run from that app; a declared
+     gate must come from GitHub Actions) as `success` or skipped by its own condition (GitHub
+     counts `neutral` too). No check at the head, required or not, may have failed, been
+     cancelled, timed out or needed action. A same-name result from another app never counts.
+     The first line of its stdout starts with the outcome and names the check or checks behind
+     it, and its exit code (given `--repo`, `--pr` and `--head`; the script
+     handles `gh api`'s own non-zero exit on an HTTP error, `gh: <message> (HTTP <code>)`) is:
+     - exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you
+       gave with `--require` as an entry of its list of green checks (a gate it doesn't list
+       was left out of the call: run it again).
+     - exit 3, `NOT YET`: nothing failed, but a check is still pending. The PR stays yours, held
+       as "When a handoff that is yours has to wait on you" (below) says; run the script again
+       later.
+     - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out, needed action, went
+       stale or didn't start, or a commit status is in error. The failed-gate rule below
+       applies.
+     - exit 5, `HOLD`: a required check is missing (one that has not registered yet included),
+       is only from another app, or has an identity the script can't verify; or the inventory
+       can't be established (a rules page, the protection answer, the check runs, the statuses
+       or the PR unreadable; a result in a state the script doesn't know; no check result at all
+       at the head; the PR's head is not the reviewed one). The merge is held under the
+       failed-gate rule below. A check that has not registered yet is a hold too, an accepted
+       cost: the PR is handed back, and the gate passes on a later run once it has registered.
+     - any other exit (a bad argument, a crash, an unusable python): also a hold, never a pass.
+
+     Example: the rules or declared gates require `validate` and `pr-check`; the script finds
+     `validate` green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so
+     it exits 5 and the gate holds.
+
+     Don't take the inventory from `gh pr checks --required`: it filters only the checks already
+     on the PR head, so it can't list one that hasn't registered, and its "no required checks
+     reported" doesn't show the base branch has none. For a release PR, gates 2 and 3 apply
+     alongside "Release dv"'s stricter requirements (below); a feature PR keeps gate 3's
+     finding-disposition rules as they are.
+  3. **MergeWren:** `mergewren_review <N> <owner/repo>` exits 0 with a verdict for the reviewed
+     head that "Merging on a MergeWren review" lets you merge on: `mergeable`, or one whose every
+     finding is fixed or declined as that section and "Answer a worktree session's question"
+     allow. Exit 2 (PENDING) while MergeWren has explicitly queued its review of the reviewed
+     head is not yet, like a pending check: the PR stays yours, held as "When a handoff that is
+     yours has to wait on you" (below) says, with its next check recorded. It is explicitly
+     queued when MergeWren's latest comment on that head (the one `mergewren_review` reads: it
+     starts `<!-- review-stack:head=<the reviewed head> ` and comes from David's account) has a
+     first `MergeWren: ` line of the helper's own placeholder form, `MergeWren: no verdict —
+     …; full confirmation of … queued`. Any other exit (no verdict yet with no such comment, a
+     GitHub error, 3, 4 or 5) or verdict (`not mergeable`, `partial`, `failed`, findings still
+     open) fails it.
+  4. **Threads:** the global instructions' unresolved-threads query prints nothing.
+  5. **Release order,** by how the repo releases:
+     - In a repo whose PRs each raise the version: the version at the reviewed head is still
+       free, above the default branch's version now and above the plugin's highest release (read
+       from every page of `gh api --paginate repos/<owner>/<repo>/releases`, drafts included,
+       not `gh release list`, which stops at a limit), and the PR has that version's release
+       notes.
+     - In a repo whose dv PRs carry a release-notes fragment (the skills repo, AGENTS.md,
+       "Releases publish themselves"): a PR that changes `plugins/dv/` changes no version and
+       carries its fragment (a change only to `tooling/`, `.github/` or `docs/` needs none).
+       That is what the `pr-check` check (workflow `release-notes-gate`) verifies, and gate 2
+       requires it as a declared gate, so it must be there, green or skipped, for gate 2 to
+       exit 0, and one that is missing holds gate 2. A dv version changes only in a release PR,
+       which this case doesn't cover: its own tests are under "Release dv", below.
+
+  A gate that fails or can't be read"""
+
+
 def gate2_inventory_check(director: str) -> None:
     problems = gate2_inventory_problems(director)
     check("merge recheck: gate 2 runs required_checks.py with the declared gates, gives each exit "
@@ -3211,6 +3336,13 @@ def gate2_inventory_check(director: str) -> None:
     stale = gate2_inventory_problems(old)
     check("merge recheck: the same check fails on an abridged gate 2 that takes its inventory "
           "from `--required`, as 3cacae8's did", len(stale) >= 4, str(stale))
+    # and on the recheck as 3045a7a had it: no base carried, no strict check, gate 5 taking a
+    # skipped `pr-check`
+    stale = gate2_inventory_problems(RECHECK_AT_3045A7A)
+    check("merge recheck: the same check fails on the recheck as 3045a7a had it (no verified base, "
+          "no strict release-notes check, gate 5 accepting a skipped `pr-check`)",
+          any("gate 5 still takes a skipped" in x for x in stale)
+          and any("verified base" in x for x in stale) and len(stale) >= 10, str(stale))
 
 
 # Q3 round 3: the Manager's repeat of a merge handoff (after a failed send, an announcement, a

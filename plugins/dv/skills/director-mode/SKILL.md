@@ -4133,45 +4133,73 @@ does.
   as `dv:manager-mode`'s step 1 gives it, with yourself as Merger and `Manager: none, no live
   session`; at its new head it supersedes the old one. Where "Skills routine feature merges and dv
   reload" (above) applies, its verifier runs too, and these five gates are the "existing merge
-  procedure" that bullet rechecks through.
-  1. **Head:** `gh pr view <N> --repo <owner/repo> --json state,isDraft,headRefOid` shows `OPEN`,
-     not a draft, with `headRefOid` exactly the reviewed head. A PR already `MERGED` at the
+  procedure" that bullet rechecks through. The recheck carries two values, the reviewed head
+  and the verified base (gate 1 reads the base). Just before the merge command, read
+  `gh pr view <N> --repo <owner/repo> --json headRefOid,baseRefName` once more: both must
+  still be the reviewed head and the verified base. On a mismatch, or a read that fails, merge
+  nothing and rerun the gates from gate 1. A head that moved fails gate 1, and a base that
+  changed, even at the same head, is a failed gate too (the review was of the old base); a read
+  that fails is read again.
+  1. **Head:** `gh pr view <N> --repo <owner/repo> --json state,isDraft,headRefOid,baseRefName`
+     shows `OPEN`, not a draft, with `headRefOid` exactly the reviewed head; its `baseRefName`
+     is the verified base, which you write down beside the reviewed head and carry through the
+     recheck (gate 2's `--base`). A PR already `MERGED` at the
      reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
      when no `Merge received` reply is under the record and you haven't sent one for that key.
   2. **CI:** run the read-only script
-     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --require <gate> …`
+     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --base <the verified base> --require <gate> … --strict <workflow file>=<job> …`
      with one `--require` for each gate the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills
-     repo's `validate`, `dry-run` and `pr-check`, in its routine-release tests), which count even
-     when the API shows no rule. It reads everything through `gh api`, never from the checks
-     already reported on the PR: the PR's base branch and head (the head must be the reviewed
-     one); the base branch's classic protection and every page of its rules (the base encoded as
-     one path segment, so `release/1.0` is `release%2F1.0`), read as `Branch not protected`
-     (HTTP 404) meaning none and any other error as a hold; and every page of the check runs and
-     commit statuses at the reviewed head. Each required check must be there from the right
-     source (a rule's app or integration id matches only a check run from that app; a declared
-     gate must come from GitHub Actions) as `success` or skipped by its own condition (GitHub
-     counts `neutral` too). No check at the head, required or not, may have failed, been
-     cancelled, timed out or needed action. A same-name result from another app never counts.
-     The first line of its stdout starts with the outcome and names the check or checks behind
-     it, and its exit code (given `--repo`, `--pr` and `--head`; the script
-     handles `gh api`'s own non-zero exit on an HTTP error, `gh: <message> (HTTP <code>)`) is:
+     repo's `validate` and `dry-run`, in its routine-release tests), which count even when the
+     API shows no rule. A gate that gate 5 needs to conclude exactly `success` from one workflow
+     file goes in `--strict` instead of `--require`: in the skills repo,
+     `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is its declared
+     `pr-check` gate. It reads everything through `gh api`, never from the checks already
+     reported on the PR: the PR's base branch and head (the head must be the reviewed one and the
+     base the verified one, so a base changed at the same head holds); the base branch's classic
+     protection and every page of its rules (the base encoded as one path segment, so
+     `release/1.0` is `release%2F1.0`), read as `Branch not protected` (HTTP 404) meaning none
+     and any other error as a hold; and every page of the check runs and commit statuses at the
+     reviewed head, with, for each GitHub Actions check run, the workflow run behind it. Each
+     required check must be there from the right source (a rule's app or integration id matches
+     only a check run from that app; a declared gate must come from GitHub Actions) as `success`
+     or skipped by its own condition (GitHub counts `neutral` too); a `--strict` job only as
+     `success`, from that workflow file. An Actions check counts only as current, PR-eligible
+     evidence: its workflow run's event must be one GitHub evaluates for a PR (`push`,
+     `pull_request`, `pull_request_review`, `pull_request_target`, `deployment`,
+     `deployment_status`; a manual `workflow_dispatch` run is not evidence), and only the newest
+     check suite of a workflow decides (a newer run still pending is `NOT YET`, whatever an older
+     one concluded). No check at the head, required or not, may have failed, been cancelled,
+     timed out or needed action. A same-name result from another app, or from another workflow
+     for a `--strict` job, never counts. A rule with no readable type, or a required-workflows
+     rule (`workflows`, which the script can't list), is a hold. The first line of its stdout
+     starts with the outcome and names the check or checks behind it, and its exit code (given
+     `--repo`, `--pr`, `--head` and `--base`; the script handles `gh api`'s own non-zero exit on
+     an HTTP error, `gh: <message> (HTTP <code>)`) is:
      - exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you
-       gave with `--require` as an entry of its list of green checks (a gate it doesn't list
-       was left out of the call: run it again).
-     - exit 3, `NOT YET`: nothing failed, but a check is still pending. The PR stays yours, held
-       as "When a handoff that is yours has to wait on you" (below) says; run the script again
-       later.
+       gave with `--require` or `--strict` as an entry of its list of green checks (a `--strict`
+       one as `<job> (strict)`; a gate it doesn't list was left out of the call: run it again).
+       With no `--require` and no `--strict` it still passes on the API's inventory alone, as
+       `0 required check(s)`, so give the repo's declared gates.
+     - exit 3, `NOT YET`: nothing failed and nothing is missing, but a check, or a newer run of
+       a required one, is still pending. The PR stays yours, held as "When a handoff that is
+       yours has to wait on you" (below) says; run the script again later.
      - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out, needed action, went
        stale or didn't start, or a commit status is in error. The failed-gate rule below
        applies.
      - exit 5, `HOLD`: a required check is missing (one that has not registered yet included),
-       is only from another app, or has an identity the script can't verify; or the inventory
-       can't be established (a rules page, the protection answer, the check runs, the statuses
-       or the PR unreadable; a result in a state the script doesn't know; no check result at all
-       at the head; the PR's head is not the reviewed one). The merge is held under the
-       failed-gate rule below. A check that has not registered yet is a hold too, an accepted
-       cost: the PR is handed back, and the gate passes on a later run once it has registered.
+       is only from another app, from workflow runs GitHub doesn't evaluate for a PR or, for a
+       `--strict` job, from another workflow, concluded `skipped` or `neutral` where `success`
+       is needed, or has an identity the script can't verify; or the inventory can't be
+       established (a rules page, the protection answer, the check runs, a workflow run, the
+       statuses or the PR unreadable; a rule without a readable type or an unsupported rule; a
+       result in a state the script doesn't know; no check result at all at the head); or the
+       PR's head is not the reviewed one or its base not the verified one. The merge is held
+       under the failed-gate rule below. A check that has not registered yet is a hold too, an
+       accepted cost: the PR is handed back, and the gate passes on a later run once it has
+       registered.
      - any other exit (a bad argument, a crash, an unusable python): also a hold, never a pass.
+
+     When several apply, `FAIL` beats `HOLD`, which beats `NOT YET`, which beats `PASS`.
 
      Example: the rules or declared gates require `validate` and `pr-check`; the script finds
      `validate` green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so
@@ -4204,10 +4232,13 @@ does.
      - In a repo whose dv PRs carry a release-notes fragment (the skills repo, AGENTS.md,
        "Releases publish themselves"): a PR that changes `plugins/dv/` changes no version and
        carries its fragment (a change only to `tooling/`, `.github/` or `docs/` needs none).
-       That is what the `pr-check` check (workflow `release-notes-gate`) verifies, and gate 2
-       requires it as a declared gate, so it must be there, green or skipped, for gate 2 to
-       exit 0, and one that is missing holds gate 2. A dv version changes only in a release PR,
-       which this case doesn't cover: its own tests are under "Release dv", below.
+       That is what the `pr-check` job of `.github/workflows/release-notes-gate.yml` (the
+       `release-notes-gate` workflow) verifies, and gate 2's `--strict
+       .github/workflows/release-notes-gate.yml=pr-check` is this gate's proof: that job, from
+       that workflow, must be current and conclude exactly `success`. One that is skipped,
+       neutral, absent or only a same-name job of another workflow is gate 2's exit 5, which
+       holds this gate too. A dv version changes only in a release PR, which this case doesn't
+       cover: its own tests are under "Release dv", below.
 
   A gate that fails or can't be read leaves the PR unmerged. Post `Merge held, VIL-N. Key: <the
   key>. Holder: <by name: its Manager, which gets it back, or David, when no session is live>.

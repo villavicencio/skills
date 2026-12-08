@@ -3996,7 +3996,8 @@ session never does.
   `Routine dv release: publish`, after any list marker. Read that file from GitHub, never from a
   local clone (a checkout's copy, or a `git show` that replace refs or grafts can change): the
   repository is the one your written state records for the `prepare` run, `<tip>` is its default
-  branch's commit (`gh api repos/<owner>/<repo>/branches/main -q .commit.sha`), and the file is
+  branch's commit (the branch `gh api repos/<owner>/<repo> -q .default_branch` names, then
+  `gh api repos/<owner>/<repo>/branches/<that branch> -q .commit.sha`), and the file is
   `gh api "repos/<owner>/<repo>/contents/AGENTS.md?ref=<tip>" -H "Accept: application/vnd.github.raw"`
   (or `CLAUDE.md`, whichever holds the line). The line's text is that line and every indented paragraph under it, up to the next
   line at its own indent or less. That line is my standing yes for the

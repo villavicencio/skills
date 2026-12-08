@@ -4145,7 +4145,8 @@ does.
      accepts). Build the inventory yourself, not from that list, so that it holds a check that
      has not registered yet. It is the union of:
      - the base branch's own rules, read through the API with `<base>` the PR's base branch
-       (`gh pr view <N> --json baseRefName`): the `contexts` and each `checks[].context` of
+       (`gh pr view <N> --repo <owner/repo> --json baseRefName`): the `contexts` and each
+       `checks[].context` of
        `gh api repos/<owner/repo>/branches/<base>/protection/required_status_checks`, and the
        `parameters.required_status_checks[].context` of every `required_status_checks` rule in
        `gh api repos/<owner/repo>/rules/branches/<base>`. Each call must exit 0, except that a
@@ -4158,19 +4159,23 @@ does.
        `dry-run` and `pr-check`, in its routine-release tests), which count even when the API
        shows none.
 
-     A check in the inventory that is absent from the list, or an inventory that can't be
-     established, holds the merge under the failed-gate rule below. Where both sources are
-     empty, only the rule against a `fail` or `cancel` applies.
+     A check in the inventory that is absent from the list, or a list that can't be read, or
+     an inventory that can't be established, holds the merge under the failed-gate rule below.
+     Where both sources are empty, only the `fail` and `cancel` rule and the `pending` rule
+     above apply.
+
      Example: the rules or declared gates require `validate` and `pr-check`; the list shows
      `validate` as `pass` and no `pr-check`. Nothing failed, but `pr-check` is absent, so the
      gate holds.
+
      Don't take the inventory from `gh pr checks --required`: it filters only the checks already
      on the PR head, so it can't list one that hasn't registered, and its "no required checks
-     reported" doesn't show the base branch has none. `gh pr checks` exits 0 when every check
-     passes, 1 on a failure or when no checks are reported, and 8 while one is pending, so read
-     its JSON, not its exit code. For a release PR, gates 2 and 3 apply alongside "Release dv"'s
-     stricter requirements (below); a feature PR keeps gate 3's finding-disposition rules as
-     they are.
+     reported" doesn't show the base branch has none. With `--json`, `gh pr checks` exits 0
+     whenever it prints the list, even with a failed or pending check (without `--json` it
+     exits 1 on a failure and 8 while one is pending), and exits 1 with no JSON when no checks
+     are reported, so read the JSON, not the exit code. For a release PR, gates 2 and 3 apply
+     alongside "Release dv"'s stricter requirements (below); a feature PR keeps gate 3's
+     finding-disposition rules as they are.
   3. **MergeWren:** `mergewren_review <N> <owner/repo>` exits 0 with a verdict for the reviewed
      head that "Merging on a MergeWren review" lets you merge on: `mergeable`, or one whose every
      finding is fixed or declined as that section and "Answer a worktree session's question"

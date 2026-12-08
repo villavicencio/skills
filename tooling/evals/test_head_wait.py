@@ -3148,8 +3148,9 @@ def gate2_inventory_check(director: str) -> None:
            "check `pass` or\n     `skipping`, and every required check is in that list at the "
            "reviewed head as `pass` or\n     `skipping`. The required checks are those `gh pr "
            "checks <N> --repo <owner/repo> --required` lists.\n  3. **MergeWren:**")
-    check("merge recheck: the same check fails on gate 2 as 3cacae8 had it (inventory from "
-          "`--required`)", len(gate2_inventory_problems(old)) >= 4, str(gate2_inventory_problems(old)))
+    stale = gate2_inventory_problems(old)
+    check("merge recheck: the same check fails on an abridged gate 2 that takes its inventory "
+          "from `--required`, as 3cacae8's did", len(stale) >= 4, str(stale))
 
 
 # Q3 round 3: the Manager's repeat of a merge handoff (after a failed send, an announcement, a

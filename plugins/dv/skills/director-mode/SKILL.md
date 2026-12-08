@@ -4139,8 +4139,18 @@ does.
      reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
      when no `Merge received` reply is under the record and you haven't sent one for that key.
   2. **CI:** `gh pr checks <N> --repo <owner/repo> --json name,bucket` shows every check `pass` or
-     `skipping`. A `fail` or `cancel` fails the gate; a `pending` one means not yet: read it again
-     later, and the PR stays yours.
+     `skipping`, and every required check is in that list at the reviewed head as `pass` or
+     `skipping` (the skip this gate accepts). The required checks are those `gh pr checks <N>
+     --repo <owner/repo> --required` lists. Where it lists none (it prints `no required checks
+     reported on the '<branch>' branch` and exits 1, as it does in the skills repo, whose `main`
+     has no branch protection: AGENTS.md), they are the ones the repo's `AGENTS.md` or
+     `CLAUDE.md` names (the skills repo's `validate`, `dry-run` and `pr-check`, in its
+     routine-release tests); where neither names any, the every-check rule above is the whole
+     gate. A required check missing from the list, or a list that can't be read, holds the merge
+     under the failed-gate rule below. A `fail` or `cancel` fails the gate; a `pending` one means
+     not yet: read it again later, and the PR stays yours. For a release PR, gates 2 and 3 apply
+     alongside "Release dv"'s stricter requirements (below); a feature PR keeps gate 3's
+     finding-disposition rules as they are.
   3. **MergeWren:** `mergewren_review <N> <owner/repo>` exits 0 with a verdict for the reviewed
      head that "Merging on a MergeWren review" lets you merge on: `mergeable`, or one whose every
      finding is fixed or declined as that section and "Answer a worktree session's question"

@@ -41,7 +41,25 @@ Checked (each name below is printed with ok or FAIL):
   carrying to a fresh item; restart is read-only and lists each finding, done and canceled items
   included, and an item list cut at its page limit is INCOMPLETE; argv lists only, every value
   checked before the first call, and free text reaching Orca byte for byte without running; a
-  cleanup failure after a send.
+  cleanup failure after a send; a merge handoff's wait (a PR key, VIL-1219): a missed
+  acknowledgement re-sent once to the record's Merger, no second re-send under that key (on the
+  item or along a carry) while a new reviewed head's key gets its own one, another Merger at the
+  same reviewed head held and never re-sent to (with or without an earlier re-send), the re-send
+  stopped unless `gh pr view` reads the PR OPEN at the key's commit (a changed head, merged,
+  closed or unreadable: not settled, no send), a Merger or Manager with no Orca address arming a
+  timed recheck (`none`, only under a PR key) that never sends, a queued re-send's
+  `recipient_delivery_held` warning recorded, a hold closing not settled with the next wait armed,
+  either session closed stopping the send, two overlapping wakes sending once, no merge in the
+  script and gh only as one read-only `pr view`, and the handoff's lines named alike in
+  dv:director-mode and dv:manager-mode; under a PR key, an owner address that isn't exactly
+  `orca_session_id:<owner session>` (a ListAgents name, a `from` address, a bare id) refused at
+  arm and held at the re-send, each with zero sends, a question key's alias owner still arming,
+  and no fallback to a ListAgents name or `from` address left in either skill for a record whose
+  Merger reads `unknown`; and (Q3 round 3, a sentence check over prose) every dv:manager-mode
+  sentence that sends a merge handoff again naming the repeat send or `orca_session_id:` and no
+  SendMessage, `from` address, uds socket or ListAgents name outside a never or no, the exact
+  repeat command in step 4, and dv:director-mode taking that mail's type and subject as a
+  handoff. The fake gh answers `pr view` from the fake's state.
 
 Stdlib only, no network.
 
@@ -57,6 +75,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -191,8 +210,33 @@ class FakeOrca:
 
     # -- calls
 
+    def gh(self, argv: list) -> tuple:
+        """gh, argv without the leading gh: only `pr view <N> --repo=<owner/repo> --json
+        state,headRefOid`, answered from state["prs"]["<owner/repo>#<N>"]. Logged apart from
+        orca's calls."""
+        with self.locked() as st:
+            with open(self.root / "gh-log.jsonl", "a") as fh:
+                fh.write(json.dumps(argv) + "\n")
+            if st.get("gh_fail"):
+                return 1, b""
+            if (len(argv) != 6 or argv[:2] != ["pr", "view"] or not argv[3].startswith("--repo=")
+                    or argv[4:] != ["--json", "state,headRefOid"]):
+                return 99, f"fake gh: unknown command {argv}".encode()
+            pr = st.get("prs", {}).get(f"{argv[3][len('--repo='):]}#{argv[2]}")
+            if pr is None:
+                return 1, b""
+            return 0, json.dumps(pr).encode()
+
+    def gh_log(self) -> list:
+        path = self.root / "gh-log.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+
     def exec(self, argv: list) -> tuple:
         """argv without the leading orca. Returns (exit code, stdout bytes)."""
+        if argv[:2] == ["pr", "view"]:  # in-process runs send gh here too (Case.inproc)
+            return self.gh(argv)
         fault = self.take_fault(argv)
         if fault and fault["mode"] == "pause":
             flag = Path(fault["flag"])
@@ -375,7 +419,10 @@ class FakeOrca:
             msg = "msg_" + uuid.uuid4().hex[:12]
             st["messages"].append({"id": msg, "to": f("--to"), "subject": f("--subject"),
                                    "type": f("--type"), "body": body})
-            return 0, json.dumps({"ok": True, "result": {"messageId": msg}}).encode()
+            result = {"messageId": msg}
+            if st.get("send_warnings"):  # Orca 1.4.277 appends a held delivery to `warnings`
+                result["warnings"] = st["send_warnings"]
+            return 0, json.dumps({"ok": True, "result": result}).encode()
         if argv[:2] == ["orchestration", "request-show"]:
             return 0, self.ok({"state": "absent"})
         if argv[:2] == ["agent", "show"]:
@@ -395,6 +442,7 @@ code, out = FakeOrca(Path(os.environ["FAKE_ORCA_ROOT"])).exec(sys.argv[1:])
 sys.stdout.write(out.decode())
 sys.exit(code)
 '''
+FAKE_GH = FAKE_MAIN.replace(".exec(sys.argv[1:])", ".gh(sys.argv[1:])")
 
 
 # ------------------------------------------------------------------------------ harness
@@ -422,6 +470,9 @@ class Case:
         orca = self.bin / "orca"
         orca.write_text(FAKE_MAIN)
         orca.chmod(0o755)
+        gh = self.bin / "gh"
+        gh.write_text(FAKE_GH)
+        gh.chmod(0o755)
         self.fake = FakeOrca(self.root)
         self.fake.init(items)
 
@@ -2670,6 +2721,1026 @@ def test_review_round2() -> None:
         c.close()
 
 
+OTHER_S = "33333333-3333-4333-8333-333333333333"            # another Director's session
+OTHER_ADDR = f"orca_session_id:{OTHER_S}"
+PR_KEY = "villavicencio/skills-scratch#5@" + "a1" * 20      # a merge handoff's key
+PR_KEY_NEW = "villavicencio/skills-scratch#5@" + "b2" * 20  # the same PR at a new reviewed head
+HANDOFF = ("Merge handoff, VIL-1219: " + PR_KEY + ". Record: https://linear.app/x/issue/VIL-1219"
+           "#comment-1. Merge it under dv:director-mode's \"Merge and clean up\".\n")
+HELD = [{"code": "recipient_delivery_held", "recipient": OWNER_ADDR,
+         "message": f"Queued behind an open prompt; {OWNER_ADDR} sees it after the prompt is "
+                    "answered."}]
+
+
+def set_pr(c: Case, key: str = PR_KEY, state: str = "OPEN", head: str | None = None) -> None:
+    """What the fake gh's `pr view` reads for the key's PR: open at the key's commit unless told."""
+    pr, sha = key.split("@")
+    st = c.fake.load()
+    st.setdefault("prs", {})[pr] = {"state": state, "headRefOid": head or sha}
+    c.fake.save(st)
+
+
+def handoff_case(n: int = 7, key: str = PR_KEY, **items) -> Case:
+    """W1 armed on item n for a merge handoff: the owner is the record's Merger (the Director),
+    the waiting session the record's Manager. The PR reads open at the key's commit."""
+    c = Case({n: items})
+    set_pr(c, key)
+    code, out, _ = c.arm(n, 1, key=key, ticket="VIL-1219")
+    assert out.startswith("ARMED"), out
+    return c
+
+
+def handoff_resent(c: Case, n: int, k: int) -> list:
+    return c.close_wait(n, k, "re-sent", "wake",
+                        "Evidence: no Merge handoff taken line from the Merger; the PR is open.\n"
+                        "Blocker: no acknowledgement by the deadline\n"
+                        "Next check: W2 15 minutes after the re-send\n", HANDOFF)
+
+
+def disposition(c: Case, n: int, k: int) -> list:
+    return [e["data"]["text"] for e in c.fake.comments(n)
+            if e["data"]["text"].startswith(f"Wake disposition, item {n} W{k}")]
+
+
+def test_merge_handoff() -> None:
+    """VIL-1219: a merge handoff's wait (a PR key) recovers through the same Merger once and only
+    while the PR is open at the reviewed head, holds for another Merger, arms a timed recheck
+    with no Orca address, records a queued re-send as queued, and never merges."""
+    # a missed acknowledgement: the wake re-sends the handoff once, to the Merger's address
+    c = handoff_case()
+    try:
+        code, out, _ = c.run(*handoff_resent(c, 7, 1))
+        msgs = c.fake.load()["messages"]
+        check("merge handoff: a missed acknowledgement re-sends the handoff once, to the record's "
+              "Merger, under its PR key", code == 0 and out.startswith("CLAIMED item 7 W1: re-sent")
+              and len(msgs) == 1 and msgs[0]["to"] == OWNER_ADDR
+              and msgs[0]["subject"] == "Re-sent by the Head: item 7 W1"
+              and msgs[0]["body"].startswith(f"Re-sent by the Head: item 7 W1. Key: {PR_KEY}. "
+                                             "Ticket: VIL-1219.")
+              and HANDOFF in msgs[0]["body"], out)
+        # recovery happens once: a later wait under the same PR key sends nothing
+        code, out, _ = c.arm(7, 2, key=PR_KEY, ticket="VIL-1219")
+        code2, out2, _ = c.run(*c.close_wait(7, 2, "re-sent", "wake",
+                                             "Evidence: still no acknowledgement.\nBlocker: b\n"
+                                             "Next check: W3\n", HANDOFF))
+        disp = disposition(c, 7, 2)
+        check("merge handoff: W2 under the same PR key, after W1's re-send with its receipt, is "
+              "NOT SENT and recorded not settled (a merge handoff is re-sent once)",
+              out.startswith("ARMED item 7 W2") and out2.startswith("NOT SENT item 7 W2")
+              and len(c.fake.load()["messages"]) == 1 and disp
+              and disp[0].startswith("Wake disposition, item 7 W2: not settled.")
+              and "a merge handoff is re-sent once" in disp[0], out2)
+        # the hold: W2 closes not settled when the Merger can't act, and W3 arms as the next check
+        code3, out3, _ = c.arm(7, 3, key=PR_KEY, ticket="VIL-1219")
+        code4, out4, _ = c.run(*c.close_wait(
+            7, 3, "not-settled", "wake",
+            "Evidence: W1's re-send was queued; no Merge handoff taken line.\n"
+            "Blocker: the Merger can't act: its chat is behind an open prompt\n"
+            "Next check: W4 in 60 minutes\n"))
+        code5, out5, _ = c.arm(7, 4, key=PR_KEY, ticket="VIL-1219")
+        check("merge handoff: a hold closes not settled with its blocker and arms the next "
+              "bounded check, with no send", out3.startswith("ARMED item 7 W3")
+              and out4.startswith("CLAIMED item 7 W3: not settled")
+              and out5.startswith("ARMED item 7 W4")
+              and len(c.fake.load()["messages"]) == 1, f"{out3} | {out4} | {out5}")
+    finally:
+        c.close()
+
+    # a new reviewed head is a new key, and a question key keeps its old rule
+    c = handoff_case()
+    try:
+        c.run(*handoff_resent(c, 7, 1))
+        set_pr(c, PR_KEY_NEW)
+        c.arm(7, 2, key=PR_KEY_NEW, ticket="VIL-1219")
+        code, out, _ = c.run(*handoff_resent(c, 7, 2))
+        check("merge handoff: a later record's key (a new reviewed head) can be re-sent once too",
+              out.startswith("CLAIMED item 7 W2: re-sent") and len(c.fake.load()["messages"]) == 2,
+              out)
+    finally:
+        c.close()
+
+    # Q3 change 1: the same reviewed head with another Merger (a new Director after an
+    # announcement) is held, never re-handed: no send to that session, with or without an
+    # earlier re-send to the first Merger
+    new_owner = {"owner": OTHER_ADDR, "owner-session": OTHER_S}
+    for label, first in (("after the first Merger's re-send", "re-sent"),
+                         ("with no re-send before it", "not-settled")):
+        c = handoff_case()
+        try:
+            c.fake.save({**c.fake.load(), "sessions": {OWNER_S: True, WAIT_S: True,
+                                                       OTHER_S: True}})
+            if first == "re-sent":
+                c.run(*handoff_resent(c, 7, 1))
+            else:
+                c.run(*c.close_wait(7, 1, "not-settled", "wake",
+                                    "Evidence: no acknowledgement yet.\nBlocker: not yet\n"
+                                    "Next check: W2\n"))
+            sent_before = len(c.fake.load()["messages"])
+            code, out, _ = c.arm(7, 2, key=PR_KEY, ticket="VIL-1219", **new_owner)
+            code2, out2, _ = c.run(*handoff_resent(c, 7, 2))
+            msgs = c.fake.load()["messages"]
+            disp = disposition(c, 7, 2)
+            check(f"merge handoff (Q3 change 1): another Merger at the same reviewed head, {label}, "
+                  "is NOT SENT and recorded not settled (held, not re-handed)",
+                  out.startswith("ARMED item 7 W2") and out2.startswith("NOT SENT item 7 W2")
+                  and len(msgs) == sent_before and not any(m["to"] == OTHER_ADDR for m in msgs)
+                  and disp and disp[0].startswith("Wake disposition, item 7 W2: not settled.")
+                  and "names another Merger" in disp[0] and "held, not re-handed" in disp[0],
+                  f"{out} | {out2}")
+        finally:
+            c.close()
+
+    # Q3 change 2: the re-send goes only while the PR reads OPEN at the reviewed head; a changed
+    # head (or a merged, closed or unreadable PR) reaches not settled with no send
+    for label, pr in (("a changed head", {"head": "c3" * 20}),
+                      ("merged at the reviewed head", {"state": "MERGED"}),
+                      ("closed at the reviewed head", {"state": "CLOSED"}),
+                      ("unreadable", None)):
+        c = handoff_case()
+        try:
+            if pr is None:
+                c.fake.save({**c.fake.load(), "gh_fail": True})
+            else:
+                set_pr(c, **pr)
+            code, out, _ = c.run(*handoff_resent(c, 7, 1))
+            disp = disposition(c, 7, 1)
+            calls_gh = c.fake.gh_log()
+            want = ("can't be read" if pr is None else "not OPEN at the reviewed head")
+            check(f"merge handoff (Q3 change 2): the PR {label} stops the re-send; NOT SENT, not "
+                  "settled, with the PR's state in the reason",
+                  out.startswith("NOT SENT item 7 W1") and not c.fake.load()["messages"]
+                  and disp and disp[0].startswith("Wake disposition, item 7 W1: not settled.")
+                  and want in disp[0] and not any(l.startswith("Re-send, item 7 W1")
+                                                  for l in (e["data"]["text"]
+                                                            for e in c.fake.comments(7)))
+                  and calls_gh == [["pr", "view", "5", "--repo=villavicencio/skills-scratch",
+                                    "--json", "state,headRefOid"]], f"{out} | {calls_gh}")
+        finally:
+            c.close()
+
+    # Q3 change 3: a Merger (or Manager) with no Orca address still arms a timed recheck under a
+    # PR key; it never sends, and the next recheck arms after it
+    for label, over in (("the Merger", {"owner": "none", "owner-session": "none"}),
+                        ("the Manager", {"waiting-session": "none"})):
+        c = Case({7: {}})
+        try:
+            set_pr(c)
+            code, out, _ = c.arm(7, 1, key=PR_KEY, ticket="VIL-1219", **over)
+            rec = [e["data"]["text"] for e in c.fake.comments(7)
+                   if e["data"]["text"].startswith("Wait record, item 7 W1. ")]
+            autos = list(c.fake.load()["automations"].values())
+            code2, out2, _ = c.run("check", "--item", "7", "--wait", "W1")
+            code3, out3, _ = c.run(*handoff_resent(c, 7, 1))
+            disp = disposition(c, 7, 1)
+            shows = [a for a in c.fake.log() if a[:2] == ["agent", "show"]]
+            code4, out4, _ = c.arm(7, 2, key=PR_KEY, ticket="VIL-1219", **over)
+            check(f"merge handoff (Q3 change 3): {label} with no Orca address arms a timed "
+                  "recheck (a one-time wake), and its re-sent close is NOT SENT, not settled, "
+                  "with no send and the next recheck armed",
+                  out.startswith("ARMED item 7 W1") and len(rec) == 1
+                  and ("Owner: none (session none)" in rec[0] if "owner" in over
+                       else "Waiting work: session none." in rec[0])
+                  and len(autos) == 1 and autos[0].get("once")
+                  and out2.startswith("OPEN item 7 W1")
+                  and out3.startswith("NOT SENT item 7 W1") and not c.fake.load()["messages"]
+                  and disp and disp[0].startswith("Wake disposition, item 7 W1: not settled.")
+                  and "no Orca address" in disp[0] and "timed recheck" in disp[0]
+                  and not any("none" in a[2] for a in shows) and not c.fake.gh_log()
+                  and out4.startswith("ARMED item 7 W2"),
+                  f"{out} | {out2} | {out3} | {out4}")
+        finally:
+            c.close()
+    # `none` is only for a PR key, and an owner none goes only with an owner session none
+    for label, over in (("a question key", {"owner": "none", "owner-session": "none"}),
+                        ("a question key's waiting session", {"waiting-session": "none"}),
+                        ("--owner none with a real owner session",
+                         {"owner": "none", "key": PR_KEY}),
+                        ("--owner-session none with a real owner",
+                         {"owner-session": "none", "key": PR_KEY})):
+        c = Case({7: {}})
+        try:
+            code, out, _ = c.arm(7, 1, **over)
+            check(f"merge handoff (Q3 change 3): none refused for {label}, before any Orca call",
+                  code == 2 and out.startswith("REFUSED") and not c.fake.log(), out)
+        finally:
+            c.close()
+
+    # Q3 round 2: under a PR key the re-send goes only to the Merger's recorded Orca session id.
+    # An --owner that is another alias for that session (a ListAgents name, a `from` address, a
+    # bare id) is refused at arm before any Orca call, and the whole flow sends nothing
+    for label, alias in (("a ListAgents name", "skills-03"),
+                         ("a `from` address", "uds:/tmp/claude-502/skills-03.sock"),
+                         ("the bare session id", OWNER_S)):
+        c = Case({7: {}})
+        try:
+            set_pr(c)
+            code, out, _ = c.arm(7, 1, key=PR_KEY, ticket="VIL-1219", owner=alias,
+                                 **{"owner-session": OWNER_S})
+            armed_log = list(c.fake.log())
+            if out.startswith("ARMED"):  # an older script arms it: its wake would then re-send
+                c.run(*handoff_resent(c, 7, 1))
+            sends = calls(c.fake.log(), "orchestration", "send")
+            check(f"merge handoff (Q3 round 2): an --owner that is {label}, not "
+                  "orca_session_id:<owner-session>, is REFUSED at arm before any Orca call, and "
+                  "the flow makes zero orchestration sends",
+                  code == 2 and out.startswith("REFUSED") and "orca_session_id:" in out
+                  and not armed_log and not sends and not c.fake.load()["messages"],
+                  f"{out} | sends {sends}")
+        finally:
+            c.close()
+    # the same check at send time: a record already on the item whose owner address is an alias
+    # (armed by an older script, or written by hand) is NOT SENT, not settled, with zero sends
+    for label, alias in (("a ListAgents name", "skills-03"),
+                         ("a `from` address", "uds:/tmp/claude-502/skills-03.sock"),
+                         ("the bare session id", OWNER_S)):
+        c = handoff_case()
+        try:
+            with c.fake.locked() as st:
+                for e in st["events"]:
+                    text = e["data"].get("text", "") if isinstance(e.get("data"), dict) else ""
+                    if text.startswith("Wait record, item 7 W1. "):
+                        e["data"]["text"] = text.replace(f"Owner: {OWNER_ADDR} (session",
+                                                         f"Owner: {alias} (session", 1)
+            rec = [e["data"]["text"] for e in c.fake.comments(7)
+                   if e["data"]["text"].startswith("Wait record, item 7 W1. ")]
+            code, out, _ = c.run(*handoff_resent(c, 7, 1))
+            sends = calls(c.fake.log(), "orchestration", "send")
+            disp = disposition(c, 7, 1)
+            check(f"merge handoff (Q3 round 2): a PR-key record whose owner address is {label} "
+                  "is NOT SENT and recorded not settled, with zero orchestration sends and no "
+                  "Re-send line", len(rec) == 1 and f"Owner: {alias} (session {OWNER_S})" in rec[0]
+                  and out.startswith("NOT SENT item 7 W1") and not sends
+                  and not c.fake.load()["messages"]
+                  and disp and disp[0].startswith("Wake disposition, item 7 W1: not settled.")
+                  and f"is not orca_session_id:{OWNER_S}" in disp[0]
+                  and not any(e["data"]["text"].startswith("Re-send, item 7 W1")
+                              for e in c.fake.comments(7)), f"{out} | sends {sends}")
+        finally:
+            c.close()
+    # a question key keeps its old rule: an alias owner still arms (questions route as before)
+    c = Case({7: {}})
+    try:
+        code, out, _ = c.arm(7, 1, owner="skills-03")
+        check("merge handoff (Q3 round 2): a question key's alias owner still arms (the exact-id "
+              "rule is for a PR key only)", out.startswith("ARMED item 7 W1"), out)
+    finally:
+        c.close()
+
+    # a queued re-send: Orca's held-delivery warning is recorded, and it is not an acknowledgement
+    c = handoff_case()
+    try:
+        c.fake.save({**c.fake.load(), "send_warnings": HELD})
+        code, out, _ = c.run(*handoff_resent(c, 7, 1))
+        disp = disposition(c, 7, 1)
+        check("merge handoff: a re-send Orca queued behind an open prompt records the "
+              "recipient_delivery_held warning in the first line and the disposition",
+              out.startswith("CLAIMED item 7 W1: re-sent") and "recipient_delivery_held" in out
+              and disp and "recipient_delivery_held" in disp[0]
+              and "Queued behind an open prompt" in disp[0], out)
+        code, out, _ = c.run("check", "--item", "7", "--wait", "W1")
+        check("merge handoff: after a queued re-send the wait is closed (its next check is a new "
+              "wait, never the queued mail)", out.startswith("CLOSED item 7 W1: closing record"),
+              out)
+    finally:
+        c.close()
+
+    # the Merger's or the Manager's session not open: nothing sent, recorded not settled (held)
+    for label, sessions in (("the Merger's session", {OWNER_S: False, WAIT_S: True}),
+                            ("the Manager's session", {OWNER_S: True, WAIT_S: False})):
+        c = handoff_case()
+        try:
+            c.fake.save({**c.fake.load(), "sessions": sessions})
+            code, out, _ = c.run(*handoff_resent(c, 7, 1))
+            disp = disposition(c, 7, 1)
+            check(f"merge handoff: {label} not open stops the re-send; NOT SENT, not settled",
+                  out.startswith("NOT SENT item 7 W1") and not c.fake.load()["messages"] and disp
+                  and disp[0].startswith("Wake disposition, item 7 W1: not settled."), out)
+        finally:
+            c.close()
+
+    # recovery once along a carry: a wait carried from a full item doesn't re-send the key again
+    c = Case({7: {"links": 47}, 8: {}})
+    try:
+        set_pr(c)
+        c.arm(7, 1, key=PR_KEY, ticket="VIL-1219")
+        c.run(*handoff_resent(c, 7, 1))
+        code, out, _ = c.arm(7, 2, key=PR_KEY, ticket="VIL-1219")
+        code2, out2, _ = c.arm(8, 1, key=PR_KEY, ticket="VIL-1219", **{"carried-from": "7/W2"})
+        code3, out3, _ = c.run(*handoff_resent(c, 8, 1))
+        check("merge handoff: a wait carried from an item that already re-sent the key is NOT SENT",
+              out.startswith("BLOCKED") and out2.startswith("ARMED item 8 W1")
+              and out3.startswith("NOT SENT item 8 W1") and "item 7 W1" in out3
+              and len(c.fake.load()["messages"]) == 1, f"{out} | {out2} | {out3}")
+    finally:
+        c.close()
+
+    # two wakes for one wait overlap: one send in all
+    c = handoff_case()
+    try:
+        flag = c.root / "go"
+        c.fake.fault(["bot", "item", "link"], "pause", times=2,
+                     ref="head-wait/item-7/W1-closed", flag=str(flag))
+        args = handoff_resent(c, 7, 1)
+        x, y = c.popen(*args), c.popen(*args)
+        both = wait_for_waiters(flag, 2)
+        flag.write_text("")
+        outs = sorted(p.communicate(timeout=90)[0].split("\n")[0] for p in (x, y))
+        check("merge handoff: two overlapping wakes give one CLAIMED, one NOT CLAIMED, one send",
+              both and outs[0].startswith("CLAIMED") and outs[1].startswith("NOT CLAIMED")
+              and len(c.fake.load()["messages"]) == 1, str(outs))
+    finally:
+        c.close()
+
+    # nothing in the script merges or reads a merge gate (the gates are the Director's): its one
+    # gh call is the read-only `pr view` before a merge handoff's re-send
+    tree = ast.parse(SCRIPT.read_text())
+    consts = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)
+              and isinstance(n.value, str)}
+    gh_calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                and getattr(n.func, "id", None) == "run_gh"]
+    gh_args = [[a.value if isinstance(a, ast.Constant) else None for a in n.args[0].elts]
+               for n in gh_calls if n.args and isinstance(n.args[0], ast.List)]
+    check("merge handoff: the script runs no merge, and gh only once, as a read-only `pr view "
+          "--json state,headRefOid` (the merge and its gates are the Director's)",
+          "merge" not in consts and HW.ORCA == "orca" and getattr(HW, "GH", None) == "gh"
+          and len(gh_calls) == 1
+          and gh_args == [["pr", "view", None, None, "--json", "state,headRefOid"]],
+          str(gh_args))
+
+    # the two skills name the handoff's lines the same way
+    skills = REPO_ROOT / "plugins" / "dv" / "skills"
+    director = (skills / "director-mode" / "SKILL.md").read_text()
+    manager = (skills / "manager-mode" / "SKILL.md").read_text()
+    lines = ("Merge handoff, VIL-N", "Merge handoff taken, VIL-N:", "Merge held, VIL-N. Key:",
+             "Merge received", "Merged, VIL-N:", "Director address, VIL-N:", "Acknowledge by:",
+             "merge_ready", "Merge handoff held, VIL-N:")
+    missing = [f"{name}: {line}" for line in lines for name, text in
+               (("director-mode", director), ("manager-mode", manager))
+               if line not in text]
+    check("merge handoff: both skills name the record, acknowledgement, report, receipt, "
+          "address request and held line the same way", not missing, str(missing))
+    # Q3 round 2: a merge handoff goes again only by the Merger's recorded Orca session id; the
+    # fallback to a ListAgents name and `from` address for a record reading `unknown` is gone
+    rule = "A record whose Merger reads `unknown` is never sent again"
+    fallbacks = ("when it has the record's ListAgents name",
+                 "answered from the `from` address you posted the record for",
+                 "or a later one of the same session",
+                 "goes again only to a Director with the record's ListAgents name")
+    # the release-notes fragment is read while it exists; `prepare` deletes it into the release's
+    # notes file (AGENTS.md, "Releases publish themselves"), after which only the skills are read
+    fragment = REPO_ROOT / "docs" / "release-notes" / "unreleased" / "VIL-1219.md"
+    notes = fragment.read_text() if fragment.is_file() else ""
+    flat = {name: " ".join(text.split()) for name, text in  # a line wrap hides no phrase
+            (("director-mode", director), ("manager-mode", manager), ("release notes", notes))}
+    left = [f"{name}: {phrase}" for phrase in fallbacks for name, text in flat.items()
+            if phrase in text]
+    check("merge handoff (Q3 round 2): both skills say a record whose Merger reads unknown is "
+          "never sent again, and no fallback to a ListAgents name or `from` address is left",
+          rule in flat["director-mode"] and rule in flat["manager-mode"] and not left, str(left))
+    repeat_sends_checks(flat)
+    gate2_inventory_check(director)
+
+
+# Gate 2 of dv:director-mode's pre-merge recheck runs scripts/required_checks.py, which proves the
+# repo's declared gates at the reviewed head and holds on any check requirement the base branch
+# configures; it doesn't take its list from `gh pr checks --required`, which lists only checks
+# already on the PR head (gh 2.102.0, pkg/cmd/pr/checks/checks.go). The script's behaviour is
+# proved by test_required_checks.py. This is a text check over the prose that calls it, not a
+# proof; it fails against the gate 2 text of 3cacae8 (from `--required`), of 468e5a6 (an inventory
+# built by hand in the prose) and of the later rechecks embedded below.
+GATE2_WANTS = (
+    "scripts/required_checks.py\" --repo <owner/repo> --pr <N> --head <the reviewed head> "
+    "--base <the verified base> --require validate --require dry-run --strict "
+    ".github/workflows/release-notes-gate.yml=pr-check",
+    "That is the skills repo's complete call",
+    "Another repo passes one `--require <gate>` for each gate its `AGENTS.md` or `CLAUDE.md` "
+    "declares",
+    "`validate` and `dry-run` are its declared gates in its routine-release tests",
+    "`--strict .github/workflows/release-notes-gate.yml=pr-check`",
+    "Gate 2 covers only those declared gates",
+    "It does not evaluate any check the base branch configures",
+    "passes only when that complete read shows no check requirement",
+    "holds the merge with exactly `configured requirements: verify by hand`, even with every "
+    "declared gate green",
+    "Looking by hand is a diagnostic only",
+    "cleared by a later automated `PASS`", "never by a person's look",
+    "which commit GitHub requires configured checks on (the head or its test merge commit)",
+    "holds with its own reason",
+    "`release/1.0` is `release%2F1.0`", "`Branch not protected`, HTTP 404, reads as none",
+    "never from the checks already reported on the PR",
+    "the head's complete list of workflow runs (every page of "
+    "`actions/runs?head_sha=<the head>`, read apart from the check runs)",
+    "so a base changed at the same head holds",
+    "a same-name result from another app never counts",
+    "a manual `workflow_dispatch` run is not evidence",
+    "only the newest run of each workflow file decides, newest by creation",
+    "a rerun keeps its place and is judged on its current attempt",
+    "That newest run is found in the run list, not from the check runs",
+    "never a pass on an older run",
+    "A job counts only as a job of the newest run's current attempt",
+    "so an old green check never passes after the run's attempt 2 was queued (`NOT YET`) or "
+    "failed (`FAIL`)",
+    "a `--strict` job only as `success`, from that workflow file",
+    "The `--strict` job must also come from the trusted `pull_request_target` run for this PR",
+    "event exactly `pull_request_target`, its head the reviewed head",
+    "naming this PR with the verified base",
+    "- exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you "
+    "gave with `--require` or `--strict` as an entry of its list of green checks",
+    "With no `--require` and no `--strict` there is nothing to prove",
+    "- exit 3, `NOT YET`", "- exit 4, `FAIL`",
+    "- exit 5, `HOLD`: `configured requirements: verify by hand`",
+    "The failed-gate rule below applies",
+    "is held under the failed-gate rule below",
+    "PR's head is not the reviewed one or its base not the verified one",
+    "any other exit (a bad argument, a crash, an unusable python): also a hold",
+    "`FAIL` beats `HOLD`, which beats `NOT YET`, which beats `PASS`",
+    "`configured requirements: verify by hand` is a `HOLD`: it beats `NOT YET` and `PASS`, and a "
+    "`FAIL` beats it",
+    "Don't take the inventory from `gh pr checks --required`",
+)
+# the recheck's own text (before gate 1) and gate 1, and gate 5's fragment case
+RECHECK_WANTS = (
+    "The recheck carries two values, the reviewed head and the verified base",
+    "`gh pr view <N> --repo <owner/repo> --json headRefOid,baseRefName` once more",
+    "both must still be the reviewed head and the verified base",
+    "On a mismatch, or a read that fails, merge nothing and rerun the gates from gate 1",
+    "so a retarget before gate 1 isn't caught by this comparison",
+    "--json state,isDraft,headRefOid,baseRefName", "its `baseRefName` is the verified base",
+)
+GATE5_WANTS = (
+    "gate 2's `--strict .github/workflows/release-notes-gate.yml=pr-check` is this gate's proof",
+    "must come from that workflow's trusted `pull_request_target` run for this PR, the reviewed "
+    "head and the verified base",
+    "conclude exactly `success`",
+    "skipped, neutral, absent or only a same-name job of another workflow is gate 2's exit 5",
+)
+GATE2_EXAMPLE = re.compile(r"Example: the declared gates are `validate` and `pr-check`; the "
+                           r"script finds `validate` green and no `pr-check` at the head\..*?"
+                           r"it exits 5 and the gate holds\.")
+
+
+def gate2_inventory_problems(director: str) -> list:
+    """What gate 2 of the recheck lacks: the call to required_checks.py with the declared gates,
+    what it reads and from which source, each exit code and what it means, the worked example
+    (A present and green, B not registered, the gate holds), and `--required` only in the
+    sentence that rules it out as the source."""
+    a, b = director.find("  2. **CI:**"), director.find("  3. **MergeWren:**")
+    if not 0 <= a < b:
+        return ["gate 2 not found"]
+    gate = " ".join(director[a:b].split())
+    problems = [f"missing: {want}" for want in GATE2_WANTS if want not in gate]
+    if not GATE2_EXAMPLE.search(gate):
+        problems.append("missing: the worked example (one required check green, a second not "
+                        "registered, the gate holds)")
+    for sentence in re.split(r"(?<=[.!?])\s+", gate):
+        if "--required" in sentence and "Don't take the inventory from" not in sentence:
+            problems.append("`--required` named as a source: " + sentence[:160])
+    start = director.find("- **The recheck before every merge,**")
+    recheck = " ".join(director[start:a].split()) if 0 <= start < a else ""
+    problems += [f"missing from the recheck's text: {want}" for want in RECHECK_WANTS
+                 if want not in recheck + " " + gate]
+    c, d = director.find("  5. **Release order,**"), director.find("  A gate that fails or can't be read")
+    gate5 = " ".join(director[c:d].split()) if 0 <= c < d else ""
+    problems += [f"missing from gate 5: {want}" for want in GATE5_WANTS if want not in gate5]
+    if "green or skipped" in gate5:
+        problems.append("gate 5 still takes a skipped `pr-check`: it must conclude exactly `success`")
+    return problems
+
+
+# gate 2 as 468e5a6 had it (an inventory built by hand in the prose: both API reads, the declared
+# gates, the hold for an absent check), the exact text of
+# `git show 468e5a6:plugins/dv/skills/director-mode/SKILL.md`, which CI's shallow checkout can't
+# read; the check below must fail on it
+GATE2_AT_468E5A6 = r"""  2. **CI:** `gh pr checks <N> --repo <owner/repo> --json name,bucket` lists the checks at the
+     reviewed head. A `fail` or `cancel` anywhere in it fails the gate; a `pending` one means
+     not yet: read it again later, and the PR stays yours. Every check in the required
+     inventory must also be in that list, by name, as `pass` or `skipping` (the skip this gate
+     accepts). Build the inventory yourself, not from that list, so that it holds a check that
+     has not registered yet. It is the union of:
+     - the base branch's own rules, read through the API with `<base>` the PR's base branch
+       (`gh pr view <N> --repo <owner/repo> --json baseRefName`): the `contexts` and each
+       `checks[].context` of
+       `gh api repos/<owner/repo>/branches/<base>/protection/required_status_checks`, and the
+       `parameters.required_status_checks[].context` of every `required_status_checks` rule in
+       `gh api repos/<owner/repo>/rules/branches/<base>`. Each call must exit 0, except that a
+       branch with no classic protection reads as none: HTTP 404 with the message `Branch not
+       protected` (`gh api` exits non-zero and prints `gh: Branch not protected (HTTP 404)`), as
+       it does on the skills repo's `main`. The rules call reads none as an empty list, `[]`,
+       with exit 0. Any other error or unreadable result (another 404 message, a 403, a 5xx,
+       output that is not the JSON above) means the inventory can't be established;
+     - the gates the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills repo's `validate`,
+       `dry-run` and `pr-check`, in its routine-release tests), which count even when the API
+       shows none.
+
+     A check in the inventory that is absent from the list, or a list that can't be read, or
+     an inventory that can't be established, holds the merge under the failed-gate rule below.
+     Where both sources are empty, only the `fail` and `cancel` rule and the `pending` rule
+     above apply; no checks reported at all is still a list that can't be read.
+
+     Example: the rules or declared gates require `validate` and `pr-check`; the list shows
+     `validate` as `pass` and no `pr-check`. Nothing failed, but `pr-check` is absent, so the
+     gate holds.
+
+     Don't take the inventory from `gh pr checks --required`: it filters only the checks already
+     on the PR head, so it can't list one that hasn't registered, and its "no required checks
+     reported" doesn't show the base branch has none. With `--json`, `gh pr checks` exits 0
+     whenever it prints the list, even with a failed or pending check (without `--json` it
+     exits 1 on a failure and 8 while one is pending), and exits 1 with no JSON when no checks
+     are reported, so read the JSON, not the exit code. For a release PR, gates 2 and 3 apply
+     alongside "Release dv"'s stricter requirements (below); a feature PR keeps gate 3's
+     finding-disposition rules as they are.
+  3. **MergeWren:**"""
+
+
+# the whole recheck as 3045a7a had it (gate 2 without --base or --strict, gate 5 taking a skipped
+# `pr-check`, no base carried to the merge), the exact text of
+# `git show 3045a7a:plugins/dv/skills/director-mode/SKILL.md` from the recheck bullet to the
+# failed-gate rule; the checks below must fail on it
+RECHECK_AT_3045A7A = r"""- **The recheck before every merge,** a handed-over, re-sent or repaired PR alike: just before
+  the merge command, read the PR's records again (the deciding record must still be yours, as
+  above) and each gate fresh, and merge only when all five pass. The reviewed head is the
+  deciding record's, or, with no record, the head the engineer handed back or MergeWren's verdict
+  names. After a stale-PR repair you ran for a PR whose deciding record is yours (no live
+  session), post a new record for the head the engineer handed back, once MergeWren passed it,
+  as `dv:manager-mode`'s step 1 gives it, with yourself as Merger and `Manager: none, no live
+  session`; at its new head it supersedes the old one. Where "Skills routine feature merges and dv
+  reload" (above) applies, its verifier runs too, and these five gates are the "existing merge
+  procedure" that bullet rechecks through.
+  1. **Head:** `gh pr view <N> --repo <owner/repo> --json state,isDraft,headRefOid` shows `OPEN`,
+     not a draft, with `headRefOid` exactly the reviewed head. A PR already `MERGED` at the
+     reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
+     when no `Merge received` reply is under the record and you haven't sent one for that key.
+  2. **CI:** run the read-only script
+     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --require <gate> …`
+     with one `--require` for each gate the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills
+     repo's `validate`, `dry-run` and `pr-check`, in its routine-release tests), which count even
+     when the API shows no rule. It reads everything through `gh api`, never from the checks
+     already reported on the PR: the PR's base branch and head (the head must be the reviewed
+     one); the base branch's classic protection and every page of its rules (the base encoded as
+     one path segment, so `release/1.0` is `release%2F1.0`), read as `Branch not protected`
+     (HTTP 404) meaning none and any other error as a hold; and every page of the check runs and
+     commit statuses at the reviewed head. Each required check must be there from the right
+     source (a rule's app or integration id matches only a check run from that app; a declared
+     gate must come from GitHub Actions) as `success` or skipped by its own condition (GitHub
+     counts `neutral` too). No check at the head, required or not, may have failed, been
+     cancelled, timed out or needed action. A same-name result from another app never counts.
+     The first line of its stdout starts with the outcome and names the check or checks behind
+     it, and its exit code (given `--repo`, `--pr` and `--head`; the script
+     handles `gh api`'s own non-zero exit on an HTTP error, `gh: <message> (HTTP <code>)`) is:
+     - exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you
+       gave with `--require` as an entry of its list of green checks (a gate it doesn't list
+       was left out of the call: run it again).
+     - exit 3, `NOT YET`: nothing failed, but a check is still pending. The PR stays yours, held
+       as "When a handoff that is yours has to wait on you" (below) says; run the script again
+       later.
+     - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out, needed action, went
+       stale or didn't start, or a commit status is in error. The failed-gate rule below
+       applies.
+     - exit 5, `HOLD`: a required check is missing (one that has not registered yet included),
+       is only from another app, or has an identity the script can't verify; or the inventory
+       can't be established (a rules page, the protection answer, the check runs, the statuses
+       or the PR unreadable; a result in a state the script doesn't know; no check result at all
+       at the head; the PR's head is not the reviewed one). The merge is held under the
+       failed-gate rule below. A check that has not registered yet is a hold too, an accepted
+       cost: the PR is handed back, and the gate passes on a later run once it has registered.
+     - any other exit (a bad argument, a crash, an unusable python): also a hold, never a pass.
+
+     Example: the rules or declared gates require `validate` and `pr-check`; the script finds
+     `validate` green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so
+     it exits 5 and the gate holds.
+
+     Don't take the inventory from `gh pr checks --required`: it filters only the checks already
+     on the PR head, so it can't list one that hasn't registered, and its "no required checks
+     reported" doesn't show the base branch has none. For a release PR, gates 2 and 3 apply
+     alongside "Release dv"'s stricter requirements (below); a feature PR keeps gate 3's
+     finding-disposition rules as they are.
+  3. **MergeWren:** `mergewren_review <N> <owner/repo>` exits 0 with a verdict for the reviewed
+     head that "Merging on a MergeWren review" lets you merge on: `mergeable`, or one whose every
+     finding is fixed or declined as that section and "Answer a worktree session's question"
+     allow. Exit 2 (PENDING) while MergeWren has explicitly queued its review of the reviewed
+     head is not yet, like a pending check: the PR stays yours, held as "When a handoff that is
+     yours has to wait on you" (below) says, with its next check recorded. It is explicitly
+     queued when MergeWren's latest comment on that head (the one `mergewren_review` reads: it
+     starts `<!-- review-stack:head=<the reviewed head> ` and comes from David's account) has a
+     first `MergeWren: ` line of the helper's own placeholder form, `MergeWren: no verdict —
+     …; full confirmation of … queued`. Any other exit (no verdict yet with no such comment, a
+     GitHub error, 3, 4 or 5) or verdict (`not mergeable`, `partial`, `failed`, findings still
+     open) fails it.
+  4. **Threads:** the global instructions' unresolved-threads query prints nothing.
+  5. **Release order,** by how the repo releases:
+     - In a repo whose PRs each raise the version: the version at the reviewed head is still
+       free, above the default branch's version now and above the plugin's highest release (read
+       from every page of `gh api --paginate repos/<owner>/<repo>/releases`, drafts included,
+       not `gh release list`, which stops at a limit), and the PR has that version's release
+       notes.
+     - In a repo whose dv PRs carry a release-notes fragment (the skills repo, AGENTS.md,
+       "Releases publish themselves"): a PR that changes `plugins/dv/` changes no version and
+       carries its fragment (a change only to `tooling/`, `.github/` or `docs/` needs none).
+       That is what the `pr-check` check (workflow `release-notes-gate`) verifies, and gate 2
+       requires it as a declared gate, so it must be there, green or skipped, for gate 2 to
+       exit 0, and one that is missing holds gate 2. A dv version changes only in a release PR,
+       which this case doesn't cover: its own tests are under "Release dv", below.
+
+  A gate that fails or can't be read"""
+
+
+# the whole recheck as ad074ea had it (gate 2 matching configured requirements by app and
+# integration id, newest suite per job name from the check runs, any eligible event for the strict
+# job), the exact text of `git show ad074ea:plugins/dv/skills/director-mode/SKILL.md` from the
+# recheck bullet to the failed-gate rule; the checks below must fail on it
+RECHECK_AT_AD074EA = r"""- **The recheck before every merge,** a handed-over, re-sent or repaired PR alike: just before
+  the merge command, read the PR's records again (the deciding record must still be yours, as
+  above) and each gate fresh, and merge only when all five pass. The reviewed head is the
+  deciding record's, or, with no record, the head the engineer handed back or MergeWren's verdict
+  names. After a stale-PR repair you ran for a PR whose deciding record is yours (no live
+  session), post a new record for the head the engineer handed back, once MergeWren passed it,
+  as `dv:manager-mode`'s step 1 gives it, with yourself as Merger and `Manager: none, no live
+  session`; at its new head it supersedes the old one. Where "Skills routine feature merges and dv
+  reload" (above) applies, its verifier runs too, and these five gates are the "existing merge
+  procedure" that bullet rechecks through. The recheck carries two values, the reviewed head
+  and the verified base (gate 1 reads the base). Just before the merge command, read
+  `gh pr view <N> --repo <owner/repo> --json headRefOid,baseRefName` once more: both must
+  still be the reviewed head and the verified base. On a mismatch, or a read that fails, merge
+  nothing and rerun the gates from gate 1. A head that moved fails gate 1, and a base that
+  changed, even at the same head, is a failed gate too (the review was of the old base); a read
+  that fails counts as a mismatch. The base is verified from gate 1 on: the handoff record names
+  no base, so a retarget before gate 1 isn't caught by this comparison.
+  1. **Head:** `gh pr view <N> --repo <owner/repo> --json state,isDraft,headRefOid,baseRefName`
+     shows `OPEN`, not a draft, with `headRefOid` exactly the reviewed head; its `baseRefName`
+     is the verified base, which you write down beside the reviewed head and carry through the
+     recheck (gate 2's `--base`). A PR already `MERGED` at the
+     reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
+     when no `Merge received` reply is under the record and you haven't sent one for that key.
+  2. **CI:** run the read-only script
+     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --base <the verified base> --require <gate> … --strict <workflow path>=<job> …`
+     with one `--require` for each gate the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills
+     repo's `validate` and `dry-run`, in its routine-release tests), which count even when the
+     API shows no rule. A gate that gate 5 needs to conclude exactly `success` from one workflow
+     file goes in `--strict` instead of `--require`: in the skills repo,
+     `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is its declared
+     `pr-check` gate (that workflow runs on every PR into `main`, so the call applies to each such
+     PR, and a PR into another base has no such job and holds). It reads everything through
+     `gh api`, never from the checks already reported on the PR: the PR's base branch and head (the head must be the reviewed one and the
+     base the verified one, so a base changed at the same head holds); the base branch's classic
+     protection and every page of its rules (the base encoded as one path segment, so
+     `release/1.0` is `release%2F1.0`), read as `Branch not protected` (HTTP 404) meaning none
+     and any other error as a hold; and every page of the check runs and commit statuses at the
+     reviewed head, with, for each GitHub Actions check run, the workflow run behind it. Each
+     required check must be there from the right source (a rule's app or integration id matches
+     only a check run from that app; a declared gate must come from GitHub Actions) as `success`
+     or skipped by its own condition (GitHub counts `neutral` too); a `--strict` job only as
+     `success`, from that workflow file. An Actions check counts only as current, PR-eligible
+     evidence: its workflow run's event must be one GitHub evaluates for a PR (`push`,
+     `pull_request`, `pull_request_review`, `pull_request_target`, `deployment`,
+     `deployment_status`; a manual `workflow_dispatch` run is not evidence), and only the newest
+     check suite of a workflow decides (a newer run still pending is `NOT YET`, whatever an older
+     one concluded, and a job missing from the newest suite is missing). No check at the head,
+     required or not, may have failed, been cancelled, timed out or needed action. A same-name result from another app, or from another workflow
+     for a `--strict` job, never counts. A rule with no readable type, or a required-workflows
+     rule (`workflows`, which the script can't list), is a hold. The first line of its stdout
+     starts with the outcome and names the check or checks behind it, and its exit code (given
+     `--repo`, `--pr`, `--head` and `--base`; the script handles `gh api`'s own non-zero exit on
+     an HTTP error, `gh: <message> (HTTP <code>)`) is:
+     - exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you
+       gave with `--require` or `--strict` as an entry of its list of green checks (a `--strict`
+       one as `<job> (strict)`; a gate it doesn't list was left out of the call: run it again).
+       With no `--require` and no `--strict` it still passes on the API's inventory alone, as
+       `0 required check(s)`, so give the repo's declared gates.
+     - exit 3, `NOT YET`: nothing failed and nothing is missing, but a check, or a newer run of
+       a required one, is still pending. The PR stays yours, held as "When a handoff that is
+       yours has to wait on you" (below) says; run the script again later.
+     - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out, needed action, went
+       stale or didn't start, or a commit status is in error. The failed-gate rule below
+       applies.
+     - exit 5, `HOLD`: a required check is missing (one that has not registered yet included),
+       is only from another app, from workflow runs GitHub doesn't evaluate for a PR or, for a
+       `--strict` job, from another workflow, concluded `skipped` or `neutral` where `success`
+       is needed, or has an identity the script can't verify; or the inventory can't be
+       established (a rules page, the protection answer, the check runs, a workflow run, the
+       statuses or the PR unreadable; a rule without a readable type or an unsupported rule; a
+       result in a state the script doesn't know; no check result at all at the head); or the
+       PR's head is not the reviewed one or its base not the verified one. The merge is held
+       under the failed-gate rule below. A check that has not registered yet is a hold too, an
+       accepted cost: the PR is handed back, and the gate passes on a later run once it has
+       registered.
+     - any other exit (a bad argument, a crash, an unusable python): also a hold, never a pass.
+
+     When several apply, `FAIL` beats `HOLD`, which beats `NOT YET`, which beats `PASS`, among
+     what the script could read (an unreadable PR or check list, or a head or base other than
+     the one given, holds before anything else is looked at).
+
+     Example: the rules or declared gates require `validate` and `pr-check`; the script finds
+     `validate` green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so
+     it exits 5 and the gate holds.
+
+     Don't take the inventory from `gh pr checks --required`: it filters only the checks already
+     on the PR head, so it can't list one that hasn't registered, and its "no required checks
+     reported" doesn't show the base branch has none. For a release PR, gates 2 and 3 apply
+     alongside "Release dv"'s stricter requirements (below); a feature PR keeps gate 3's
+     finding-disposition rules as they are.
+  3. **MergeWren:** `mergewren_review <N> <owner/repo>` exits 0 with a verdict for the reviewed
+     head that "Merging on a MergeWren review" lets you merge on: `mergeable`, or one whose every
+     finding is fixed or declined as that section and "Answer a worktree session's question"
+     allow. Exit 2 (PENDING) while MergeWren has explicitly queued its review of the reviewed
+     head is not yet, like a pending check: the PR stays yours, held as "When a handoff that is
+     yours has to wait on you" (below) says, with its next check recorded. It is explicitly
+     queued when MergeWren's latest comment on that head (the one `mergewren_review` reads: it
+     starts `<!-- review-stack:head=<the reviewed head> ` and comes from David's account) has a
+     first `MergeWren: ` line of the helper's own placeholder form, `MergeWren: no verdict —
+     …; full confirmation of … queued`. Any other exit (no verdict yet with no such comment, a
+     GitHub error, 3, 4 or 5) or verdict (`not mergeable`, `partial`, `failed`, findings still
+     open) fails it.
+  4. **Threads:** the global instructions' unresolved-threads query prints nothing.
+  5. **Release order,** by how the repo releases:
+     - In a repo whose PRs each raise the version: the version at the reviewed head is still
+       free, above the default branch's version now and above the plugin's highest release (read
+       from every page of `gh api --paginate repos/<owner>/<repo>/releases`, drafts included,
+       not `gh release list`, which stops at a limit), and the PR has that version's release
+       notes.
+     - In a repo whose dv PRs carry a release-notes fragment (the skills repo, AGENTS.md,
+       "Releases publish themselves"): a PR that changes `plugins/dv/` changes no version and
+       carries its fragment (a change only to `tooling/`, `.github/` or `docs/` needs none).
+       That is what the `pr-check` job of `.github/workflows/release-notes-gate.yml` (the
+       `release-notes-gate` workflow) verifies, and gate 2's `--strict
+       .github/workflows/release-notes-gate.yml=pr-check` is this gate's proof: that job, from
+       that workflow, must be current and conclude exactly `success`. One that is skipped,
+       neutral, absent or only a same-name job of another workflow is gate 2's exit 5, which
+       holds this gate too. A dv version changes only in a release PR, which this case doesn't
+       cover: its own tests are under "Release dv", below.
+
+  A gate that fails or can't be read"""
+
+
+# the whole recheck as 99e14a8 had it (every check run of the newest suite counted, no
+# current-attempt proof), the exact text of `git show 99e14a8:plugins/dv/skills/director-mode/
+# SKILL.md` from the recheck bullet to the failed-gate rule; the check below must fail on it
+RECHECK_AT_99E14A8 = r"""- **The recheck before every merge,** a handed-over, re-sent or repaired PR alike: just before
+  the merge command, read the PR's records again (the deciding record must still be yours, as
+  above) and each gate fresh, and merge only when all five pass. The reviewed head is the
+  deciding record's, or, with no record, the head the engineer handed back or MergeWren's verdict
+  names. After a stale-PR repair you ran for a PR whose deciding record is yours (no live
+  session), post a new record for the head the engineer handed back, once MergeWren passed it,
+  as `dv:manager-mode`'s step 1 gives it, with yourself as Merger and `Manager: none, no live
+  session`; at its new head it supersedes the old one. Where "Skills routine feature merges and dv
+  reload" (above) applies, its verifier runs too, and these five gates are the "existing merge
+  procedure" that bullet rechecks through. The recheck carries two values, the reviewed head
+  and the verified base (gate 1 reads the base). Just before the merge command, read
+  `gh pr view <N> --repo <owner/repo> --json headRefOid,baseRefName` once more: both must
+  still be the reviewed head and the verified base. On a mismatch, or a read that fails, merge
+  nothing and rerun the gates from gate 1. A head that moved fails gate 1, and a base that
+  changed, even at the same head, is a failed gate too (the review was of the old base); a read
+  that fails counts as a mismatch. The base is verified from gate 1 on: the handoff record names
+  no base, so a retarget before gate 1 isn't caught by this comparison.
+  1. **Head:** `gh pr view <N> --repo <owner/repo> --json state,isDraft,headRefOid,baseRefName`
+     shows `OPEN`, not a draft, with `headRefOid` exactly the reviewed head; its `baseRefName`
+     is the verified base, which you write down beside the reviewed head and carry through the
+     recheck (gate 2's `--base`). A PR already `MERGED` at the
+     reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
+     when no `Merge received` reply is under the record and you haven't sent one for that key.
+  2. **CI:** run the read-only script
+     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --base <the verified base> --require <gate> … --strict <workflow path>=<job> …`
+     with one `--require` for each gate the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills
+     repo's `validate` and `dry-run`, in its routine-release tests). A gate that gate 5 needs to
+     conclude exactly `success` from one workflow file goes in `--strict` instead of `--require`:
+     in the skills repo, `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is
+     its declared `pr-check` gate (that workflow runs on every PR into `main`, so the call applies
+     to each such PR, and a PR into another base has no such job and holds). Gate 2 covers only
+     those declared gates. It does not evaluate any check the base branch configures: it reads
+     the base branch's classic protection and every page of its rules (the base encoded as one
+     path segment, so `release/1.0` is `release%2F1.0`; `Branch not protected`, HTTP 404, reads
+     as none), and passes only when that complete read shows no check requirement. A required
+     check or workflow that is configured (classic `contexts` or `checks`, a
+     `required_status_checks`, `workflows`, `code_scanning`, `merge_queue` or
+     `required_deployments` rule, a rule type it can't classify, or a protection answer it can't
+     read as a shape it knows) holds the merge with exactly `configured requirements: verify by
+     hand`, even with every declared gate green. Looking by hand is a diagnostic only: the hold
+     is cleared by a later automated `PASS` once the configuration is gone or the script
+     evaluates it, never by a person's look. That hold is also how gate 2 meets the question of
+     which commit GitHub requires configured checks on (the head or its test merge commit): with
+     a requirement configured it never passes, and with none there is nothing to evaluate. A
+     protection answer other than that 404 that can't be read (a 403, another 404, a 5xx), or a
+     rules page that can't be read, holds with its own reason. It reads everything through
+     `gh api`, never from the checks already reported on the PR: the PR's base branch and head
+     (the head must be the reviewed one and the base the verified one, so a base changed at the
+     same head holds); the head's complete list of workflow runs (every page of
+     `actions/runs?head_sha=<the head>`, read apart from the check runs); and every page of the
+     check runs and commit statuses at the reviewed head. Each declared gate must be there from
+     GitHub Actions (a same-name result from another app never counts) as `success` or skipped by
+     its own condition (GitHub counts `neutral` too); a `--strict` job only as `success`, from
+     that workflow file. A job counts only as current, PR-eligible evidence: its workflow run's
+     event must be one GitHub evaluates for a PR (`push`, `pull_request`, `pull_request_review`,
+     `pull_request_target`, `deployment`, `deployment_status`; a manual `workflow_dispatch` run is
+     not evidence), and only the newest run of each workflow file decides, newest by creation
+     (a rerun keeps its place and is judged on its current attempt). That newest run is found in
+     the run list, not from the check runs: if it has no such job yet it is `NOT YET` while the
+     run is incomplete and a hold once it finished without the job, never a pass on an older run.
+     The `--strict` job must also come from the trusted `pull_request_target` run for this PR:
+     event exactly `pull_request_target`, its head the reviewed head, and its pull requests
+     naming this PR with the verified base; without that linkage it holds. No check at the head,
+     required or not, may have failed, been cancelled, timed out or needed action. The first line
+     of its stdout starts with the outcome and names the check or checks behind it, and its exit
+     code (given `--repo`, `--pr`, `--head` and `--base`; the script handles `gh api`'s own
+     non-zero exit on an HTTP error, `gh: <message> (HTTP <code>)`) is:
+     - exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you
+       gave with `--require` or `--strict` as an entry of its list of green checks (a `--strict`
+       one as `<job> (strict)`; a gate it doesn't list was left out of the call: run it again).
+       With no `--require` and no `--strict` there is nothing to prove and it says
+       `0 required check(s)`, so give the repo's declared gates.
+     - exit 3, `NOT YET`: nothing failed and nothing is missing, but a check, or a newer run of
+       a declared gate, is still pending. The PR stays yours, held as "When a handoff that is
+       yours has to wait on you" (below) says; run the script again later.
+     - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out, needed action, went
+       stale or didn't start, or a commit status is in error. The failed-gate rule below
+       applies.
+     - exit 5, `HOLD`: `configured requirements: verify by hand`; or a declared gate is missing
+       (one that has not registered yet included), is only from another app, from workflow runs
+       GitHub doesn't evaluate for a PR or, for a `--strict` job, from another workflow or
+       without the trusted provenance, concluded `skipped` or `neutral` where `success` is
+       needed, or has an identity the script can't verify; or the evidence can't be established
+       (a rules page, the protection answer, the workflow runs, the check runs, the statuses or
+       the PR unreadable; a result in a state the script doesn't know; no check result at all at
+       the head); or the PR's head is not the reviewed one or its base not the verified one. The
+       merge is held under the failed-gate rule below. A declared gate with no check run at all
+       yet (not registered) is a hold too, an accepted cost: the PR is handed back, and the gate
+       passes on a later run once it has registered; a gate whose job already appeared in an
+       earlier run of its workflow at the head, but whose newest run has no such job yet, is
+       `NOT YET` while that run is incomplete.
+     - any other exit (a bad argument, a crash, an unusable python): also a hold, never a pass.
+
+     When several apply, `FAIL` beats `HOLD`, which beats `NOT YET`, which beats `PASS`, among
+     what the script could read (an unreadable PR or run list, or a head or base other than the
+     one given, holds before anything else is looked at). `configured requirements: verify by
+     hand` is a `HOLD`: it beats `NOT YET` and `PASS`, and a `FAIL` beats it.
+
+     Example: the declared gates are `validate` and `pr-check`; the script finds `validate`
+     green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so it exits 5
+     and the gate holds.
+
+     Don't take the inventory from `gh pr checks --required`: it filters only the checks already
+     on the PR head, so it can't list one that hasn't registered, and its "no required checks
+     reported" doesn't show the base branch has none. For a release PR, gates 2 and 3 apply
+     alongside "Release dv"'s stricter requirements (below); a feature PR keeps gate 3's
+     finding-disposition rules as they are.
+  3. **MergeWren:** `mergewren_review <N> <owner/repo>` exits 0 with a verdict for the reviewed
+     head that "Merging on a MergeWren review" lets you merge on: `mergeable`, or one whose every
+     finding is fixed or declined as that section and "Answer a worktree session's question"
+     allow. Exit 2 (PENDING) while MergeWren has explicitly queued its review of the reviewed
+     head is not yet, like a pending check: the PR stays yours, held as "When a handoff that is
+     yours has to wait on you" (below) says, with its next check recorded. It is explicitly
+     queued when MergeWren's latest comment on that head (the one `mergewren_review` reads: it
+     starts `<!-- review-stack:head=<the reviewed head> ` and comes from David's account) has a
+     first `MergeWren: ` line of the helper's own placeholder form, `MergeWren: no verdict —
+     …; full confirmation of … queued`. Any other exit (no verdict yet with no such comment, a
+     GitHub error, 3, 4 or 5) or verdict (`not mergeable`, `partial`, `failed`, findings still
+     open) fails it.
+  4. **Threads:** the global instructions' unresolved-threads query prints nothing.
+  5. **Release order,** by how the repo releases:
+     - In a repo whose PRs each raise the version: the version at the reviewed head is still
+       free, above the default branch's version now and above the plugin's highest release (read
+       from every page of `gh api --paginate repos/<owner>/<repo>/releases`, drafts included,
+       not `gh release list`, which stops at a limit), and the PR has that version's release
+       notes.
+     - In a repo whose dv PRs carry a release-notes fragment (the skills repo, AGENTS.md,
+       "Releases publish themselves"): a PR that changes `plugins/dv/` changes no version and
+       carries its fragment (a change only to `tooling/`, `.github/` or `docs/` needs none).
+       That is what the `pr-check` job of `.github/workflows/release-notes-gate.yml` (the
+       `release-notes-gate` workflow) verifies, and gate 2's `--strict
+       .github/workflows/release-notes-gate.yml=pr-check` is this gate's proof: that job, from
+       that workflow, must be current and conclude exactly `success`, and must come from that
+       workflow's trusted `pull_request_target` run for this PR, the reviewed head and the
+       verified base. One that is skipped, neutral, absent or only a same-name job of another
+       workflow is gate 2's exit 5, which holds this gate too (so does a run without that
+       provenance). A dv version changes only in a release PR, which this case doesn't
+       cover: its own tests are under "Release dv", below.
+
+  A gate that fails or can't be read"""
+
+
+def gate2_inventory_check(director: str) -> None:
+    problems = gate2_inventory_problems(director)
+    check("merge recheck: gate 2 runs required_checks.py with the declared gates, gives each exit "
+          "code (0 pass, 3 not yet, 4 fail, 5 hold) its outcome under the failed-gate rule, and "
+          "gives the worked example", not problems, "\n     ".join(problems))
+    # the regression: gate 2 as 468e5a6 had it, which hand-built the inventory in prose, must
+    # fail the same check
+    stale = gate2_inventory_problems(GATE2_AT_468E5A6)
+    check("merge recheck: the same check fails on gate 2 as 468e5a6 had it, an inventory built by "
+          "hand in the prose", len(stale) >= 8, str(stale))
+    # and on the text of 3cacae8 (gate 2 from `gh pr checks --required`)
+    old = ("  2. **CI:** `gh pr checks <N> --repo <owner/repo> --json name,bucket` shows every "
+           "check `pass` or\n     `skipping`, and every required check is in that list at the "
+           "reviewed head as `pass` or\n     `skipping`. The required checks are those `gh pr "
+           "checks <N> --repo <owner/repo> --required` lists.\n  3. **MergeWren:**")
+    stale = gate2_inventory_problems(old)
+    check("merge recheck: the same check fails on an abridged gate 2 that takes its inventory "
+          "from `--required`, as 3cacae8's did", len(stale) >= 4, str(stale))
+    # and on the recheck as 99e14a8 had it: no current-attempt proof for a rerun
+    stale = gate2_inventory_problems(RECHECK_AT_99E14A8)
+    check("merge recheck: the same check fails on the recheck as 99e14a8 had it (an old green check "
+          "still passing after its run's attempt 2 was queued or failed)",
+          any("current attempt" in x for x in stale) and len(stale) >= 2, str(stale))
+    # and on the recheck as ad074ea had it: configured requirements evaluated by app id, no
+    # "verify by hand" hold, no run inventory
+    stale = gate2_inventory_problems(RECHECK_AT_AD074EA)
+    check("merge recheck: the same check fails on the recheck as ad074ea had it (configured "
+          "requirements matched by app id instead of held, no complete run inventory, no trusted "
+          "provenance for the strict job)",
+          any("verify by hand" in x for x in stale) and any("trusted" in x for x in stale)
+          and len(stale) >= 10, str(stale))
+    # and on the recheck as 3045a7a had it: no base carried, no strict check, gate 5 taking a
+    # skipped `pr-check`
+    stale = gate2_inventory_problems(RECHECK_AT_3045A7A)
+    check("merge recheck: the same check fails on the recheck as 3045a7a had it (no verified base, "
+          "no strict release-notes check, gate 5 accepting a skipped `pr-check`)",
+          any("gate 5 still takes a skipped" in x for x in stale)
+          and any("verified base" in x for x in stale) and len(stale) >= 10, str(stale))
+
+
+# Q3 round 3: the Manager's repeat of a merge handoff (after a failed send, an announcement, a
+# later verification, a re-hand after a hand-back) goes only by Orca mail to the record's Merger
+# session ID. A SendMessage `from` address is a uds socket that can vanish after the check.
+REPEAT_CMD = ('orca orchestration send --to "orca_session_id:<the record\'s Merger session ID>" '
+              '--type merge_ready --subject "Merge handoff again, VIL-N: <the key>" '
+              '--body-file "<a file outside the repo>" --json')
+REPEAT_RULE = ("Never make a repeat send by SendMessage, to a `from` address or uds socket, or "
+               "to a ListAgents name")
+REPEAT_WORD = re.compile(r"\b(again|repeat|re-?hand|re-?sen[dt]|retr(?:y|ied|ies)|once more)",
+                         re.IGNORECASE)
+NEGATION = re.compile(r"\b(never|nothing|no)\b", re.IGNORECASE)
+NON_DURABLE = re.compile(r"SendMessage|FROM_ADDR|\bfrom[- ]address|\buds\b|ListAgents (name|lists)")
+NEVER_SCOPE = re.compile(r"\bnever\b[^;:.]*?(?=;|:|\.|\bbut\b|$)", re.IGNORECASE)
+SECTION = ("**The merge handoff.**", "## Questions go to the Director first")
+
+
+def prose_sentences(flat: str) -> list:
+    """`flat` (whitespace already collapsed) as sentences, each backtick span replaced by a token:
+    ORCA_SESSION_ADDR for one naming `orca_session_id:`, FROM_ADDR for `from`, CODE otherwise,
+    so a period inside a quoted line splits nothing."""
+    def token(m: re.Match) -> str:
+        body = m.group(1)
+        if "orca_session_id:" in body:
+            return "ORCA_SESSION_ADDR"
+        return "FROM_ADDR" if body == "from" else "CODE"
+    prose = re.sub(r"`([^`]*)`", token, flat)
+    return re.split(r"(?<=[.!?])\s+(?=[-A-Z*(\"0-9])", prose)
+
+
+def repeat_send_problems(flat: str) -> list:
+    """A sentence sends a merge handoff again when it has a repeat word that no never, nothing
+    or no governs (one of the three words before it) and it names a handoff or sits in the
+    "The merge handoff" section. Each such sentence must name the repeat send or
+    `orca_session_id:`, and may name SendMessage, a `from` address, a uds socket or a ListAgents
+    name only inside a never's scope (up to the next ; : . or but) or right after a never, no or
+    not (one of the three words before it)."""
+    a, b = flat.index(SECTION[0]), flat.index(SECTION[1])
+    section = set(prose_sentences(flat[a:b]))
+    problems = []
+    for s in prose_sentences(flat):
+        if "handoff" not in s and s not in section:
+            continue
+        live = [m for m in REPEAT_WORD.finditer(s)
+                if not NEGATION.search(" ".join(s[:m.start()].split()[-3:]))]
+        if not live:
+            continue  # "never sent again", "no repeat send": a rule, not a send
+        if "ORCA_SESSION_ADDR" not in s and "repeat send" not in s:
+            problems.append("no orca_session_id: or repeat send: " + s[:220])
+        scopes = [m.span() for m in NEVER_SCOPE.finditer(s)]
+        loose = [m.group(0) for m in NON_DURABLE.finditer(s)
+                 if not any(x <= m.start() < y for x, y in scopes)
+                 and not re.search(r"(?i)\b(never|no|not)\b", " ".join(s[:m.start()].split()[-3:]))]
+        if loose:
+            problems.append(f"a non-durable address ({', '.join(loose)}): " + s[:220])
+    return problems
+
+
+def repeat_sends_checks(flat: dict) -> None:
+    manager, director = flat["manager-mode"], flat["director-mode"]
+    problems = repeat_send_problems(manager)
+    check("merge handoff (Q3 round 3): every dv:manager-mode sentence that sends a merge handoff "
+          "again names the repeat send or orca_session_id:, never SendMessage, a `from` address, "
+          "a uds socket or a ListAgents name", not problems, "\n     ".join(problems))
+    check("merge handoff (Q3 round 3): dv:manager-mode step 4 gives the repeat send as Orca mail "
+          "to orca_session_id:<the record's Merger>, --type merge_ready, --body-file, and rules "
+          "out SendMessage, `from` addresses, uds sockets and ListAgents names for it",
+          REPEAT_CMD in manager and REPEAT_RULE in manager
+          and "is never retried, and nothing else is tried in its place" in manager,
+          "command or rule missing")
+    subject = re.search(r'--subject "([^"<]*)', REPEAT_CMD).group(1)
+    wants = ("`merge_ready`", f"`{subject}<the key>`", "orca orchestration check --json",
+             "orca orchestration reply --id <its message id>", "its repeat send, which goes only to "
+             "your `orca_session_id:` address")
+    missing = [w for w in wants if w not in director]
+    check("merge handoff (Q3 round 3): dv:director-mode takes the Manager's repeat send (Orca "
+          "mail, the same type and subject) as a handoff, reads it with orca orchestration check "
+          "and acknowledges it with orca orchestration reply", not missing, str(missing))
+    gone = ("and sent, as step 2 is, to the `from` address",
+            'its handoff line again ("The merge handoff", step 2',
+            "the Manager's handoff line after that is its re-hand")
+    left = [f"{name}: {g}" for g in gone for name, text in flat.items() if g in text]
+    check("merge handoff (Q3 round 3): no re-send to the verified Director's `from` address is "
+          "left in either skill", not left, str(left))
+
+
 def main() -> int:
     global SCRIPT, HW
     if len(sys.argv) > 1:
@@ -2677,7 +3748,8 @@ def main() -> int:
     HW = load_module()
     for test in (test_static, test_outcomes, test_arm, test_close, test_successor_gate,
                  test_retire, test_full, test_restart, test_text_and_values, test_more,
-                 test_recheck, test_fix_round1, test_review_round1, test_review_round2):
+                 test_recheck, test_fix_round1, test_review_round1, test_review_round2,
+                 test_merge_handoff):
         test()
     print()
     if failures:

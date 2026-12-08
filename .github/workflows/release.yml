@@ -152,4 +152,5 @@ jobs:
           steps.upload_certificate.outcome == 'failure')
         run: |
           echo "::error::The plugin publisher completed, then the compatibility certificate stage failed. The plugin release may already exist. Keep the reload hold if a trusted certificate is unavailable."
-          echo "If the affected tag is still the stable dv release, fix the cause and rerun the original release workflow for its validated commit $RELEASE_SHA."
+          echo "For a transient external failure, rerun the original release workflow for validated commit $RELEASE_SHA after the service recovers, while the affected tag is still stable."
+          echo "A defect in the validated code or published tree requires a corrected release through the normal release process. Keep the reload hold until a trusted certificate is available."

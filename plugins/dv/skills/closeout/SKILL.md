@@ -4,7 +4,7 @@ description: "Close out a finished worktree session and brief the parent session
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.2"
+  version: "0.95.0"
 ---
 
 # /closeout — close out a finished worktree session
@@ -34,13 +34,28 @@ python3 -I "<base directory>/../../scripts/dv_latest_check.py" "<base directory>
 It calls `gh`, so it needs network access (in a Codex sandbox, run it with network allowed). If
 the script is gone because an update removed the loaded copy, run the newest
 `…/dv/<version>/scripts/dv_latest_check.py` in the same plugin cache, still passing this base
-directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`.
+directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
+own villavicencio/skills PR merged (one this session merged, at the head it checked, or, in a
+Manager session, its own PR), add `--pr <its number>`.
 
-On `current`, go on. On `stale` or `not verified`, hold every dv-dependent action (each step of
-this skill, and any commit, push, merge, hire, closeout, or Linear, GitHub or Orca write that
-dv's rules govern) and say why in that line's words; work that doesn't depend on dv can
-continue, and turning a mode `off` is never held. While a dv mode stays on, run the check again
-before each later dv-dependent action.
+On `current`, go on. On `patch-behind` (only patch releases are newer) or `own-release` (the
+newer release came from your `--pr` PR's merge, with no release between), go on up to your next
+seam: `dv:handoff`, `dv:closeout`, a merge, or the end of the ticket; on `own-release`, the
+Manager whose PR it is goes on until its `dv:closeout` completes. There, hold dv-dependent
+actions until a fresh session loads the new dv (re-invoking a skill does not reload):
+`dv:handoff` and `dv:closeout` run to completion on this copy first, and a merge waits for the
+reload. On `stale` (any other newer release, such as a minor or major one from another merge)
+or `not verified` (the check can't run or read a version), hold every dv-dependent action (each
+step of this skill, and any commit, push, merge, hire, closeout, or Linear, GitHub or Orca write
+that dv's rules govern) and say why in that line's words; work that doesn't depend on dv can
+continue, and turning a mode `off` is never held. On `stale` only, two things are not held, so
+that what only this session knows is saved before the reload: `dv:handoff` through writing
+`HANDOFF.md` and its shared-store copy, with its commit and push of `HANDOFF.md` on the default
+branch held; then, with a verified Director (`dv:manager-mode`, "Highlights"), one line to it:
+that this session is held on stale dv, with the loaded and latest versions, the PR it owns (if
+any), and the uncommitted `HANDOFF.md` and its shared-store path, so the successor or the
+Director can commit it after a reload. While a dv mode stays on, run the check again before each
+later dv-dependent action.
 
 ## Arguments
 
@@ -106,15 +121,51 @@ else
   if git remote | grep -q -x origin; then git fetch --quiet origin 2>/dev/null || FETCH=FAILED; else FETCH=no-origin; fi
   echo "fetch from origin: $FETCH"
   [ "$FETCH" = ok ] || FAILS="$FAILS- fetch from origin ($FETCH): remote state is the last fetched copy$NL"
-  DEFAULT=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@')
-  [ -z "$DEFAULT" ] && git rev-parse -q --verify refs/heads/main >/dev/null && DEFAULT=main
-  [ -z "$DEFAULT" ] && git rev-parse -q --verify refs/heads/master >/dev/null && DEFAULT=master
+  # The default branch and its tip are the ones origin names itself, in one answer to git
+  # ls-remote --symref origin HEAD, read with the awk program Step 4's dv_inherited_handoff reads
+  # that answer with, word for word. The local guess (the local origin/HEAD, which a fetch need
+  # not update, else a local main, else a local master) checks the branch. Each of these is listed as a check that
+  # did not run: no remote named origin, an answer that can't be read or names no single branch
+  # (the comparisons below then use the local guess), and a local guess that differs from
+  # origin's answer (they use origin's). With no local guess, origin's answer stands alone. When
+  # origin names the branch, the comparisons are at the tip it names, never at a local branch of
+  # that name: origin/<branch> when that ref is at the tip, else the tip itself, which is listed;
+  # a tip not in this repository yet is listed too, and then nothing is compared.
+  GUESS=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@'); GFROM="the local origin/HEAD"
+  if [ -z "$GUESS" ]; then
+    GFROM="a local branch, with no origin/HEAD here"
+    if git rev-parse -q --verify refs/heads/main >/dev/null; then GUESS=main
+    elif git rev-parse -q --verify refs/heads/master >/dev/null; then GUESS=master; fi
+  fi
+  if [ -n "$GUESS" ]; then GUSE="compared against the local guess, $GUESS"; else GUSE="and there is no local guess to compare against"; fi
+  ODEF=""; ODT=""
+  if [ "$FETCH" = no-origin ]; then
+    FAILS="$FAILS- origin's default branch is unknown (there is no origin): $GUSE$NL"
+  elif ! ODR=$(git ls-remote --symref origin HEAD); then
+    FAILS="$FAILS- asking origin for its default branch failed (git ls-remote --symref origin HEAD): $GUSE$NL"
+  else
+    ODA=$(printf '%s\n' "$ODR" | awk -F '\t' '$(2) != "HEAD" { next } $(1) ~ /^ref: / { n++; d = substr($(1), 6); next } { t++; s = $(1) } END { if (n == 1 && t == 1 && d ~ /^refs\/heads\/./) print s " " substr(d, 12) }')
+    if [ -n "$ODA" ]; then ODT=${ODA%% *}; ODEF=${ODA#* }
+    else FAILS="$FAILS- origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD): $GUSE$NL"; fi
+  fi
+  if [ -n "$ODEF" ] && [ -n "$GUESS" ] && [ "$ODEF" != "$GUESS" ]; then
+    FAILS="$FAILS- origin names $ODEF as its default branch, but the local guess, from $GFROM, is $GUESS: Step 1 uses origin's $ODEF (git remote set-head origin --auto brings the local origin/HEAD up to date)$NL"
+  fi
+  DEFAULT=${ODEF:-$GUESS}
   BASE=""
-  if [ -n "$DEFAULT" ]; then
+  if [ -n "$ODEF" ]; then
+    if ! git cat-file -e "$ODT^{commit}" 2>/dev/null; then
+      FAILS="$FAILS- origin's tip of $ODEF ($ODT) is not in this repository yet (fetch it, or check origin's fetch refspec): unmerged commits cannot be checked$NL"
+    elif [ "$(git rev-parse -q --verify "refs/remotes/origin/$ODEF")" = "$ODT" ]; then BASE="origin/$ODEF"
+    else
+      BASE=$ODT
+      FAILS="$FAILS- origin/$ODEF here is missing or not at origin's tip of $ODEF ($ODT): compared against that tip$NL"
+    fi
+  elif [ -n "$DEFAULT" ]; then
     if git rev-parse -q --verify "refs/remotes/origin/$DEFAULT" >/dev/null; then BASE="origin/$DEFAULT"; else BASE="$DEFAULT"; fi
   fi
-  echo "default branch: ${DEFAULT:-UNKNOWN}; comparing against: ${BASE:-NOTHING}"
-  [ -n "$BASE" ] || FAILS="$FAILS- no default branch found: unmerged commits cannot be checked$NL"
+  echo "default branch: ${DEFAULT:-UNKNOWN} (origin names: ${ODEF:-unknown}; local guess: ${GUESS:-none}); comparing against: ${BASE:-NOTHING}"
+  [ -n "$BASE" ] || [ -n "$ODEF" ] || FAILS="$FAILS- no default branch found: unmerged commits cannot be checked$NL"
 
   # One status call, every entry listed on its own line (-uall stops git collapsing a directory).
   if STATUS=$(git status --porcelain --ignored --untracked-files=all); then
@@ -149,16 +200,23 @@ else
       # unopenable bare repos). Checking only those candidates avoids a process per directory.
       # Each one is listed as a nested repo, except an initialized submodule's (those have
       # their own checks below); one git already listed is listed once.
-      # Each build-output line ends with a fingerprint: the first 12 hex digits of a hash over the
-      # line's entries, one line each in the order git lists them (sorted by path, byte by byte):
+      # Each build-output line ends with a fingerprint, then a kinds hash (below). The fingerprint
+      # is the first 12 hex digits of a hash over the line's entries, one line each in the order
+      # git lists them (sorted by path, byte by byte):
       # the entry's path with the hash of its regular file's contents or of its symlink's target
       # (as readlink prints it, into a temp file; the link is never followed), or with neither for
       # an entry not examined. One xargs run of git hash-object --no-filters hashes them all. A
       # path with a newline, shown with "?", also adds all its bytes in hex (od -v, so repeated
       # rows are not shortened to "*"), so it never matches the same path written with "?". A file edited, replaced or renamed in place, or a symlink
       # pointed elsewhere, changes it even when every count stays the same; file modes and times
-      # are not part of it. Every fingerprint is worked out before any line is printed: if anything
-      # cannot be hashed, they all read "unknown" and the check is listed as not run.
+      # are not part of it. After the fingerprint comes a kinds hash: the first 12 hex digits of a
+      # hash over the same entries in the same order, each one's kind (same, only here, different,
+      # not examined) with its path (and the same hex for a path with a newline). The fingerprint
+      # reads only the worktree, so a change only to the main checkout's copy that moves an entry
+      # between kinds leaves it as it was; the kinds hash changes, even when another entry's move
+      # the other way leaves every per-kind count as it was. Every fingerprint and kinds hash is
+      # worked out before any line is printed: if anything cannot be hashed, they all read
+      # "unknown" and the check is listed as not run.
       # The case patterns open with "(" (bash 3.2 needs that inside a command substitution).
       BOL=".venv/venv/node_modules/__pycache__/.pytest_cache/.mypy_cache/.ruff_cache"
       NRF=""; SUBP=""
@@ -225,19 +283,19 @@ else
         : > "$FPD/hashes"
         if [ -s "$FPD/paths" ]; then xargs -0 git hash-object --no-filters -- < "$FPD/paths" > "$FPD/hashes" || FPOK=""; fi
         # awk exits 2 when the loop did not run, and 3 when it printed the listing but a
-        # fingerprint is unknown. LC_ALL=C keeps it reading bytes, so the fingerprint does not
-        # depend on the locale.
+        # fingerprint or kinds hash is unknown. LC_ALL=C keeps it reading bytes, so neither
+        # depends on the locale.
         IGNOUT=$(BOL="$BOL" FPD="$FPD" FPOK="$FPOK" LC_ALL=C awk '
         BEGIN { nb=split(ENVIRON["BOL"], bn, "/")
                 for (i=1; i<=nb; i++) { isb[bn[i]]=1; gi[bn[i]]=i }
                 fpd=ENVIRON["FPD"]; hs=fpd "/hashes"; if (ENVIRON["FPOK"] == "") fpbad=1 }
         # The kind and the fingerprint part come before the first two tabs; the path is all of the
-        # rest, tabs included.
+        # rest, tabs included. nx is the hex of a path with a newline, or empty.
         { j=index($(0), "\t"); k=substr($(0), 1, j - 1); rest=substr($(0), j + 1)
           j=index(rest, "\t"); t=substr(rest, 1, j - 1); path=substr(rest, j + 1)
           if (k == "end") { ended=1; next }
           nrec++
-          tc=substr(t, 1, 1)
+          tc=substr(t, 1, 1); nx=substr(t, 2)
           if (tc == "F" || tc == "L") { h=""; if ((getline h < hs) <= 0 || length(h) < 40 || h ~ /[^0-9a-f]/) fpbad=1
             t=(tc == "F" ? "f " : "l ") h substr(t, 2) }
           if (k == "listed") { print "  " path; next }
@@ -250,7 +308,9 @@ else
             # disagree, or its link could not be read; a hex name part must be there in full.
             if (k == "not-examined") { if (t !~ /^-( [0-9a-f]+)?$/) fpbad=1 }
             else if (t !~ /^[fl] [0-9a-f]+( [0-9a-f]+)?$/) fpbad=1
-            print t "\t" path > (fpd "/" gi[g]); next }
+            print t "\t" path > (fpd "/" gi[g])
+            # The record the kinds hash takes from this entry, kept in order until END.
+            kr[g, ++kn[g]]=k nx "\t" path; next }
           top=path; if (index(top, "/")) top=substr(top, 1, index(top, "/")); n[top]++; c[top, k]++
           if (k == "nested-repo") ex[++shown]=k ": " path
           else if (k != "same" && k != "only-here" && capped < 10) { capped++; ex[++shown]=k ": " path } }
@@ -261,11 +321,17 @@ else
                 close(fpd "/" i); fp=""; cmd="git hash-object --stdin < \"$FPD/" i "\""
                 if ((cmd | getline fp) <= 0 || length(fp) < 40 || fp ~ /[^0-9a-f]/) fpbad=1
                 else fps[g]=substr(fp, 1, 12)
+                close(cmd); if (fpbad) continue
+                kf=fpd "/k" i; for (e=1; e<=kn[g]; e++) print kr[g, e] > kf
+                close(kf); kh=""; cmd="git hash-object --stdin < \"$FPD/k" i "\""
+                if ((cmd | getline kh) <= 0 || length(kh) < 40 || kh ~ /[^0-9a-f]/) fpbad=1
+                else khs[g]=substr(kh, 1, 12)
                 close(cmd) }
               for (i=1; i<=nb; i++) { g=bn[i]; if (!(g in bn_n)) continue
-                printf "  %s/ (any depth): %d entr%s in %d director%s: %d same as the main checkout, %d only here, %d different, %d not examined; fingerprint %s\n",
+                printf "  %s/ (any depth): %d entr%s in %d director%s: %d same as the main checkout, %d only here, %d different, %d not examined; fingerprint %s; kinds hash %s\n",
                   g, bn_n[g], (bn_n[g] == 1 ? "y" : "ies"), bn_d[g], (bn_d[g] == 1 ? "y" : "ies"),
-                  bn_c[g,"same"], bn_c[g,"only-here"], bn_c[g,"different"], bn_c[g,"not-examined"], (fpbad ? "unknown" : fps[g]) }
+                  bn_c[g,"same"], bn_c[g,"only-here"], bn_c[g,"different"], bn_c[g,"not-examined"],
+                  (fpbad ? "unknown" : fps[g]), (fpbad ? "unknown" : khs[g]) }
               for (t in n) printf "  %s  %d entries: %d same as the main checkout, %d only here, %d different, %d not examined, %d nested git repos\n",
                 t, n[t], c[t,"same"], c[t,"only-here"], c[t,"different"], c[t,"not-examined"], c[t,"nested-repo"]
               for (i=1; i<=shown; i++) print "    " ex[i]
@@ -273,7 +339,7 @@ else
       fi
       if [ "$ARC" = 0 ] || [ "$ARC" = 3 ]; then
         printf '%s\n' "$IGNOUT"
-        [ "$ARC" = 3 ] && FAILS="$FAILS- fingerprinting the build output failed: a fingerprint is unknown, so a file edited in place may go unnoticed$NL"
+        [ "$ARC" = 3 ] && FAILS="$FAILS- fingerprinting the build output failed: a fingerprint or kinds hash is unknown, so a file edited in place, or an entry whose kind changed, may go unnoticed$NL"
       else
         FAILS="$FAILS- grouping the ignored entries failed: ignored files unknown$NL"
         echo "(not listed — see the checks that did not run)"
@@ -523,11 +589,29 @@ clone in `.venv/src/<pkg>/`; an initialized submodule is not one) is never build
 under a build-output name: it can hold unpushed commits, Step 1 lists it on its
 top-level line and by path, and any one of them rules this verdict out. And commits listed as
 reachable only from this worktree's HEAD reflog or ORIG_HEAD (usually commits amended or reset away; removal ends their recovery path).
-The verdict names every build-output line Step 1 printed in a short form: its name, entry count,
-directory count and fingerprint word for word as printed, without the per-kind counts (for example
-`__pycache__/ (any depth): 666 entries in 87 directories; fingerprint 3f9a0c1e2b7d`), and the
-reflog-only commits with their count, list id and the commits as listed (all of them, or the
-first 50 when there are more). It is not "safe" until my answer for them is given: my yes, or a
+The verdict names every build-output line Step 1 printed, in Step 1's order, whole and word for word as printed:
+its name, entry count, directory count, every per-kind count (same as the main checkout, only
+here, different, not examined), its fingerprint and its kinds hash, for example
+`__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d; kinds hash 8c41d07e5a93`.
+The per-kind counts and the kinds hash are in it because a change only to the main checkout's
+copy that moves an entry between same, only here and different leaves the fingerprint as it was:
+a later recheck that compares this line word for word (Step 5's, and `dv:director-mode`'s against
+the note's Worktree line) sees that move only through them. The kinds hash covers each entry's
+path and kind, so it changes even when two such moves offset each other (one entry moving from
+same to only here while another moves from only here to same) and leave every per-kind count as
+it was. A change to the main checkout's copy that leaves the entry's kind as it was (a copy
+already different, edited again) shows in none of them; the worktree's copy it would lose is the
+one this line already counts.
+The verdict also names the reflog-only commits, after the build-output lines: `reflog-only commits: `
+and Step 1's line for them, `<n> commit(s); list id <12 hex>`, then `: <the commits as listed>`,
+or, when Step 1's line goes on with `; the first 50:` (more than 50 commits),
+`; the first 50: <the first 50 as listed>`. The commits as listed are Step 1's lines under that
+line, in its order, each without its leading spaces, joined by `; `. Nothing else wraps or
+rewords them: no parentheses, no `1 commit,` for `1 commit(s);`. Between
+`safe once you accept losing: ` and `, by these checks` the verdict holds only its losses, each
+two joined by `; ` (Step 3, "The losses on the Worktree line", gives the forms), so that the
+rechecks (Step 5's, and `dv:director-mode`'s against the note's Worktree line) and
+`dv:director-mode`'s pairing script read it word for word. It is not "safe" until my answer for them is given: my yes, or a
 standing yes that covers every one ("A standing yes for the losses", below). Nothing in Steps 4
 and 5 that needs "safe" runs before that answer, and when no standing yes covers them, the
 question that asks for it names the build-output lines and the reflog-only commits.
@@ -552,7 +636,12 @@ commits as one) only when all three of these hold, judged in this run and never 
   "Removal cleared"), and the note names it.
 
 It gives my answer only when every listed loss is covered, by one standing yes or several. If any
-loss is not covered, none is: all of them wait on my yes, as with no standing yes. Each run
+loss is not covered, none is: all of them wait on my yes, as with no standing yes. They wait the
+same way when the note that quotes it still fails Step 3's pairing check after its one fix (Step
+3, "The pairing check"): that run's note can't show the pairing `dv:director-mode`'s check 1
+needs, so for the rest of that run no standing yes covers the losses, wherever a step asks
+whether one does (Step 3's cases, Step 5's removal and its question, "With a Head"). The yes is
+not withdrawn: its words stay in their source, and a later run judges it afresh. Each run
 judges this afresh against its own Step 2 verdict; a standing yes is not a yes to one verdict.
 The verdict does not change: it stays `safe once you accept losing: …`, and the note quotes each
 covering yes on a line of its own (Step 3, "The note follows Step 4", case 1).
@@ -597,6 +686,216 @@ the shared store into `handoffs/_done/`, the way `/pickup` does for a branch who
 which `/pickup` never archives: the handoff is found by the worktree path it records, and archived
 under the name `/pickup` looks for. Nothing is deleted and no earlier archive is overwritten.
 
+Step 4 has two blocks. Run the read-only block first. It reads git, the store, `_done` and the
+worktree's `HANDOFF.md` (and asks origin for its default branch when that file names another
+branch), and no command in it writes a file, so a session with nothing to archive finishes Step 4
+without asking to move or copy one (Claude Code 2.1.332 has refused the archive block in headless
+and unattended sessions even when there was nothing to move; VIL-1264, 2026-11-28). It finds this
+session's handoff by the archive block's own rules, proves an inherited `HANDOFF.md` with the same
+function ("An inherited `HANDOFF.md`", below) and fails closed the same way. Its last line
+decides what comes next:
+
+- One of the two success lines, `(no handoff for this session — nothing to archive)` or
+  `archive complete: this session's handoff is in <store>/_done` (`_done` already holds a handoff
+  archived under the name `/pickup` looks for, and nothing is left to archive): Step 4 is done.
+  Don't run the archive block.
+- `handoff found, not archived yet: <each file> — run Step 4's archive block next`: run the
+  archive block, in the same turn. It makes every check again itself, and its last line is Step
+  4's result. If the archive block is refused or prints nothing, Step 4 ends on the `handoff
+  found` line, and the archive is not confirmed. Don't move or copy the handoff any other way.
+- Anything else (`ARCHIVE INCOMPLETE`, `uncommitted changes`, `this is the main checkout`, or no
+  output at all): Step 4 stops with that line and archives nothing. Don't run the archive block.
+
+The read-only block:
+
+```bash
+# Step 4, read-only block. It only reads: git (origin's default branch too, for an inherited
+# HANDOFF.md), the handoff store, its _done and the worktree's HANDOFF.md. Its checks are the
+# archive block's own (all but the timestamp, which only names an archive), the inherited
+# HANDOFF.md proof included, made and failing the same way: a failed read, a here-doc whose
+# sentinel line is missing, a symlink or an entry of the wrong kind prints ARCHIVE INCOMPLETE,
+# never a success line. A handoff the archive block would act on prints "handoff found, not
+# archived yet", never a success line. git status runs without its optional index lock, so no
+# command here writes a file.
+if ! git rev-parse --git-dir >/dev/null 2>/dev/null; then
+  echo "!! ARCHIVE INCOMPLETE: not a git repository — nothing archived"
+else
+  PFAIL=""; TOP=""; MAIN=""; STORE=""; B=""; SLUG=""
+  TOP=$(git rev-parse --show-toplevel) && [ -d "$TOP" ] || PFAIL="$PFAIL; the worktree's top could not be read"
+  if WTL=$(git worktree list --porcelain) && MAIN=$(printf '%s\n' "$WTL" | sed -n '/^worktree /{s/^worktree //p;q;}') && [ -n "$MAIN" ]; then :
+  else MAIN=""; PFAIL="$PFAIL; the main checkout could not be read"; fi
+  # cd's own output (a shell hook that prints on cd) stays out of GA.
+  if GCD=$(git rev-parse --git-common-dir) && GA=$(cd "$GCD" >/dev/null 2>/dev/null && pwd -P) && [ -d "$GA" ]; then STORE="$GA/handoffs"
+  else PFAIL="$PFAIL; the handoff store could not be resolved"; fi
+  B=$(git branch --show-current) || PFAIL="$PFAIL; git branch --show-current failed"
+  if [ -n "$B" ]; then SLUG=$(printf '%s' "$B" | sed -e 's/%/%25/g' -e 's#/#%2F#g') || PFAIL="$PFAIL; encoding the branch name failed"
+  elif HS=$(git rev-parse HEAD) && [ -n "$HS" ]; then SLUG="detached-$HS"
+  else PFAIL="$PFAIL; HEAD could not be read"; fi
+  [ -n "$SLUG" ] || PFAIL="$PFAIL; the handoff name could not be worked out"
+  if [ -n "$STORE" ]; then
+    if [ -L "$STORE" ]; then PFAIL="$PFAIL; $STORE is a symlink"
+    elif [ -e "$STORE" ] && [ ! -d "$STORE" ]; then PFAIL="$PFAIL; $STORE is not a directory"
+    elif [ -L "$STORE/_done" ]; then PFAIL="$PFAIL; $STORE/_done is a symlink"
+    elif [ -e "$STORE/_done" ] && [ ! -d "$STORE/_done" ]; then PFAIL="$PFAIL; $STORE/_done is not a directory"; fi
+  fi
+  if [ -n "$TOP" ]; then
+    if [ -L "$TOP/HANDOFF.md" ]; then PFAIL="$PFAIL; $TOP/HANDOFF.md is a symlink"
+    elif [ -e "$TOP/HANDOFF.md" ] && [ ! -f "$TOP/HANDOFF.md" ]; then PFAIL="$PFAIL; $TOP/HANDOFF.md is not a regular file"; fi
+  fi
+  # The tree must be clean, HANDOFF.md aside, filtered in the shell as the archive block does.
+  DIRTY=""; ST=""; SEEN=""
+  if [ -z "$PFAIL" ] && [ "$TOP" != "$MAIN" ]; then
+    if ST=$(git --no-optional-locks status --porcelain --untracked-files=all); then
+      while IFS= read -r l; do case "$l" in __ST_END__) SEEN=1 ;; ""|??" HANDOFF.md") ;; *) DIRTY=1 ;; esac; done <<ST_END
+$ST
+__ST_END__
+ST_END
+      [ -n "$SEEN" ] || PFAIL="$PFAIL; the clean-tree check did not run"
+    else PFAIL="$PFAIL; git status failed"; fi
+  fi
+  if [ -n "$PFAIL" ]; then
+    echo "!! ARCHIVE INCOMPLETE: ${PFAIL#; } — nothing archived; offer no removal until this is fixed"
+  elif [ "$TOP" = "$MAIN" ]; then
+    echo "(this is the main checkout — nothing archived)"
+  elif [ -n "$DIRTY" ]; then
+    echo "!! uncommitted changes — not safe to delete, nothing archived"
+  else
+    RFAIL=""; LIST=""; FOUND=""
+    # The proof that a HANDOFF.md naming another branch or worktree is the tracked file this
+    # worktree inherited, and that the default branch had it: one regular file at the path
+    # HANDOFF.md, mode 100644, with the same bytes (hashed with no filters) in the worktree, in a
+    # single plain index entry (stage 0, tag H: no assume-unchanged or skip-worktree flag) and at
+    # HEAD, and the same mode and bytes at HANDOFF.md in a commit on the first-parent line of the
+    # tip of origin's default branch, a tip that must already be here. That commit can be the tip
+    # or an older one, also when the branch has since changed or removed the file; bytes that
+    # only a side branch merged into it had do not count. Origin names that branch and its tip
+    # itself, in one answer to git ls-remote --symref origin HEAD; the local origin/HEAD (a fetch
+    # need not update it) and local branches are not read. git rev-list --first-parent lists the
+    # commits on that line that changed HANDOFF.md (it compares a merge with its first parent
+    # only, so the walk stays on that line), git diff-tree gives the file each of them left, and
+    # the newest that left this file is read again with git ls-tree and named. Each read is
+    # checked. It sets IHOK to what it proved, or IHWHY to the first thing it could not prove.
+    # The archive block and dv:director-mode's handoff check hold the same function, word for word.
+    dv_inherited_handoff() {
+      IHOK=""; IHWHY=""; IHF="$TOP/HANDOFF.md"; IHTAB=$(printf '\t'); IHNL='
+'
+      if [ -L "$IHF" ] || [ ! -f "$IHF" ]; then IHWHY="it is not a regular file"; return; fi
+      if ! IHL=$(command ls -ld -- "$IHF") || [ -z "$IHL" ]; then IHWHY="reading its mode failed"; return; fi
+      case "$IHL" in
+        (-??[xs]*) IHWHY="its owner-execute bit is set, so it is not a plain 100644 file"; return ;;
+        (-*) ;;
+        (*) IHWHY="it is not a regular file"; return ;;
+      esac
+      if ! IHW=$(git -C "$TOP" hash-object --no-filters -- "$IHF") || [ -z "$IHW" ]; then IHWHY="hashing it failed"; return; fi
+      if ! IHI=$(git -C "$TOP" ls-files -s -v -- HANDOFF.md); then IHWHY="reading the index failed"; return; fi
+      case "$IHI" in
+        ("") IHWHY="the index has no entry for it (it is not tracked)"; return ;;
+        (*"$IHNL"*) IHWHY="the index has more than one entry for it (a conflict leaves one per stage)"; return ;;
+        (*"${IHTAB}HANDOFF.md") ;;
+        (*) IHWHY="the index entry is not for the path HANDOFF.md"; return ;;
+      esac
+      IHE=${IHI%"${IHTAB}HANDOFF.md"}; IHG=${IHE%% *}; IHE=${IHE#* }; IHM=${IHE%% *}; IHE=${IHE#* }
+      IHB=${IHE%% *}; IHS=${IHE#* }
+      if [ "$IHS" != 0 ]; then IHWHY="the index entry is conflicted (stage $IHS)"; return; fi
+      if [ "$IHG" != H ]; then IHWHY="the index entry carries the tag $IHG, not H (assume-unchanged or skip-worktree hides changes from git)"; return; fi
+      if [ "$IHM" != 100644 ]; then IHWHY="the index entry's mode is $IHM, not 100644"; return; fi
+      if [ "$IHB" != "$IHW" ]; then IHWHY="its bytes differ from the index entry (an unstaged change)"; return; fi
+      if ! IHH=$(git -C "$TOP" ls-tree HEAD -- HANDOFF.md); then IHWHY="reading HEAD's tree failed"; return; fi
+      if [ -z "$IHH" ]; then IHWHY="HEAD has no HANDOFF.md (it is only staged)"; return; fi
+      if [ "$IHH" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="the index entry differs from HEAD's (a staged change)"; return; fi
+      if ! IHR=$(git -C "$TOP" ls-remote --symref origin HEAD); then IHWHY="asking origin for its default branch and that branch's tip failed (git ls-remote --symref origin HEAD)"; return; fi
+      IHA=$(printf '%s\n' "$IHR" | awk -F '\t' '$(2) != "HEAD" { next } $(1) ~ /^ref: / { n++; d = substr($(1), 6); next } { t++; s = $(1) } END { if (n == 1 && t == 1 && d ~ /^refs\/heads\/./) print s " " substr(d, 12) }')
+      if [ -z "$IHA" ]; then IHWHY="origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD)"; return; fi
+      IHT=${IHA%% *}; IHD=${IHA#* }
+      if ! git -C "$TOP" cat-file -e "$IHT^{commit}" 2>/dev/null; then IHWHY="origin's tip of $IHD ($IHT) is not in this repository yet (fetch, then check again)"; return; fi
+      if ! IHV=$(git -C "$TOP" rev-list --first-parent "$IHT" -- HANDOFF.md); then IHWHY="listing the commits on the first-parent line of $IHD that changed HANDOFF.md failed (git rev-list)"; return; fi
+      if ! IHX=$(printf '%s\n' "$IHV" | git -C "$TOP" diff-tree --stdin --root -m --no-abbrev -- HANDOFF.md); then IHWHY="reading the HANDOFF.md each of those commits left failed (git diff-tree)"; return; fi
+      if ! IHC=$(printf '%s\n' "$IHX" | awk -v b="$IHB" '$(1) ~ /^[0-9a-f]+$/ { c = $(1); next } $(1) ~ /^:/ && NF == 6 && $(2) == "100644" && $(4) == b && $(6) == "HANDOFF.md" && c != "" && f == "" { f = c } END { print f }'); then IHWHY="reading the answer of git diff-tree failed"; return; fi
+      if [ -z "$IHC" ]; then IHWHY="no commit on the first-parent line of $IHD at origin's tip $IHT, as far back as this repository holds that line, had this file (mode 100644, blob $IHB) as HANDOFF.md"; return; fi
+      if ! IHO=$(git -C "$TOP" ls-tree "$IHC" -- HANDOFF.md); then IHWHY="reading the tree of $IHC failed"; return; fi
+      if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHC, found on the first-parent line of $IHD, does not hold this file (mode 100644, blob $IHB) as HANDOFF.md"; return; fi
+      IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index and HEAD, and was HANDOFF.md at $IHC, on the first-parent line of $IHD at origin's tip $IHT"
+    }
+    if [ -d "$STORE" ]; then
+      if FL=$(find "$STORE" -maxdepth 1 -type f -name '*.md'); then
+        LIST=$(printf '%s\n' "$FL" | sort) || RFAIL="$RFAIL; sorting the handoff store's listing failed"
+        if NREG=$(find "$STORE" -maxdepth 1 -name '*.md' ! -type f); then
+          [ -z "$NREG" ] || RFAIL="$RFAIL; the handoff store holds a .md entry that is not a regular file: $(printf '%s' "$NREG" | tr '\n' ' ')"
+        else RFAIL="$RFAIL; listing the handoff store's other entries failed"; fi
+      else RFAIL="$RFAIL; listing the handoff store failed"; fi
+    fi
+    [ -f "$TOP/HANDOFF.md" ] && LIST=$(printf '%s\n%s\n' "$LIST" "$TOP/HANDOFF.md")
+    [ -n "$RFAIL" ] && LIST=""
+    LSEEN=""
+    while IFS= read -r f; do
+      [ "$f" = __LIST_END__ ] && { LSEEN=1; continue; }
+      [ -n "$f" ] || continue
+      if ! fm=$(sed -n '2,/^---$/{/^---$/!p;}' "$f"); then RFAIL="$RFAIL; reading $f failed"; continue; fi
+      if ! fb=$(printf '%s\n' "$fm" | sed -n '/^branch:/{s/^branch: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p;q;}') ||
+         ! fw=$(printf '%s\n' "$fm" | sed -n '/^worktree:/{s/^worktree: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p;q;}'); then
+        RFAIL="$RFAIL; reading the front matter of $f failed"; continue
+      fi
+      mine=""
+      [ "$f" = "$STORE/$SLUG.md" ] && mine=1
+      [ "$fw" = "$TOP" ] && [ "$fb" = "${B:-(detached)}" ] && mine=1
+      # A HANDOFF.md that does not name this branch and worktree is left in place only when the
+      # proof above shows it is the inherited file the default branch had, as in the archive
+      # block; otherwise it fails, with the first thing the proof could not show.
+      if [ -z "$mine" ] && [ "$f" = "$TOP/HANDOFF.md" ]; then
+        dv_inherited_handoff
+        if [ -n "$IHOK" ]; then echo "left in place: $f names another branch or worktree, and it is inherited: $IHOK"
+        else RFAIL="$RFAIL; $f does not name this branch and worktree, and it is not proven to be an inherited file the default branch had: $IHWHY; so it was not archived"; fi
+        continue
+      fi
+      [ -n "$mine" ] || continue
+      # A store file of this session's always needs the archive block. HANDOFF.md needs it when
+      # no regular file in _done matches it byte for byte, as the archive block decides (that
+      # block may still find it a copy of the store file it moves first).
+      if [ "$f" = "$TOP/HANDOFF.md" ] && [ -d "$STORE/_done" ]; then
+        if ! DL=$(find "$STORE/_done" -maxdepth 1 -type f -name "$SLUG.*.md"); then RFAIL="$RFAIL; listing $STORE/_done failed"; continue; fi
+        # cmp exits 0 for the same bytes, 1 for different ones, 2 or more for an error.
+        dup=""; DSEEN=""; DERR=""
+        while IFS= read -r a; do
+          [ "$a" = __DL_END__ ] && { DSEEN=1; continue; }
+          [ -n "$a" ] || continue
+          cmp -s "$a" "$f"; rc=$?
+          if [ "$rc" = 0 ]; then dup=1; elif [ "$rc" != 1 ]; then DERR=1; fi
+        done <<DL_END
+$DL
+__DL_END__
+DL_END
+        [ -n "$DSEEN" ] || { RFAIL="$RFAIL; the duplicate check against $STORE/_done did not run"; continue; }
+        [ -z "$DERR" ] || { RFAIL="$RFAIL; comparing HANDOFF.md with an archived copy failed"; continue; }
+        [ -n "$dup" ] && continue
+      fi
+      FOUND="$FOUND; $f"
+    done <<LIST_END
+$LIST
+__LIST_END__
+LIST_END
+    [ -n "$LSEEN" ] || RFAIL="$RFAIL; the handoff list could not be read"
+    # This session's store slot holds only a handoff the loop found; anything else there fails.
+    if [ -z "$FOUND" ] && { [ -e "$STORE/$SLUG.md" ] || [ -L "$STORE/$SLUG.md" ]; }; then RFAIL="$RFAIL; $STORE/$SLUG.md is in the store but was not read as this session's handoff"; fi
+    # A failed listing of _done is not "no handoff", as in the archive block; the store, _done
+    # and HANDOFF.md are checked for a symlink once more, last.
+    DONE=""
+    if [ -d "$STORE/_done" ]; then
+      DONE=$(find "$STORE/_done" -maxdepth 1 -type f -name "$SLUG.*.md") || RFAIL="$RFAIL; listing $STORE/_done failed"
+    elif [ -e "$STORE/_done" ]; then RFAIL="$RFAIL; $STORE/_done is not a directory"; fi
+    [ -L "$STORE" ] && RFAIL="$RFAIL; $STORE is a symlink"
+    [ -L "$STORE/_done" ] && RFAIL="$RFAIL; $STORE/_done is a symlink"
+    [ -L "$TOP/HANDOFF.md" ] && RFAIL="$RFAIL; $TOP/HANDOFF.md is a symlink"
+    if [ -n "$RFAIL" ]; then echo "!! ARCHIVE INCOMPLETE: ${RFAIL#; } — nothing archived; offer no removal until this is fixed"
+    elif [ -n "$FOUND" ]; then echo "handoff found, not archived yet: ${FOUND#; } — run Step 4's archive block next"
+    elif [ -z "$DONE" ]; then echo "(no handoff for this session — nothing to archive)"
+    else echo "archive complete: this session's handoff is in $STORE/_done"; fi
+  fi
+fi
+```
+
+The archive block, run only when the read-only block's last line in this turn is `handoff found,
+not archived yet: …`:
+
 ```bash
 # Fails closed: every command whose failure could look like success adds to PFAIL (before
 # anything moves) or AFAIL (after), and either one prints ARCHIVE INCOMPLETE instead of a success
@@ -635,6 +934,9 @@ else
   # filter cannot read as a clean tree. Each here-doc that decides a result ends with a sentinel
   # line: a here-doc that could not be written (zsh writes them to temp files) skips its loop,
   # and the missing sentinel then fails the block instead of reading as "nothing there".
+  # The ?? in that case pattern is any two characters, so HANDOFF.md is set aside in any status
+  # (untracked, modified, staged or conflicted), as Step 1 sets it aside; the loop below decides
+  # about it.
   DIRTY=""; ST=""; SEEN=""
   if [ -z "$PFAIL" ] && [ "$TOP" != "$MAIN" ]; then
     if ST=$(git status --porcelain --untracked-files=all); then
@@ -653,6 +955,61 @@ ST_END
     echo "!! uncommitted changes — not safe to delete, nothing archived"
   else
     AFAIL=""; LIST=""; ANAMES=""
+    # The proof that a HANDOFF.md naming another branch or worktree is the tracked file this
+    # worktree inherited, and that the default branch had it: one regular file at the path
+    # HANDOFF.md, mode 100644, with the same bytes (hashed with no filters) in the worktree, in a
+    # single plain index entry (stage 0, tag H: no assume-unchanged or skip-worktree flag) and at
+    # HEAD, and the same mode and bytes at HANDOFF.md in a commit on the first-parent line of the
+    # tip of origin's default branch, a tip that must already be here. That commit can be the tip
+    # or an older one, also when the branch has since changed or removed the file; bytes that
+    # only a side branch merged into it had do not count. Origin names that branch and its tip
+    # itself, in one answer to git ls-remote --symref origin HEAD; the local origin/HEAD (a fetch
+    # need not update it) and local branches are not read. git rev-list --first-parent lists the
+    # commits on that line that changed HANDOFF.md (it compares a merge with its first parent
+    # only, so the walk stays on that line), git diff-tree gives the file each of them left, and
+    # the newest that left this file is read again with git ls-tree and named. Each read is
+    # checked. It sets IHOK to what it proved, or IHWHY to the first thing it could not prove.
+    # dv:director-mode's handoff check holds the same function, word for word.
+    dv_inherited_handoff() {
+      IHOK=""; IHWHY=""; IHF="$TOP/HANDOFF.md"; IHTAB=$(printf '\t'); IHNL='
+'
+      if [ -L "$IHF" ] || [ ! -f "$IHF" ]; then IHWHY="it is not a regular file"; return; fi
+      if ! IHL=$(command ls -ld -- "$IHF") || [ -z "$IHL" ]; then IHWHY="reading its mode failed"; return; fi
+      case "$IHL" in
+        (-??[xs]*) IHWHY="its owner-execute bit is set, so it is not a plain 100644 file"; return ;;
+        (-*) ;;
+        (*) IHWHY="it is not a regular file"; return ;;
+      esac
+      if ! IHW=$(git -C "$TOP" hash-object --no-filters -- "$IHF") || [ -z "$IHW" ]; then IHWHY="hashing it failed"; return; fi
+      if ! IHI=$(git -C "$TOP" ls-files -s -v -- HANDOFF.md); then IHWHY="reading the index failed"; return; fi
+      case "$IHI" in
+        ("") IHWHY="the index has no entry for it (it is not tracked)"; return ;;
+        (*"$IHNL"*) IHWHY="the index has more than one entry for it (a conflict leaves one per stage)"; return ;;
+        (*"${IHTAB}HANDOFF.md") ;;
+        (*) IHWHY="the index entry is not for the path HANDOFF.md"; return ;;
+      esac
+      IHE=${IHI%"${IHTAB}HANDOFF.md"}; IHG=${IHE%% *}; IHE=${IHE#* }; IHM=${IHE%% *}; IHE=${IHE#* }
+      IHB=${IHE%% *}; IHS=${IHE#* }
+      if [ "$IHS" != 0 ]; then IHWHY="the index entry is conflicted (stage $IHS)"; return; fi
+      if [ "$IHG" != H ]; then IHWHY="the index entry carries the tag $IHG, not H (assume-unchanged or skip-worktree hides changes from git)"; return; fi
+      if [ "$IHM" != 100644 ]; then IHWHY="the index entry's mode is $IHM, not 100644"; return; fi
+      if [ "$IHB" != "$IHW" ]; then IHWHY="its bytes differ from the index entry (an unstaged change)"; return; fi
+      if ! IHH=$(git -C "$TOP" ls-tree HEAD -- HANDOFF.md); then IHWHY="reading HEAD's tree failed"; return; fi
+      if [ -z "$IHH" ]; then IHWHY="HEAD has no HANDOFF.md (it is only staged)"; return; fi
+      if [ "$IHH" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="the index entry differs from HEAD's (a staged change)"; return; fi
+      if ! IHR=$(git -C "$TOP" ls-remote --symref origin HEAD); then IHWHY="asking origin for its default branch and that branch's tip failed (git ls-remote --symref origin HEAD)"; return; fi
+      IHA=$(printf '%s\n' "$IHR" | awk -F '\t' '$(2) != "HEAD" { next } $(1) ~ /^ref: / { n++; d = substr($(1), 6); next } { t++; s = $(1) } END { if (n == 1 && t == 1 && d ~ /^refs\/heads\/./) print s " " substr(d, 12) }')
+      if [ -z "$IHA" ]; then IHWHY="origin's answer does not name one default branch with one tip (git ls-remote --symref origin HEAD)"; return; fi
+      IHT=${IHA%% *}; IHD=${IHA#* }
+      if ! git -C "$TOP" cat-file -e "$IHT^{commit}" 2>/dev/null; then IHWHY="origin's tip of $IHD ($IHT) is not in this repository yet (fetch, then check again)"; return; fi
+      if ! IHV=$(git -C "$TOP" rev-list --first-parent "$IHT" -- HANDOFF.md); then IHWHY="listing the commits on the first-parent line of $IHD that changed HANDOFF.md failed (git rev-list)"; return; fi
+      if ! IHX=$(printf '%s\n' "$IHV" | git -C "$TOP" diff-tree --stdin --root -m --no-abbrev -- HANDOFF.md); then IHWHY="reading the HANDOFF.md each of those commits left failed (git diff-tree)"; return; fi
+      if ! IHC=$(printf '%s\n' "$IHX" | awk -v b="$IHB" '$(1) ~ /^[0-9a-f]+$/ { c = $(1); next } $(1) ~ /^:/ && NF == 6 && $(2) == "100644" && $(4) == b && $(6) == "HANDOFF.md" && c != "" && f == "" { f = c } END { print f }'); then IHWHY="reading the answer of git diff-tree failed"; return; fi
+      if [ -z "$IHC" ]; then IHWHY="no commit on the first-parent line of $IHD at origin's tip $IHT, as far back as this repository holds that line, had this file (mode 100644, blob $IHB) as HANDOFF.md"; return; fi
+      if ! IHO=$(git -C "$TOP" ls-tree "$IHC" -- HANDOFF.md); then IHWHY="reading the tree of $IHC failed"; return; fi
+      if [ "$IHO" != "100644 blob $IHB${IHTAB}HANDOFF.md" ]; then IHWHY="$IHC, found on the first-parent line of $IHD, does not hold this file (mode 100644, blob $IHB) as HANDOFF.md"; return; fi
+      IHOK="the same file (mode 100644, blob $IHB) is in the worktree, the index and HEAD, and was HANDOFF.md at $IHC, on the first-parent line of $IHD at origin's tip $IHT"
+    }
     TS=$(date -u +%Y%m%dT%H%M%SZ) && [ -n "$TS" ] || AFAIL="$AFAIL; date failed"
     # find alone, then sort, each checked: a pipe reports only its last command's status.
     if [ -d "$STORE" ]; then
@@ -681,8 +1038,15 @@ ST_END
       [ "$f" = "$STORE/$SLUG.md" ] && mine=1
       [ "$fw" = "$TOP" ] && [ "$fb" = "${B:-(detached)}" ] && mine=1
       # A HANDOFF.md in the worktree that does not name this branch and worktree would go with
-      # the worktree unarchived, so it leaves the archive not confirmed.
-      if [ -z "$mine" ] && [ "$f" = "$TOP/HANDOFF.md" ]; then AFAIL="$AFAIL; $TOP/HANDOFF.md does not name this branch and worktree, so it was not archived"; fi
+      # the worktree unarchived. It is left in place, untouched, only when the proof above shows
+      # it is the inherited file the default branch had; otherwise it leaves the archive not
+      # confirmed, with the first thing the proof could not show.
+      if [ -z "$mine" ] && [ "$f" = "$TOP/HANDOFF.md" ]; then
+        dv_inherited_handoff
+        if [ -n "$IHOK" ]; then echo "left in place: $f names another branch or worktree, and it is inherited: $IHOK"
+        else AFAIL="$AFAIL; $f does not name this branch and worktree, and it is not proven to be an inherited file the default branch had: $IHWHY; so it was not archived"; fi
+        continue
+      fi
       [ -n "$mine" ] || continue
       # The store file is always moved, so the active slot is cleared even on a rerun. HANDOFF.md is
       # copied only when no archived file already matches it byte for byte (it mirrors the store copy).
@@ -743,26 +1107,94 @@ LIST_END
 fi
 ```
 
-The archive is confirmed only when the block's last line is one of its two success lines:
-`archive complete: this session's handoff is in <store>/_done` or `(no handoff for this session —
-nothing to archive)`. The `archived:` lines alone do not confirm it. Every other outcome leaves
-the archive not confirmed: `ARCHIVE INCOMPLETE` (say what failed; the block prints it when a
-command whose failure could look like success fails, when the store, `_done` or `HANDOFF.md` path
-is a symlink or of the wrong kind (checked before anything moves, and for a symlink again at the
-end, `HANDOFF.md` also right before its copy), when a `.md` entry at the store's top level is not a regular file (a symlink, say),
-when a file it archived in this run is not a regular file in `_done` at the end, when a here-doc it reads could not be read to its end (each of the three
-ends with a sentinel line), when `cmp` errors (exit 2 or more) in the duplicate check, when a `HANDOFF.md` in the
-worktree does not name this branch and worktree, when this session's store file is still there
-afterwards, and outside a git repository), `uncommitted changes`, `this is the main
-checkout`, no output at all (the block stopped early), or Step 4 not run. A symlink at any of
+The archive is confirmed only when Step 4's last line in this turn, the last line it printed,
+is one of its two success lines: `archive complete: this session's handoff is in
+<store>/_done` or `(no handoff for this session — nothing to archive)`. Either block can print
+them: the read-only block when nothing needs archiving, the archive block after it archived. The
+`archived:` and `left in place:` lines alone do not confirm it, and neither does `handoff found,
+not archived yet: …`: that line only sends Step 4 on to the archive block, and as Step 4's last
+line (the archive block did not run, was refused or printed nothing) it leaves the archive not
+confirmed. Every other outcome leaves the archive not confirmed: `ARCHIVE INCOMPLETE` (say what
+failed; either block prints it when a command whose failure could look like success fails, when
+the store, `_done` or `HANDOFF.md` path is a symlink or of the wrong kind (checked before anything
+moves, and for a symlink again at the end; the archive block checks `HANDOFF.md` also right before
+its copy), when a `.md` entry at the store's top level is not a regular file (a symlink, say), when
+a here-doc it reads could not be read to its end (each block's three end with a sentinel line),
+when `cmp` errors (exit 2 or more) in the duplicate check, when a `HANDOFF.md` in the worktree does
+not name this branch and worktree and is not proven to be the inherited file the default branch
+had (the line gives the reason; "An inherited `HANDOFF.md`", below), and outside a git
+repository; the read-only block also when this session's store file is there but was not read as
+its handoff, and the archive block also when a file it archived in this run is not a regular file
+in `_done` at the end or this session's store file is still there afterwards), `uncommitted
+changes`, `this is the main checkout`, no output at all (a block stopped early or was refused), or
+Step 4 not run. A symlink at any of
 those paths is rejected, not resolved: `/handoff` and `/pickup` make none there, so one means the
 store is not as they left it. Only the git common directory is resolved (`pwd -P`), as `/handoff`
 and `/pickup` resolve it, so the store is the same real directory they use. Step 1's recheck, not
-this block, decides the verdict; the block's own `git status` only guards the archive. Then offer and name no removal: the session would stay listed by `/pickup`, and a
+these blocks, decides the verdict; their own `git status` only guards the archive. Then offer and name no removal: the session would stay listed by `/pickup`, and a
 handoff copy that exists only in the worktree would go with it. The `HANDOFF.md` in the worktree is left in place; it goes with the worktree. When Step 2 did not
 say safe (or the listed losses still wait on my yes: I have not accepted them, and no standing
 yes covers every one, Step 2), skip this step and say the handoff was left where it is. Either way, Step 3 comes next and writes this result into the note (Step 3,
 "The note follows Step 4").
+
+**An inherited `HANDOFF.md`.** In a repo that tracks `HANDOFF.md`, `/handoff` commits it only on
+the default branch, so a new worktree checks out the default branch's copy, which names the
+default branch and the main checkout. That file is not this session's handoff, and removing the
+worktree loses nothing of it while the default branch's history holds the same bytes, also after
+the home session commits a newer `HANDOFF.md` there or removes it, as a home session that
+commits it after each merge often does before a closeout. This session's own
+handoff in the store is archived as always when the proof holds (the read-only block reports it
+as found, and the archive block's loop takes the store's entries first). Each block leaves such a
+file in place, untouched, and can end with one of its two success lines (`archive complete: …`,
+or `(no handoff for this session — nothing to archive)` when there was none to archive), only
+when the function `dv_inherited_handoff`, the same text in both blocks, proves all of this on
+reads made in this run: one regular file at the path `HANDOFF.md`, mode `100644`, with the same bytes
+(hashed with no filters) in the worktree, in a single plain index entry (stage 0, no
+assume-unchanged or skip-worktree flag) and at HEAD, and the same mode and bytes at `HANDOFF.md`
+in a commit on the first-parent line of the tip of origin's default branch, that tip already in
+this repository (a fetch, such as Step 1's, must have brought it). That commit can be the tip
+itself or an older commit on that line, also when the default branch has since changed or removed
+the file. The line is the tip, its first parent, that commit's first parent and so on, so the
+commits of a side branch merged into the default branch are not on it, and bytes only they had
+do not count. The function lists the commits on that line that changed `HANDOFF.md`
+with `git rev-list --first-parent` (with that option git compares a merge with its first parent
+only, so the walk does not step onto a side branch), reads the file each of them left with `git
+diff-tree`, and reads the newest one that left this file once more with `git ls-tree`, so a pass
+rests on a direct read of the commit it names. In a shallow clone the line ends at the clone's
+boundary, and bytes only an older commit had are not found. Origin names that branch and its tip
+itself, in one answer to `git ls-remote --symref origin HEAD` made in this run; the local
+`origin/HEAD`, which a fetch need not update, and local branches are not read. So the proof is
+about the branch origin named as its default at that read, and says nothing about the branch
+after it. A block that leaves the file in place prints a `left in place:` line naming the blob,
+the commit on that line that had it, that branch and its tip. That this branch's work is merged is Step 2's check, which Step 4 needs
+before it runs: no commit here that is not on the default branch as Step 1 names it, at the tip
+origin reports for it. Step 1 takes that branch and its tip from origin too, in its own answer to
+`git ls-remote --symref origin HEAD`, read with the `awk` program this function reads that answer
+with, word for word, and checks the branch against the local guess (the local `origin/HEAD`, else a local `main`, else a
+local `master`). It compares against `origin/<name>` when that remote-tracking ref is at that tip,
+and against the tip itself otherwise; it never uses a local branch of that name. No remote named
+`origin`, an answer that can't be read or names no single branch, a local guess that differs from
+it (after origin makes another branch its default, say, while the local `origin/HEAD` still names
+the old one), an `origin/<name>` that is missing or not at the tip, or a tip not in this
+repository yet (then nothing is compared) is listed under "Checks that did not run", so the
+verdict is `not confirmed safe` and Step 4 does not run. With no local guess at all, Step 1 uses
+origin's answer alone. Only when origin's answer can't be used does Step 1 compare against the
+local guess, as `origin/<name>` when that ref exists and as the local branch otherwise, with the
+verdict already not confirmed safe. Anything else keeps the
+refusal: a staged or unstaged change, bytes that no commit on that line had at `HANDOFF.md` with
+mode `100644` (the same bytes there as a symlink or with mode `100755` do not count), the
+owner-execute bit set in the worktree, a conflicted, flagged or missing
+index entry, an answer from origin that does not name one default branch with one tip (a
+detached `HEAD` on origin, say), a repo with no reachable origin, that tip not yet fetched, or a
+read that fails.
+Each ends in `ARCHIVE INCOMPLETE` with the first thing the proof could not show, so the note is
+`not confirmed safe` (Step 3, "The note follows Step 4", case 2), and every other check in either
+block still applies. The read-only block makes the proof before anything moves, so on a failed
+proof Step 4 stops there and archives nothing, this session's store handoff included. A
+`HANDOFF.md` that is a symlink or not a regular file never reaches the proof: either block
+refuses it before anything moves. The reply's line on where the handoff went names the `left in
+place:` line. `dv:director-mode`'s recheck makes the same proof again on its
+own reads before any removal ("The closeout recheck", "The handoff check").
 
 ### Step 3 — Write the parent note and copy it
 
@@ -775,9 +1207,10 @@ them out:
 
 ```
 CLOSEOUT NOTE from <branch or "detached"> at <worktree path>, <date and time with zone>
-Worktree: <safe to delete | safe once you accept losing: <each build-output line as name, entry count, directory count and fingerprint; reflog-only commits with count and list id> | NOT safe to delete: what would be lost, each nested git repo by path | not confirmed safe: what is unverified>, by these checks
+Session: <this session's Claude Code session id, or "unknown">
+Worktree: <safe to delete | safe once you accept losing: <losses> | NOT safe to delete: what would be lost, each nested git repo by path | not confirmed safe: what is unverified>, by these checks
 Not checked: <the fixed list from Step 2>
-Standing yes for <the loss as the Worktree line names it>: "<my words that name it and state its conditions, quoted>" (<source file>, <the date the words give for the yes, or else the file's modified date, saying which>); conditions: <each, with what in this run showed it>; still to be met at removal: <that this session has ended, or none>
+Standing yes for <one loss, word for word as the Worktree line names it>: "<my words that name it and state its conditions, quoted>" (<source file>, <the date the words give for the yes, or else the file's modified date, saying which>); conditions: <each, with what in this run showed it>; still to be met at removal: <that this session has ended, or none>
 
 WHAT SHIPPED
 <ticket id, title and state now; each PR with number, merge state and link; releases and tags>
@@ -797,29 +1230,149 @@ CLEANUP THE PARENT OWNS
 REPLY NEEDED: <no | yes: the question; with a Head, its Qk>
 ```
 
+**The losses on the Worktree line.** `<losses>` is Step 2's verdict list, in one of these forms:
+
+```
+<build-output line>; <build-output line>
+<build-output line>; reflog-only commits: <n> commit(s); list id <12 hex>: <the commits as listed>
+<build-output line>; reflog-only commits: <n> commit(s); list id <12 hex>; the first 50: <the first 50 as listed>
+```
+
+Each `<build-output line>` is one build-output line Step 1 printed, whole and word for word, its
+leading spaces aside. Write each one Step 1 printed, in its order, however many there are (none
+when the reflog-only commits are the only loss), each two losses joined by `; `. `<n>` and
+`<12 hex>` are the count and list id Step 1 printed for the reflog-only commits: the second form
+is for 50 commits or fewer, the third for more, when Step 1's line goes on with `; the first 50:`.
+`<the commits as listed>` is each commit line Step 1 listed under it, and
+`<the first 50 as listed>` the 50 it listed, without their leading spaces, in its order, joined
+by `; `. Nothing else goes between `safe once you accept losing: ` and `, by these checks`: no
+parentheses, no other wording of a loss, no `reflog-only commits: none`, and no word on who
+accepted what. Each `Standing yes for` line names one loss word for word as the Worktree line
+names it: a build-output line whole, and the reflog-only commits from `reflog-only commits: ` to
+the end of the losses, their list included. With `…` for the rest of the template's line:
+
+```
+Standing yes for <build-output line>: …
+Standing yes for reflog-only commits: <n> commit(s); list id <12 hex>: <the commits as listed>: …
+Standing yes for reflog-only commits: <n> commit(s); list id <12 hex>; the first 50: <the first 50 as listed>: …
+```
+
+**The Session line.** Write the value `printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-unknown}"` prints
+in this session (Claude Code sets that variable for its Bash tool), or `unknown` when it prints
+nothing or anything but letters, digits and `-`. The Director matches the note to the session
+that wrote it by this line, so an older session's note does not stand for a later session that
+left none, as far as the Director can see that later session: one that left a Claude Code
+transcript of its account on its host, attributed to this worktree by its `cwd`
+(`dv:director-mode`, "The note's session check", which states its limits). A note that names no
+session (`unknown`) never lets the Director remove the worktree: its check can't run, so the
+worktree is kept for me.
+
+**Open decisions on the ticket.** Before you write WAITING ON, read the comments
+(`list_comments`) of the ticket and of each other ticket that this session, or an earlier one on
+this ticket, wrote an open decision on (`dv:manager-mode`, "An open decision on the ticket"; the
+other tickets come from your written state, the handoff and earlier copies of the note), and
+find every open decision there, this session's and earlier sessions'. One whose closing record
+counts is settled: leave it out of WAITING ON, and so out of the REPLY NEEDED line. Every copy of
+the note reads them afresh. Every other open decision is still open and goes under WAITING ON
+(with a Head, as an item that keeps its key: "With a Head", "Open items"), its entry naming the
+link of any closing record that doesn't count, so the Director can check it ("A record the
+Director confirms", below). A closing record counts only when all of these hold:
+
+- It is a comment on the open decision's own ticket in `dv:manager-mode`'s closing form, outside
+  every excerpt, and its `Key:` is the open decision's original key, compared exactly as the
+  whole value.
+- Its `Settled by:` is one that form allows for this decision, judged against the open
+  decision's own fields: the verified Director with an answer that counts (its `Confirmed` line
+  included, below); my own explicit yes with its source; with a Head, for a choice a written
+  rule reserves for someone else's explicit yes, the yes, with its source, of the person the open
+  decision's `Reserved:` names; `own call`, only for a decision of a kind `dv:manager-mode`'s
+  "'Ask David' becomes this" makes the session's own; or `way forward`, only when the way
+  forward, which needs no one's yes, settled it.
+- Its settlement is one you can verify yourself. A yes, mine or that person's, in its source
+  (below), you can verify whoever posted the record. The other three rest on what only the
+  closing session saw (the Director's reply from its verified `from` address, its own call, its
+  own way forward), so they count only in a closing record this session posted itself: one your
+  written state records, by its comment id and text, with the answer or call it rests on, and
+  whose text on the ticket still matches it. A record another session or the Director posted
+  with one of those three doesn't count here; the decision stays listed with that record's link
+  until your own closing record on the Director's confirmation of it reads back ("A record the
+  Director confirms"). With a Head, a
+  decision under `dv:director-mode`'s "What no default decides" (`Reversible: no`, `CEO's 1%:
+  yes`, or a `Reserved:` other than none) counts only as that bullet says, never by `own call`,
+  `way forward` or the Director's own answer. A yes counts only once you have checked its source
+  yourself, as `dv:director-mode`'s "An approval travels in its own field" says: that person's
+  own ticket comment (its Linear author that person's own account; for mine, my own account) or
+  that person's message in a chat you can read. A source you can't read (a chat that isn't yours)
+  keeps the decision open, and so does a copy of the words in anyone else's comment. The Head's
+  advice, a timeout, a send, an acknowledgement, a `Forwarded to the Head`, or a yes with no
+  source or another author keeps it open.
+- Its `Verified:` names a check and a result that shows the action done, and, where this session
+  can run that check now (`get_issue` for a ticket's state, `gh pr view` for a PR), the action
+  still stands: the result it names, or a later one the work reached in its normal course (a
+  ticket set to In Review now Done, a PR opened now merged). A check that fails, or a result that
+  shows the action undone (the ticket moved back, the PR closed unmerged, the change reverted),
+  keeps the decision open.
+- No other closing record for that key names another `Answer:`. Two that disagree keep it open.
+
+**A record the Director confirms.** A closing record that another session or the Director
+posted, settled by the Director, `own call` or `way forward`, never counts here itself, but the
+Director can confirm it to this session: the verified Director's acknowledgement of a copy of
+this note (with no Head, its reply to that copy, from the `from` address of the Director the
+probe verified, which is why such a copy goes by SendMessage: "Deliver the note") has a line `Confirmed, VIL-N, Qk: <that record's link>`, its
+link naming a closing record this copy lists, compared exactly, and its `VIL-N` and `Qk` those of
+that record's `Key:` (`dv:director-mode`, "Take closeout notes"). It confirms only a record that
+meets every condition above but the third, which the line stands in for: so its `Settled by:`
+must be one the form allows for this decision, and with a Head a `Confirmed` line for a decision
+under "What no default decides" confirms nothing. That line is then the Director's answer that
+counts, given to this session. On it, run the record's `Verified:` check yourself, and when it shows the
+action still standing, post your own closing record for that key in `dv:manager-mode`'s form:
+its action and `Answer:` the confirmed record's, word for word; its `Verified:` your check and
+its result; its `Settled by:` the verified Director, by its ListAgents name, with that
+`Confirmed` line. Post it under the item's pickup note too when that note is on another ticket,
+read it back, and write it and the line in your written state. Your own record then counts, so
+write the note again (Step 3) and send that copy to the same Director as the first one went (a
+later copy is a new note, not a resend: "Deliver the note", step 5): its WAITING ON leaves the
+decision out, for the Director's check on the note (`dv:director-mode`, "End a finished worktree
+session", check 1). When the check fails, or the line names no closing record this copy lists,
+the decision stays listed: write the note again all the same, its entry saying the line was not
+used and why, and send that copy the same way, so the Director's check reads why (with a Head,
+the line takes nothing, and the item is mailed: "The acknowledgement"). A later session on the ticket lists the decision again until the Director
+confirms it to that session too.
+
+A read that fails or can't be done keeps every open decision this session knows of (from its
+written state, the handoff and earlier copies of the note) under WAITING ON, and WAITING ON also
+gets the line `Open decisions on <ticket id>: not read (<the error, or why the read can't be
+done>)`, so it is never `none` while a ticket's open decisions are unread. That line is not an
+item: it has no Qk, is mailed to no one and is never handed over, and a later copy whose read
+succeeds leaves it out. With no ticket, there is nothing on a ticket to read.
+
 **The note follows Step 4.** The Worktree line and CLEANUP say what Step 4 printed in this
 turn. Only the first case names a removal command:
 
 1. Step 2 said safe to delete, or said safe once you accept losing and my answer for those
    losses is given (my yes, the recheck matching, Step 5; or a standing yes that covers every
-   one, Step 2, "A standing yes for the losses"), and Step 4's last line in this turn is one of
-   its two success lines: the Worktree line is Step 2's verdict word for word, with nothing added
-   to it (the Director's recheck compares it word for word; say who accepted which losses
-   elsewhere in the note: for a standing yes, one `Standing yes for` line per loss, under the Not
-   checked line), and CLEANUP names the removal command Step 5 gives (with an initialized
-   submodule, the guarded procedure Step 5 names instead of a command), after the condition
-   still to be met, when a standing yes has one (Step 2).
+   one, Step 2, "A standing yes for the losses"), and Step 4's last line in this turn (the last
+   line it printed) is one of its two success lines: the Worktree line is Step 2's
+   verdict word for word, with nothing added to it (the Director's recheck compares it word for
+   word; say who accepted which losses elsewhere in the note: for a standing yes, one `Standing
+   yes for` line per loss, under the Not checked line, each naming its loss as "The losses on the
+   Worktree line" says, and the note then passes "The pairing check" below), and CLEANUP names the removal command
+   Step 5 gives (with an initialized submodule, the guarded procedure Step 5 names instead of a
+   command), after the condition still to be met, when a standing yes has one (Step 2).
 2. Step 2 said either of those, but in this turn Step 4 printed anything else (`ARCHIVE
-   INCOMPLETE`, `uncommitted changes`, the main-checkout line, or nothing) or did not run: the
-   Worktree line is `not confirmed safe: handoff archive not confirmed (Step 4 printed "<its last
-   line>", or "Step 4 has not run in this turn"), by these checks`.
+   INCOMPLETE`, `uncommitted changes`, the main-checkout line, `handoff found, not archived yet:
+   …` with no archive block result after it, or nothing) or did not run: the Worktree line is
+   `not confirmed safe: handoff archive not confirmed (Step 4 printed "<its last line>", or "Step
+   4 has not run in this turn"), by these checks`.
 3. Step 2 said safe once you accept losing and my answer for those losses is not given (I have
    not said yes to them, and no standing yes covers every one, Step 2): Step 4 has not run,
    since it waits on that yes. The Worktree line is `not confirmed safe: losing <each
    build-output line and the reflog-only commits, as Step 2's verdict lists them> waits on <the
    user's name>'s yes, and the handoff archive (Step 4) has not run, by these checks`, and
    CLEANUP says there is no removal command until those losses are accepted and Step 4 confirms
-   the archive. After my yes, the turn that acts on it rechecks (Step 5), runs Step 4 and writes
+   the archive. When a failed pairing check ("The pairing check", below) brought the note here,
+   Step 4 has already run in this turn: the line then leaves out `, and the handoff archive
+   (Step 4) has not run`, and CLEANUP says what Step 4 printed. After my yes, the turn that acts on it rechecks (Step 5), runs Step 4 and writes
    the note again with this step, as a new copy that follows case 1 or case 2.
 4. Step 2 said NOT safe to delete or not confirmed safe: Step 4 did not run, and the Worktree
    line is Step 2's verdict as it is.
@@ -829,17 +1382,21 @@ and why removal is blocked (what would be lost, the check that did not run, the 
 confirmed, or the losses waiting on my yes), and, when Step 4 did not run, that the handoff was
 left where it is. The Director's check on the note (`dv:director-mode`, "End a finished worktree
 session", check 1) refuses `NOT safe to delete` and `not confirmed safe`, so it leaves the
-worktree and tells me instead of asking me to close the session or releasing it. If the session
+worktree and tells me instead of holding it for removal or releasing the session. If the session
 ends anyway, the Director reads the worktree's latest saved note before it removes the worktree,
 a note that never reached it included, and keeps the worktree on those verdicts too, and when it
 finds no note (one saved before a branch rename or a detached HEAD, or hidden by a newer copy
-for another worktree, counts as none). Its recheck before a removal also needs the worktree's
-`HANDOFF.md`, if there is one, to match an archived copy in `handoffs/_done/`, byte for byte
+for another worktree, counts as none), or a note that a later session in the worktree, with no
+note of its own, outdates (`dv:director-mode`, "The note's session check"). Its recheck before a removal also needs the worktree's
+`HANDOFF.md`, if there is one, to match an archived copy in `handoffs/_done/`, byte for byte, or
+to be proven on its own reads the inherited file the default branch had, as Step 4 proves it
 (`dv:director-mode`, "Take closeout notes", "Merge and clean up" and "End a finished worktree
 session", "The closeout recheck").
 
 **One saved copy per run.** Each run of this step writes the note once and saves it once, with the
-block below, which never overwrites a saved copy. Writing the note again later (after my yes,
+block below, which never overwrites a saved copy. The pairing check's fix and its case 3 rewrite
+(below, "The pairing check") are such runs, in the same turn and from that turn's Steps 1, 2 and
+4, which they don't run again; every other writing of the note again follows the rule below. Writing the note again later (after my yes,
 after a recheck that found a change, and before every send of the note, "Deliver the note") first
 runs Steps 1 and 2 again, and Step 4 when its gate allows it, then saves that note as a new copy
 under a new `<branch slug>.<YYYYMMDDTHHMMSSZ>.txt` name (with `-<n>` on a clash). The newest copy
@@ -896,6 +1453,43 @@ copy not attempted, as the block printed. Only say the clipboard copy is confirm
 verified pasting this note in my UI. Always include the full note in the reply's code block,
 whatever the clipboard status.
 
+**The pairing check.** When the copy just saved follows case 1 with `Standing yes for` lines (a
+`safe once you accept losing: …` verdict that a standing yes covers), run the pairing script that
+`dv:director-mode` runs on the note (its check 1, "The standing-yes pairing") on that copy, before
+the reply and before any send of it. `<note path>` is the path the block above printed after
+`note saved: `. Write it on its own line as it is, with no quotes or escapes; if it has a line
+break in it, don't run the block: the check fails.
+
+```bash
+IFS= read -r N <<'VALUES'
+<note path>
+VALUES
+python3 -I "<base directory>/../../scripts/standing_yes_pairs.py" "$N"
+```
+
+Its last line decides what comes next:
+
+- `RESULT: all covered`: go on to Step 5 with this copy.
+- Anything else (`RESULT: uncovered: …`, `RESULT: cannot run (…)`, or no `RESULT:` line): fix
+  the note once. Write it again with this step from this turn's Steps 1, 2 and 4 (not a later
+  writing, so they don't run again), changing only how its Worktree line and its `Standing yes
+  for` lines are written, to "The losses on the Worktree line" above with one line per loss,
+  never which losses it lists or which yes covers each. Save it as a new copy with the block
+  above and run the script on that copy.
+- When the fixed copy's last line is still not `RESULT: all covered`, the note can't show the
+  pairing, so for the rest of this run no standing yes covers the losses (Step 2, "A standing yes
+  for the losses"), though the yes itself is not withdrawn. Write the note again as a new copy
+  from the same Steps 1, 2 and 4, with no `Standing yes for` lines, as case 3 gives it, name no
+  removal command (Step 5, "Removal cleared"), and ask for the losses as Step 5 does
+  (with a Head, the losses item: "With a Head", "The losses"), naming the script's last line as
+  the reason: a pairing check that failed, not a yes withdrawn. A reflog-only commit whose subject
+  holds text the script reads as another loss (`reflog-only commits`, or the `(any depth)` marker
+  and its colon) ends here: the script refuses such a list, and the note gives it as Step 1
+  listed it. The handoff Step 4 archived in this turn stays in `_done`.
+
+The newest copy is the note: the reply shows it and names its path, and a send in this turn sends
+it. The earlier copies stay in `closeouts/`.
+
 ### Step 5 — Reply, and leave the removal to me
 
 When the removal is cleared (the bullet "Removal cleared", below), name the removal command for
@@ -913,7 +1507,8 @@ Do not run it.
 - **Removal cleared.** Name a removal command, in the reply or the note, only when Step 2 said
   safe to delete, or it said safe once I accept losing and my answer for those losses is given (I
   accepted those build-output lines and reflog-only commits, the recheck below still matching, or
-  a standing yes of mine covers every one, Step 2, "A standing yes for the losses"), and Step 4's
+  a standing yes of mine covers every one, Step 2, "A standing yes for the losses", its note not
+  failed by Step 3's pairing check), and Step 4's
   latest run confirmed the archive (its two success lines, Step 4), before Step 3 wrote the latest
   note (Step 3, "The note follows Step 4"). When that standing yes has a condition still to be
   met (Step 2: that this session has ended), say with the command, in the reply and in CLEANUP,
@@ -931,18 +1526,22 @@ Do not run it.
   probe picked answered it with the main checkout's path: the answer is that session's own
   claim, not proof that it runs `dv:director-mode` ("Deliver the note", step 4, known limit). "Offer the
   removal", below, asks no removal question, because a Director Mode session in the main checkout
-  removes a finished worktree after its session ends if its checks pass (`dv:director-mode`,
-  "Take closeout notes" and "End a finished worktree session"). Never say that the Director
-  removes this worktree. Say that the note went to `<that session's name>`, which answered the
-  probe from the main checkout; that no removal question is asked; and that if no Director removes
-  the worktree after this session ends, I can run the removal command, which the reply always
+  removes a finished worktree after its session ends, or, in a project whose `AGENTS.md` or
+  `CLAUDE.md` has a `Finished Manager removal: remove now` line, with this session still in it,
+  if its checks pass (`dv:director-mode`, "Take closeout notes" and "End a finished worktree
+  session"). Never say that the Director removes this worktree. Say that the note went to
+  `<that session's name>`, which answered the probe from the main checkout; that no removal
+  question is asked; and that if no Director removes the worktree (after this session ends, or
+  under that line with this session still in it), I can run the removal command, which the reply always
   names (with an initialized submodule, the guarded procedure the bullet "Initialized
   submodules" names instead). Losses I accepted only in this session, with no standing yes
   covering every one, fail the Director's check on the note
   (`dv:director-mode`, "End a finished worktree session", check 1), and an acceptance after the
   note is a message from me after it (check 3), so in either case the removal stays mine and the
   question is asked, as when no note was sent. Those checks hold while a Director ends this
-  session itself; if the session ends another way, the Director reads the worktree's latest saved
+  session itself, removing the worktree after this session ends or, in a project whose
+  `AGENTS.md` or `CLAUDE.md` has a `Finished Manager removal: remove now` line, with this session
+  still in it; if the session ends another way, the Director reads the worktree's latest saved
   note before any removal and keeps the worktree on any verdict check 1 refuses, when it finds no
   note, or when the closeout recheck fails (`dv:director-mode`, "Take closeout notes" and "Merge
   and clean up").
@@ -955,15 +1554,16 @@ Do not run it.
 
 When the worktree is not safe, or not confirmed safe, name no removal command and offer none.
 When a standing yes of mine covers every listed loss (Step 2, "A standing yes for the losses"),
-ask no question about them: Step 4's gate lets it run, and a case 1 note quotes it (case 2 when
+its note not failed by Step 3's pairing check, ask no question about them: Step 4's gate lets it run, and a case 1 note quotes it (case 2 when
 the archive is not confirmed; Step 3, "The note follows Step 4"). When Step 2 said safe once I accept losing (never while a nested git repo is
 listed: that is not safe), I have not said yes yet, and no standing yes covers every listed loss,
 the note says the losses wait on my yes (Step 3, "The note
 follows Step 4", case 3). With a Head this question is not asked: it is an open item ("With a
 Head", "The losses"). Otherwise end the reply with one plain question that names what would be lost:
-each build-output line with its name, entry count, directory count and fingerprint (for example
-`__pycache__/ (any depth): 666 entries in 87 directories; fingerprint 3f9a0c1e2b7d`), and the
-reflog-only commits with their count and list id. Accept losing them? On my yes, recheck first
+each build-output line whole, as Step 1 printed it, per-kind counts, fingerprint and kinds hash included, for example
+`__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d; kinds hash 8c41d07e5a93`,
+and the reflog-only commits as the verdict names them, count, list id and list included (Step 3,
+"The losses on the Worktree line"). Accept losing them? On my yes, recheck first
 (below), then run Step 4, then write the note again with Step 3 (a new copy that follows this
 Step 4), then, only if Step 4 confirmed the archive, name the removal command (or make the Orca
 offer below); otherwise say why removal is blocked (the bullet "Removal cleared").
@@ -973,11 +1573,13 @@ since the verdict. Before acting on any yes (accepting losses, archiving, removi
 block again and apply Step 2 to its output. Act only if the verdict is the same and, for "safe
 once you accept losing", every build-output line is the same as printed, word for word: its
 name, entry count, directory count, every per-kind count (same, only here, different, not
-examined) and its fingerprint. The fingerprint covers each entry's path and a regular file's
+examined), its fingerprint and its kinds hash. The fingerprint covers each entry's path and a regular file's
 contents or a symlink's target, so a build-output file edited, replaced or renamed in place, or a
 symlink pointed elsewhere, changes it even when every count stays the same; file modes and times
-are not part of it. A fingerprint that reads `unknown` comes with a check that did not run, so
-the verdict is not the same. The reflog-only commit count and list id must be the same too, and
+are not part of it. The kinds hash covers each entry's path and kind, so a change only to the
+main checkout's copy that moves any entry between same, only here and different changes it, even
+when another entry's move the other way leaves every count as it was. A fingerprint or kinds hash
+that reads `unknown` comes with a check that did not run, so the verdict is not the same. The reflog-only commit count and list id must be the same too, and
 no nested git repo may be listed. If anything changed, act on nothing: report the new verdict,
 write the note again with Step 3 if the saved one no longer holds (a new copy, after Step 4 only
 when its gate allows it for the new verdict: safe to delete, or a standing yes that covers every
@@ -987,8 +1589,9 @@ yes, Step 3's case 3), and ask again for any yes still needed.
 Reply in this order, short:
 
 1. One line: the verdict as the note's Worktree line gives it (Step 3, "The note follows
-   Step 4"): safe to delete; safe once you accept losing (each build-output line with its name,
-   entry count, directory count and fingerprint, and the reflog-only commits); not safe to delete (and what
+   Step 4"): safe to delete; safe once you accept losing (each build-output line whole, as Step 1
+   printed it, per-kind counts, fingerprint and kinds hash included, and the reflog-only commits,
+   as the Worktree line gives them: Step 3, "The losses on the Worktree line"); not safe to delete (and what
    would be lost, each nested git repo by path); or not confirmed safe (and which check is
    missing, that the handoff archive is not confirmed, or that the listed losses wait on my yes).
    Then the Not checked list from Step 2.
@@ -1008,7 +1611,9 @@ Reply in this order, short:
    command, and why removal is blocked), and, when Step 5's bullet "The probe's peer has the
    note" applies, the words that bullet gives: the note went to `<that session's name>`, which
    answered the probe from the main checkout; no removal question is asked; and if no Director
-   removes the worktree after this session ends, I can run the removal command named here (with
+   removes the worktree (after this session ends, or, in a project with the
+   `Finished Manager removal: remove now` line, with this session still in it), I can run the
+   removal command named here (with
    an initialized submodule, the guarded procedure Step 5 names instead).
 4. The line the optional section below tells you to add, if any.
 5. The full note itself in a fenced code block, whatever the clipboard status, so I can copy it.
@@ -1055,11 +1660,20 @@ replied; a terminal input receipt (`input_accepted`, a turn seen to start) is ne
 authorizes a release or `worker_done`. Wait for the Director's reply (the outcome "note sent and
 replied") before `dv:manager-mode` lets the session send `worker_done`. With a Head, every
 session takes the chat path the same way, and that reply is the acknowledgement ("With a Head",
-"Delivery" and "The acknowledgement"). Every other session
-routes as the bullets say.
+"Delivery" and "The acknowledgement"). With no Head, a copy whose WAITING ON names a closing
+record that doesn't count (Step 3, "Open decisions on the ticket") takes the chat path the same
+way, even with exactly one qualifying terminal, and so does every later copy once one has gone
+by SendMessage (step 5): the Director confirms such a record only in its reply to a note sent by
+SendMessage, the only kind with a `from` address to reply to (`dv:director-mode`, "Take closeout
+notes"), so a copy typed into its terminal or pasted gets no `Confirmed` line. While no copy has
+gone by SendMessage, when that path can't run (Codex) or ends with the copy not sent (the
+outcomes "not sent" and "answered but not verified", below), its "send nothing" ends only that
+path: the terminal bullets route that copy, and every later one, after all (with no qualifying
+terminal, the copy stays not sent), unless the session is supervised, and the decision stays
+listed. Every other session routes as the bullets say.
 
-- Exactly one qualifying terminal (not for a supervised session): send the copy Step 3 saved in
-  this turn (in a later turn, run Steps 1, 2, 4 and 3 again first, Step 3's "One saved copy per
+- Exactly one qualifying terminal (not for a supervised session): send the newest copy Step 3 saved in
+  this turn, after "The pairing check" (in a later turn, run Steps 1, 2, 4 and 3 again first, Step 3's "One saved copy per
   run"), once, with the CLI path the block printed in place of `<orca CLI>`, kept inside the quotes (no variable from that block survives to this call):
   `"<orca CLI>" terminal send --terminal <handle> --text "$(cat "<note path>")" --enter --wait-submit 20 --json`
   Report what the result says (`input_accepted`, and whether a turn was seen to start), not
@@ -1121,9 +1735,9 @@ routes as the bullets say.
      The answer arrives in a later turn, so first run Steps 1, 2 and 4 again in the run order
      (Step 4 when its own gate allows it: safe to delete, or safe once I accept losing with those
      very losses accepted and the recheck matching them, or with a standing yes covering every
-     one, Step 2), then Step 3, which writes the note from this turn's results, saves it once as
-     a new copy and attempts to copy it to the clipboard (Step 3, "The note follows Step 4" and
-     "One saved copy per run"). Send that copy; `<note path>` is the `note saved:` path Step 3
+     one, Step 2), then Step 3, which writes the note from this turn's results, saves it as
+     a new copy (more than one when "The pairing check" fixes or rewrites it) and attempts to copy it to the clipboard (Step 3, "The note follows Step 4" and
+     "One saved copy per run"). Send the newest copy; `<note path>` is the last `note saved:` path Step 3
      printed in this turn. The receiver sees only the first line until it expands the
      message, so the first line must say what the message is:
 
@@ -1131,7 +1745,7 @@ routes as the bullets say.
      Closeout note, <ticket id, or the branch when there is none>: <the note's Worktree verdict line>
      Saved at: <note path>
      <the note, from its Worktree line to its REPLY NEEDED line>
-     Please reply with one line to say you received it.
+     Please reply with one line to say you received it, plus any Confirmed line dv:director-mode's "Take closeout notes" gives.
      ```
 
      With a Head, the last line differs ("With a Head", "Delivery").
@@ -1143,7 +1757,9 @@ routes as the bullets say.
      turn of that send, Steps 1, 2 and 4 run again and Step 3 saves a new copy, which is the one
      sent. If that
      second note send fails too, send nothing more and report the note not sent. After a send that
-     succeeded, resend neither the probe nor the note.
+     succeeded, resend neither the probe nor the note. A later copy that Step 3's "A record the
+     Director confirms" or "With a Head" sends is a new note, not a resend: it goes the same way, to
+     the Director already verified.
 
   Report one of these outcomes: not sent, naming what failed or could not run; probe sent, the
   note waits for the answers; send failed and probe sent again, the note waits for the answers;
@@ -1196,12 +1812,14 @@ note is sent, in that turn and every later one, end the reply without this quest
 not that session has replied (the outcomes "note sent with no reply yet" and "note sent and
 replied"). The probe shows only that the session answered from the main checkout's path, not that
 it runs `dv:director-mode` (the known limit under "Deliver the note", step 4). The question is
-skipped because a Director Mode session there removes a finished worktree after this session ends
-if its checks pass (`dv:director-mode`, "Take closeout notes" and "End a finished worktree
-session"); never say that the Director removes this worktree. Say instead what Step 5's bullet
-gives: the note went to `<that session's name>`, which answered the probe from the main checkout;
-no removal question is asked; and if no Director removes the worktree after this session ends, I
-can run the command above from the main checkout (with an initialized submodule, the guarded
+skipped because a Director Mode session there removes a finished worktree after this session ends,
+or, in a project whose `AGENTS.md` or `CLAUDE.md` has a `Finished Manager removal: remove now`
+line, with this session still in it, if its checks pass (`dv:director-mode`, "Take closeout
+notes" and "End a finished worktree session"); never say that the Director removes this
+worktree. Say instead what Step 5's bullet gives: the note went to `<that session's name>`, which
+answered the probe from the main checkout; no removal question is asked; and if no Director
+removes the worktree (after this session ends, or under that line with this session still in
+it), I can run the command above from the main checkout (with an initialized submodule, the guarded
 procedure Step 5 names instead), which the reply names. When a Director ends this
 session itself, it keeps the worktree and tells me which check failed when, for example, the note
 has anything under WAITING ON or a REPLY NEEDED question (with a Head, an item not handed over:
@@ -1249,7 +1867,8 @@ counts as my yes.
 - Losing what Step 2 lists under "safe once you accept losing" is not asked of me (Step 5).
   Accepting it is one of the CEO's 1% (deleting my data): an open item that settles only on my
   own yes, verified ("The losses", below), unless a standing yes of mine covers every listed
-  loss (Step 2, "A standing yes for the losses"). That yes is then my answer: there is no losses
+  loss (Step 2, "A standing yes for the losses"), its note not failed by Step 3's pairing check.
+  That yes is then my answer: there is no losses
   item, Step 4's gate lets it run, and a case 1 note quotes it (case 2 when the archive is not
   confirmed; Step 3, "The note follows Step 4").
 - What the reply's **Needs you:** would hold (decisions waiting on me, and anything still owed
@@ -1258,8 +1877,9 @@ counts as my yes.
   permission prompt, a harness approval, a barrier set for me) and what only my hands can do.
 - No removal question is asked, whether or not a Director has the note ("Offer the removal"). When
   the removal is cleared, the reply still names the removal command (Step 5) and says the worktree
-  stays until a Director removes it after this session ends, or I run that command, which ends
-  this session, so an item not yet delivered then gets no mail. With no Director verified, nothing
+  stays until a Director removes it (after this session ends, or, in a project with the
+  `Finished Manager removal: remove now` line, with this session still in it), or I run that
+  command, which ends this session, so an item not yet delivered then gets no mail. With no Director verified, nothing
   else removes it.
 - The note goes only by the chat path ("Delivery", below), so neither terminal bullet runs, and
   no question about which terminal is asked.
@@ -1276,7 +1896,9 @@ line form in this section that names `VIL-N` takes the branch in its place, apar
 subject ("Mail to him").
 
 - An item that already has a key keeps it: a question asked earlier on this ticket that is
-  still open (`dv:manager-mode`, "With a Head"), by this session or by one before it.
+  still open (`dv:manager-mode`, "With a Head"), by this session or by one before it, such as an
+  open decision on the ticket with no closing record that counts (Step 3, "Open decisions on the
+  ticket").
 - A new item takes the next Qk this session has not used: above every Qk in its written state, in
   the ticket's records under its session ID and in the note. Its original key is `VIL-N/<session
   ID>/Qk` (`dv:director-mode`, "A record on the ticket for each Qk"), and every later copy of the
@@ -1303,14 +1925,18 @@ pickup note reads back, the reply says so and the item is not handed over. With 
 no log.
 
 An item stays open until a `Closed` reply under its pickup note closes it (`dv:director-mode`, "A
-closeout item"): a send, an acknowledgement, an answer or advice closes nothing. While this
+closeout item"): a send, an acknowledgement, an answer or advice closes nothing. An item that is
+also an open decision on the ticket closes only by a closing record that counts (Step 3, "Open
+decisions on the ticket"), on the open decision's own ticket, and posted under its pickup note
+too when that note is on another ticket; a `Closed` reply not in that form leaves it open. While this
 session runs, it closes its items: only after the action an item calls for has been carried out,
 by it or by the Director, and it has verified the result in the system that action changed, such
 as the ticket's state read back with `get_issue`, or for the losses Step 4's success line. Before
 each later copy, check again any action an answer called for. Until it closes, every copy of the
 note lists it; a `Closed` reply that can't be posted or doesn't read back is posted in a later
 turn, and until then the item stays open. An item with no pickup note closes by a `Closed` comment
-on the ticket, or, when none can be posted, in the reply, with what was done and the check. Once
+on the ticket, or, when none can be posted, in the reply, with what was done and the check; an
+item that is also an open decision stays open until its closing record reads back. Once
 this session has ended, its open items are the Director's to resume (`dv:director-mode`, "Take
 closeout notes"). When an item closes, write the note again (Step 3) and send that copy as
 "Delivery" says, so the Director's check on the note reads the new WAITING ON.
@@ -1320,7 +1946,7 @@ note" (the "None" case, steps 1 to 5), as for a supervised session, even with ex
 qualifying terminal. In the note's message (step 5), the last line reads instead:
 
 ```
-Reply with "Closeout note received, <ticket id, or the branch>: <note path>", then one line for each Qk under WAITING ON, as dv:director-mode's "Take closeout notes" says.
+Reply with "Closeout note received, <ticket id, or the branch>: <note path>", then one line only for each Qk under WAITING ON that you decided or forwarded to the Head by your own mail, and one Confirmed line for each open decision whose closing record you confirm (two that share a Qk get one each), as dv:director-mode's "Take closeout notes" says.
 ```
 
 A later copy is a new note, not a resend: it goes the same way, to the Director already
@@ -1332,19 +1958,33 @@ the Director's, as step 3 checks the probe's answer, and whose first line is `Cl
 received, <ticket id, or the branch>: <the path on the sent message's Saved at: line>`, compared
 as text. Any other reply is not one, and the wait goes on. The sender check (the `from-name` and
 the address are the verified Director's) applies to the whole acknowledgement. It takes an item
-when its line for that Qk is one of these:
+when a line for it is one of these (an `Answer` or `Forwarded to the Head` line names the item by
+its Qk, a `Confirmed` line by its closing record's link):
 
 - `Answer, VIL-N, Qk: <option>`, when that line passes `dv:manager-mode`'s "What counts as the
   answer" checks other than the one that the reply starts with `Answer`: it names one of that
-  item's options, and the decision is one the Director may make, with the same carve-outs (with no
-  ticket, the branch in place of `VIL-N`).
+  item's options, and the decision is one the Director may make, with the same carve-outs,
+  `dv:manager-mode`'s recommended-option check among them (on a question that is not a fix round,
+  a decline, a merge, a delete or cutting scope, it names the item's `Recommended:` option). With
+  no ticket, the branch takes the place of `VIL-N`.
   Carry out what it calls for when that is this session's to do; the item stays open until that is
   verified.
 - `Forwarded to the Head, VIL-N, Qk: <the way forward>`, except in a note with no ticket. The
   Director sends it only once its own mail of the item has read back (`dv:director-mode`, "A
   closeout item"). Take the way forward.
+- `Confirmed, VIL-N, Qk: <a closing record's link>`, for an open decision this copy lists with
+  that record's link, when it confirms that record and your rerun of the record's `Verified:`
+  check shows the action still standing (Step 3, "A record the Director confirms"); otherwise it
+  takes nothing, and the item is mailed like any other the acknowledgement doesn't take. Post
+  your own closing record on it; the item stays open until that record reads back.
 
-A line whose Qk fits more than one item the copy lists takes none of them.
+A line whose Qk fits more than one item the copy lists takes none of them, except a `Confirmed`
+line, which goes by the record its link names: that record's `Key:` is one item's whole key, so
+two items that share a Qk can each be taken by a `Confirmed` line of its own.
+
+An acknowledgement leaves out the line of an item the Director neither decided, delivered by its
+own mail nor confirmed; it is still a valid acknowledgement, and this session then mails that item to the
+Head, as the next paragraph says.
 
 When the acknowledgement arrives, stop the timer and report "note sent and acknowledged", quoting
 it; that is the outcome "note sent and replied". Each item not yet delivered that it doesn't take
@@ -1355,8 +1995,8 @@ is undone.
 
 **Handed over.** An item's entry reads `Handed over: yes` only when all three of these read back
 as the copy is written: an acknowledgement from the Director took it with `Forwarded to the
-Head` (an `Answer` leaves an action to carry out, and this session's own mail gives the item to
-no Director, so neither counts); `list_comments` on its ticket shows its pickup note; and nothing more is owed by this session (it is not the losses item, which needs Step 4; the way forward its `Forwarded` line names asks nothing of this session that is still undone; and no answer that counts, and no reply from him under its records or by mail, calls for an action of this session's still undone). Every other entry reads `Handed over: no`,
+Head` (an `Answer` or a `Confirmed` line leaves an action to carry out, and this session's own
+mail gives the item to no Director, so none of them counts); `list_comments` on its ticket shows its pickup note; and nothing more is owed by this session (it is not the losses item, which needs Step 4; the way forward its `Forwarded` line names asks nothing of this session that is still undone; and no answer that counts, and no reply from him under its records or by mail, calls for an action of this session's still undone). Every other entry reads `Handed over: no`,
 and so does every item with no ticket; a read that fails or can't be done gives
 no. A handed-over item stays open, and every copy still lists it, but it no longer holds this
 session: the Director's check on the note, and `dv:manager-mode`'s `worker_done`, let it pass
@@ -1384,7 +2024,8 @@ else in either. With no ticket, or when either check fails, the subject is `clos
 The body is the item as "Forward" gives it, its keys on the first line, the CEO's 1% marked, an
 `Approved by:` field asked for where an approval is needed, quotes in excerpts, and it asks him to
 reply `Answer from the Head, VIL-N, Qk: <option>`. Each send takes a hop key of this session's own
-that no send has used: `VIL-N/<session ID>/Hk`, with k above every k this session has sent under
+that no send has used: `VIL-N/<session ID>/Hk`, where `<session ID>` is the one `dv:director-mode`
+defines ("A record on the ticket for each Qk"), with k above every k this session has sent under
 (the `Mail:` lines of its saved copies, and this turn's sends), even for an item whose key is this
 session's, rather than its original key, which an earlier send may have used. Only the session
 whose ID is in a hop key mails under it, so two sessions never mail under one key. Nothing on the
@@ -1415,11 +2056,12 @@ answer" there): take its option only for a decision this session's own rules alr
 and an item under "What no default decides" settles only as that bullet says.
 
 **The losses.** When a standing yes of mine covers every listed loss (Step 2, "A standing yes
-for the losses"), there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
-case 1 note quotes it (Step 3). A losses item already open for those losses closes once Step 4 printed one of its two
-success lines. Otherwise the item reads `Accept losing <each build-output line with its name, entry
-count, directory count and fingerprint, and the reflog-only commits with their count and list
-id>?`, with the options `1. Accept losing them` and `2. Keep them`, this session's
+for the losses"), its note not failed by Step 3's pairing check, there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
+case 1 note quotes it (Step 3). A losses item already open for those losses closes, while that standing yes covers them, once Step 4's last line is one of its two
+success lines. Otherwise the item reads `Accept losing <the losses word for word as Step 2's
+verdict lists them (Step 3, "The losses on the Worktree line"): each build-output line whole, as
+Step 1 printed it, per-kind counts, fingerprint and kinds hash included, and the reflog-only
+commits with their count, list id and list>?`, with the options `1. Accept losing them` and `2. Keep them`, this session's
 recommendation, `Reversible: no`, `CEO's 1%: yes` and a request for an `Approved by:` field. Its
 way forward is option 2: Step 4 doesn't run, and no removal command is named. It settles only on
 my own yes to that exact list, which this session verifies itself as "An approval travels in its
@@ -1428,7 +2070,7 @@ this session can read, this one included. Neither his answer nor a quoted yes is
 only points to the evidence. A verified yes stands in for my answer to Step 5's question
 wherever a step waits on it (Step 4's gate, Step 3's case 3). Then recheck (Step 5, "Recheck in
 every later turn"): only if every line matches the item word for word, run Step 4, write the
-note again (Step 3), and close the item once Step 4 printed one of its two success lines. A
+note again (Step 3), and close the item once Step 4's last line is one of its two success lines. A
 recheck that differs voids that yes: close the item as superseded, and list any losses the new
 verdict names as a new item. The Director's check on the note accepts only a standing yes for
 losses (`dv:director-mode`, "End a finished worktree session", check 1), so after a yes verified
@@ -1449,8 +2091,9 @@ acknowledgement takes it (with his answers advisory, that can be long). He can g
 than once (its pickup note, an earlier send of the question, a Director's forward, this session's
 sends), each time as advice. A session that stops after a send but before the next saved copy
 loses that send's result, so a later run can mail the item again, even under the same key. Two
-earlier items that share a Qk (from two earlier sessions) are taken by no acknowledgement line, so
-they are mailed and never handed over. Not yet tested live.
+earlier items that share a Qk (from two earlier sessions) are taken by no `Answer` or `Forwarded
+to the Head` line, so unless a `Confirmed` line takes one by its record's link, they are mailed
+and never handed over. Not yet tested live.
 
 ## Notes
 

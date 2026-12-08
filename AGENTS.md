@@ -27,16 +27,34 @@ checkout.
 ## Workflow
 - Branch-first for substantive work; small doc/typo updates may commit directly to main
 - Each plugin release ideally lands as one PR
-- **Releases publish themselves (VIL-809).** `.github/workflows/release.yml` runs after
+- **Releases publish themselves (VIL-809); a dv version changes only in a release PR
+  (VIL-1463).** A PR that changes anything under `plugins/dv/` changes no version. It adds a
+  release-notes fragment, `docs/release-notes/unreleased/<VIL-N>.md` (its ticket's id): the
+  first line is `bump: patch`, `bump: minor` or `bump: major`, and the other lines are the notes
+  text, written like `docs/release-notes/dv--v0.88.0.md` (what changed and why). A change only
+  to `tooling/`, `.github/` or `docs/` ships in no plugin, so it needs no fragment (skills PR
+  117, VIL-924). A fix to a guard on a safety boundary (deletes, secrets, closeout, cleanup and
+  removal checks) uses `bump: minor`, never `bump: patch`: `dv-latest-check` lets a session on
+  the older dv go on to its next seam past a patch release (`patch-behind`), not past a minor
+  release from another PR (VIL-1334).
+  The Director makes the release, whenever main holds a fragment and no other dv PR is open, or
+  when David asks: from a checkout of main it runs `python3 tooling/release_plugins.py prepare`.
+  That reads every fragment, raises the version by the largest bump above the higher of main's
+  version and dv's highest release or tag, writes it to every place the version lives
+  (`plugins/dv/.claude-plugin/plugin.json`'s `version`; every skill's `metadata.version` in
+  `plugins/dv/skills/*/SKILL.md`; the `VERSION` constant in
+  `plugins/dv/skills/director-mode/scripts/owner_start_check.py`, `head_request_check.py` and
+  `head_wait.py`; the version cell of the `dv` row in `README.md`), joins the fragments into
+  `docs/release-notes/dv--v<version>.md`, deletes them, and opens the release PR from
+  `release/dv-v<version>`. MergeWren reviews it like any PR. Before merging it, if anything
+  merged to main since `prepare` ran, the Director runs `prepare --replace-release-pr`, which
+  closes it and opens a new one; a stale release PR is replaced this way, never merged up.
+  Merging the release PR publishes the release: `.github/workflows/release.yml` runs after
   `validate` passes on a push to `main`: for each plugin whose `plugin.json` version has no
   GitHub release yet, it creates the tag `<plugin>--v<version>` at that push's commit, publishes
   the release with `docs/release-notes/<plugin>--v<version>.md` as its notes, and starts
   `validate` on the tag. If `validate` didn't pass, the run fails naming the commit and the
-  `validate` run, and nothing is released. A person still does three things: bump the version
-  (plugin.json and every skill's `metadata.version`), write that notes file, and merge. Bump
-  only when the change ships in a plugin (anything under `plugins/<plugin>/`). A change only to
-  `tooling/`, `.github/` or `docs/` ships in no plugin, so it gets no bump and no notes file
-  (skills PR 117, VIL-924). Don't tag or create a release by hand for a version the workflow will release; that races it.
+  `validate` run, and nothing is released. Don't tag or create a release by hand for a version the workflow will release; that races it.
   Logic and rules are in `tooling/release_plugins.py` (unit tests:
   `python3 tooling/test_release_plugins.py`, which both jobs run first). Its checks run before
   it creates anything; any of these fails the run with nothing tagged or released: a directory
@@ -57,7 +75,29 @@ checkout.
   `gh workflow run` command to start it by hand; a re-run will not retry it, since the release
   then exists. On a pull request the same workflow runs `release_plugins.py --dry-run` with a
   read-only token, so a release PR without its notes file fails before it merges; run that
-  locally to see what a merge would publish.
+  locally to see what a merge would publish. That job runs the PR's own copy of the workflow and
+  the script, so it is not the release-notes gate.
+  The gate is `.github/workflows/release-notes-gate.yml`, on `pull_request_target` for a PR into
+  main: GitHub runs it from the default branch's copy of the workflow and checkout, whatever the
+  PR changes, so a PR that edits the gate's workflow or `tooling/release_plugins.py` changes the
+  gate only once it merges. Its token can only read contents. It runs
+  `release_plugins.py pr-check`, which fetches the PR's head commit as git objects, runs nothing
+  from it, and fails a PR that changes `plugins/dv/` without adding or changing a fragment, a PR
+  with a fragment that does not parse, a PR that deletes a fragment or changes the version in any
+  of the places listed above (unless it is a release PR), and a release PR
+  (`release/dv-v<version>` from this repository, not a fork) whose changes are not exactly what
+  `prepare` would write from its merge base (the same version, every version place, the notes
+  text, every fragment deleted, nothing else), that leaves a version place main has gained since
+  at the old version, or that would leave a fragment after it merges.
+  Its limits: it is not yet a required status check (main has no branch protection; VIL-1494
+  makes it one), so a failing gate does not block the merge button; and it runs on the
+  `pull_request_target` types opened, synchronize, reopened and edited, and each run judges main
+  as of the event that started it (a re-run uses the same commit), so a release PR that passed
+  before another fragment merged to main stays green, which the Director's
+  `prepare --replace-release-pr` before the merge covers; and its token cannot see a draft
+  release, so a draft above every published release makes it expect a lower version than
+  `prepare` would (it then fails `prepare`'s release PR and passes one made by hand for that
+  lower version). The publisher makes no drafts; don't leave one on a `dv--v` tag.
 - **PR review: MergeWren (review-stack) is the gate, since 2026-11-03.** It reviews every new
   head of a non-draft PR here on its own (onboarded with posting on, VIL-540); there is no
   trigger and no quota, so pushing a fix starts the next round. Wait for its verdict with
@@ -99,6 +139,16 @@ checkout.
   With `--plugin-dir` outside the throwaway clone, the headless session can't Read the plugin's
   own reference files (both VIL-1239 live checks were denied `references/ticket-format.md`,
   2026-11-27); add `--add-dir <worktree>/plugins/dv` so it can.
+  `dv:closeout`'s archive block (Step 4) was refused headless with `--permission-mode bypassPermissions`
+  and no `--allowed-tools` (Claude Code 2.1.332, 2 of 2 runs, VIL-1264, 2026-11-28: "Claude Code
+  can't be sure it read this command the way the shell will, so it can't rule out a dangerous
+  removal"); the read-only block ran 3 of 3 times, and a refusal that is intermittent makes a clean
+  run weak evidence. In probes before the merge, the `mv`, `cp` and `mkdir` text was not needed to
+  trip it: the block with all three replaced by `true` was still refused, with or without its
+  comment lines. The archive block differs from the read-only block by the archive section (the
+  `dest` loop, the `mkdir` check and the `cp`/`mv` if-chains, `ANAMES`) and by the `rest` loop
+  after the per-file loop; any of these, or none, may be the trigger, and the probes did not
+  narrow it further.
   Every dv skill first runs `dv-latest-check` (`plugins/dv/scripts/dv_latest_check.py`, VIL-1083).
   A `--plugin-dir` copy is a development copy: the check compares its `metadata.version` with the
   latest stable release and passes when the branch's version is at or above it. To see the
@@ -127,6 +177,41 @@ checkout.
 
 ## Conventions
 - Head: Head of Skills, Orca address `bot:Head of Skills`, Linear handle `head-of-skills`, chat reuse: on. The Head opted in to settled-chat reuse on 2026-11-28 (VIL-1271, his comment 66a36902), so a follow-up question for a ticket goes to a settled chat that carried that ticket's earlier question, as `dv:director-mode` ("Reuse a settled chat") says. He runs this department for David, the CEO; `dv:director-mode`, `dv:manager-mode` and `dv:groom` (only in forks-only mode from a worktree session) route escalations to him as `dv:director-mode` ("The Head and the CEO's 1%") says, his answers advisory until verified Head decision delivery ships (VIL-1193), and `dv:closeout` gives each open item of its note to a Director its probe verified, or mails it to him when that fails, and counts an item delivered only once one of those reads back (`dv:closeout`, "With a Head").
+- Worktree setup: plain process. A Director's ordinary start (`dv:director-mode`, step 2b's plain-setup start) creates a ticket's worktree with Orca's setup skipped, runs `orca.yaml`'s `scripts.setup` there as a plain process (`plugins/dv/skills/director-mode/scripts/plain_setup.py`, no terminal and no model), saves the result under the worktree's git directory (`dv-setup/`), and starts the Manager chat only when setup passed, so Orca leaves no Setup tab (VIL-1325). Orca still opens its ordinary default shell in the new worktree; after a passing setup and a structured launch, the start closes it under the guards that step names (Director decision Q4), so it is opened, then closed. Remove this line to go back to Orca's own setup.
+- Finished Manager removal: remove now. Once the checks in `dv:director-mode`'s "End a finished worktree session" pass, through the same-turn rechecks "Holding it" makes, the Director removes a finished ordinary Manager's worktree with its chat still in it (`orca worktree rm --worktree "path:<worktree path>" --force`, then the confirmations under "Removing it with its chat still in it"). When that command runs, nothing may still use the worktree but the session's `claude` process and its individually identified, session-owned Orca wrappers (the same block as the command checks the wrappers' identity and runs a final scan, after an `orca agent show` check of the chat); any other process of this user using it, any other descendant of `claude` wherever it runs, or a process of this user the scan can't read means the hold. It holds none otherwise, except a worktree whose loss is covered only by a standing yes of another kind that waits on the session's end (it also holds as before while it can't read this line); an `OWED hold` line carried forward from before is settled by that removal. Under this line, the session's end that David's 2026-11-21 standing yes (regenerable ignored output such as `.venv/` and `__pycache__/`, a stale `.claude/settings.local.json`, reflog-only superseded commits) and his 2026-11-28 `.venv` yes (e1408) wait for is met by the session going idle after its note, owing nothing and passing the one-session scan (the Director, skills-91, applied his decision to this timing for him on 2026-12-06). Only that timing changes, for those kinds of loss only: which losses a yes covers is still dv:director-mode's check 1, a yes of another kind that waits on the session's end still holds the worktree, and a loss no standing yes covers or a check that fails or can't run still keeps it, as before. David decided this at 2026-12-06T07:06Z (2026-12-05 23:06 PT; Skills Director chat, interview answer "Remove now, standing"), and he accepts the rare cost that a message arriving mid-removal could restart a chat that has no worktree left. For this project the line overrides the global rule that keeps a worktree while its session is in it (the Git bullet "Remove a finished Orca worktree yourself" and the guard in "Director exception for one finished ordinary Manager chat"), as the global instructions let a project's own instructions do; other departments keep that guard and the hold (VIL-1523). Remove this line to go back to the hold.
+- Routine dv release: publish. David's standing yes (2026-12-07, Skills Director chat) for the Director to merge, and so publish, a routine dv release PR without asking him each time. This applies to the skills repo only. It replaces his per-release yes for the "a release" item among the CEO's 1% in `dv:director-mode` for this repo, and for no other repo or plugin.
+
+  This line is inactive until all three of these hold: David's own yes to its exact merged text (this line and every indented paragraph under it) is recorded on VIL-1540; a dv release whose `dv:director-mode` recognizes this line ("Release dv") is published, and the acting Director has loaded it; and a supervised first release has passed. That first release goes through today's manual route: the Director runs every test below and posts the gate receipt on the ticket (the PR, the version, the `prepare` run it came from, the GitHub repository that run used, the head `prepare` pushed and the parent `prepare` built on), then waits for David's word before it merges. Until all three hold, every release still asks him.
+
+  A release PR is routine only when all of these hold, each checked by the Director just before the merge:
+  1. `python3 tooling/release_plugins.py prepare` opened it from `release/dv-v<version>`: the Director's state log records that `prepare` run, the GitHub repository it used, the head it pushed and the parent it built on, and the PR's head is still exactly that head. Matching bytes alone don't show that `prepare` opened it.
+  2. Its changes are exactly what `prepare` writes from its merge base, as the `pr-check` check (`python3 tooling/release_plugins.py pr-check`, in `.github/workflows/release-notes-gate.yml`) verifies for a release PR: the version in every place `prepare` writes it, the generated `docs/release-notes/dv--v<version>.md`, and the consumed `docs/release-notes/unreleased/*.md` fragments deleted, and nothing else.
+  3. The bump is `patch` or `minor`, never `major`.
+  4. Its base is the current `main` of the GitHub repository that `prepare` run used: the PR's base branch, as `gh pr view <N> -R <owner>/<repo> --json baseRefName` reads it just before the merge, is `main`, and the parent `prepare` built on equals that repository's `main` as `gh api repos/<owner>/<repo>/commits/main -q .sha` shows it just before the merge, checked apart from the head match in test 1. A stale release PR is replaced with `python3 tooling/release_plugins.py prepare --replace-release-pr`, never merged up.
+  5. `mergewren_review <pr>` (from dotfiles `bin/lib/mergewren-review.sh`, sourced first) returns exit 0 with `MergeWren: mergeable`, and its marker names the PR's current head.
+  6. No MergeWren finding was declined.
+  7. The required checks (`validate`, `dry-run`, `pr-check`) pass on that head.
+  8. The unresolved-threads query prints nothing.
+  9. No release or tag `dv--v<version>` exists yet in that repository, and no dv release or tag above `<version>` (every page of `gh api --paginate repos/<owner>/<repo>/releases`, drafts included, and of `gh api --paginate repos/<owner>/<repo>/tags`, read just before the merge; not `gh release list`, which stops at a limit, or `git ls-remote`, which a URL rewrite can send elsewhere). If one does, replace the PR.
+
+  Every `gh pr` command here names that repository with `-R <owner>/<repo>`, and the PR it reads must belong to it.
+
+  The merge is `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <the reviewed head>`. After it, the Director checks that the merge commit's parent is the parent test 4 checked, and tells David at once if it isn't; then it confirms the release is published (the tag `dv--v<version>` at the merge commit, not a draft), updates hal's dv install and runs dv-latest-check with `--pr <N>` (`dv:director-mode`, "First step").
+
+  Log each release:
+  - a comment on each ticket whose fragment the release carries (version, tag, merge commit, reviewed head, MergeWren run id, publish time);
+  - a line in the Director's state log;
+  - a highlight to David.
+
+  These stay with David, each needing his own yes:
+  - a `major` bump;
+  - a release PR that fails any test above;
+  - a second MergeWren run with no verdict on one release (the Director may replace a release PR once for an incomplete review);
+  - a failed or partial publish, or any repair to it (a workflow rerun, a tag, a draft);
+  - turning on anything the release ships (live activation, such as provisioning `skills-start-authority.json`);
+  - any cutover.
+
+  A release publishes the code, and the Director then updates hal's install; it activates nothing. Remove this line to go back to asking him for every release.
 - Push to main is NOT pre-authorized on this repo — confirm before `git push origin main`
 - All file paths in docs are repo-relative
 - Apache-2.0 root LICENSE; no per-skill LICENSE/CHANGELOG in v0.1.0

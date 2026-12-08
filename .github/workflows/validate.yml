@@ -8,6 +8,11 @@ on:
     # cadence at which the paid behavioral-evals job runs — see that job's `if:`.
     tags: ["*--v*"]
   workflow_dispatch:
+    inputs:
+      compatibility_attestation_smoke:
+        description: Sign and verify a disposable merge compatibility fixture
+        type: boolean
+        default: false
 
 jobs:
   validate:
@@ -158,6 +163,54 @@ jobs:
             echo "::endgroup::"
           done
 
+  # This branch-only probe signs a fixture. Only release.yml on main can sign
+  # a certificate that the production compatibility verifier will accept.
+  compatibility-attestation-smoke:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.compatibility_attestation_smoke &&
+      github.repository == 'villavicencio/skills' &&
+      github.ref_type == 'branch' &&
+      github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - name: Write a disposable attestation subject
+        run: |
+          printf '{"fixture":true,"commit":"%s","run":"%s:%s"}\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
+            > "$RUNNER_TEMP/dv-merge-compatibility-smoke.json"
+
+      - name: Sign the fixture on GitHub-hosted Actions
+        id: sign
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/dv-merge-compatibility-smoke.json
+
+      - name: Verify fixture signing and release isolation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.sign.outputs.bundle-path }}
+        run: |
+          fixture="$RUNNER_TEMP/dv-merge-compatibility-smoke.json"
+          gh attestation verify "$fixture" --bundle "$BUNDLE" \
+            --repo "$GITHUB_REPOSITORY" --deny-self-hosted-runners \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/validate.yml" \
+            --source-ref "$GITHUB_REF"
+          if gh attestation verify "$fixture" --bundle "$BUNDLE" \
+            --repo "$GITHUB_REPOSITORY" --deny-self-hosted-runners \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref refs/heads/main; then
+            echo "::error::Production release trust accepted a fixture attestation"
+            exit 1
+          fi
+          echo "Production release trust rejected the fixture attestation"
+
   # Behavioral layer: does each skill actually trigger when it should, and does
   # loading it change behavior in the intended direction? See tooling/evals/README.md
   # for the methodology.
@@ -165,8 +218,8 @@ jobs:
   # TWO independent gates, because this job costs real money — it makes ~540 live
   # Sonnet calls (9 skills x 20 queries x 3 samples), roughly $1.50-2.00 a run:
   #
-  #   1. CADENCE (the `if:` below) — release tags and manual dispatch only, NOT
-  #      every push and PR. A broken skill description ships at tag time, so that
+  #   1. CADENCE (the `if:` below) — release tags and ordinary manual dispatch,
+  #      excluding the attestation smoke. A broken skill description ships at tag time, so that
   #      is where the signal is worth paying for. Run it mid-cycle from the
   #      Actions tab ("Run workflow") whenever you have edited a description.
   #   2. KEY PRESENCE (the per-step `if:`s) — without an ANTHROPIC_API_KEY repo
@@ -175,7 +228,9 @@ jobs:
   #
   # The `validate` job above remains the always-on hard gate on every push and PR.
   behavioral-evals:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    if: >-
+      startsWith(github.ref, 'refs/tags/') ||
+      (github.event_name == 'workflow_dispatch' && !inputs.compatibility_attestation_smoke)
     runs-on: ubuntu-latest
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

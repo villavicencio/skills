@@ -4,7 +4,7 @@ description: "Write a HANDOFF.md serializing this session — what shipped, deci
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.55.2"
+  version: "0.95.0"
 ---
 
 # /handoff — Generate Session Handoff Doc
@@ -37,13 +37,28 @@ python3 -I "<base directory>/../../scripts/dv_latest_check.py" "<base directory>
 It calls `gh`, so it needs network access (in a Codex sandbox, run it with network allowed). If
 the script is gone because an update removed the loaded copy, run the newest
 `…/dv/<version>/scripts/dv_latest_check.py` in the same plugin cache, still passing this base
-directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`.
+directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
+own villavicencio/skills PR merged (one this session merged, at the head it checked, or, in a
+Manager session, its own PR), add `--pr <its number>`.
 
-On `current`, go on. On `stale` or `not verified`, hold every dv-dependent action (each step of
-this skill, and any commit, push, merge, hire, closeout, or Linear, GitHub or Orca write that
-dv's rules govern) and say why in that line's words; work that doesn't depend on dv can
-continue, and turning a mode `off` is never held. While a dv mode stays on, run the check again
-before each later dv-dependent action.
+On `current`, go on. On `patch-behind` (only patch releases are newer) or `own-release` (the
+newer release came from your `--pr` PR's merge, with no release between), go on up to your next
+seam: `dv:handoff`, `dv:closeout`, a merge, or the end of the ticket; on `own-release`, the
+Manager whose PR it is goes on until its `dv:closeout` completes. There, hold dv-dependent
+actions until a fresh session loads the new dv (re-invoking a skill does not reload):
+`dv:handoff` and `dv:closeout` run to completion on this copy first, and a merge waits for the
+reload. On `stale` (any other newer release, such as a minor or major one from another merge)
+or `not verified` (the check can't run or read a version), hold every dv-dependent action (each
+step of this skill, and any commit, push, merge, hire, closeout, or Linear, GitHub or Orca write
+that dv's rules govern) and say why in that line's words; work that doesn't depend on dv can
+continue, and turning a mode `off` is never held. On `stale` only, two things are not held, so
+that what only this session knows is saved before the reload: `dv:handoff` through writing
+`HANDOFF.md` and its shared-store copy, with its commit and push of `HANDOFF.md` on the default
+branch held; then, with a verified Director (`dv:manager-mode`, "Highlights"), one line to it:
+that this session is held on stale dv, with the loaded and latest versions, the PR it owns (if
+any), and the uncommitted `HANDOFF.md` and its shared-store path, so the successor or the
+Director can commit it after a reload. While a dv mode stays on, run the check again before each
+later dv-dependent action.
 
 ## Arguments
 
@@ -290,6 +305,94 @@ After writing, reply with:
 - A 2-sentence plain-English summary of session state — what shipped and what's in flight
 - If there are immediate blockers: "⚠️ Before next session: [specific thing]"
 - If Step 1c found work running over 30 minutes, add the line "⚠️ Still running in the background: [what, how long]"
+
+## Metered chats: a saved handoff to a fresh chat
+
+A metered chat pays for its whole context again on every turn: a long-lived OpenCode Go chat
+re-read about 130k cached tokens a turn (VIL-1367). On a metered lane the default is therefore a
+saved handoff to a fresh chat at a safe seam, not one chat kept for ever. A chat on no lane skips
+this section.
+
+The policy is `metered_chat_policy.py` in the plugin's `scripts/` (`<base directory>/../../scripts/`;
+its header is the full contract), and its lanes and limits are in `metered_chat_policy.json`
+beside it. Each lane is one harness and one provider. The shipped lane is the OpenCode Go pilot:
+harness `opencode`, provider `opencode-go`, one active work chat plus at most one idle, and a
+reminder at 100 assistant turns or 150,000 context tokens. These are pilot settings: tune them,
+or add a lane for another harness or provider, in that file (or pass `--config <file>`), not in
+the skill. One more pilot default needs no setting: targeted source reads. Read what a step needs
+(a search, a line range, one function), not whole files, logs or histories, and let a fresh chat
+start from the handoff and its pickup record, not from the old chat.
+
+**When.** At each safe seam (the work is committed or recorded and no step is half done), and
+whenever the chat's counts are known, write its chat record (chat id, harness, provider,
+`assistant_turns`, `context_tokens`; the script's header says how; the caller supplies the
+counts) to a file outside the repo, and run:
+
+```bash
+python3 -I "<base directory>/../../scripts/metered_chat_policy.py" remind --chat "<chat record file>" --seam
+```
+
+Leave out `--seam` when the chat is not at a seam. Act on the `HANDOFF:` line:
+
+- `not needed` or `not yet`: carry on.
+- `at the next safe seam`: finish the step under way, then run it again at the seam with `--seam`.
+- `now` or `allowed now` (a normal seam can hand off before the thresholds): save the handoff
+  (this skill's Steps 1 to 4 in a repo; elsewhere, the same sections in a file), then write its
+  pickup record:
+
+  ```bash
+  python3 -I "<base directory>/../../scripts/metered_chat_policy.py" remind --chat "<chat record file>" --seam --handoff "<the saved handoff's path or message id>" --record-out "<a new file outside the repo>"
+  ```
+
+  The pickup record is the file `--record-out` names. Send the saved handoff's reference and the
+  pickup record to whoever directs this chat, then end the turn and do no more work on it. This chat
+  keeps custody of the work until a person confirms the pickup.
+
+**Starting the successor is manual and advisory.** A person starts the successor chat and
+confirms its pickup. Nothing in this skill or the script starts a chat, sends a message to
+either chat, or closes or moves one. Before starting it, the person may run the admission check
+on a chat list: every chat on this host they know of on this lane, the predecessor included,
+with its state (`active`, `idle` or `settled`, as the script's header defines them):
+
+```bash
+python3 -I "<base directory>/../../scripts/metered_chat_policy.py" admit --harness "<harness>" --provider "<provider>" --chats "<chat list file>" --predecessor "<the predecessor's chat id>"
+```
+
+`ADMIT: yes` allows the start. Every other result means start nothing:
+
+- `ADMIT: no - predecessor <id> is settled: its work already passed to a successor, ...`,
+  whatever else the line names: the list says the work already passed, so this is a replayed
+  handoff.
+- `ADMIT: unknown - <what>` (for example `predecessor <id> is not a chat of lane <lane> in the
+  list`, or a chat list entry whose state is not `active`, `idle` or `settled`): correct what
+  the line names, then run the check again.
+- `ADMIT: no - <n> active chats after the launch, max_active <m>` (or `<n> idle chats after the
+  launch, max_idle <m>`), or `ADMIT: wait - predecessor <id> is active; ...`: run the check again
+  when the lane has room (for `wait`, once the predecessor is idle).
+
+The successor shows the pickup record's `ack` line in its first reply (`dv:pickup`, "Metered
+chats"). To confirm the pickup, the person may run `verify-pickup` on that reply, with the
+successor's chat id as they know it:
+
+```bash
+python3 -I "<base directory>/../../scripts/metered_chat_policy.py" verify-pickup --record "<pickup record>" --reply "<reply file>" --successor "<the successor's chat id>"
+```
+
+**Enforced and advisory.** The script enforces its own decisions on the inputs it is given: the
+thresholds and limits, `unknown` for an unreadable or malformed input, a state it doesn't know
+or a null provider on the lane, `wait` for a busy predecessor, `no` for a settled one, and
+`verify-pickup` passing only on the exact ack line from the given successor id, on a record with
+every field of its schema and a saved handoff. It runs no process and opens no connection, so it
+can't start, message, close or move a chat. Everything else is advisory: the counts and the chat
+list are the caller's word, nothing makes a chat run `remind` or stop after its hand-over, and
+nothing stops a start that skips `admit` (the Orca UI, `orca agent launch`, `orca orchestration
+send --chat new`). Starting the successor and confirming its pickup are a person's steps. Orca's
+`orca agent list --json` gives each chat's harness (`agent`) and a state, but not its provider,
+and not whether a finished chat still holds work, so it can't fill the chat list alone. That is
+the enforcement gap. Orca 1.4.277 documents a plugin hook that can refuse a launch
+(`agent.launch.before`), but for an agent CLI started in a terminal, with no provider in its
+event; whether a chat or a bot's new chat fires it was not checked, and a trusted plugin needs
+David's approval to install, so this pilot does not use it.
 
 ## Notes
 - Overwrites existing HANDOFF.md — it's always current-session state, not a history log. A

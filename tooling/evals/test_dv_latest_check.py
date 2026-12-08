@@ -3,10 +3,12 @@
 
 Each case builds a throwaway client home (a Claude Code one with plugins/installed_plugins.json,
 or a Codex one with only version directories in its plugin cache), puts a stand-in `gh` first on
-PATH, runs `python3 -I dv_latest_check.py <base dir>` and checks the outcome word, the exit code
-and the versions named. The stand-in `gh` records its argv, then prints a release list from a
-file, exits with an error, prints something that isn't JSON or sleeps; with no stand-in and no
-real `gh` on PATH, the run checks the "gh missing" path.
+PATH, runs `python3 -I dv_latest_check.py <base dir> [--pr <N>]` and checks the outcome word, the
+exit code and the versions named. The stand-in `gh` records its argv, then prints a release list
+from a file, exits with an error, prints something that isn't JSON or sleeps; it answers
+`gh pr view <N>` and `gh api .../git/ref/tags/<tag>` from per-PR and per-tag files (gh's not-found
+error when there is none); with no stand-in and no real `gh` on PATH, the run checks the
+"gh missing" path.
 
 Checked (each name below is printed with ok or FAIL):
   current (Claude Code and Codex homes, a SKILL.md path given instead of its directory, a
@@ -21,9 +23,25 @@ Checked (each name below is printed with ok or FAIL):
   plugins' tags and malformed dv tags, and gh asked to exclude drafts and pre-releases; release
   unreadable (gh exits non-zero, prints non-JSON, lists no dv release, is missing, times out);
   DV_LATEST_CHECK_GH naming the gh to run;
+  patch-behind (one or several patches newer, either client, a development copy) and a minor, a
+  major, or a major with the same minor still stale; own-release with --pr in the merging
+  session's and the Manager's situations (a minor, a major and a patch release) and from a
+  development copy, a release from another merge stale (patch-behind when a patch), --pr not read
+  when current and not lifting an install ahead of every release; a loaded version not among the
+  releases read getting neither go-on result; own-release failing closed (a release between, a PR
+  not merged, unreadable, not JSON, another PR or no merge commit, a tag read failing, not JSON,
+  annotated, another ref or no full SHA, the merge commit read failing, another commit or no
+  readable first parent, dv's plugin.json before the merge unreadable, and dv's version before
+  the merge not the loaded one); a malformed --pr or argument list not verified; digit runs past
+  Python's int-conversion limit (a --pr, a dv tag, a base path's version) with no traceback;
   a loaded copy that an update removed (the version still read from its path); base path
   unreadable or malformed (missing, relative, empty, an unfilled placeholder, a development copy
-  with no metadata.version); and every dv SKILL.md runs the same first step before its first section.
+  with no metadata.version); and every dv SKILL.md runs the same first step before its first section,
+  naming each outcome, --pr and the Manager's closeout limit, director-mode's merge step;
+  a stale line that leads with the full hold and then names dv:handoff without its
+  default-branch commit and push and the line to a verified Director, the same two
+  exceptions named in every first step, and not verified naming neither (VIL-1405)
+  passes --pr, and both modes' rerun lines hold at the reload seam.
 
 Stdlib only, no network.
 
@@ -32,6 +50,7 @@ Stdlib only, no network.
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import os
@@ -46,10 +65,30 @@ SCRIPT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else (
     REPO / "plugins" / "dv" / "scripts" / "dv_latest_check.py")
 
 FAILURES: list = []
+MERGE_A = "2026e0df105a7cb305358bd6722b7595538e7db0"
+MERGE_B = "809ca16101c5c812a85dc720143b3ad9d67562ea"
+PARENT = "62302818d2947a2d2f07d233498e34cb83d7fe88"
 
 # Absolute paths only: the "gh missing" cases run with a PATH that has nothing on it (a CI runner
 # has a real gh in /usr/bin).
 FAKE_GH = r"""#!/bin/sh
+# gh pr view <N> and gh api (a tag ref, a commit, dv's plugin.json at a ref) answer from
+# pr-<N>.json, ref-<tag>.json, commit-<sha>.json and contents-<sha>.json; a missing file is gh's
+# not-found error. Each call's argv is appended to argv-pr or argv-api.
+case "$1" in
+  pr|api)
+    printf '%s\n' "$@" >> "$FAKE_GH_DIR/argv-$1"
+    if [ "$FAKE_GH_MODE" = "$1-garbage" ]; then echo "not json"; exit 0; fi
+    case "$1 $2" in
+      pr*) f="$FAKE_GH_DIR/pr-$3.json" ;;
+      */git/ref/tags/*) f="$FAKE_GH_DIR/ref-${2##*/}.json" ;;
+      */commits/*) f="$FAKE_GH_DIR/commit-${2##*/}.json" ;;
+      */contents/plugins/dv/.claude-plugin/plugin.json\?ref=*) f="$FAKE_GH_DIR/contents-${2##*=}.json" ;;
+      *) f="$FAKE_GH_DIR/no-such-route" ;;
+    esac
+    if [ -f "$f" ]; then /bin/cat "$f"; exit 0; fi
+    echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+esac
 printf '%s\n' "$@" > "$FAKE_GH_DIR/argv"
 case "$FAKE_GH_MODE" in
   fail) echo "error connecting to api.github.com" >&2; exit 1 ;;
@@ -80,6 +119,27 @@ class Sandbox:
     def set_releases(self, rows):
         (self.bin / "releases.json").write_text(json.dumps(rows))
 
+    def set_pr(self, number: int, merge: str | None, state: str = "MERGED", body=None):
+        data = body if body is not None else {
+            "number": number, "state": state, "mergeCommit": {"oid": merge} if merge else None}
+        (self.bin / f"pr-{number}.json").write_text(
+            data if isinstance(data, str) else json.dumps(data))
+
+    def set_tag(self, tag: str, sha: str, kind: str = "commit", ref: str | None = None):
+        (self.bin / f"ref-{tag}.json").write_text(json.dumps(
+            {"ref": ref or f"refs/tags/{tag}", "object": {"sha": sha, "type": kind}}))
+
+    def set_commit(self, sha: str, parent: str | None, body=None):
+        data = body if body is not None else {"sha": sha, "parents": [{"sha": parent}] if parent else []}
+        (self.bin / f"commit-{sha}.json").write_text(
+            data if isinstance(data, str) else json.dumps(data))
+
+    def set_version_at(self, sha: str, version: str, body=None):
+        content = base64.b64encode(json.dumps({"name": "dv", "version": version}).encode()).decode()
+        data = body if body is not None else {"encoding": "base64", "content": content}
+        (self.bin / f"contents-{sha}.json").write_text(
+            data if isinstance(data, str) else json.dumps(data))
+
     def skill(self, home: Path, version: str, name: str = "pickup", meta: str | None = None) -> Path:
         d = home / "plugins" / "cache" / "villavicencio-skills" / "dv" / version / "skills" / name
         d.mkdir(parents=True, exist_ok=True)
@@ -104,7 +164,7 @@ class Sandbox:
             self.skill(home, v)
         return home
 
-    def run(self, arg: str, mode: str = "", gh: bool = True, extra: dict | None = None,
+    def run(self, arg, mode: str = "", gh: bool = True, extra: dict | None = None,
             cwd: str | None = None):
         env = {"PATH": f"{self.bin}:/usr/bin:/bin" if gh else str(self.root / "empty"),
                "FAKE_GH_DIR": str(self.bin), "FAKE_GH_MODE": mode, "HOME": str(self.root)}
@@ -114,12 +174,14 @@ class Sandbox:
         if cwd:
             run_dir = Path(cwd.replace("{root}", str(self.root)))
             run_dir.mkdir(parents=True, exist_ok=True)
-        proc = subprocess.run([sys.executable, "-I", str(SCRIPT), arg], capture_output=True,
+        args = list(arg) if isinstance(arg, (list, tuple)) else [arg]
+        proc = subprocess.run([sys.executable, "-I", str(SCRIPT)] + args, capture_output=True,
                               text=True, env=env, timeout=60, cwd=run_dir)
         return proc.returncode, proc.stdout, proc.stderr
 
-    def gh_argv(self):
-        return (self.bin / "argv").read_text().split("\n")
+    def gh_argv(self, kind: str = ""):
+        f = self.bin / ("argv-" + kind if kind else "argv")
+        return f.read_text().split("\n") if f.exists() else []
 
     def close(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -147,7 +209,7 @@ def case(name, arg_fn, code, first_word, contains=(), absent=(), mode="", gh=Tru
         ok = (rc == code and first.startswith(f"dv-latest-check: {first_word}")
               and all(c in first for c in contains) and not any(a in first for a in absent))
         expect(name, ok, f"exit {rc}, first line {first!r}, stderr {err.strip()!r}")
-        return sb.gh_argv() if (sb.bin / "argv").exists() else []
+        return {"": sb.gh_argv(), "pr": sb.gh_argv("pr"), "api": sb.gh_argv("api")}
     finally:
         sb.close()
 
@@ -162,8 +224,8 @@ def main() -> int:
                 lambda sb: str(sb.skill(sb.claude_home("0.51.0"), "0.51.0")),
                 0, "current", ("loaded dv 0.51.0", "latest release 0.51.0", "installed 0.51.0"))
     expect("gh asked for stable releases of villavicencio/skills only",
-           all(a in argv for a in ("release", "list", "villavicencio/skills", "--exclude-drafts",
-                                   "--exclude-pre-releases")), repr(argv))
+           all(a in argv[""] for a in ("release", "list", "villavicencio/skills", "--exclude-drafts",
+                                       "--exclude-pre-releases")), repr(argv))
     case("current: Codex home, installed read from its cache directories",
          lambda sb: str(sb.skill(sb.codex_home("0.51.0"), "0.51.0")),
          0, "current", ("loaded dv 0.51.0", "installed 0.51.0"))
@@ -313,6 +375,226 @@ def main() -> int:
          lambda sb: str(make_dev(sb, "0.50.0")),
          1, "stale", ("loaded dv 0.50.0", "latest release 0.51.0"))
 
+    # --- patch-behind; a minor or major release still holds -------------------------------------
+    case("patch-behind: latest X.Y.(Z+1), install current (Claude Code)",
+         lambda sb: str(sb.skill(sb.claude_home("0.51.1", "0.51.1"), "0.51.0")),
+         3, "patch-behind", ("loaded dv 0.51.0", "latest release 0.51.1", "installed 0.51.1",
+                             "next seam", "a fresh session picks up"),
+         setup=lambda sb: sb.set_releases(releases("dv--v0.51.1", "dv--v0.51.0")))
+    case("patch-behind: install itself behind (Codex)",
+         lambda sb: str(sb.skill(sb.codex_home("0.51.0"), "0.51.0")),
+         3, "patch-behind", ("loaded dv 0.51.0", "latest release 0.51.1", "install itself is behind"),
+         setup=lambda sb: sb.set_releases(releases("dv--v0.51.1", "dv--v0.51.0")))
+    case("patch-behind: several patches newer names the highest",
+         lambda sb: str(sb.skill(sb.claude_home("0.51.2", "0.51.2"), "0.51.0")),
+         3, "patch-behind", ("loaded dv 0.51.0", "latest release 0.51.2"),
+         setup=lambda sb: sb.set_releases(releases("dv--v0.51.2", "dv--v0.51.1", "dv--v0.51.0")))
+    case("patch-behind: development copy one patch below",
+         lambda sb: str(make_dev(sb, "0.51.0")),
+         3, "patch-behind", ("loaded dv 0.51.0", "latest release 0.51.1"),
+         setup=lambda sb: sb.set_releases(releases("dv--v0.51.1", "dv--v0.51.0")))
+    case("stale: latest X.(Y+1).0, a minor release (unchanged: still holds)",
+         lambda sb: str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), "0.51.0")),
+         1, "stale", ("loaded dv 0.51.0", "latest release 0.52.0", "Hold every dv-dependent action"),
+         ("next seam",), setup=lambda sb: sb.set_releases(releases("dv--v0.52.0", "dv--v0.51.0")))
+    case("stale: latest (X+1).0.0, a major release (unchanged: still holds)",
+         lambda sb: str(sb.skill(sb.claude_home("1.0.0", "1.0.0"), "0.51.0")),
+         1, "stale", ("loaded dv 0.51.0", "latest release 1.0.0", "Hold every dv-dependent action"),
+         ("next seam",), setup=lambda sb: sb.set_releases(releases("dv--v1.0.0", "dv--v0.51.0")))
+    check_stale_exceptions()
+    case("stale: a major release with the same minor and a higher patch is not a patch",
+         lambda sb: str(sb.skill(sb.claude_home("1.51.1", "1.51.1"), "0.51.0")),
+         1, "stale", ("latest release 1.51.1",),
+         setup=lambda sb: sb.set_releases(releases("dv--v1.51.1", "dv--v0.51.0")))
+    case("stale: a minor release over a higher loaded patch is not a patch",
+         lambda sb: str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), "0.51.2")),
+         1, "stale", ("loaded dv 0.51.2", "latest release 0.52.0"),
+         setup=lambda sb: sb.set_releases(releases("dv--v0.52.0", "dv--v0.51.2")))
+
+    # --- own-release: the latest release is the session's own PR's merge (--pr) -----------------
+    # The script can't tell which session passes --pr; the two "session" cases below are the
+    # merging session's and the Manager's situations, told apart only by the PR and release.
+    def own(sb, tags, tag, tag_sha=MERGE_A, pr=163, merge=MERGE_A, before="0.51.0"):
+        sb.set_releases(releases(*tags))
+        sb.set_pr(pr, merge)
+        sb.set_tag(tag, tag_sha)
+        if merge:
+            sb.set_commit(merge, PARENT)
+        sb.set_version_at(PARENT, before)
+    argv = case("own-release: the merging session's case, PR 163 it merged (minor release, Claude Code)",
+                lambda sb: [str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), "0.51.0")), "--pr", "163"],
+                4, "own-release", ("loaded dv 0.51.0", "latest release 0.52.0", "dv--v0.52.0",
+                                   MERGE_A, "PR 163", "next seam", "a fresh session picks up"),
+                setup=lambda sb: own(sb, ("dv--v0.52.0", "dv--v0.51.0"), "dv--v0.52.0"))
+    expect("own-release: gh read PR 163, the latest tag, its commit and dv's version before it",
+           all(a in argv["pr"] for a in ("pr", "view", "163", "villavicencio/skills"))
+           and all(a in argv["api"] for a in (
+               "repos/villavicencio/skills/git/ref/tags/dv--v0.52.0",
+               f"repos/villavicencio/skills/commits/{MERGE_A}",
+               f"repos/villavicencio/skills/contents/plugins/dv/.claude-plugin/plugin.json?ref={PARENT}")),
+           repr(argv))
+    case("own-release: the Manager's case, its own PR 170 (major release, Codex)",
+         lambda sb: [str(sb.skill(sb.codex_home("0.51.0"), "0.51.0")), "--pr", "170"],
+         4, "own-release", ("loaded dv 0.51.0", "latest release 1.0.0", "dv--v1.0.0", MERGE_B,
+                            "PR 170", "install itself is behind"),
+         setup=lambda sb: own(sb, ("dv--v1.0.0", "dv--v0.51.0"), "dv--v1.0.0", MERGE_B, 170, MERGE_B))
+    case("own-release: an own patch release says own-release, not patch-behind",
+         lambda sb: [str(sb.skill(sb.claude_home("0.51.1", "0.51.1"), "0.51.0")), "--pr", "163"],
+         4, "own-release", ("latest release 0.51.1", MERGE_A),
+         setup=lambda sb: own(sb, ("dv--v0.51.1", "dv--v0.51.0"), "dv--v0.51.1"))
+    case("own-release: a development copy at a released version",
+         lambda sb: [str(make_dev(sb, "0.51.0")), "--pr", "163"],
+         4, "own-release", ("loaded dv 0.51.0", "latest release 0.52.0", MERGE_A),
+         setup=lambda sb: own(sb, ("dv--v0.52.0", "dv--v0.51.0"), "dv--v0.52.0"))
+    case("stale: the release came from another merge (tag at another commit than PR 163's)",
+         lambda sb: [str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), "0.51.0")), "--pr", "163"],
+         1, "stale", ("latest release 0.52.0", "Not PR 163's own release",
+                      f"dv--v0.52.0 is tagged at {MERGE_B}, not at PR 163's merge commit {MERGE_A}"),
+         ("next seam",),
+         setup=lambda sb: own(sb, ("dv--v0.52.0", "dv--v0.51.0"), "dv--v0.52.0", MERGE_B))
+    case("patch-behind: a patch release from another merge, with --pr",
+         lambda sb: [str(sb.skill(sb.claude_home("0.51.1", "0.51.1"), "0.51.0")), "--pr", "163"],
+         3, "patch-behind", ("latest release 0.51.1",),
+         setup=lambda sb: own(sb, ("dv--v0.51.1", "dv--v0.51.0"), "dv--v0.51.1", MERGE_B))
+    argv = case("current: --pr is not read when the loaded copy is the latest",
+                lambda sb: [str(sb.skill(sb.claude_home("0.51.0"), "0.51.0")), "--pr", "163"],
+                0, "current", ("loaded dv 0.51.0",))
+    expect("current: no PR or tag read with --pr", not argv["pr"] and not argv["api"], repr(argv))
+    case("not verified: --pr does not lift an install ahead of every release",
+         lambda sb: [str(sb.skill(sb.claude_home("0.53.0"), "0.53.0")), "--pr", "163"],
+         2, "not verified", ("ahead of the latest stable release",))
+
+    # A loaded version that is not among the releases read gets neither go-on result.
+    case("stale: a patch release over a loaded version that was never released",
+         lambda sb: str(sb.skill(sb.claude_home("0.51.1", "0.51.1"), "0.51.0")),
+         1, "stale", ("loaded dv 0.51.0", "latest release 0.51.1",
+                      "is not among the stable releases read"), ("next seam",),
+         setup=lambda sb: sb.set_releases(releases("dv--v0.51.1", "dv--v0.50.0")))
+    argv = case("stale: an own release when the release list read does not reach the loaded version",
+                lambda sb: [str(sb.skill(sb.claude_home("0.53.0", "0.53.0"), "0.51.0")), "--pr", "163"],
+                1, "stale", ("is not among the stable releases read",), ("next seam",),
+                setup=lambda sb: own(sb, ("dv--v0.53.0", "dv--v0.50.0"), "dv--v0.53.0"))
+    expect("stale: no PR read when the loaded version is not among the releases read",
+           not argv["pr"] and not argv["api"], repr(argv))
+
+    # own-release fails closed: each read that fails or doesn't match gives stale (or
+    # patch-behind for a patch release), never own-release.
+    def minor_pr(sb):
+        return [str(sb.skill(sb.claude_home("0.53.0", "0.53.0"), "0.51.0")), "--pr", "163"]
+    full = ("dv--v0.53.0", "dv--v0.51.0")
+    for label, setup, mode, text in (
+            ("another release lies between",
+             lambda sb: own(sb, ("dv--v0.53.0", "dv--v0.52.0", "dv--v0.51.0"), "dv--v0.53.0"), "",
+             "release 0.52.0 lies between loaded 0.51.0 and 0.53.0"),
+            ("two releases lie between",
+             lambda sb: own(sb, ("dv--v0.53.0", "dv--v0.52.1", "dv--v0.52.0", "dv--v0.51.0"),
+                            "dv--v0.53.0"), "",
+             "releases 0.52.0, 0.52.1 lie between"),
+            ("the PR is not merged",
+             lambda sb: own(sb, full, "dv--v0.53.0", merge=None)
+             or sb.set_pr(163, None, state="OPEN"), "", "PR 163 is not merged"),
+            ("the PR read fails",
+             lambda sb: (sb.set_releases(releases(*full)), sb.set_tag("dv--v0.53.0", MERGE_A)), "",
+             "gh pr view 163 exited 1"),
+            ("the PR read is not JSON",
+             lambda sb: own(sb, full, "dv--v0.53.0"), "pr-garbage", "gh pr view 163 did not return JSON"),
+            ("the PR read describes another PR",
+             lambda sb: own(sb, full, "dv--v0.53.0")
+             or sb.set_pr(163, None, body={"number": 162, "state": "MERGED",
+                                           "mergeCommit": {"oid": MERGE_A}}), "",
+             "did not describe PR 163"),
+            ("the merged PR has no merge commit",
+             lambda sb: own(sb, full, "dv--v0.53.0", merge=None), "", "PR 163 has no readable merge commit"),
+            ("the tag read fails",
+             lambda sb: (sb.set_releases(releases(*full)), sb.set_pr(163, MERGE_A)), "",
+             "gh api for tag dv--v0.53.0 exited 1"),
+            ("the tag read is not JSON",
+             lambda sb: own(sb, full, "dv--v0.53.0"), "api-garbage",
+             "gh api for tag dv--v0.53.0 did not return JSON"),
+            ("the tag is annotated, not a plain tag on a commit",
+             lambda sb: own(sb, full, "dv--v0.53.0") or sb.set_tag("dv--v0.53.0", MERGE_A, kind="tag"),
+             "", "points at a 'tag', not a commit"),
+            ("the tag read names another ref",
+             lambda sb: own(sb, full, "dv--v0.53.0")
+             or sb.set_tag("dv--v0.53.0", MERGE_A, ref="refs/tags/dv--v0.51.0"), "",
+             "did not describe tag dv--v0.53.0"),
+            ("the tag's commit is not a full SHA",
+             lambda sb: own(sb, full, "dv--v0.53.0", tag_sha="2026e0d"), "",
+             "tag dv--v0.53.0 has no readable commit"),
+            ("the merge commit read fails",
+             lambda sb: own(sb, full, "dv--v0.53.0") or (sb.bin / f"commit-{MERGE_A}.json").unlink(),
+             "", f"gh api for commit {MERGE_A} exited 1"),
+            ("the merge commit read describes another commit",
+             lambda sb: own(sb, full, "dv--v0.53.0")
+             or sb.set_commit(MERGE_A, None, body={"sha": MERGE_B, "parents": [{"sha": PARENT}]}), "",
+             f"did not describe commit {MERGE_A}"),
+            ("the merge commit has no parent",
+             lambda sb: own(sb, full, "dv--v0.53.0") or sb.set_commit(MERGE_A, None), "",
+             f"commit {MERGE_A} has no readable first parent"),
+            ("the merge commit's parents are not a list",
+             lambda sb: own(sb, full, "dv--v0.53.0")
+             or sb.set_commit(MERGE_A, None, body={"sha": MERGE_A, "parents": {"0": {"sha": PARENT}}}),
+             "", f"commit {MERGE_A} has no readable first parent"),
+            ("dv's plugin.json before the merge can't be read",
+             lambda sb: own(sb, full, "dv--v0.53.0") or (sb.bin / f"contents-{PARENT}.json").unlink(),
+             "", f"gh api for dv's plugin.json at {PARENT} exited 1"),
+            ("dv's plugin.json before the merge is not base64",
+             lambda sb: own(sb, full, "dv--v0.53.0")
+             or sb.set_version_at(PARENT, "", body={"encoding": "none", "content": ""}), "",
+             f"dv's version at {PARENT} can't be read"),
+            ("dv's plugin.json before the merge has no version",
+             lambda sb: own(sb, full, "dv--v0.53.0")
+             or sb.set_version_at(PARENT, "", body={"encoding": "base64",
+                                                    "content": base64.b64encode(b"{}").decode()}), "",
+             f"dv's version at {PARENT} can't be read"),
+            ("another PR's unreleased version change came just before the merge",
+             lambda sb: own(sb, full, "dv--v0.53.0", before="0.52.5"), "",
+             "dv's version just before PR 163's merge was 0.52.5, not the loaded 0.51.0"),
+            ("the PR changed no version (it released an earlier PR's bump)",
+             lambda sb: own(sb, full, "dv--v0.53.0", before="0.53.0"), "",
+             "dv's version just before PR 163's merge was 0.53.0, not the loaded 0.51.0")):
+        case(f"stale: own-release not confirmed when {label}", minor_pr, 1, "stale",
+             ("Not PR 163's own release", text), ("own-release:", "next seam"), mode=mode,
+             setup=setup)
+    case("stale: a PR number read back as true is not PR 1",
+         lambda sb: [str(sb.skill(sb.claude_home("0.53.0", "0.53.0"), "0.51.0")), "--pr", "1"],
+         1, "stale", ("did not describe PR 1",),
+         setup=lambda sb: own(sb, full, "dv--v0.53.0", pr=1)
+         or sb.set_pr(1, None, body={"number": True, "state": "MERGED", "mergeCommit": {"oid": MERGE_A}}))
+    case("patch-behind: a patch release whose own-release check fails stays patch-behind",
+         lambda sb: [str(sb.skill(sb.claude_home("0.51.1", "0.51.1"), "0.51.0")), "--pr", "163"],
+         3, "patch-behind", ("latest release 0.51.1",),
+         setup=lambda sb: sb.set_releases(releases("dv--v0.51.1", "dv--v0.51.0")))
+    for label, version, extra in (
+            ("a PR number that is not a number", "0.51.0", ["--pr", "abc"]),
+            ("PR 0", "0.51.0", ["--pr", "0"]), ("a negative PR number", "0.51.0", ["--pr", "-5"]),
+            ("a PR number with a suffix", "0.51.0", ["--pr", "163x"]),
+            ("a PR number with a trailing newline", "0.51.0", ["--pr", "163\n"]),
+            ("a PR number of 11 digits", "0.51.0", ["--pr", "12345678901"]),
+            ("a PR number past Python's 4300-digit int limit", "0.51.0", ["--pr", "9" * 5000]),
+            ("--pr with no number", "0.51.0", ["--pr"]),
+            ("an unknown option", "0.51.0", ["--merged", "163"]),
+            ("an extra argument", "0.51.0", ["--pr", "163", "164"]),
+            ("a malformed --pr when the loaded copy is current", "0.52.0", ["--pr", "abc"])):
+        case(f"not verified: {label}",
+             lambda sb, version=version, extra=extra:
+             [str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), version))] + extra,
+             2, "not verified", ("usage", "--pr <number>"),
+             setup=lambda sb: own(sb, ("dv--v0.52.0", "dv--v0.51.0"), "dv--v0.52.0"))
+    # Digit runs past Python's int-conversion limit never reach int(): no traceback.
+    case("latest: a dv tag with a 5000-digit part is ignored",
+         lambda sb: str(sb.skill(sb.claude_home("0.51.0"), "0.51.0")),
+         0, "current", ("latest release 0.51.0",), ("Traceback",),
+         setup=lambda sb: sb.set_releases(releases("dv--v0.51." + "9" * 5000, "dv--v0.51.0")))
+    case("not verified: a cache-shaped base path with a 5000-digit version",
+         lambda sb: str(sb.root / "claude/plugins/cache/villavicencio-skills/dv"
+                        / ("0.1." + "9" * 5000) / "skills/pickup"),
+         2, "not verified", ("loaded dv version can't be read",), ("Traceback",))
+    case("not verified: --pr before the base directory",
+         lambda sb: ["--pr", "163", str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), "0.51.0"))],
+         2, "not verified", ("usage",),
+         setup=lambda sb: own(sb, ("dv--v0.52.0", "dv--v0.51.0"), "dv--v0.52.0"))
+
     # --- release unreadable -------------------------------------------------------------------
     for label, mode, extra in (("gh exits non-zero", "fail", "error connecting"),
                                ("gh prints non-JSON", "garbage", "did not return JSON")):
@@ -327,6 +609,10 @@ def main() -> int:
     case("not verified: gh missing",
          lambda sb: str(sb.skill(sb.claude_home("0.51.0"), "0.51.0")),
          2, "not verified", ("gh is not installed",), gh=False)
+    case("not verified: names no stale exception (the full hold stays)",
+         lambda sb: str(sb.skill(sb.claude_home("0.51.0"), "0.51.0")),
+         2, "not verified", ("Hold every dv-dependent action",),
+         ("dv:handoff", "verified Director", "Not held"), mode="fail")
     check_timeout()
     check_unknown_reasons()
     case("DV_LATEST_CHECK_GH names the gh to run when gh is not on PATH",
@@ -448,6 +734,29 @@ def check_unknown_reasons():
         sb.close()
 
 
+def check_stale_exceptions():
+    """A stale line leads with the full hold, then names the two things it does not hold (VIL-1405)."""
+    sb = Sandbox()
+    try:
+        sb.set_releases(releases("dv--v0.52.0", "dv--v0.51.0"))
+        rc, out, err = sb.run(str(sb.skill(sb.claude_home("0.52.0", "0.52.0"), "0.51.0")))
+        first = out.splitlines()[0] if out else ""
+        at = [first.find(s) for s in (
+            "Hold every dv-dependent action.",
+            "dv:handoff through writing HANDOFF.md and its shared-store copy",
+            "its commit and push of HANDOFF.md on the default branch stay held",
+            "one line to a verified Director saying this session is held on stale dv",
+            "the loaded and latest versions, the PR it owns (if any), and the "
+            "uncommitted HANDOFF.md and its shared-store path")]
+        expect("stale: the line leads with the full hold, then names dv:handoff without its "
+               "default-branch commit and push, then the line to a verified Director",
+               rc == 1 and first.startswith("dv-latest-check: stale:") and at[0] > -1
+               and at == sorted(at) and len(set(at)) == len(at),
+               f"exit {rc}, positions {at}, first line {first!r}, stderr {err.strip()!r}")
+    finally:
+        sb.close()
+
+
 def check_skill_files():
     """Every dv SKILL.md runs the same first step, before its first section."""
     skills = sorted((REPO / "plugins" / "dv" / "skills").glob("*/SKILL.md"))
@@ -470,10 +779,36 @@ def check_skill_files():
                and "scripts/dv_latest_check.py" in block, first)
     expect("the first step is identical in every dv skill", len(set(blocks.values())) == 1,
            ", ".join(sorted(blocks)))
+    words = ("`current`", "`patch-behind`", "`own-release`", "`stale`", "`not verified`",
+             "`--pr <its number>`", "`dv:closeout` completes")
+    for word in words:
+        expect(f"the first step names {word}", all(word in b for b in blocks.values()),
+               ", ".join(sorted(n for n, b in blocks.items() if word not in b)))
+    flat = {n: " ".join(b.split()) for n, b in blocks.items()}
+    for phrase in ("On `stale` only, two things are not held",
+                   "`dv:handoff` through writing `HANDOFF.md` and its shared-store copy, with its "
+                   "commit and push of `HANDOFF.md` on the default branch held",
+                   "with a verified Director (`dv:manager-mode`, \"Highlights\"), one line to it",
+                   "held on stale dv, with the loaded and latest versions, the PR it owns (if any), "
+                   "and the uncommitted `HANDOFF.md` and its shared-store path"):
+        expect(f"the first step's stale exception names: {phrase[:60]}...",
+               all(phrase in b for b in flat.values()),
+               ", ".join(sorted(n for n, b in flat.items() if phrase not in b)))
+    director = (REPO / "plugins" / "dv" / "skills" / "director-mode" / "SKILL.md").read_text(encoding="utf-8")
+    expect("director-mode: the merge step passes --pr to later checks",
+           "`--pr <N>` to your later dv-latest-check runs" in director)
     for mode in ("director-mode", "manager-mode"):
         text = (REPO / "plugins" / "dv" / "skills" / mode / "SKILL.md").read_text(encoding="utf-8")
         expect(f"{mode}: reruns the check before later dv-dependent actions",
                "Rerun dv-latest-check" in text)
+        expect(f"{mode}: a rerun on stale leaves the first step's two exceptions unheld (VIL-1405)",
+               "On `stale`, what the first step leaves unheld (`dv:handoff` short of its "
+               "default-branch commit and push, and the line to a verified Director) still goes "
+               "ahead." in " ".join(text.split()))
+        expect(f"{mode}: a rerun holds on patch-behind or own-release at the reload seam",
+               "or on `patch-behind` or `own-release` at the seam where the first step says to\nreload"
+               in text or "or on `patch-behind` or `own-release` at the seam where the first step "
+               "says to reload" in text)
 
 
 if __name__ == "__main__":

@@ -211,6 +211,11 @@ reload, hold that action and tell me the check's first line. On `stale`, what th
 leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a
 verified Director) still goes ahead.
 
+For a routine Skills feature PR at the merge seam, the compatibility procedure under
+"Merge and clean up, from the main checkout" may clear a verified-version reload hold at its
+two checks. Use the ordinary reload procedure on `not verified`, for any other action, or if
+your loaded Director skill predates that procedure.
+
 ### Relay highlights to me
 
 I follow ticket work through you, in this chat. A worktree session sends you a highlight at each
@@ -3940,6 +3945,36 @@ session never does.
   (https://github.com/villavicencio/dotfiles/blob/master/docs/agents/code-review.md), and the
   merge rules in the global instructions. Merge only when they allow it. Otherwise don't merge:
   hand the PR back to its worktree session and say why, or, when no session is live, tell me why.
+- **Skills routine feature merges and dv reload.** Only use this exception in the canonical
+  Skills main checkout on the live default branch, with verified exclusive Director custody,
+  for a same-repository routine feature PR into that branch. Release PRs and exceptional
+  merges follow the ordinary reload rule. After `patch-behind`, `own-release`, or `stale`,
+  run the verifier before requesting owner approval and rerun it immediately before merging.
+  Use the verifier relative to the client-provided loaded base directory.
+
+  ```bash
+  python3 -I "<base directory>/../../scripts/merge_compatibility.py" pre-approval <PR>
+  python3 -I "<base directory>/../../scripts/merge_compatibility.py" pre-merge <PR> --prior <pre-approval-receipt>
+  ```
+
+  Keep the first decision receipt with the proposed PR, full reviewed head and current base
+  in the existing approval record. Re-read the decision and original authenticated owner
+  approval yourself. Use the receipt from the approved request at pre-merge. A still-valid
+  exact approval for that request remains usable.
+  Use only a verifier decision that explicitly clears the reload hold for this seam. Recheck
+  custody, the exact reviewed head and current base, the MergeWren verdict, all required
+  checks, and all review threads through the existing merge procedure. Any changed evidence
+  after the checks or verifier requires a new check before acting. The verifier grants no
+  custody or approval and performs no merge. In particular, its current installed-harness
+  entry point holds until the acting harness can prove which instruction and dependency
+  bytes are in use. An install, cache path, version report or receipt supplied in chat
+  cannot stand in for that proof.
+
+  On hold, record the reason and receipt ID in the existing Director state. The JSON
+  receipt is under `$(git rev-parse --absolute-git-dir)/dv-merge-compatibility/<receipt>.json`
+  in the main checkout. A fresh session can read it there, verify current evidence and use
+  the ordinary reload or handoff procedure. The exception covers neither the rest of the
+  release or cleanup workflow nor a later action on a held session.
 - A PR's worktree session is live when ListAgents lists it: the session that handed you the PR,
   or a peer whose name is the PR's worktree folder's basename, then `-`, then a suffix with no
   `-` in it. When that can't be told, treat the session as live and ask me.

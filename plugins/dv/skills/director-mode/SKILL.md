@@ -4150,64 +4150,79 @@ does.
   2. **CI:** run the read-only script
      `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --base <the verified base> --require <gate> … --strict <workflow path>=<job> …`
      with one `--require` for each gate the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills
-     repo's `validate` and `dry-run`, in its routine-release tests), which count even when the
-     API shows no rule. A gate that gate 5 needs to conclude exactly `success` from one workflow
-     file goes in `--strict` instead of `--require`: in the skills repo,
-     `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is its declared
-     `pr-check` gate (that workflow runs on every PR into `main`, so the call applies to each such
-     PR, and a PR into another base has no such job and holds). It reads everything through
-     `gh api`, never from the checks already reported on the PR: the PR's base branch and head (the head must be the reviewed one and the
-     base the verified one, so a base changed at the same head holds); the base branch's classic
-     protection and every page of its rules (the base encoded as one path segment, so
-     `release/1.0` is `release%2F1.0`), read as `Branch not protected` (HTTP 404) meaning none
-     and any other error as a hold; and every page of the check runs and commit statuses at the
-     reviewed head, with, for each GitHub Actions check run, the workflow run behind it. Each
-     required check must be there from the right source (a rule's app or integration id matches
-     only a check run from that app; a declared gate must come from GitHub Actions) as `success`
-     or skipped by its own condition (GitHub counts `neutral` too); a `--strict` job only as
-     `success`, from that workflow file. An Actions check counts only as current, PR-eligible
-     evidence: its workflow run's event must be one GitHub evaluates for a PR (`push`,
-     `pull_request`, `pull_request_review`, `pull_request_target`, `deployment`,
-     `deployment_status`; a manual `workflow_dispatch` run is not evidence), and only the newest
-     check suite of a workflow decides (a newer run still pending is `NOT YET`, whatever an older
-     one concluded, and a job missing from the newest suite is missing). No check at the head,
-     required or not, may have failed, been cancelled, timed out or needed action. A same-name result from another app, or from another workflow
-     for a `--strict` job, never counts. A rule with no readable type, or a required-workflows
-     rule (`workflows`, which the script can't list), is a hold. The first line of its stdout
-     starts with the outcome and names the check or checks behind it, and its exit code (given
-     `--repo`, `--pr`, `--head` and `--base`; the script handles `gh api`'s own non-zero exit on
-     an HTTP error, `gh: <message> (HTTP <code>)`) is:
+     repo's `validate` and `dry-run`, in its routine-release tests). A gate that gate 5 needs to
+     conclude exactly `success` from one workflow file goes in `--strict` instead of `--require`:
+     in the skills repo, `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is
+     its declared `pr-check` gate (that workflow runs on every PR into `main`, so the call applies
+     to each such PR, and a PR into another base has no such job and holds). Gate 2 covers only
+     those declared gates. It does not evaluate any check the base branch configures: it reads
+     the base branch's classic protection and every page of its rules (the base encoded as one
+     path segment, so `release/1.0` is `release%2F1.0`; `Branch not protected`, HTTP 404, reads
+     as none), and passes only when that complete read shows no check requirement. A required
+     check or workflow that is configured (classic `contexts` or `checks`, a
+     `required_status_checks`, `workflows`, `code_scanning`, `merge_queue` or
+     `required_deployments` rule, a rule type it can't classify, or a protection answer it can't
+     read as a shape it knows) holds the merge with exactly `configured requirements: verify by
+     hand`, even with every declared gate green. Looking by hand is a diagnostic only: the hold
+     is cleared by a later automated `PASS` once the configuration is gone or the script
+     evaluates it, never by a person's look. That hold is also how gate 2 meets the question of
+     which commit GitHub requires configured checks on (the head or its test merge commit): with
+     a requirement configured it never passes, and with none there is nothing to evaluate. A
+     protection answer other than that 404 that can't be read (a 403, another 404, a 5xx), or a
+     rules page that can't be read, holds with its own reason. It reads everything through
+     `gh api`, never from the checks already reported on the PR: the PR's base branch and head
+     (the head must be the reviewed one and the base the verified one, so a base changed at the
+     same head holds); the head's complete list of workflow runs (every page of
+     `actions/runs?head_sha=<the head>`, read apart from the check runs); and every page of the
+     check runs and commit statuses at the reviewed head. Each declared gate must be there from
+     GitHub Actions (a same-name result from another app never counts) as `success` or skipped by
+     its own condition (GitHub counts `neutral` too); a `--strict` job only as `success`, from
+     that workflow file. A job counts only as current, PR-eligible evidence: its workflow run's
+     event must be one GitHub evaluates for a PR (`push`, `pull_request`, `pull_request_review`,
+     `pull_request_target`, `deployment`, `deployment_status`; a manual `workflow_dispatch` run is
+     not evidence), and only the newest run of each workflow file decides, newest by creation
+     (a rerun keeps its place and is judged on its current attempt). That newest run is found in
+     the run list, not from the check runs: if it has no such job yet it is `NOT YET` while the
+     run is incomplete and a hold once it finished without the job, never a pass on an older run.
+     The `--strict` job must also come from the trusted `pull_request_target` run for this PR:
+     event exactly `pull_request_target`, its head the reviewed head, and its pull requests
+     naming this PR with the verified base; without that linkage it holds. No check at the head,
+     required or not, may have failed, been cancelled, timed out or needed action. The first line
+     of its stdout starts with the outcome and names the check or checks behind it, and its exit
+     code (given `--repo`, `--pr`, `--head` and `--base`; the script handles `gh api`'s own
+     non-zero exit on an HTTP error, `gh: <message> (HTTP <code>)`) is:
      - exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you
        gave with `--require` or `--strict` as an entry of its list of green checks (a `--strict`
        one as `<job> (strict)`; a gate it doesn't list was left out of the call: run it again).
-       With no `--require` and no `--strict` it still passes on the API's inventory alone, as
+       With no `--require` and no `--strict` there is nothing to prove and it says
        `0 required check(s)`, so give the repo's declared gates.
      - exit 3, `NOT YET`: nothing failed and nothing is missing, but a check, or a newer run of
-       a required one, is still pending. The PR stays yours, held as "When a handoff that is
+       a declared gate, is still pending. The PR stays yours, held as "When a handoff that is
        yours has to wait on you" (below) says; run the script again later.
      - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out, needed action, went
        stale or didn't start, or a commit status is in error. The failed-gate rule below
        applies.
-     - exit 5, `HOLD`: a required check is missing (one that has not registered yet included),
-       is only from another app, from workflow runs GitHub doesn't evaluate for a PR or, for a
-       `--strict` job, from another workflow, concluded `skipped` or `neutral` where `success`
-       is needed, or has an identity the script can't verify; or the inventory can't be
-       established (a rules page, the protection answer, the check runs, a workflow run, the
-       statuses or the PR unreadable; a rule without a readable type or an unsupported rule; a
-       result in a state the script doesn't know; no check result at all at the head); or the
-       PR's head is not the reviewed one or its base not the verified one. The merge is held
-       under the failed-gate rule below. A check that has not registered yet is a hold too, an
-       accepted cost: the PR is handed back, and the gate passes on a later run once it has
-       registered.
+     - exit 5, `HOLD`: `configured requirements: verify by hand`; or a declared gate is missing
+       (one that has not registered yet included), is only from another app, from workflow runs
+       GitHub doesn't evaluate for a PR or, for a `--strict` job, from another workflow or
+       without the trusted provenance, concluded `skipped` or `neutral` where `success` is
+       needed, or has an identity the script can't verify; or the evidence can't be established
+       (a rules page, the protection answer, the workflow runs, the check runs, the statuses or
+       the PR unreadable; a result in a state the script doesn't know; no check result at all at
+       the head); or the PR's head is not the reviewed one or its base not the verified one. The
+       merge is held under the failed-gate rule below. A check that has not registered yet is a
+       hold too, an accepted cost: the PR is handed back, and the gate passes on a later run once
+       it has registered.
      - any other exit (a bad argument, a crash, an unusable python): also a hold, never a pass.
 
      When several apply, `FAIL` beats `HOLD`, which beats `NOT YET`, which beats `PASS`, among
-     what the script could read (an unreadable PR or check list, or a head or base other than
-     the one given, holds before anything else is looked at).
+     what the script could read (an unreadable PR or run list, or a head or base other than the
+     one given, holds before anything else is looked at). `configured requirements: verify by
+     hand` is a `HOLD`: it beats `NOT YET` and `PASS`, and a `FAIL` beats it.
 
-     Example: the rules or declared gates require `validate` and `pr-check`; the script finds
-     `validate` green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so
-     it exits 5 and the gate holds.
+     Example: the declared gates are `validate` and `pr-check`; the script finds `validate`
+     green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so it exits 5
+     and the gate holds.
 
      Don't take the inventory from `gh pr checks --required`: it filters only the checks already
      on the PR head, so it can't list one that hasn't registered, and its "no required checks
@@ -4239,9 +4254,11 @@ does.
        That is what the `pr-check` job of `.github/workflows/release-notes-gate.yml` (the
        `release-notes-gate` workflow) verifies, and gate 2's `--strict
        .github/workflows/release-notes-gate.yml=pr-check` is this gate's proof: that job, from
-       that workflow, must be current and conclude exactly `success`. One that is skipped,
-       neutral, absent or only a same-name job of another workflow is gate 2's exit 5, which
-       holds this gate too. A dv version changes only in a release PR, which this case doesn't
+       that workflow, must be current and conclude exactly `success`, and must come from that
+       workflow's trusted `pull_request_target` run for this PR, the reviewed head and the
+       verified base. One that is skipped, neutral, absent or only a same-name job of another
+       workflow is gate 2's exit 5, which holds this gate too (so does a run without that
+       provenance). A dv version changes only in a release PR, which this case doesn't
        cover: its own tests are under "Release dv", below.
 
   A gate that fails or can't be read leaves the PR unmerged. Post `Merge held, VIL-N. Key: <the

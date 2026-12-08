@@ -4143,17 +4143,24 @@ does.
      allow. Any other exit (no verdict yet, a GitHub error, 3, 4 or 5) or verdict (`not
      mergeable`, `partial`, `failed`, findings still open) fails it.
   4. **Threads:** the global instructions' unresolved-threads query prints nothing.
-  5. **Release order,** in a repo that versions its releases: the version at the reviewed head is
-     still free, above the default branch's version now and above the plugin's highest release
-     (`gh release list`), and the PR has that version's release notes (in the skills repo,
-     `plugins/<plugin>/.claude-plugin/plugin.json` and `docs/release-notes/<plugin>--v<version>.md`).
+  5. **Release order,** by how the repo releases:
+     - In a repo whose PRs each raise the version: the version at the reviewed head is still
+       free, above the default branch's version now and above the plugin's highest release (read
+       from every page of `gh api --paginate repos/<owner>/<repo>/releases`, drafts included,
+       not `gh release list`, which stops at a limit), and the PR has that version's release
+       notes.
+     - In a repo whose dv PRs carry a release-notes fragment (the skills repo, AGENTS.md,
+       "Releases publish themselves"): the PR changes no version and carries its fragment. That
+       is what the `pr-check` check (workflow `release-notes-gate`) verifies, so read it in gate
+       2's list: it must be there and `pass`, and one that is missing can't be read. A dv version
+       changes only in a release PR, whose own tests are under "Release dv", below.
 
   A gate that fails or can't be read leaves the PR unmerged. Post `Merge held, VIL-N. Key: <the
   key>. Holder: <by name: its Manager, which gets it back, or David, when no session is live>.
   Reason: <the gate and what it read>. Next check: <what brings it back, such as a later
   record>.` as a reply under the record (with no record, say it in the hand-back), and hand the PR
-  back as the "Before merging" bullet says; a version that is no longer free is a PR that fell
-  behind (below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
+  back as the "Before merging" bullet says; where PRs each raise the version, a version that is
+  no longer free is a PR that fell behind (below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
   passes a gate.
 - **When a handoff that is yours has to wait on you** (the main-checkout or default-branch check
   fails, a CI check is still pending as your turn ends, another merge comes first, or you are
@@ -4256,8 +4263,9 @@ does.
     address ListAgents lists for it; with none of these, post the report under the record and say
     so in your highlight:
     `Merged, VIL-N: <the key> landed as <the merge commit>, <the plugin and version that landed,
-    such as dv 0.55.0, or no version>.`, the merge commit read from `gh pr view <N> --json
-    mergeCommit`. It answers with its `Merge received` reply under the record, its receipt. A
+    or no version>.`, the merge commit read from `gh pr view <N> --json
+    mergeCommit`. A dv PR in the skills repo lands no version (its version comes with the
+    release, "Release dv"), so its report says `no version`. It answers with its `Merge received` reply under the record, its receipt. A
     handoff or re-send under that key that comes after the merge gets no second report. Its
     kickoff prompt has it run `dv:closeout` then, and the branch and worktree are cleaned up
     when its note arrives ("Take closeout notes").

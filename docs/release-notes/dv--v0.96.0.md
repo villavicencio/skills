@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.96.0
+
 Minor release. A PR that passed MergeWren now goes to the Director as a merge handoff that starts
 with a record on the ticket. Only the Director that record names may merge it: a Director
 announcement or a restart into another Orca session never moves it. With a Head, his independent
@@ -332,3 +333,5 @@ and on the recheck as 3045a7a and ad074ea had it.
   concurrent rewakes (VIL-1265); the merge handoff's own cases above say what a merge handoff's
   wait does with a closed or moved PR.
 - Changes to Orca, the Head's SOUL.md or dotfiles.
+
+Numbering: 0.96.0 is the next minor after 0.95.0, the higher of main's plugin.json version and the highest dv release or tag.

@@ -3111,6 +3111,7 @@ GATE2_WANTS = (
     "Branch not protected", "an empty list, `[]`",
     "`validate`, `dry-run` and `pr-check`",
     "absent from the list", "an inventory that can't be established, holds the merge",
+    "a list that can't be read", "exits 0 whenever it prints the list",
 )
 GATE2_EXAMPLE = re.compile(r"Example: the rules or declared gates require `validate` and "
                            r"`pr-check`; the list shows `validate` as `pass` and no `pr-check`\."

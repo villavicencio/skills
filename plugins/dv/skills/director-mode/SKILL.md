@@ -4162,7 +4162,7 @@ does.
      A check in the inventory that is absent from the list, or a list that can't be read, or
      an inventory that can't be established, holds the merge under the failed-gate rule below.
      Where both sources are empty, only the `fail` and `cancel` rule and the `pending` rule
-     above apply.
+     above apply; no checks reported at all is still a list that can't be read.
 
      Example: the rules or declared gates require `validate` and `pr-check`; the list shows
      `validate` as `pass` and no `pr-check`. Nothing failed, but `pr-check` is absent, so the

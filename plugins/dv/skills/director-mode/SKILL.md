@@ -444,7 +444,7 @@ CEO's 1%", below); with none, it comes to me as before.
 finding on code that deletes, handles secrets or sits on another safety boundary; and anything that
 spends money (or a paid quota beyond what the ticket's work already uses) or reaches outside (anyone
 beyond me and these sessions, past the PR and the ticket the work already uses, such as a post, an
-email or a release). When you can't tell whether code sits on a safety boundary, treat it as held.
+email or a release, except a routine dv release under "Release dv"). When you can't tell whether code sits on a safety boundary, treat it as held.
 With a Head, only the CEO's 1% ("The Head and the CEO's 1%") is held for me, and it reaches me
 through him; a decline on a safety boundary that is not one of those five goes to him like any
 other question you don't decide.
@@ -520,7 +520,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   the record, the approval rules and who decides stay as this section says, and his own scheduled
   jobs keep their fresh sessions.
 - **The CEO's 1%, the only asks that reach me:** spending beyond existing plans; anything
-  reaching outside (a public post, an email, a release); deleting my data beyond the standing
+  reaching outside (a public post, an email, a release, except a routine dv release that a
+  project's `Routine dv release: publish` line covers, under "Release dv"); deleting my data beyond the standing
   approvals; rules that bind other departments (the global instructions, dotfiles); changes to
   the roles charter. With a Head, he brings them to me, collected, in his brief or as one
   interview. Two exceptions need David's explicit yes, relayed by the Head and verified by the acting session against his own words: keeping a 13-point ticket whole (`dv:groom` step 4), and creating a new milestone (`dv:groom` step 3, "Milestone").
@@ -671,7 +672,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   is required: a field without one is not an approval, and quoted words never stand in for it.
   The Head gets the approval from that person. Copy the field unchanged into your reply to the session. The field only points to
   the evidence and authorizes nothing by itself. Every reserved approval (the CEO's 1%, keeping a
-  13 whole, creating a milestone, any choice a written rule reserves) counts only once the session
+  13 whole, creating a milestone, any choice a written rule reserves; a routine dv release goes by
+  "Release dv" instead) counts only once the session
   that would act on it has verified, itself, that person's own words for that exact choice, the
   full current proposal (`dv:groom` says what that covers for a 13 and a milestone), in an
   authenticated original source the field names: a ticket comment whose Linear author (its `user`)
@@ -3989,6 +3991,17 @@ session never does.
   `python3 tooling/release_plugins.py prepare --replace-release-pr` instead of merging main into
   it: that closes it and opens a new release PR, which MergeWren reviews in turn. After merging
   it, run dv-latest-check with `--pr <release PR>` ("First step").
+  A release reaches outside, so it is among the CEO's 1% ("The Head and the CEO's 1%") and asks
+  me, except in a project whose `AGENTS.md` or `CLAUDE.md` has a line that starts
+  `Routine dv release: publish`, after any list marker. That line is my standing yes for the
+  releases it describes, in that repo only: read it in `AGENTS.md` or `CLAUDE.md` as origin's
+  default branch has them now (`git show <tip>:AGENTS.md`), not a checkout's copy or an
+  `Approved by:` field. Merge, and so publish, a release PR without asking me only when every
+  condition the line states holds, checked just before the merge: the line has taken effect as
+  it says (it is inactive until then), its supervised first release is past, and the PR passes
+  each of its tests. Then do
+  what the line says after the merge. Everything the line keeps with me, and a release PR that
+  fails any of its tests or that you can't check, still needs my own yes for that exact choice.
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
   `--pr <N>` to your later dv-latest-check runs until your next seam ("First step"); this PR's
   cleanup is part of this merge, not a new seam.

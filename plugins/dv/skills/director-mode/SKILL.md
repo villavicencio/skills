@@ -4154,10 +4154,12 @@ does.
        not `gh release list`, which stops at a limit), and the PR has that version's release
        notes.
      - In a repo whose dv PRs carry a release-notes fragment (the skills repo, AGENTS.md,
-       "Releases publish themselves"): the PR changes no version and carries its fragment. That
-       is what the `pr-check` check (workflow `release-notes-gate`) verifies, so read it in gate
-       2's list: it must be there and `pass`, and one that is missing can't be read. A dv version
-       changes only in a release PR, whose own tests are under "Release dv", below.
+       "Releases publish themselves"): a PR that changes `plugins/dv/` changes no version and
+       carries its fragment (a change only to `tooling/`, `.github/` or `docs/` needs none).
+       That is what the `pr-check` check (workflow `release-notes-gate`) verifies, so read it in
+       gate 2's list: it must be there and `pass`, and one that is missing can't be read. A dv
+       version changes only in a release PR, which this case doesn't cover: its own tests are
+       under "Release dv", below.
 
   A gate that fails or can't be read leaves the PR unmerged. Post `Merge held, VIL-N. Key: <the
   key>. Holder: <by name: its Manager, which gets it back, or David, when no session is live>.

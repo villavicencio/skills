@@ -68,6 +68,9 @@ jobs:
     permissions:
       contents: write # create the tag and the release
       actions: write # start validate on the new tag
+      id-token: write # attest the merge compatibility certificate
+      attestations: write
+      artifact-metadata: write
     # One group for all publish runs. With cancel-in-progress false a run isn't
     # canceled by a newer one, and `queue: max` keeps pending runs (default
     # `single` would cancel a pending run when a newer one queues, skipping that
@@ -102,6 +105,52 @@ jobs:
         run: python3 tooling/test_release_plugins.py
 
       - name: Publish any unreleased plugin version
+        id: publish_plugins
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tooling/release_plugins.py
+
+      - name: Verify published dv code and build its compatibility certificate
+        id: certify
+        if: github.repository == 'villavicencio/skills'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERTIFICATE_DIR: ${{ runner.temp }}/dv-merge-certificate
+        run: |
+          # A validated main commit from before the verifier may still be in this queue.
+          if [ ! -f tooling/certify_merge_compatibility.py ]; then
+            exit 0
+          fi
+          python3 tooling/certify_merge_compatibility.py --sha "$RELEASE_SHA" --out "$CERTIFICATE_DIR"
+          if [ -s "$CERTIFICATE_DIR/tag" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Attest the compatibility certificate
+        id: attest_certificate
+        if: steps.certify.outputs.publish == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/dv-merge-certificate/dv-merge-compatibility.json
+
+      - name: Publish the attested compatibility certificate
+        id: upload_certificate
+        if: steps.certify.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERTIFICATE_DIR: ${{ runner.temp }}/dv-merge-certificate
+        run: |
+          gh release upload "$(cat "$CERTIFICATE_DIR/tag")" \
+            "$CERTIFICATE_DIR/dv-merge-compatibility.json" --repo "$GITHUB_REPOSITORY"
+
+      - name: Report certificate failure after plugin publication
+        if: >-
+          failure() &&
+          steps.publish_plugins.outcome == 'success' &&
+          (steps.certify.outcome == 'failure' ||
+          steps.attest_certificate.outcome == 'failure' ||
+          steps.upload_certificate.outcome == 'failure')
+        run: |
+          echo "::error::The plugin publisher completed, then the compatibility certificate stage failed. The plugin release may already exist. Keep the reload hold if a trusted certificate is unavailable."
+          echo "For a transient external failure, rerun the original release workflow for validated commit $RELEASE_SHA after the service recovers, while the affected tag is still stable."
+          echo "A defect in the validated code or published tree requires a corrected release through the normal release process. Keep the reload hold until a trusted certificate is available."

@@ -3117,7 +3117,7 @@ GATE2_WANTS = (
     "a declared gate must come from GitHub Actions",
     "A same-name result from another app never counts",
     "- exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you "
-    "gave with `--require`",
+    "gave with `--require` as an entry of its list of green checks",
     "- exit 3, `NOT YET`", "- exit 4, `FAIL`",
     "- exit 5, `HOLD`", "The failed-gate rule below applies",
     "is held under the failed-gate rule below",

@@ -18,7 +18,9 @@ wrong app (ruleset and classic); an identity that can't be verified (no app on t
 beside an app id, a malformed id); the protection 404 `Branch not protected` read as none;
 any other protection error read as hold; the declared gates required with no rules and only from
 GitHub Actions; a required context met by a commit status; the head not the reviewed head; no
-result at all; precedence (fail, then hold, then not yet); and the script making no write.
+result at all; precedence (fail, then hold, then not yet); a bad argument (-h included) exiting 2;
+a crash inside the script exiting 5; the PASS line naming each declared gate; a --require name
+with a comma and parentheses; and the script making no write.
 
 Mutation checks: for each feature, a scratch copy of the script with that one line changed (paging
 off, encoding off, the app match off, the unreadable-page hold off, an unknown app counted as a

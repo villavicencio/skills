@@ -4151,16 +4151,19 @@ does.
      source (a rule's app or integration id matches only a check run from that app; a declared
      gate must come from GitHub Actions) as `success` or skipped by its own condition (GitHub
      counts `neutral` too). No check at the head, required or not, may have failed, been
-     cancelled, timed out or needed action. A same-name result from another app never counts. The first line of its stdout starts with the outcome and names the
-     check or checks behind it, and its exit code (given `--repo`, `--pr` and `--head`; the script
+     cancelled, timed out or needed action. A same-name result from another app never counts.
+     The first line of its stdout starts with the outcome and names the check or checks behind
+     it, and its exit code (given `--repo`, `--pr` and `--head`; the script
      handles `gh api`'s own non-zero exit on an HTTP error, `gh: <message> (HTTP <code>)`) is:
      - exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you
-       gave with `--require` (one it doesn't name was left out of the call: run it again).
+       gave with `--require` as an entry of its list of green checks (a gate it doesn't list
+       was left out of the call: run it again).
      - exit 3, `NOT YET`: nothing failed, but a check is still pending. The PR stays yours, held
        as "When a handoff that is yours has to wait on you" (below) says; run the script again
        later.
-     - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out or needed action. The
-       failed-gate rule below applies.
+     - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out, needed action, went
+       stale or didn't start, or a commit status is in error. The failed-gate rule below
+       applies.
      - exit 5, `HOLD`: a required check is missing (one that has not registered yet included),
        is only from another app, or has an identity the script can't verify; or the inventory
        can't be established (a rules page, the protection answer, the check runs, the statuses

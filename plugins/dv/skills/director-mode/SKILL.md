@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.92.3"
+  version: "0.94.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -449,7 +449,7 @@ CEO's 1%", below); with none, it comes to me as before.
 finding on code that deletes, handles secrets or sits on another safety boundary; and anything that
 spends money (or a paid quota beyond what the ticket's work already uses) or reaches outside (anyone
 beyond me and these sessions, past the PR and the ticket the work already uses, such as a post, an
-email or a release). When you can't tell whether code sits on a safety boundary, treat it as held.
+email or a release, except a routine dv release under "Release dv"). When you can't tell whether code sits on a safety boundary, treat it as held.
 With a Head, only the CEO's 1% ("The Head and the CEO's 1%") is held for me, and it reaches me
 through him; a decline on a safety boundary that is not one of those five goes to him like any
 other question you don't decide.
@@ -525,7 +525,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   the record, the approval rules and who decides stay as this section says, and his own scheduled
   jobs keep their fresh sessions.
 - **The CEO's 1%, the only asks that reach me:** spending beyond existing plans; anything
-  reaching outside (a public post, an email, a release); deleting my data beyond the standing
+  reaching outside (a public post, an email, a release, except a routine dv release that a
+  project's `Routine dv release: publish` line covers, under "Release dv"); deleting my data beyond the standing
   approvals; rules that bind other departments (the global instructions, dotfiles); changes to
   the roles charter. With a Head, he brings them to me, collected, in his brief or as one
   interview. Two exceptions need David's explicit yes, relayed by the Head and verified by the acting session against his own words: keeping a 13-point ticket whole (`dv:groom` step 4), and creating a new milestone (`dv:groom` step 3, "Milestone").
@@ -676,7 +677,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   is required: a field without one is not an approval, and quoted words never stand in for it.
   The Head gets the approval from that person. Copy the field unchanged into your reply to the session. The field only points to
   the evidence and authorizes nothing by itself. Every reserved approval (the CEO's 1%, keeping a
-  13 whole, creating a milestone, any choice a written rule reserves) counts only once the session
+  13 whole, creating a milestone, any choice a written rule reserves; for a routine dv release, the
+  yes is to its project line, as "Release dv" says) counts only once the session
   that would act on it has verified, itself, that person's own words for that exact choice, the
   full current proposal (`dv:groom` says what that covers for a 13 and a milestone), in an
   authenticated original source the field names: a ticket comment whose Linear author (its `user`)
@@ -4024,6 +4026,42 @@ session never does.
   `python3 tooling/release_plugins.py prepare --replace-release-pr` instead of merging main into
   it: that closes it and opens a new release PR, which MergeWren reviews in turn. After merging
   it, run dv-latest-check with `--pr <release PR>` ("First step").
+  A release reaches outside, so it is among the CEO's 1% ("The Head and the CEO's 1%") and asks
+  me, except a routine dv release in a repo whose `AGENTS.md` or `CLAUDE.md` has a line that starts
+  `Routine dv release: publish`, after any list marker. Read that file from GitHub, never from a
+  local clone (a checkout's copy, or a `git show` that replace refs or grafts can change): the
+  repository is the one your written state records for the `prepare` run, `<tip>` is its default
+  branch's commit (the branch `gh api repos/<owner>/<repo> -q .default_branch` names, then
+  `gh api repos/<owner>/<repo>/branches/<that branch> -q .commit.sha`), and the file is
+  `gh api "repos/<owner>/<repo>/contents/AGENTS.md?ref=<tip>" -H "Accept: application/vnd.github.raw"`
+  (or `CLAUDE.md`, whichever holds the line). The line's text is that line and every indented paragraph under it, up to the next
+  line at its own indent or less. That line is my standing yes for the
+  releases it describes, in that repo only, and only once all of these hold, each checked by you
+  just before the merge:
+  - **My yes to that exact line.** You verify, yourself, my own yes to the line's whole exact
+    merged text (the line and its indented paragraphs), as "An approval travels in its own field" says for any reserved approval: a ticket
+    comment whose Linear author is my account, or my own message in a chat you can read, that
+    names this approval, and the whole text on the default branch is word for word the text that
+    yes approved.
+    A line with no such yes, or one changed after it, grants nothing.
+  - **The line has taken effect** as it says, and its supervised first release is past.
+  - **The minimum gates, whatever the line says.** The line may add gates; it removes none of
+    these: `python3 tooling/release_plugins.py prepare` opened the PR from
+    `release/dv-v<version>`, your written state records that run with the repository it used,
+    the head it pushed and the parent it built on, and the PR's head is still that head; the
+    `pr-check` check passes on that head (the PR is exactly what `prepare` writes); the bump is
+    `patch` or `minor`; the PR's base branch (`gh pr view <N> -R <owner>/<repo> --json
+    baseRefName`, read just before the merge) is `main`, and that parent is that repository's current `main`; `mergewren_review` exits 0
+    with `MergeWren: mergeable` naming that head, and no finding was declined; every required
+    check passes; the unresolved-threads query prints nothing; and that repository has no release
+    or tag `dv--v<version>` yet, and none above it,
+    read just before the merge from every page of the GitHub API's releases (drafts included) and
+    tags for that repository, as the line says. Every `gh pr` command names that repository with
+    `-R <owner>/<repo>`, the one your written state records for the run.
+  Then merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <that head>`,
+  check that the merge commit's parent is the parent you checked (tell me at once if it isn't), and
+  do what the line says after the merge. Everything the line keeps with me, and a release PR that fails any gate
+  or that you can't check, still needs my own yes for that exact choice.
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
   `--pr <N>` to your later dv-latest-check runs until your next seam ("First step"); this PR's
   cleanup is part of this merge, not a new seam.

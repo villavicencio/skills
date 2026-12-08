@@ -4019,8 +4019,9 @@ session never does.
     read just before the merge from every page of the GitHub API's releases (drafts included) and
     tags for that repository, as the line says. Every `gh pr` command names that repository with
     `-R <owner>/<repo>`, the one your written state records for the run.
-  Then merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <that head>` and do what the line
-  says after the merge. Everything the line keeps with me, and a release PR that fails any gate
+  Then merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <that head>`,
+  check that the merge commit's parent is the parent you checked (tell me at once if it isn't), and
+  do what the line says after the merge. Everything the line keeps with me, and a release PR that fails any gate
   or that you can't check, still needs my own yes for that exact choice.
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
   `--pr <N>` to your later dv-latest-check runs until your next seam ("First step"); this PR's

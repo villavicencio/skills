@@ -196,7 +196,7 @@ checkout.
 
   Every `gh pr` command here names that repository with `-R <owner>/<repo>`, and the PR it reads must belong to it.
 
-  The merge is `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <the reviewed head>`. After it, the Director confirms the release is published (the tag `dv--v<version>` at the merge commit, not a draft), updates hal's dv install and runs dv-latest-check with `--pr <N>` (`dv:director-mode`, "First step").
+  The merge is `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <the reviewed head>`. After it, the Director checks that the merge commit's parent is the parent test 4 checked, and tells David at once if it isn't; then it confirms the release is published (the tag `dv--v<version>` at the merge commit, not a draft), updates hal's dv install and runs dv-latest-check with `--pr <N>` (`dv:director-mode`, "First step").
 
   Log each release:
   - a comment on each ticket whose fragment the release carries (version, tag, merge commit, reviewed head, MergeWren run id, publish time);

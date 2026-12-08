@@ -3993,14 +3993,17 @@ session never does.
   it, run dv-latest-check with `--pr <release PR>` ("First step").
   A release reaches outside, so it is among the CEO's 1% ("The Head and the CEO's 1%") and asks
   me, except a routine dv release in a repo whose `AGENTS.md` or `CLAUDE.md`, as origin's default
-  branch has it now (`git show <tip>:AGENTS.md`, not a checkout's copy), has a line that starts
-  `Routine dv release: publish`, after any list marker. That line is my standing yes for the
+  branch has it now (`git show <tip>:AGENTS.md` or `git show <tip>:CLAUDE.md`, whichever holds the
+  line; not a checkout's copy), has a line that starts `Routine dv release: publish`, after any
+  list marker. The line's text is that line and every indented paragraph under it, up to the next
+  line at its own indent or less. That line is my standing yes for the
   releases it describes, in that repo only, and only once all of these hold, each checked by you
   just before the merge:
-  - **My yes to that exact line.** You verify, yourself, my own yes to the line's exact merged
-    text, as "An approval travels in its own field" says for any reserved approval: a ticket
+  - **My yes to that exact line.** You verify, yourself, my own yes to the line's whole exact
+    merged text (the line and its indented paragraphs), as "An approval travels in its own field" says for any reserved approval: a ticket
     comment whose Linear author is my account, or my own message in a chat you can read, that
-    names this approval, and the line's text on the default branch is unchanged since that yes.
+    names this approval, and the whole text on the default branch is word for word the text that
+    yes approved.
     A line with no such yes, or one changed after it, grants nothing.
   - **The line has taken effect** as it says, and its supervised first release is past.
   - **The minimum gates, whatever the line says.** The line may add gates; it removes none of
@@ -4008,7 +4011,8 @@ session never does.
     `release/dv-v<version>`, your written state records that run with the repository it used,
     the head it pushed and the parent it built on, and the PR's head is still that head; the
     `pr-check` check passes on that head (the PR is exactly what `prepare` writes); the bump is
-    `patch` or `minor`; that parent is the repository's current `main`; `mergewren_review` exits 0
+    `patch` or `minor`; the PR's base branch (`gh pr view <N> --json baseRefName`, read just
+    before the merge) is `main`, and that parent is that repository's current `main`; `mergewren_review` exits 0
     with `MergeWren: mergeable` naming that head, and no finding was declined; every required
     check passes; and the unresolved-threads query prints nothing.
   Then merge with `gh pr merge <N> --squash --match-head-commit <that head>` and do what the line

@@ -4018,8 +4018,8 @@ session never does.
     `patch` or `minor`; the PR's base branch (`gh pr view <N> -R <owner>/<repo> --json
     baseRefName`, read just before the merge) is `main`, and that parent is that repository's current `main`; `mergewren_review` exits 0
     with `MergeWren: mergeable` naming that head, and no finding was declined; every required
-    check passes; the unresolved-threads query prints nothing; and that repository's releases and
-    tags are as `prepare` found them (no release or tag `dv--v<version>` yet, and none above it),
+    check passes; the unresolved-threads query prints nothing; and that repository has no release
+    or tag `dv--v<version>` yet, and none above it,
     read just before the merge from every page of the GitHub API's releases (drafts included) and
     tags for that repository, as the line says. Every `gh pr` command names that repository with
     `-R <owner>/<repo>`, the one your written state records for the run.

@@ -3098,6 +3098,58 @@ def test_merge_handoff() -> None:
           "never sent again, and no fallback to a ListAgents name or `from` address is left",
           rule in flat["director-mode"] and rule in flat["manager-mode"] and not left, str(left))
     repeat_sends_checks(flat)
+    gate2_inventory_check(director)
+
+
+# Gate 2 of dv:director-mode's pre-merge recheck builds its required-check inventory from the
+# base branch's own rules and the repo's declared gates, not from `gh pr checks --required`,
+# which lists only checks already on the PR head (gh 2.102.0, pkg/cmd/pr/checks/checks.go). A
+# text check over prose, not a proof; it fails against the gate 2 text of 3cacae8.
+GATE2_WANTS = (
+    "gh api repos/<owner/repo>/branches/<base>/protection/required_status_checks",
+    "gh api repos/<owner/repo>/rules/branches/<base>",
+    "Branch not protected", "an empty list, `[]`",
+    "`validate`, `dry-run` and `pr-check`",
+    "absent from the list", "an inventory that can't be established, holds the merge",
+)
+GATE2_EXAMPLE = re.compile(r"Example: the rules or declared gates require `validate` and "
+                           r"`pr-check`; the list shows `validate` as `pass` and no `pr-check`\."
+                           r".*?the gate holds\.")
+
+
+def gate2_inventory_problems(director: str) -> list:
+    """What gate 2 of the recheck lacks: both API reads, how each 'none' reads, the declared
+    gates, the hold for an absent check or an inventory that can't be established, the worked
+    example (A present and green, B not registered, the gate holds), and `--required` only in
+    the sentence that rules it out as the source."""
+    a, b = director.find("  2. **CI:**"), director.find("  3. **MergeWren:**")
+    if not 0 <= a < b:
+        return ["gate 2 not found"]
+    gate = " ".join(director[a:b].split())
+    problems = [f"missing: {want}" for want in GATE2_WANTS if want not in gate]
+    if not GATE2_EXAMPLE.search(gate):
+        problems.append("missing: the worked example (one required check green, a second not "
+                        "registered, the gate holds)")
+    for sentence in re.split(r"(?<=[.!?])\s+", gate):
+        if "--required" in sentence and "Don't take the inventory from" not in sentence:
+            problems.append("`--required` named as a source: " + sentence[:160])
+    return problems
+
+
+def gate2_inventory_check(director: str) -> None:
+    problems = gate2_inventory_problems(director)
+    check("merge recheck: gate 2 builds the required-check inventory from the base branch's "
+          "protection and rules and the repo's declared gates, holds on an absent required "
+          "check or an inventory it can't establish, and gives the worked example",
+          not problems, "\n     ".join(problems))
+    # the worked example is also the regression: the text of 3cacae8 (gate 2 from
+    # `gh pr checks --required`) must fail the same check
+    old = ("  2. **CI:** `gh pr checks <N> --repo <owner/repo> --json name,bucket` shows every "
+           "check `pass` or\n     `skipping`, and every required check is in that list at the "
+           "reviewed head as `pass` or\n     `skipping`. The required checks are those `gh pr "
+           "checks <N> --repo <owner/repo> --required` lists.\n  3. **MergeWren:**")
+    check("merge recheck: the same check fails on gate 2 as 3cacae8 had it (inventory from "
+          "`--required`)", len(gate2_inventory_problems(old)) >= 4, str(gate2_inventory_problems(old)))
 
 
 # Q3 round 3: the Manager's repeat of a merge handoff (after a failed send, an announcement, a

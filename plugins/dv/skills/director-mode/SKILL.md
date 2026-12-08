@@ -4161,6 +4161,9 @@ does.
      A check in the inventory that is absent from the list, or an inventory that can't be
      established, holds the merge under the failed-gate rule below. Where both sources are
      empty, only the rule against a `fail` or `cancel` applies.
+     Example: the rules or declared gates require `validate` and `pr-check`; the list shows
+     `validate` as `pass` and no `pr-check`. Nothing failed, but `pr-check` is absent, so the
+     gate holds.
      Don't take the inventory from `gh pr checks --required`: it filters only the checks already
      on the PR head, so it can't list one that hasn't registered, and its "no required checks
      reported" doesn't show the base branch has none. `gh pr checks` exits 0 when every check

@@ -3950,19 +3950,27 @@ session never does.
 - **Skills routine feature merges and dv reload.** Only use this exception in the canonical
   Skills main checkout on the live default branch, with verified exclusive Director custody,
   for a same-repository routine feature PR into that branch. Release PRs and exceptional
-  merges follow the ordinary reload rule. After `patch-behind`, `own-release`, or `stale`,
-  run the verifier before requesting owner approval and rerun it immediately before merging.
-  Use the verifier relative to the client-provided loaded base directory.
+  merges follow the ordinary reload rule. After `patch-behind`, `own-release`, or `stale`, run
+  these two checks using the verifier relative to the client-provided loaded base directory.
 
-  ```bash
-  python3 -I "<base directory>/../../scripts/merge_compatibility.py" pre-approval <PR>
-  python3 -I "<base directory>/../../scripts/merge_compatibility.py" pre-merge <PR> --prior <pre-approval-receipt>
-  ```
+  1. **Before requesting owner approval**, run:
 
-  Keep the first decision receipt with the proposed PR, full reviewed head and current base
-  in the existing approval record. Re-read the decision and original authenticated owner
-  approval yourself. Use the receipt from the approved request at pre-merge. A still-valid
-  exact approval for that request remains usable.
+     ```bash
+     python3 -I "<base directory>/../../scripts/merge_compatibility.py" pre-approval <PR>
+     ```
+
+     Stop without requesting approval unless the decision explicitly clears the reload hold.
+     Include that decision's receipt ID with the PR, full reviewed head, and current base in
+     the approval request.
+
+  2. **Immediately before merging**, re-read the first decision and verify the original
+     authenticated owner approval for that exact PR, head, base, and receipt. A still-valid
+     approval for that exact request remains usable. Only then run:
+
+     ```bash
+     python3 -I "<base directory>/../../scripts/merge_compatibility.py" pre-merge <PR> --prior <pre-approval-receipt>
+     ```
+
   Use only a verifier decision that explicitly clears the reload hold for this seam. Recheck
   custody, the exact reviewed head and current base, the MergeWren verdict, all required
   checks, and all review threads through the existing merge procedure. Any changed evidence

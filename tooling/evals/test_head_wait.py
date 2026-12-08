@@ -3110,8 +3110,12 @@ def test_merge_handoff() -> None:
 # built by hand in the prose) and of the later rechecks embedded below.
 GATE2_WANTS = (
     "scripts/required_checks.py\" --repo <owner/repo> --pr <N> --head <the reviewed head> "
-    "--base <the verified base> --require <gate> … --strict <workflow path>=<job> …",
-    "`validate` and `dry-run`, in its routine-release tests",
+    "--base <the verified base> --require validate --require dry-run --strict "
+    ".github/workflows/release-notes-gate.yml=pr-check",
+    "That is the skills repo's complete call",
+    "Another repo passes one `--require <gate>` for each gate its `AGENTS.md` or `CLAUDE.md` "
+    "declares",
+    "`validate` and `dry-run` are its declared gates in its routine-release tests",
     "`--strict .github/workflows/release-notes-gate.yml=pr-check`",
     "Gate 2 covers only those declared gates",
     "It does not evaluate any check the base branch configures",

@@ -755,6 +755,53 @@ def case_strict_mismatched_pr(s):
     return out + problems(go(s, fx, *STRICT), 0, "PASS", "pr-check (strict)")
 
 
+# The live release-notes run 48154715909 of villavicencio/skills PR 212 at head 99e14a8, copied from
+# the REST API (the fields the script reads), with its pr-check job and check run. The runner's
+# GITHUB_SHA for a pull_request_target run is the base commit, but the run's head_sha and
+# head_commit.id are the PR head, and pull_requests[] links the PR, its head and its base.
+REAL_HEAD = "99e14a8d090c395af93b9c1f82bc7768a161d115"
+REAL_TARGET_RUN = {
+    "id": 48154715909, "event": "pull_request_target", "head_sha": REAL_HEAD,
+    "head_commit": {"id": REAL_HEAD}, "path": ".github/workflows/release-notes-gate.yml",
+    "check_suite_id": 130180871411, "run_attempt": 1, "status": "completed",
+    "conclusion": "success", "created_at": "2026-12-08T20:31:21Z",
+    "run_started_at": "2026-12-08T20:31:21Z", "run_number": 119,
+    "pull_requests": [{
+        "number": 212, "id": 5718053489,
+        "head": {"ref": "fix/vil-1219-recover-merge-ready-handoff", "sha": REAL_HEAD},
+        "base": {"ref": "main", "sha": "48929ca8befc6368e7de9f4d3e73208697164afb"}}]}
+REAL_CHECK_RUN = {
+    "id": 147790853433, "name": "pr-check", "status": "completed", "conclusion": "success",
+    "started_at": "2026-12-08T20:31:24Z", "completed_at": "2026-12-08T20:31:28Z",
+    "app": {"id": 15368, "slug": "github-actions"}, "check_suite": {"id": 130180871411}}
+REAL_JOB = {
+    "id": 147790853433, "run_id": 48154715909, "name": "pr-check", "run_attempt": 1,
+    "status": "completed", "conclusion": "success", "workflow_name": "release-notes-gate",
+    "head_sha": REAL_HEAD,
+    "check_run_url": "https://api.github.com/repos/villavicencio/skills/check-runs/147790853433"}
+
+
+def case_strict_live_run_record(s):
+    """The strict gate is proved from a REAL pull_request_target run's record: its head_sha is the PR
+    head (not the base commit), so the trusted run is found and the gate passes (the evidence for
+    MergeWren finding #8)."""
+    fx = {f"repos/{REPO}/pulls/212": [0, json.dumps({"base": {"ref": "main"},
+                                                      "head": {"sha": REAL_HEAD}}), ""],
+          f"repos/{REPO}/branches/main/protection/required_status_checks": NOT_PROTECTED}
+    fx.update(paged(f"repos/{REPO}/rules/branches/main", []))
+    fx.update(paged(f"repos/{REPO}/commits/{REAL_HEAD}/check-runs", [REAL_CHECK_RUN], "check_runs"))
+    fx.update(paged(f"repos/{REPO}/commits/{REAL_HEAD}/status", [], "statuses"))
+    fx.update(paged(f"repos/{REPO}/actions/runs", [REAL_TARGET_RUN], "workflow_runs",
+                    extra=f"head_sha={REAL_HEAD}&"))
+    fx.update(paged(f"repos/{REPO}/actions/runs/48154715909/attempts/1/jobs", [REAL_JOB], "jobs"))
+    out = problems(go(s, fx, *STRICT, head=REAL_HEAD, pr="212"), 0, "PASS", "pr-check (strict)")
+    # the same record with a head_sha that is not the PR head (a base commit) is not the trusted run
+    base_run = dict(REAL_TARGET_RUN, head_sha="48929ca8befc6368e7de9f4d3e73208697164afb")
+    fx.update(paged(f"repos/{REPO}/actions/runs", [base_run], "workflow_runs",
+                    extra=f"head_sha={REAL_HEAD}&"))
+    return out + problems(go(s, fx, *STRICT, head=REAL_HEAD, pr="212"), 5, "HOLD")
+
+
 def case_strict_window(s):
     """The newest trusted run of the strict workflow has no job yet: not an older suite's pass."""
     out = []
@@ -859,6 +906,8 @@ CASES = {
     "--strict: a run for another PR, head or base is not the trusted run":
         case_strict_mismatched_pr,
     "--strict: a newest trusted run with no job yet is not an older suite's pass": case_strict_window,
+    "--strict: a real pull_request_target run record (head_sha is the PR head) proves the gate":
+        case_strict_live_run_record,
     "a bad argument (-h included) exits 2 and never passes": case_bad_arguments,
     "a crash inside the script is a HOLD, exit 5": case_crash_holds,
     "the PASS line names every declared gate": case_declared_gate_named_in_pass,

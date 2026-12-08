@@ -4148,13 +4148,14 @@ does.
      reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
      when no `Merge received` reply is under the record and you haven't sent one for that key.
   2. **CI:** run the read-only script
-     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --base <the verified base> --require <gate> … --strict <workflow path>=<job> …`
-     with one `--require` for each gate the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills
-     repo's `validate` and `dry-run`, in its routine-release tests). A gate that gate 5 needs to
-     conclude exactly `success` from one workflow file goes in `--strict` instead of `--require`:
-     in the skills repo, `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is
-     its declared `pr-check` gate (that workflow runs on every PR into `main`, so the call applies
-     to each such PR, and a PR into another base has no such job and holds). Gate 2 covers only
+     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --base <the verified base> --require validate --require dry-run --strict .github/workflows/release-notes-gate.yml=pr-check`
+     That is the skills repo's complete call: `validate` and `dry-run` are its declared gates in
+     its routine-release tests. Another repo passes one `--require <gate>` for each gate its
+     `AGENTS.md` or `CLAUDE.md` declares. A gate that gate 5 needs to conclude exactly `success`
+     from one workflow file goes in `--strict <workflow path>=<job>` instead of `--require`: in
+     the skills repo, `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is its
+     declared `pr-check` gate (that workflow runs on every PR into `main`, so the call applies to
+     each such PR, and a PR into another base has no such job and holds). Gate 2 covers only
      those declared gates. It does not evaluate any check the base branch configures: it reads
      the base branch's classic protection and every page of its rules (the base encoded as one
      path segment, so `release/1.0` is `release%2F1.0`; `Branch not protected`, HTTP 404, reads

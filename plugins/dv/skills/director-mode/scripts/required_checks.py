@@ -90,7 +90,10 @@ Evidence for a declared gate (GitHub Actions check runs only; evidence is per wo
     `pull_request_target` run for this PR: event exactly `pull_request_target`, its `head_sha` the
     reviewed head, and its `pull_requests[]` naming this PR number with `base.ref` the verified
     base and `head.sha` the reviewed head. Only such runs are candidates, the newest of them
-    decides, and none holds. (Live run 48141868212 shows these fields.) For that workflow file
+    decides, and none holds. (Live run 48141868212 shows these fields.) The runner's GITHUB_SHA
+    for a pull_request_target run is the base commit, but the REST run's `head_sha` (and
+    `head_commit.id`) is the PR head: live runs 48154715909 and 48157801448 show it, and
+    test_required_checks.py replays run 48154715909's record. For that workflow file
     only trusted runs are ranked: an untrusted run of it (another PR's pull_request_target run, a
     push run) never supersedes the trusted run's jobs and stays in the FAIL and NOT YET scan. A
     declared (non-strict) gate in the same file is judged on the newest eligible run, as any other.

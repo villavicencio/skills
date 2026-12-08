@@ -4138,42 +4138,42 @@ does.
      not a draft, with `headRefOid` exactly the reviewed head. A PR already `MERGED` at the
      reviewed head is not a failed gate: merge nothing, and send the merge report (below) only
      when no `Merge received` reply is under the record and you haven't sent one for that key.
-  2. **CI:** `gh pr checks <N> --repo <owner/repo> --json name,bucket` lists the checks at the
-     reviewed head. A `fail` or `cancel` anywhere in it fails the gate; a `pending` one means
-     not yet: read it again later, and the PR stays yours. Every check in the required
-     inventory must also be in that list, by name, as `pass` or `skipping` (the skip this gate
-     accepts). Build the inventory yourself, not from that list, so that it holds a check that
-     has not registered yet. It is the union of:
-     - the base branch's own rules, read through the API with `<base>` the PR's base branch
-       (`gh pr view <N> --repo <owner/repo> --json baseRefName`): the `contexts` and each
-       `checks[].context` of
-       `gh api repos/<owner/repo>/branches/<base>/protection/required_status_checks`, and the
-       `parameters.required_status_checks[].context` of every `required_status_checks` rule in
-       `gh api repos/<owner/repo>/rules/branches/<base>`. Each call must exit 0, except that a
-       branch with no classic protection reads as none: HTTP 404 with the message `Branch not
-       protected` (`gh api` exits non-zero and prints `gh: Branch not protected (HTTP 404)`), as
-       it does on the skills repo's `main`. The rules call reads none as an empty list, `[]`,
-       with exit 0. Any other error or unreadable result (another 404 message, a 403, a 5xx,
-       output that is not the JSON above) means the inventory can't be established;
-     - the gates the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills repo's `validate`,
-       `dry-run` and `pr-check`, in its routine-release tests), which count even when the API
-       shows none.
+  2. **CI:** run the read-only script
+     `python3 -I "<this skill's directory>/scripts/required_checks.py" --repo <owner/repo> --pr <N> --head <the reviewed head> --require <gate> …`
+     with one `--require` for each gate the repo's `AGENTS.md` or `CLAUDE.md` declares (the skills
+     repo's `validate`, `dry-run` and `pr-check`, in its routine-release tests), which count even
+     when the API shows no rule. It reads everything through `gh api`, never from the checks
+     already reported on the PR: the PR's base branch and head (the head must be the reviewed
+     one); the base branch's classic protection and every page of its rules (the base encoded as
+     one path segment, so `release/1.0` is `release%2F1.0`), read as `Branch not protected`
+     (HTTP 404) meaning none and any other error as a hold; and every page of the check runs and
+     commit statuses at the reviewed head. Each required check must be there from the right
+     source (a rule's app or integration id matches only a check run from that app; a declared
+     gate must come from GitHub Actions) as `success` or skipped by its own condition. No check
+     at the head, required or not, may have failed or been cancelled. A same-name result from
+     another app never counts. The first line of its stdout starts with the outcome and names the
+     check or checks behind it, and its exit code (given `--repo`, `--pr` and `--head`; the script
+     handles `gh api`'s own non-zero exit on an HTTP error, `gh: <message> (HTTP <code>)`) is:
+     - exit 0, `PASS`: the gate passes.
+     - exit 3, `NOT YET`: nothing failed, but a check is still pending. The PR stays yours, held
+       as "When a handoff that is yours has to wait on you" (below) says; run the script again
+       later.
+     - exit 4, `FAIL`: a check at the head failed or was cancelled. The failed-gate rule below
+       applies.
+     - exit 5, `HOLD`: a required check is missing (one that has not registered yet included),
+       is only from another app, or has an identity the script can't verify; or the inventory
+       can't be established (a rules page, the protection answer, the check runs or the PR
+       unreadable; no check result at all at the head; the PR's head is not the reviewed one).
+       The merge is held under the failed-gate rule below.
+     - any other exit (a bad argument, a crash): also a hold, never a pass.
 
-     A check in the inventory that is absent from the list, or a list that can't be read, or
-     an inventory that can't be established, holds the merge under the failed-gate rule below.
-     Where both sources are empty, only the `fail` and `cancel` rule and the `pending` rule
-     above apply; no checks reported at all is still a list that can't be read.
-
-     Example: the rules or declared gates require `validate` and `pr-check`; the list shows
-     `validate` as `pass` and no `pr-check`. Nothing failed, but `pr-check` is absent, so the
-     gate holds.
+     Example: the rules or declared gates require `validate` and `pr-check`; the script finds
+     `validate` green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so
+     it exits 5 and the gate holds.
 
      Don't take the inventory from `gh pr checks --required`: it filters only the checks already
      on the PR head, so it can't list one that hasn't registered, and its "no required checks
-     reported" doesn't show the base branch has none. With `--json`, `gh pr checks` exits 0
-     whenever it prints the list, even with a failed or pending check (without `--json` it
-     exits 1 on a failure and 8 while one is pending), and exits 1 with no JSON when no checks
-     are reported, so read the JSON, not the exit code. For a release PR, gates 2 and 3 apply
+     reported" doesn't show the base branch has none. For a release PR, gates 2 and 3 apply
      alongside "Release dv"'s stricter requirements (below); a feature PR keeps gate 3's
      finding-disposition rules as they are.
   3. **MergeWren:** `mergewren_review <N> <owner/repo>` exits 0 with a verdict for the reviewed
@@ -4198,8 +4198,9 @@ does.
      - In a repo whose dv PRs carry a release-notes fragment (the skills repo, AGENTS.md,
        "Releases publish themselves"): a PR that changes `plugins/dv/` changes no version and
        carries its fragment (a change only to `tooling/`, `.github/` or `docs/` needs none).
-       That is what the `pr-check` check (workflow `release-notes-gate`) verifies, so read it in
-       gate 2's list: it must be there and `pass`, and one that is missing can't be read. A dv
+       That is what the `pr-check` check (workflow `release-notes-gate`) verifies, and gate 2
+       requires it as a declared gate, so it must be there and pass for gate 2 to exit 0, and
+       one that is missing holds gate 2. A dv
        version changes only in a release PR, which this case doesn't cover: its own tests are
        under "Release dv", below.
 

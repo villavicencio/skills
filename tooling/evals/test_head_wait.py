@@ -3086,7 +3086,10 @@ def test_merge_handoff() -> None:
                  "answered from the `from` address you posted the record for",
                  "or a later one of the same session",
                  "goes again only to a Director with the record's ListAgents name")
-    notes = (REPO_ROOT / "docs" / "release-notes" / "unreleased" / "VIL-1219.md").read_text()
+    # the release-notes fragment is read while it exists; `prepare` deletes it into the release's
+    # notes file (AGENTS.md, "Releases publish themselves"), after which only the skills are read
+    fragment = REPO_ROOT / "docs" / "release-notes" / "unreleased" / "VIL-1219.md"
+    notes = fragment.read_text() if fragment.is_file() else ""
     flat = {name: " ".join(text.split()) for name, text in  # a line wrap hides no phrase
             (("director-mode", director), ("manager-mode", manager), ("release notes", notes))}
     left = [f"{name}: {phrase}" for phrase in fallbacks for name, text in flat.items()

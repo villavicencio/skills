@@ -3992,10 +3992,13 @@ session never does.
   it: that closes it and opens a new release PR, which MergeWren reviews in turn. After merging
   it, run dv-latest-check with `--pr <release PR>` ("First step").
   A release reaches outside, so it is among the CEO's 1% ("The Head and the CEO's 1%") and asks
-  me, except a routine dv release in a repo whose `AGENTS.md` or `CLAUDE.md`, as origin's default
-  branch has it now (`git show <tip>:AGENTS.md` or `git show <tip>:CLAUDE.md`, whichever holds the
-  line; not a checkout's copy), has a line that starts `Routine dv release: publish`, after any
-  list marker. The line's text is that line and every indented paragraph under it, up to the next
+  me, except a routine dv release in a repo whose `AGENTS.md` or `CLAUDE.md` has a line that starts
+  `Routine dv release: publish`, after any list marker. Read that file from GitHub, never from a
+  local clone (a checkout's copy, or a `git show` that replace refs or grafts can change): the
+  repository is the one your written state records for the `prepare` run, `<tip>` is its default
+  branch's commit (`gh api repos/<owner>/<repo>/branches/main -q .commit.sha`), and the file is
+  `gh api "repos/<owner>/<repo>/contents/AGENTS.md?ref=<tip>" -H "Accept: application/vnd.github.raw"`
+  (or `CLAUDE.md`, whichever holds the line). The line's text is that line and every indented paragraph under it, up to the next
   line at its own indent or less. That line is my standing yes for the
   releases it describes, in that repo only, and only once all of these hold, each checked by you
   just before the merge:

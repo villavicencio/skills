@@ -185,7 +185,7 @@ checkout.
 
   A release PR is routine only when all of these hold, each checked by the Director just before the merge:
   1. `python3 tooling/release_plugins.py prepare` opened it from `release/dv-v<version>`: the Director's state log records that `prepare` run, the GitHub repository it used, the head it pushed and the parent it built on, and the PR's head is still exactly that head. Matching bytes alone don't show that `prepare` opened it.
-  2. Its diff only changes the version string in the places `prepare` writes, and moves `docs/release-notes/unreleased/*.md` into `docs/release-notes/dv--v<version>.md`.
+  2. Its changes are exactly what `prepare` writes from its merge base, as the `pr-check` check (`python3 tooling/release_plugins.py pr-check`, in `.github/workflows/release-notes-gate.yml`) verifies for a release PR: the version in every place `prepare` writes it, the generated `docs/release-notes/dv--v<version>.md`, and the consumed `docs/release-notes/unreleased/*.md` fragments deleted, and nothing else.
   3. The bump is `patch` or `minor`, never `major`.
   4. Its base is the current `main` of the GitHub repository that `prepare` run used: the parent `prepare` built on equals that repository's `main` as `gh api repos/<owner>/<repo>/commits/main -q .sha` shows it just before the merge, checked apart from the head match in test 1. A stale release PR is replaced with `python3 tooling/release_plugins.py prepare --replace-release-pr`, never merged up.
   5. `mergewren_review <pr>` (from dotfiles `bin/lib/mergewren-review.sh`, sourced first) returns exit 0 with `MergeWren: mergeable`, and its marker names the PR's current head.

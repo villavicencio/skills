@@ -672,8 +672,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   is required: a field without one is not an approval, and quoted words never stand in for it.
   The Head gets the approval from that person. Copy the field unchanged into your reply to the session. The field only points to
   the evidence and authorizes nothing by itself. Every reserved approval (the CEO's 1%, keeping a
-  13 whole, creating a milestone, any choice a written rule reserves; a routine dv release goes by
-  "Release dv" instead) counts only once the session
+  13 whole, creating a milestone, any choice a written rule reserves; for a routine dv release, the
+  yes is to its project line, as "Release dv" says) counts only once the session
   that would act on it has verified, itself, that person's own words for that exact choice, the
   full current proposal (`dv:groom` says what that covers for a 13 and a milestone), in an
   authenticated original source the field names: a ticket comment whose Linear author (its `user`)
@@ -3992,16 +3992,28 @@ session never does.
   it: that closes it and opens a new release PR, which MergeWren reviews in turn. After merging
   it, run dv-latest-check with `--pr <release PR>` ("First step").
   A release reaches outside, so it is among the CEO's 1% ("The Head and the CEO's 1%") and asks
-  me, except in a project whose `AGENTS.md` or `CLAUDE.md` has a line that starts
+  me, except a routine dv release in a repo whose `AGENTS.md` or `CLAUDE.md`, as origin's default
+  branch has it now (`git show <tip>:AGENTS.md`, not a checkout's copy), has a line that starts
   `Routine dv release: publish`, after any list marker. That line is my standing yes for the
-  releases it describes, in that repo only: read it in `AGENTS.md` or `CLAUDE.md` as origin's
-  default branch has them now (`git show <tip>:AGENTS.md`), not a checkout's copy or an
-  `Approved by:` field. Merge, and so publish, a release PR without asking me only when every
-  condition the line states holds, checked just before the merge: the line has taken effect as
-  it says (it is inactive until then), its supervised first release is past, and the PR passes
-  each of its tests. Then do
-  what the line says after the merge. Everything the line keeps with me, and a release PR that
-  fails any of its tests or that you can't check, still needs my own yes for that exact choice.
+  releases it describes, in that repo only, and only once all of these hold, each checked by you
+  just before the merge:
+  - **My yes to that exact line.** You verify, yourself, my own yes to the line's exact merged
+    text, as "An approval travels in its own field" says for any reserved approval: a ticket
+    comment whose Linear author is my account, or my own message in a chat you can read, that
+    names this approval, and the line's text on the default branch is unchanged since that yes.
+    A line with no such yes, or one changed after it, grants nothing.
+  - **The line has taken effect** as it says, and its supervised first release is past.
+  - **The minimum gates, whatever the line says.** The line may add gates; it removes none of
+    these: `python3 tooling/release_plugins.py prepare` opened the PR from
+    `release/dv-v<version>`, your written state records that run with the repository it used,
+    the head it pushed and the parent it built on, and the PR's head is still that head; the
+    `pr-check` check passes on that head (the PR is exactly what `prepare` writes); the bump is
+    `patch` or `minor`; that parent is the repository's current `main`; `mergewren_review` exits 0
+    with `MergeWren: mergeable` naming that head, and no finding was declined; every required
+    check passes; and the unresolved-threads query prints nothing.
+  Then merge with `gh pr merge <N> --squash --match-head-commit <that head>` and do what the line
+  says after the merge. Everything the line keeps with me, and a release PR that fails any gate
+  or that you can't check, still needs my own yes for that exact choice.
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
   `--pr <N>` to your later dv-latest-check runs until your next seam ("First step"); this PR's
   cleanup is part of this merge, not a new seam.

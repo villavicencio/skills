@@ -437,7 +437,7 @@ def case_event_not_evaluated(s):
 
 
 def case_newest_suite_decides(s):
-    """Of one workflow's suites that hold a job of the required name, only the newest decides."""
+    """Of one workflow file's eligible check suites, only the newest decides."""
     out = []
     # a stale green run, a newer run still pending: NOT YET (nothing failed, nothing missing)
     fx = world(runs=[run("validate", t=1), run("validate", status="in_progress", t=2)])
@@ -452,6 +452,18 @@ def case_newest_suite_decides(s):
     # the newest suite of the workflow holds no job of that name: an older green one doesn't count
     fx = world(runs=[run("validate", t=1), run("other", t=2)])
     out += problems(go(s, fx, *req("validate")), 5, "HOLD", "validate", "not registered")
+    # a manual run newer than the real one supersedes nothing
+    fx = world(runs=[run("validate", t=1), run("validate", "failure", event="workflow_dispatch", t=9)])
+    out += problems(go(s, fx, *req("validate")), 4, "FAIL", "validate failure")
+    fx = world(runs=[run("validate", t=1), run("other", event="workflow_dispatch", t=9)])
+    out += problems(go(s, fx, *req("validate")), 0, "PASS", "validate")
+    # two jobs of one suite share its order: both are current
+    fx = world(runs=[run("validate", t=2), run("dry-run", t=2), run("dry-run", "failure", t=1)])
+    out += problems(go(s, fx, *req("validate", "dry-run")), 0, "PASS", "dry-run")
+    # a strict job whose older suite held it, the newest suite of the file lacking it: hold
+    real = dict(wf="release-notes-gate", event="pull_request_target")
+    fx = world(runs=[run("pr-check", t=1, **real), run("other", t=2, **real)])
+    out += problems(go(s, fx, *STRICT), 5, "HOLD", "pr-check", "not registered")
     # another workflow's job of the same name is its own group: both are read
     fx = world(runs=[run("validate", wf="a", t=2), run("validate", "failure", wf="b", t=1)])
     return out + problems(go(s, fx, *req("validate")), 4, "FAIL")
@@ -482,7 +494,10 @@ def case_suite_unreadable(s):
 
 def case_bad_arguments(s):
     out = []
-    for args in (("--repo", "nope", "--pr", "x", "--head", "abc"), ("-h",), ("--repo", REPO)):
+    base = ("--repo", REPO, "--pr", PR, "--head", HEAD, "--base", "main")
+    for args in (("--repo", "nope", "--pr", "x", "--head", "abc"), ("-h",), ("--repo", REPO),
+                 (*base, "--require", " "), (*base, "--strict", f"{GATE_FILE}= "),
+                 (*base, "--strict", "no-equals-sign")):
         p = subprocess.run([sys.executable, "-I", str(s), *args], capture_output=True, text=True,
                            timeout=60)
         if p.returncode != 2 or p.stdout.startswith("PASS"):

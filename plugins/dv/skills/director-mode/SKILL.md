@@ -4155,8 +4155,8 @@ does.
      file goes in `--strict` instead of `--require`: in the skills repo,
      `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is its declared
      `pr-check` gate (that workflow runs on every PR into `main`, so the call applies to each such
-     PR, and a PR into another base has no such job and holds). It reads everything through `gh api`, never from the checks already
-     reported on the PR: the PR's base branch and head (the head must be the reviewed one and the
+     PR, and a PR into another base has no such job and holds). It reads everything through
+     `gh api`, never from the checks already reported on the PR: the PR's base branch and head (the head must be the reviewed one and the
      base the verified one, so a base changed at the same head holds); the base branch's classic
      protection and every page of its rules (the base encoded as one path segment, so
      `release/1.0` is `release%2F1.0`), read as `Branch not protected` (HTTP 404) meaning none
@@ -4170,8 +4170,8 @@ does.
      `pull_request`, `pull_request_review`, `pull_request_target`, `deployment`,
      `deployment_status`; a manual `workflow_dispatch` run is not evidence), and only the newest
      check suite of a workflow decides (a newer run still pending is `NOT YET`, whatever an older
-     one concluded, and a job missing from the newest suite is missing). No check at the head, required or not, may have failed, been cancelled,
-     timed out or needed action. A same-name result from another app, or from another workflow
+     one concluded, and a job missing from the newest suite is missing). No check at the head,
+     required or not, may have failed, been cancelled, timed out or needed action. A same-name result from another app, or from another workflow
      for a `--strict` job, never counts. A rule with no readable type, or a required-workflows
      rule (`workflows`, which the script can't list), is a hold. The first line of its stdout
      starts with the outcome and names the check or checks behind it, and its exit code (given

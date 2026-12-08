@@ -4016,7 +4016,8 @@ session never does.
     with `MergeWren: mergeable` naming that head, and no finding was declined; every required
     check passes; the unresolved-threads query prints nothing; and that repository's releases and
     tags are as `prepare` found them (no release or tag `dv--v<version>` yet, and none above it),
-    read just before the merge. Every `gh pr` command names that repository with
+    read just before the merge from every page of the GitHub API's releases (drafts included) and
+    tags for that repository, as the line says. Every `gh pr` command names that repository with
     `-R <owner>/<repo>`, the one your written state records for the run.
   Then merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <that head>` and do what the line
   says after the merge. Everything the line keeps with me, and a release PR that fails any gate

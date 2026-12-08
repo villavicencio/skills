@@ -192,7 +192,7 @@ checkout.
   6. No MergeWren finding was declined.
   7. The required checks (`validate`, `dry-run`, `pr-check`) pass on that head.
   8. The unresolved-threads query prints nothing.
-  9. The repository's releases and tags are as `prepare` found them: no release or tag `dv--v<version>` exists yet, and no dv release or tag above `<version>` (`gh release list -R <owner>/<repo>` and `git ls-remote --tags https://github.com/<owner>/<repo>.git 'dv--v*'`, read just before the merge). If they changed, replace the PR.
+  9. The repository's releases and tags are as `prepare` found them: no release or tag `dv--v<version>` exists yet, and no dv release or tag above `<version>` (every page of `gh api --paginate repos/<owner>/<repo>/releases`, drafts included, and of `gh api --paginate repos/<owner>/<repo>/tags`, read just before the merge; not `gh release list`, which stops at a limit, or `git ls-remote`, which a URL rewrite can send elsewhere). If they changed, replace the PR.
 
   Every `gh pr` command here names that repository with `-R <owner>/<repo>`, and the PR it reads must belong to it.
 

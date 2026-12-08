@@ -4184,6 +4184,11 @@ does.
      (a rerun keeps its place and is judged on its current attempt). That newest run is found in
      the run list, not from the check runs: if it has no such job yet it is `NOT YET` while the
      run is incomplete and a hold once it finished without the job, never a pass on an older run.
+     A job counts only as a job of the newest run's current attempt: the script reads that
+     attempt's jobs (`actions/runs/<id>/attempts/<attempt>/jobs`) and takes the job's own state
+     from it, so an old green check never passes after the run's attempt 2 was queued (`NOT YET`)
+     or failed (`FAIL`); a jobs list it can't read or complete, or a job with no matching check
+     run of GitHub Actions, is a hold.
      The `--strict` job must also come from the trusted `pull_request_target` run for this PR:
      event exactly `pull_request_target`, its head the reviewed head, and its pull requests
      naming this PR with the verified base; without that linkage it holds. No check at the head,

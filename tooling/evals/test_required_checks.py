@@ -154,7 +154,8 @@ def run(name: str, conclusion: str = "success", status: str = "completed", app=A
     suite. `links` is the run's pull_requests: "ok" (this PR, the base, the head) or a list of
     (number, base, head)."""
     suite = int(hashlib.sha1(f"{wf}|{event}|{t}".encode()).hexdigest()[:7], 16)
-    return {"name": name, "status": status, "app": None if app is None else
+    cid = 10 ** 9 + int(hashlib.sha1(f"{name}|{suite}|{attempt}".encode()).hexdigest()[:7], 16)
+    return {"id": cid, "name": name, "status": status, "app": None if app is None else
             {"id": app[0], "slug": app[1]}, "check_suite": {"id": suite},
             "conclusion": conclusion if status == "completed" else None,
             "_wf": {"suite": suite, "wf": wf, "event": event, "t": t,
@@ -171,9 +172,22 @@ def wfrun(wf: str = "ci", event: str = "pull_request", t: int = 1, status: str =
             "status": status}
 
 
-def inventory(runs: list, wfruns: list, base: str, pr: str = PR) -> dict:
+def jobspec(name: str, status: str = "queued", conclusion=None, attempt: int = 2,
+            wf: str = "ci", event: str = "pull_request", t: int = 1) -> dict:
+    """A job of a workflow run's attempt that the check-run list doesn't show (as an attempt that
+    was just queued, or whose check run `filter=latest` doesn't return)."""
+    w = wfrun(wf, event, t)
+    jid = 2 * 10 ** 9 + int(hashlib.sha1(f"{name}|{w['suite']}|{attempt}".encode()).hexdigest()[:7],
+                            16)
+    return {"suite": w["suite"], "job": {"id": jid, "name": name, "run_attempt": attempt,
+                                         "status": status, "conclusion": conclusion,
+                                         "check_run_url": f"https://api.github.com/x/check-runs/{jid}"}}
+
+
+def inventory(runs: list, wfruns: list, base: str, pr: str = PR, jobs: list = ()) -> dict:
     """The head's workflow runs, as `actions/runs?head_sha=` answers: one per check suite of a
-    GitHub Actions check run, plus the wfruns."""
+    GitHub Actions check run, plus the wfruns; and the jobs list of each run's current attempt (the
+    highest attempt of its check runs and jobspecs)."""
     suites: dict = {}
     for r in runs:
         if r["app"] and r["app"]["id"] == ACTIONS[0]:
@@ -182,9 +196,30 @@ def inventory(runs: list, wfruns: list, base: str, pr: str = PR) -> dict:
             prev = suites.get(w["suite"])
             w["status"] = "completed" if done and (prev is None or prev["status"] == "completed") \
                 else "in_progress"
+            w["attempt"] = max(w["attempt"], prev["attempt"] if prev else 1)
             suites[w["suite"]] = w
     for w in wfruns:
         suites[w["suite"]] = w
+    for j in jobs:
+        if j["suite"] in suites:
+            suites[j["suite"]]["attempt"] = max(suites[j["suite"]]["attempt"],
+                                                j["job"]["run_attempt"])
+    attempt_jobs = {}
+    for r in runs:
+        if r["app"] and r["app"]["id"] == ACTIONS[0]:
+            w = suites[r["_wf"]["suite"]]
+            if r["_wf"]["attempt"] == w["attempt"]:
+                attempt_jobs.setdefault(w["suite"], []).append({
+                    "id": r["id"], "name": r["name"], "run_attempt": w["attempt"],
+                    "status": r["status"], "conclusion": r["conclusion"],
+                    "check_run_url": f"https://api.github.com/x/check-runs/{r['id']}"})
+    for j in jobs:
+        if j["job"]["run_attempt"] == suites[j["suite"]]["attempt"]:
+            attempt_jobs.setdefault(j["suite"], []).append(j["job"])
+    out = {}
+    for w in suites.values():
+        out.update(paged(f"repos/{REPO}/actions/runs/{w['suite'] + 1}/attempts/{w['attempt']}/jobs",
+                         attempt_jobs.get(w["suite"], []), "jobs"))
     records = []
     for w in suites.values():
         links = [(int(pr), base, HEAD)] if w["links"] == "ok" else w["links"]
@@ -195,7 +230,9 @@ def inventory(runs: list, wfruns: list, base: str, pr: str = PR) -> dict:
             "run_attempt": w["attempt"], "status": w["status"], "head_sha": HEAD,
             "pull_requests": [{"number": n, "base": {"ref": b}, "head": {"sha": h}}
                               for n, b, h in links]})
-    return paged(f"repos/{REPO}/actions/runs", records, "workflow_runs", extra=f"head_sha={HEAD}&")
+    out.update(paged(f"repos/{REPO}/actions/runs", records, "workflow_runs",
+                     extra=f"head_sha={HEAD}&"))
+    return out
 
 
 def rule(*entries) -> dict:
@@ -227,7 +264,7 @@ def paged(path: str, items: list, key: str | None = None, size: int = 100,
 
 
 def world(base: str = "main", prot=None, rules=(), runs=(), statuses=(), pr_head: str = HEAD,
-          wfruns=(), pr: str = PR) -> dict:
+          wfruns=(), pr: str = PR, jobs=()) -> dict:
     """The recorded answers for a PR into `base`. prot: None is "Branch not protected", else the
     [exit, stdout, stderr] triple (`classic(...)` builds a good one)."""
     enc = quote(base, safe="")
@@ -237,7 +274,7 @@ def world(base: str = "main", prot=None, rules=(), runs=(), statuses=(), pr_head
     fx.update(paged(f"repos/{REPO}/rules/branches/{enc}", list(rules)))
     fx.update(paged(f"repos/{REPO}/commits/{HEAD}/check-runs",
                     [{k: v for k, v in r.items() if k != "_wf"} for r in runs], "check_runs"))
-    fx.update(inventory(list(runs), list(wfruns), base, pr))
+    fx.update(inventory(list(runs), list(wfruns), base, pr, list(jobs)))
     fx.update(paged(f"repos/{REPO}/commits/{HEAD}/status", list(statuses), "statuses"))
     return fx
 
@@ -560,6 +597,74 @@ def case_rerun_of_older_suite(s):
     return out + problems(go(s, fx, *req("validate")), 3, "NOT YET")
 
 
+def case_rerun_attempt_queued(s):
+    """An old green check, its workflow run now on attempt 2 with the job queued: never a pass."""
+    out = []
+    old = run("validate", t=1, attempt=1)
+    for status in ("queued", "in_progress", "waiting"):
+        fx = world(runs=[old], jobs=[jobspec("validate", status=status, attempt=2)])
+        out += problems(go(s, fx, *req("validate")), 3, "NOT YET", "validate pending",
+                        hasnt=("PASS",))
+    # attempt 2 has no job of that name yet, and its run is incomplete
+    fx = world(runs=[old], wfruns=[wfrun(t=1, attempt=2, status="in_progress")])
+    out += problems(go(s, fx, *req("validate")), 3, "NOT YET", "attempt 2", hasnt=("PASS",))
+    # ...and finished without it: a hold
+    fx = world(runs=[old], wfruns=[wfrun(t=1, attempt=2, status="completed")])
+    return out + problems(go(s, fx, *req("validate")), 5, "HOLD", "finished without it")
+
+
+def case_rerun_attempt_failed(s):
+    """An old green check, attempt 2 of its run completed as a failure: FAIL, never a pass."""
+    out = []
+    old = run("validate", t=1, attempt=1)
+    # the check-run list still shows only the old green one (the failed job is in attempt 2's list)
+    fx = world(runs=[old], jobs=[jobspec("validate", "completed", "failure", attempt=2)])
+    out += problems(go(s, fx, *req("validate")), 4, "FAIL", "validate failed", hasnt=("PASS",))
+    # the failed attempt-2 check run is listed beside the old green one
+    fx = world(runs=[old, run("validate", "failure", t=1, attempt=2)])
+    return out + problems(go(s, fx, *req("validate")), 4, "FAIL", "validate", hasnt=("PASS",))
+
+
+def case_rerun_attempt_green(s):
+    """The normal rerun: attempt 2's job is green. An older attempt's check run, even a failed one
+    the list still shows, is not the current attempt's."""
+    out = problems(go(s, world(runs=[run("validate", t=1, attempt=2)]), *req("validate")), 0,
+                   "PASS", "validate")
+    fx = world(runs=[run("validate", "failure", t=1, attempt=1), run("validate", t=1, attempt=2)])
+    return out + problems(go(s, fx, *req("validate")), 0, "PASS", "validate")
+
+
+def case_attempt_jobs_unreadable(s):
+    """The current attempt's jobs can't be read, are incomplete or ambiguous, or a job isn't tied to
+    a check run: hold."""
+    out = []
+    r = run("validate", t=1)
+    key = f"repos/{REPO}/actions/runs/{r['_wf']['suite'] + 1}/attempts/1/jobs?per_page=100&page=1"
+    good_job = {"id": r["id"], "name": "validate", "run_attempt": 1, "status": "completed",
+                "conclusion": "success", "check_run_url": f"https://api.github.com/x/{r['id']}"}
+    bad = {
+        "an error": [1, "", "gh: Server Error (HTTP 502)\n"],
+        "not json": [0, "not json", ""],
+        "incomplete (3 counted, 1 listed)": [0, json.dumps({"total_count": 3,
+                                                           "jobs": [good_job]}), ""],
+        "another attempt": [0, json.dumps({"total_count": 1, "jobs": [
+            dict(good_job, run_attempt=2)]}), ""],
+        "a duplicate id": [0, json.dumps({"total_count": 2, "jobs": [good_job, good_job]}), ""],
+        "a check_run_url that isn't the job's": [0, json.dumps({"total_count": 1, "jobs": [
+            dict(good_job, check_run_url="https://api.github.com/x/1")]}), ""],
+        "no id": [0, json.dumps({"total_count": 1, "jobs": [{"name": "validate"}]}), ""],
+    }
+    for what, answer in bad.items():
+        fx = world(runs=[r])
+        fx[key] = answer
+        out += [f"{what}: {x}" for x in problems(go(s, fx, *req("validate")), 5, "HOLD",
+                                                  "current attempt's jobs", hasnt=("PASS",))]
+    # a green job of the current attempt that is not shown as a check run of GitHub Actions
+    fx = world(runs=[r], jobs=[jobspec("validate", "completed", "success", attempt=1)])
+    return out + problems(go(s, fx, *req("validate")), 5, "HOLD", "can't be tied to one",
+                          hasnt=("PASS",))
+
+
 def case_inventory_unreadable(s):
     """The head's workflow runs can't be read, or don't cover a check run: hold."""
     out = []
@@ -737,6 +842,14 @@ CASES = {
     "a newest run with no job yet is not a pass on an older suite": case_missing_job_window,
     "a rerun of an older suite stays older and is judged on its current attempt":
         case_rerun_of_older_suite,
+    "an old green check with its rerun attempt queued is NOT YET, never a pass":
+        case_rerun_attempt_queued,
+    "an old green check with its rerun attempt failed is FAIL, never a pass":
+        case_rerun_attempt_failed,
+    "a rerun attempt's green job passes, and an older attempt's check run doesn't count":
+        case_rerun_attempt_green,
+    "the current attempt's jobs unreadable, incomplete, ambiguous or untied hold":
+        case_attempt_jobs_unreadable,
     "a workflow-run inventory that can't be read or doesn't cover a check run holds":
         case_inventory_unreadable,
     "--strict: the real job from its workflow file, success exactly": case_strict_gate,
@@ -863,6 +976,29 @@ MUTANTS = (
     ("workflow runs of another commit accepted",
      [('        if any(w["head_sha"] != head for w in inventory):', "        if False:")],
      ("a workflow-run inventory that can't be read or doesn't cover a check run holds",)),
+    ("attempt jobs not used (every check run of the suite counts, as before)",
+     [('            jobs = [j for j in attempt_jobs(ctx["repo"], newest, ctx) if j["name"] == n["name"]]',
+       '            jobs = [{"id": e["id"], "name": e["name"], "state": e["state"], '
+       '"what": e["what"]} for e in good if e["suite"] == newest["check_suite_id"]]')],
+     ("an old green check with its rerun attempt queued is NOT YET, never a pass",
+      "an old green check with its rerun attempt failed is FAIL, never a pass")),
+    ("unreadable attempt jobs read as green",
+     [('            results.append(("hold", f"{where}: the current attempt\'s jobs can\'t be read ({e})"))',
+       '            results.append(("ok", n["name"]))')],
+     ("the current attempt's jobs unreadable, incomplete, ambiguous or untied hold",)),
+    ("jobs list total_count not checked",
+     [('                    raise Unreadable(f"{path} gave {len(items)} of {total!r} results")',
+       "                    return items")],
+     ("the current attempt's jobs unreadable, incomplete, ambiguous or untied hold",)),
+    ("job-to-check-run membership not required",
+     [('        elif any(members.get(j["id"]) is None for j in jobs):', "        elif False:"),
+      ('            checks = [members[j["id"]] for j in jobs]',
+       '            checks = [members.get(j["id"], j) for j in jobs]')],
+     ("the current attempt's jobs unreadable, incomplete, ambiguous or untied hold",)),
+    ("older attempts' check runs counted",
+     [('    return jobs is not None and all(j["id"] != e["id"] for j in jobs) \\',
+       '    return False and all(j["id"] != e["id"] for j in jobs) \\')],
+     ("a rerun attempt's green job passes, and an older attempt's check run doesn't count",)),
     ("base check off (the PR's base isn't compared)", [("    if base != base_expected:",
                                                          "    if False:")],
      ("a base changed at the same head holds",)),
@@ -873,8 +1009,8 @@ MUTANTS = (
        '                and w["eligible"]]')],
      ("--strict: a same-name job from another workflow, the real one absent, holds",)),
     ("strict success off (skipped and neutral count)",
-     [('        elif n["strict"] and any(e["what"] != "success" for e in jobs):',
-       "        elif False:")],
+     [('            elif n["strict"] and any(x["what"] != "success" for x in jobs + checks):',
+       "            elif False:")],
      ("--strict: the real job from its workflow file, success exactly",)),
     ("strict trigger check off (any eligible event is the trusted run)",
      [('    return w["event"] == "pull_request_target" and w["head_sha"] == ctx["head"] \\',

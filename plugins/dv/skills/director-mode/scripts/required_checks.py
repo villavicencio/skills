@@ -45,7 +45,13 @@ What it reads (all `gh api`, `{base}` the PR's base branch encoded as ONE path s
     a repository"); a `total_count` that doesn't match what was read holds;
   - repos/{repo}/commits/{head}/check-runs, every page (GitHub's default filter=latest, which
     keeps the current attempt of a check within a check suite and still lists every suite):
-    `name`, `status`, `conclusion`, `app.id`, `app.slug`, `check_suite.id`;
+    `id`, `name`, `status`, `conclusion`, `app.id`, `app.slug`, `check_suite.id`;
+  - for each run that decides a declared gate, repos/{repo}/actions/runs/{run id}/attempts/
+    {run_attempt}/jobs, every page: the jobs of its CURRENT attempt (`id`, `name`, `status`,
+    `conclusion`, `run_attempt`, `check_run_url`). A job's id is its check run's id (verified on
+    PR 212's runs and on run 47973258667). A rerun keeps the run and its check suite and makes new
+    check runs, so the check-run list can still show an older attempt's green check (attempt 1 of
+    run 47973258667 is hidden by filter=latest only once attempt 2's check runs exist);
   - repos/{repo}/commits/{head}/status, every page: the commit statuses (they can fail or delay
     the gate; a declared gate is a GitHub Actions job, so a status never satisfies one).
 
@@ -60,9 +66,19 @@ Evidence for a declared gate (GitHub Actions check runs only; evidence is per wo
     suite for each workflow". "Newest" is creation order, (`created_at`, then run `id`): a run's id,
     run_number and created_at agree on 300 runs of the skills repo, and a rerun keeps the run id,
     suite id and created_at and moves only `run_started_at` (run 47973258667, attempt 2), so a rerun
-    of an older suite does not become the newest. The decision uses the current attempt: the check
-    runs (filter=latest) and the run's `run_attempt` and status. GitHub doesn't document its own
-    ordering; this is the one verified on those runs.
+    of an older suite does not become the newest. GitHub doesn't document its own ordering; this is
+    the one verified on those runs.
+  - Current attempt: a check run is evidence only when it is proved to be a job of the deciding
+    run's current attempt (`run_attempt` from the run inventory): the job must be in that
+    attempt's jobs list and a check run of GitHub Actions with the same id must be listed. The
+    attempt's own job decides: queued or in progress is NOT YET, failed is FAIL, so an old green
+    check never passes after attempt 2 was queued or failed. No job of that name in the attempt yet
+    is NOT YET while the run is incomplete and a HOLD once it finished; a jobs list that is
+    unreadable, incomplete (`total_count`), ambiguous (a job of another attempt, a duplicate id, a
+    `check_run_url` that isn't the job's) or a green job with no matching check run is a HOLD. A
+    check run of an older attempt whose job ran again is ignored by the FAIL and NOT YET scan.
+    Unverified: whether a "re-run failed jobs" attempt lists the jobs it carried over; if it
+    doesn't, those jobs hold.
   - A newest run that holds no job of the required name yet (jobs register as the run progresses)
     is NOT YET while its run is queued, in progress, waiting or requested, and a HOLD once its run
     is completed without the job; it is never a pass on an older run. That needs the workflow to be
@@ -251,6 +267,14 @@ def read_requirements(repo: str, base: str) -> list:
     return holds
 
 
+def classify(status: str, conclusion) -> str:
+    if status != "completed":
+        return "pending" if status in PENDING_STATUS else "unknown"
+    if conclusion in OK_CONCLUSION:
+        return "ok"
+    return "fail" if conclusion in FAIL_CONCLUSION else "unknown"
+
+
 def run_evidence(r) -> dict:
     app = r.get("app") if isinstance(r, dict) else None
     ok_app = isinstance(app, dict) and isinstance(app.get("id"), int) \
@@ -259,18 +283,13 @@ def run_evidence(r) -> dict:
             or not isinstance(r.get("status"), str):
         raise Unreadable("a check run has no readable name or status")
     status, conclusion = r["status"], r.get("conclusion")
-    if status != "completed":
-        state = "pending" if status in PENDING_STATUS else "unknown"
-    elif conclusion in OK_CONCLUSION:
-        state = "ok"
-    elif conclusion in FAIL_CONCLUSION:
-        state = "fail"
-    else:
-        state = "unknown"
+    state = classify(status, conclusion)
     suite = r.get("check_suite")
     suite = suite.get("id") if isinstance(suite, dict) else None
+    cid = r.get("id")
     return {"name": r["name"], "state": state, "kind": "check run",
             "what": conclusion if status == "completed" else status,
+            "id": cid if isinstance(cid, int) and not isinstance(cid, bool) else None,
             "app": app["id"] if ok_app else None, "slug": app["slug"] if ok_app else None,
             "suite": suite if isinstance(suite, int) and not isinstance(suite, bool) else None}
 
@@ -283,7 +302,7 @@ def status_evidence(s) -> dict:
         s["state"], "unknown")
     return {"name": s["context"], "state": state, "kind": "commit status", "what": s["state"],
             "app": None, "slug": None, "suite": None, "wf": None, "eligible": True,
-            "superseded": False}
+            "superseded": False, "id": None}
 
 
 def run_record(w) -> dict:
@@ -308,6 +327,32 @@ def run_record(w) -> dict:
             "event": w["event"], "status": w["status"], "head_sha": w["head_sha"],
             "attempt": w["run_attempt"], "links": links, "eligible": w["event"] in PR_EVENTS,
             "order": (w["created_at"], w["id"])}  # creation order: a rerun doesn't move it
+
+
+def attempt_jobs(repo: str, w: dict, ctx: dict) -> list:
+    """The jobs of a workflow run's current attempt (every page of
+    actions/runs/<id>/attempts/<run_attempt>/jobs), the one read that ties a check run to the
+    attempt that made it: a job's id is its check run's id (check_run_url ends with it; verified on
+    PR 212's runs and on the rerun 47973258667). Unreadable, incomplete or ambiguous: Unreadable."""
+    if w["id"] not in ctx["jobs"]:
+        found, ids = [], set()
+        for j in read_pages(f"repos/{repo}/actions/runs/{w['id']}/attempts/{w['attempt']}/jobs",
+                            "jobs"):
+            j = j if isinstance(j, dict) else {}
+            ok = isinstance(j.get("id"), int) and not isinstance(j.get("id"), bool) \
+                and isinstance(j.get("name"), str) and isinstance(j.get("status"), str) \
+                and j.get("run_attempt") == w["attempt"] \
+                and isinstance(j.get("check_run_url"), str) \
+                and j["check_run_url"].endswith(f"/{j.get('id')}")
+            if not ok or j["id"] in ids:
+                raise Unreadable(f"the jobs of run {w['id']} attempt {w['attempt']} can't be "
+                                 "read as that attempt's jobs")
+            ids.add(j["id"])
+            found.append({"id": j["id"], "name": j["name"],
+                          "state": classify(j["status"], j.get("conclusion")),
+                          "what": j.get("conclusion") if j["status"] == "completed" else j["status"]})
+        ctx["jobs"][w["id"]] = found
+    return ctx["jobs"][w["id"]]
 
 
 def trusted(w: dict, ctx: dict) -> bool:
@@ -344,6 +389,14 @@ def annotate(inventory: list, runs: list, strict_paths: set, ctx: dict) -> None:
                                  "the head's workflow runs")
             e["wf"], e["eligible"] = w, w["eligible"]
             e["superseded"] = w["ranked"] and w["order"] < newest[w["path"]]
+
+
+def stale_attempt(e: dict, ctx: dict) -> bool:
+    """A GitHub Actions check run of an older attempt: its run's current-attempt jobs were read, it
+    is not one of them, and one of them has its name (the job ran again)."""
+    jobs = ctx["jobs"].get(e["wf"]["id"]) if e["wf"] else None
+    return jobs is not None and all(j["id"] != e["id"] for j in jobs) \
+        and any(j["name"] == e["name"] for j in jobs)
 
 
 def judge(n: dict, runs: list, ctx: dict) -> tuple:
@@ -392,25 +445,43 @@ def judge(n: dict, runs: list, ctx: dict) -> tuple:
                                         "pull_request_target run"))
             continue
         newest = max(pool, key=lambda w: w["order"])
-        jobs = [e for e in good if e["suite"] == newest["check_suite_id"]]
+        try:  # only a job of the newest run's CURRENT attempt is evidence
+            jobs = [j for j in attempt_jobs(ctx["repo"], newest, ctx) if j["name"] == n["name"]]
+        except Unreadable as e:
+            results.append(("hold", f"{where}: the current attempt's jobs can't be read ({e})"))
+            continue
         if not jobs:  # its jobs register as it runs: not yet while incomplete, else missing
             if newest["status"] in PENDING_STATUS:
-                results.append(("pending", f"{where}: the newest run of {path} has no such job yet"))
+                results.append(("pending", f"{where}: the newest run of {path} has no such job yet "
+                                           f"in attempt {newest['attempt']}"))
             else:
-                results.append(("hold", f"{where}: the newest run of {path} finished without it"))
+                results.append(("hold", f"{where}: the newest run of {path} finished without it "
+                                        f"in attempt {newest['attempt']}"))
             continue
-        states = {e["state"] for e in jobs}
+        members = {e["id"]: e for e in good if e["suite"] == newest["check_suite_id"]}
+        states = {j["state"] for j in jobs}
         if "fail" in states:
             results.append(("fail", f"{n['name']} failed ({n['source']})"))
         elif "unknown" in states:
             results.append(("hold", f"{where}: a result in a state this script doesn't know"))
         elif "pending" in states:
             results.append(("pending", f"{n['name']} pending ({n['source']})"))
-        elif n["strict"] and any(e["what"] != "success" for e in jobs):
-            what = sorted({e["what"] for e in jobs if e["what"] != "success"})[0]
-            results.append(("hold", f"{where}: concluded {what}, and a strict check needs success"))
+        elif any(members.get(j["id"]) is None for j in jobs):
+            results.append(("hold", f"{where}: a job of attempt {newest['attempt']} is not shown as "
+                                    "a check run of GitHub Actions, so it can't be tied to one"))
         else:
-            results.append(("ok", n["name"] + (" (strict)" if n["strict"] else "")))
+            checks = [members[j["id"]] for j in jobs]
+            if "fail" in {c["state"] for c in checks}:
+                results.append(("fail", f"{n['name']} failed ({n['source']})"))
+            elif {c["state"] for c in checks} != {"ok"}:
+                results.append(("hold" if "unknown" in {c["state"] for c in checks} else "pending",
+                                f"{where}: its check run is not complete and green"))
+            elif n["strict"] and any(x["what"] != "success" for x in jobs + checks):
+                what = sorted({x["what"] for x in jobs + checks if x["what"] != "success"})[0]
+                results.append(("hold", f"{where}: concluded {what}, and a strict check needs "
+                                        "success"))
+            else:
+                results.append(("ok", n["name"] + (" (strict)" if n["strict"] else "")))
     for state in ("fail", "hold", "pending"):
         for s, why in results:
             if s == state:
@@ -450,15 +521,20 @@ def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
                                                            "statuses")]
         if any(w["head_sha"] != head for w in inventory):
             raise Unreadable("a workflow run in the head's list is for another commit")
-        ctx = {"runs": inventory, "pr": int(pr), "head": head, "base": base_expected}
+        ctx = {"runs": inventory, "pr": int(pr), "head": head, "base": base_expected,
+               "repo": repo, "jobs": {}}
         annotate(inventory, runs, {path for path, _ in strict}, ctx)
     except Unreadable as e:
         return "HOLD", list(dict.fromkeys(holds + [f"evidence at the head: {e}"]))
     if not runs and not statuses:
         holds.append("no check result at all at the head")
+    green = []
+    for n in needs:  # reads each deciding run's current-attempt jobs into ctx["jobs"]
+        state, why = judge(n, runs, ctx)
+        {"fail": fails, "hold": holds, "pending": pendings, "ok": green}[state].append(why)
     for e in runs + statuses:
-        if e["superseded"]:  # an older run of a workflow whose newer run decides
-            continue
+        if e["superseded"] or stale_attempt(e, ctx):  # an older run, or an older attempt, of a
+            continue                                   # workflow whose newer one decides
         label = f"{e['name']} {e['what']} ({e['kind']}" \
                 + (f", {e['slug']}" if e["slug"] else "") + ")"
         if e["state"] == "fail":
@@ -467,10 +543,6 @@ def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
             pendings.append(label)
         elif e["state"] == "unknown":
             holds.append(f"{label}: a state this script doesn't know")
-    green = []
-    for n in needs:
-        state, why = judge(n, runs, ctx)
-        {"fail": fails, "hold": holds, "pending": pendings, "ok": green}[state].append(why)
     if fails:
         return "FAIL", list(dict.fromkeys(fails))
     if holds:

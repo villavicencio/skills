@@ -3482,9 +3482,6 @@ def gate2_inventory_check(director: str) -> None:
     stale = gate2_inventory_problems(old)
     check("merge recheck: the same check fails on an abridged gate 2 that takes its inventory "
           "from `--required`, as 3cacae8's did", len(stale) >= 4, str(stale))
-    # and on the recheck as 3045a7a had it: no base carried, no strict check, gate 5 taking a
-    # skipped `pr-check`
-    stale = gate2_inventory_problems(RECHECK_AT_3045A7A)
     # and on the recheck as ad074ea had it: configured requirements evaluated by app id, no
     # "verify by hand" hold, no run inventory
     stale = gate2_inventory_problems(RECHECK_AT_AD074EA)
@@ -3493,6 +3490,9 @@ def gate2_inventory_check(director: str) -> None:
           "provenance for the strict job)",
           any("verify by hand" in x for x in stale) and any("trusted" in x for x in stale)
           and len(stale) >= 10, str(stale))
+    # and on the recheck as 3045a7a had it: no base carried, no strict check, gate 5 taking a
+    # skipped `pr-check`
+    stale = gate2_inventory_problems(RECHECK_AT_3045A7A)
     check("merge recheck: the same check fails on the recheck as 3045a7a had it (no verified base, "
           "no strict release-notes check, gate 5 accepting a skipped `pr-check`)",
           any("gate 5 still takes a skipped" in x for x in stale)

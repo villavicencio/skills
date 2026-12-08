@@ -338,10 +338,32 @@ def case_precedence(s):
 
 
 def case_bad_arguments(s):
-    p = subprocess.run([sys.executable, "-I", str(s), "--repo", "nope", "--pr", "x",
-                        "--head", "abc"], capture_output=True, text=True, timeout=60)
-    return [] if p.returncode == 2 and not p.stdout.startswith("PASS") else \
-        [f"exit {p.returncode}: {p.stdout}"]
+    out = []
+    for args in (("--repo", "nope", "--pr", "x", "--head", "abc"), ("-h",), ("--repo", REPO)):
+        p = subprocess.run([sys.executable, "-I", str(s), *args], capture_output=True, text=True,
+                           timeout=60)
+        if p.returncode != 2 or p.stdout.startswith("PASS"):
+            out.append(f"{args}: exit {p.returncode}: {p.stdout}")
+    return out
+
+
+def case_crash_holds(s):
+    """A shape the script doesn't expect (an unhashable context) crashes inside it: HOLD, exit 5."""
+    fx = world(prot=[0, json.dumps({"contexts": [["not", "a", "name"]], "checks": []}), ""],
+               runs=[run("build")])
+    return problems(go(s, fx), 5, "HOLD", "unexpected error")
+
+
+def case_declared_gate_named_in_pass(s):
+    """The PASS line names every declared gate, so a Director can see a `--require` left out."""
+    r = go(s, world(runs=[run(g) for g in GATES]), *req(*GATES))
+    return problems(r, 0, "PASS", *GATES)
+
+
+def case_name_with_comma(s):
+    """A check name with a comma and parentheses, as a matrix job has, is a valid --require."""
+    name = "test (3.11, ubuntu)"
+    return problems(go(s, world(runs=[run(name)]), *req(name)), 0, "PASS", name)
 
 
 CASES = {
@@ -364,7 +386,10 @@ CASES = {
     "no check result at all at the head holds": case_no_result_at_all,
     "a state the script doesn't know holds": case_unknown_state,
     "fail beats hold, hold beats not yet": case_precedence,
-    "a bad argument exits 2 and never passes": case_bad_arguments,
+    "a bad argument (-h included) exits 2 and never passes": case_bad_arguments,
+    "a crash inside the script is a HOLD, exit 5": case_crash_holds,
+    "the PASS line names every declared gate": case_declared_gate_named_in_pass,
+    "a --require name with a comma and parentheses is accepted": case_name_with_comma,
 }
 
 

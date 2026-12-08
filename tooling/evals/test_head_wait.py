@@ -3116,10 +3116,12 @@ GATE2_WANTS = (
     "a rule's app or integration id matches only a check run from that app",
     "a declared gate must come from GitHub Actions",
     "A same-name result from another app never counts",
-    "- exit 0, `PASS`: the gate passes.", "- exit 3, `NOT YET`", "- exit 4, `FAIL`",
+    "- exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you "
+    "gave with `--require`",
+    "- exit 3, `NOT YET`", "- exit 4, `FAIL`",
     "- exit 5, `HOLD`", "The failed-gate rule below applies",
     "is held under the failed-gate rule below",
-    "any other exit (a bad argument, a crash): also a hold",
+    "any other exit (a bad argument, a crash, an unusable python): also a hold",
     "Don't take the inventory from `gh pr checks --required`",
 )
 GATE2_EXAMPLE = re.compile(r"Example: the rules or declared gates require `validate` and "

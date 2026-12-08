@@ -47,8 +47,11 @@ Outcomes (the first stdout line starts with the word; the line names the check o
             head); or the PR's head is not `--head`
   When several apply: FAIL, then HOLD, then NOT YET, then PASS.
 
-Exit codes: 0 PASS; 3 NOT YET; 4 FAIL; 5 HOLD. Anything else (2 for a bad argument, 1 for a crash
-or a missing python) is not a pass either: treat it as HOLD.
+Exit codes: 0 PASS; 3 NOT YET; 4 FAIL; 5 HOLD (a crash inside the script prints `HOLD: unexpected
+error` and exits 5 too). Exit 2 is a bad argument (`-h` included); exit 1 comes only from outside
+the script (python missing or too old). Anything else is not a pass either: treat it as HOLD.
+Only an exit 0 whose first line starts with `PASS` is a pass, and its line names every `--require`
+gate it was given: a PASS that doesn't name one means a `--require` was left out.
 
 Stdlib only, Python 3.9 or later. Offline tests: tooling/evals/test_required_checks.py.
 """
@@ -309,15 +312,16 @@ def evaluate(repo: str, pr: str, head: str, declared: list) -> tuple:
 
 
 def main(argv: list) -> int:
-    p = argparse.ArgumentParser(description="Gate 2: every required check, proved at the head.")
+    p = argparse.ArgumentParser(description="Gate 2: every required check, proved at the head.",
+                                add_help=False)  # -h would exit 0
     p.add_argument("--repo", required=True)
     p.add_argument("--pr", required=True)
     p.add_argument("--head", required=True)
     p.add_argument("--require", action="append", default=[], metavar="NAME")
     a = p.parse_args(argv)
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", a.repo) or not a.pr.isdigit() \
-            or not re.fullmatch(r"[0-9a-f]{40}", a.head) \
-            or not all(re.fullmatch(r"[A-Za-z0-9 _./:()+-]{1,100}", r) for r in a.require):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", a.repo) \
+            or not re.fullmatch(r"[0-9]+", a.pr) or not re.fullmatch(r"[0-9a-f]{40}", a.head) \
+            or not all(re.fullmatch(r"[ -~]{1,100}", r) for r in a.require):
         p.error("--repo owner/repo, --pr digits, --head a full lowercase sha, --require a name")
     outcome, reasons = evaluate(a.repo, a.pr, a.head, a.require)
     line = f"{outcome}: " + "; ".join(reasons)

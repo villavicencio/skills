@@ -4149,23 +4149,26 @@ does.
      (HTTP 404) meaning none and any other error as a hold; and every page of the check runs and
      commit statuses at the reviewed head. Each required check must be there from the right
      source (a rule's app or integration id matches only a check run from that app; a declared
-     gate must come from GitHub Actions) as `success` or skipped by its own condition. No check
-     at the head, required or not, may have failed or been cancelled. A same-name result from
-     another app never counts. The first line of its stdout starts with the outcome and names the
+     gate must come from GitHub Actions) as `success` or skipped by its own condition (GitHub
+     counts `neutral` too). No check at the head, required or not, may have failed, been
+     cancelled, timed out or needed action. A same-name result from another app never counts. The first line of its stdout starts with the outcome and names the
      check or checks behind it, and its exit code (given `--repo`, `--pr` and `--head`; the script
      handles `gh api`'s own non-zero exit on an HTTP error, `gh: <message> (HTTP <code>)`) is:
-     - exit 0, `PASS`: the gate passes.
+     - exit 0, `PASS`: the gate passes, when the line starts with `PASS` and names every gate you
+       gave with `--require` (one it doesn't name was left out of the call: run it again).
      - exit 3, `NOT YET`: nothing failed, but a check is still pending. The PR stays yours, held
        as "When a handoff that is yours has to wait on you" (below) says; run the script again
        later.
-     - exit 4, `FAIL`: a check at the head failed or was cancelled. The failed-gate rule below
-       applies.
+     - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out or needed action. The
+       failed-gate rule below applies.
      - exit 5, `HOLD`: a required check is missing (one that has not registered yet included),
        is only from another app, or has an identity the script can't verify; or the inventory
-       can't be established (a rules page, the protection answer, the check runs or the PR
-       unreadable; no check result at all at the head; the PR's head is not the reviewed one).
-       The merge is held under the failed-gate rule below.
-     - any other exit (a bad argument, a crash): also a hold, never a pass.
+       can't be established (a rules page, the protection answer, the check runs, the statuses
+       or the PR unreadable; a result in a state the script doesn't know; no check result at all
+       at the head; the PR's head is not the reviewed one). The merge is held under the
+       failed-gate rule below. A check that has not registered yet is a hold too, an accepted
+       cost: the PR is handed back, and the gate passes on a later run once it has registered.
+     - any other exit (a bad argument, a crash, an unusable python): also a hold, never a pass.
 
      Example: the rules or declared gates require `validate` and `pr-check`; the script finds
      `validate` green and no `pr-check` at the head. Nothing failed, but `pr-check` is absent, so
@@ -4199,10 +4202,9 @@ does.
        "Releases publish themselves"): a PR that changes `plugins/dv/` changes no version and
        carries its fragment (a change only to `tooling/`, `.github/` or `docs/` needs none).
        That is what the `pr-check` check (workflow `release-notes-gate`) verifies, and gate 2
-       requires it as a declared gate, so it must be there and pass for gate 2 to exit 0, and
-       one that is missing holds gate 2. A dv
-       version changes only in a release PR, which this case doesn't cover: its own tests are
-       under "Release dv", below.
+       requires it as a declared gate, so it must be there, green or skipped, for gate 2 to
+       exit 0, and one that is missing holds gate 2. A dv version changes only in a release PR,
+       which this case doesn't cover: its own tests are under "Release dv", below.
 
   A gate that fails or can't be read leaves the PR unmerged. Post `Merge held, VIL-N. Key: <the
   key>. Holder: <by name: its Manager, which gets it back, or David, when no session is live>.

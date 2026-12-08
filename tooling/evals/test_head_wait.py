@@ -3101,12 +3101,13 @@ def test_merge_handoff() -> None:
     gate2_inventory_check(director)
 
 
-# Gate 2 of dv:director-mode's pre-merge recheck runs scripts/required_checks.py, which builds the
-# required-check inventory from the base branch's own rules and the repo's declared gates, not
-# from `gh pr checks --required`, which lists only checks already on the PR head (gh 2.102.0,
-# pkg/cmd/pr/checks/checks.go); the script's behaviour is proved by test_required_checks.py. This
-# is a text check over the prose that calls it, not a proof; it fails against the gate 2 text of
-# 3cacae8 (from `--required`) and of 468e5a6 (an inventory built by hand in the prose).
+# Gate 2 of dv:director-mode's pre-merge recheck runs scripts/required_checks.py, which proves the
+# repo's declared gates at the reviewed head and holds on any check requirement the base branch
+# configures; it doesn't take its list from `gh pr checks --required`, which lists only checks
+# already on the PR head (gh 2.102.0, pkg/cmd/pr/checks/checks.go). The script's behaviour is
+# proved by test_required_checks.py. This is a text check over the prose that calls it, not a
+# proof; it fails against the gate 2 text of 3cacae8 (from `--required`), of 468e5a6 (an inventory
+# built by hand in the prose) and of the later rechecks embedded below.
 GATE2_WANTS = (
     "scripts/required_checks.py\" --repo <owner/repo> --pr <N> --head <the reviewed head> "
     "--base <the verified base> --require <gate> … --strict <workflow path>=<job> …",

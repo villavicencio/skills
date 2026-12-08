@@ -63,9 +63,11 @@ Evidence for a declared gate (GitHub Actions check runs only; evidence is per wo
     of an older suite does not become the newest. The decision uses the current attempt: the check
     runs (filter=latest) and the run's `run_attempt` and status. GitHub doesn't document its own
     ordering; this is the one verified on those runs.
-  - A newest suite that holds no job of the required name yet (jobs register as the run
-    progresses) is NOT YET while its run is queued, in progress, waiting or requested, and a HOLD
-    once its run is completed without the job. It is never a pass on an older suite.
+  - A newest run that holds no job of the required name yet (jobs register as the run progresses)
+    is NOT YET while its run is queued, in progress, waiting or requested, and a HOLD once its run
+    is completed without the job; it is never a pass on an older run. That needs the workflow to be
+    known: a declared gate that no check run of any run at the head carries yet (a first run still
+    registering) is a HOLD, not registered, except for a `--strict` job, whose workflow is given.
   - A `--strict` job must come from that workflow path, and its run must be the trusted
     `pull_request_target` run for this PR: event exactly `pull_request_target`, its `head_sha` the
     reviewed head, and its `pull_requests[]` naming this PR number with `base.ref` the verified
@@ -213,11 +215,11 @@ def read_requirements(repo: str, base: str) -> list:
                 holds.append(f"classic protection can't be read ({why[:120]})")
         else:
             try:
-                data = json.loads(out)
+                data, readable = json.loads(out), True
             except ValueError:
-                data = None
+                data, readable = None, False
                 holds.append("classic protection answered something that is not JSON")
-            if data is not None:
+            if readable:  # a JSON `null` or list is a shape this script doesn't know
                 contexts = data.get("contexts") if isinstance(data, dict) else None
                 checks = data.get("checks") if isinstance(data, dict) else None
                 if not isinstance(contexts, list) or not (checks is None
@@ -292,7 +294,8 @@ def run_record(w) -> dict:
     links = []
     for pr in w.get("pull_requests") or []:  # null or empty: no link
         try:
-            links.append((pr["number"], pr["base"]["ref"], pr["head"]["sha"]))
+            if isinstance(pr["number"], int) and not isinstance(pr["number"], bool):
+                links.append((pr["number"], pr["base"]["ref"], pr["head"]["sha"]))
         except (KeyError, TypeError):
             pass  # an entry that can't be read links nothing
     return {"id": w["id"], "check_suite_id": w["check_suite_id"], "path": w["path"],
@@ -312,17 +315,19 @@ def is_actions(e: dict) -> bool:
     return e["kind"] == "check run" and e["app"] == ACTIONS_APP[0]
 
 
-def annotate(inventory: list, runs: list) -> None:
+def annotate(inventory: list, runs: list, strict_paths: set, ctx: dict) -> None:
     """Give each GitHub Actions check run its workflow run (`wf`), whether GitHub evaluates it for
     a PR (`eligible`) and whether a newer eligible run of the same workflow file supersedes it
     (`superseded`). The newest run of a file comes from the run inventory, not from the check runs,
-    so a newer run with no job registered yet still supersedes."""
+    so a newer run with no job registered yet still supersedes. For a `--strict` workflow file only
+    its trusted runs are ranked, so an untrusted newer run never hides the trusted run's jobs."""
     by_suite = {w["check_suite_id"]: w for w in inventory}
     if len(by_suite) != len(inventory):
         raise Unreadable("two workflow runs share a check suite")
     newest: dict = {}
     for w in inventory:
-        if w["eligible"]:
+        w["ranked"] = w["eligible"] and (w["path"] not in strict_paths or trusted(w, ctx))
+        if w["ranked"]:
             newest[w["path"]] = max(newest.get(w["path"], w["order"]), w["order"])
     for e in runs:
         e["wf"], e["eligible"], e["superseded"] = None, True, False
@@ -332,7 +337,7 @@ def annotate(inventory: list, runs: list) -> None:
                 raise Unreadable(f"check run {e['name']} belongs to a check suite that is not in "
                                  "the head's workflow runs")
             e["wf"], e["eligible"] = w, w["eligible"]
-            e["superseded"] = w["eligible"] and w["order"] < newest[w["path"]]
+            e["superseded"] = w["ranked"] and w["order"] < newest[w["path"]]
 
 
 def judge(n: dict, runs: list, ctx: dict) -> tuple:
@@ -437,7 +442,10 @@ def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
                                                     "check_runs")]
         statuses = [status_evidence(s) for s in read_pages(f"repos/{repo}/commits/{head}/status",
                                                            "statuses")]
-        annotate(inventory, runs)
+        if any(w["head_sha"] != head for w in inventory):
+            raise Unreadable("a workflow run in the head's list is for another commit")
+        ctx = {"runs": inventory, "pr": int(pr), "head": head, "base": base_expected}
+        annotate(inventory, runs, {path for path, _ in strict}, ctx)
     except Unreadable as e:
         return "HOLD", list(dict.fromkeys(holds + [f"evidence at the head: {e}"]))
     if not runs and not statuses:
@@ -454,7 +462,6 @@ def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
         elif e["state"] == "unknown":
             holds.append(f"{label}: a state this script doesn't know")
     green = []
-    ctx = {"runs": inventory, "pr": int(pr), "head": head, "base": base_expected}
     for n in needs:
         state, why = judge(n, runs, ctx)
         {"fail": fails, "hold": holds, "pending": pendings, "ok": green}[state].append(why)

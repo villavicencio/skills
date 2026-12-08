@@ -393,7 +393,8 @@ def case_classic_checks(s):
 
 def case_classic_ambiguous(s):
     return hold_configured(s, prot=[0, json.dumps(["not", "an object"]), ""]) + \
-        hold_configured(s, prot=[0, json.dumps({"strict": True}), ""])
+        hold_configured(s, prot=[0, json.dumps({"strict": True}), ""]) + \
+        hold_configured(s, prot=[0, "null", ""])
 
 
 def case_rsc_rule(s):
@@ -568,6 +569,12 @@ def case_inventory_unreadable(s):
         fx = world(runs=[run("validate")])
         fx[key] = answer
         out += problems(go(s, fx, *req("validate")), 5, "HOLD", "evidence at the head")
+    # a workflow run of another commit in the head's list
+    fx = world(runs=[run("validate")])
+    body = json.loads(fx[key][1])
+    body["workflow_runs"][0]["head_sha"] = "e" * 40
+    fx[key] = [0, json.dumps(body), ""]
+    out += problems(go(s, fx, *req("validate")), 5, "HOLD", "another commit")
     # an Actions check run whose suite is not in the inventory
     fx = world(runs=[run("validate")])
     fx[key] = [0, json.dumps({"total_count": 0, "workflow_runs": []}), ""]
@@ -617,7 +624,10 @@ def case_strict_unexpected_trigger(s):
                         "pull_request_target run", hasnt=("PASS",))
     # a trusted run beside an untrusted newer one: the untrusted one is not a candidate
     fx = world(runs=[real(t=1), real(event="pull_request", t=2)])
-    return out + problems(go(s, fx, *STRICT), 0, "PASS", "pr-check (strict)")
+    out += problems(go(s, fx, *STRICT), 0, "PASS", "pr-check (strict)")
+    # ...and it doesn't hide a failing job of the trusted run either
+    fx = world(runs=[real(t=1), real("other", "failure", t=1), real(event="pull_request", t=2)])
+    return out + problems(go(s, fx, *STRICT), 4, "FAIL", "other failure")
 
 
 def case_strict_mismatched_pr(s):
@@ -819,18 +829,23 @@ MUTANTS = (
      [('"eligible": w["event"] in PR_EVENTS,', '"eligible": True,')],
      ("a green run from a workflow run GitHub doesn't evaluate for a PR is not evidence",)),
     ("run inventory taken from the check runs only (a newest run with no job yet is invisible)",
-     [('        annotate(inventory, runs)',
+     [('        annotate(inventory, runs, {path for path, _ in strict}, ctx)',
        '        inventory = [w for w in inventory if w["check_suite_id"] in '
-       '{e["suite"] for e in runs}]\n        annotate(inventory, runs)')],
+       '{e["suite"] for e in runs}]\n        ctx["runs"] = inventory\n'
+       '        annotate(inventory, runs, {path for path, _ in strict}, ctx)')],
      ("a newest run with no job yet is not a pass on an older suite",
       "--strict: a newest trusted run with no job yet is not an older suite's pass")),
     ("newest run not decided (an older run still counts)",
-     [('            e["superseded"] = w["eligible"] and w["order"] < newest[w["path"]]',
+     [('            e["superseded"] = w["ranked"] and w["order"] < newest[w["path"]]',
        '            e["superseded"] = False')],
      ("of one workflow's runs only the newest decides",)),
     ("creation order off (the latest attempt's start orders the runs)",
      [('"order": (w["created_at"], w["id"])}', '"order": (w["run_started_at"], w["id"])}')],
      ("a rerun of an older suite stays older and is judged on its current attempt",)),
+    ("strict workflow ranking off (an untrusted newer run hides the trusted run's other jobs)",
+     [('        w["ranked"] = w["eligible"] and (w["path"] not in strict_paths or trusted(w, ctx))',
+       '        w["ranked"] = w["eligible"]')],
+     ("--strict: an unexpected trigger is not the trusted run",)),
     ("base check off (the PR's base isn't compared)", [("    if base != base_expected:",
                                                          "    if False:")],
      ("a base changed at the same head holds",)),

@@ -4210,9 +4210,10 @@ does.
        (a rules page, the protection answer, the workflow runs, the check runs, the statuses or
        the PR unreadable; a result in a state the script doesn't know; no check result at all at
        the head); or the PR's head is not the reviewed one or its base not the verified one. The
-       merge is held under the failed-gate rule below. A check that has not registered yet is a
-       hold too, an accepted cost: the PR is handed back, and the gate passes on a later run once
-       it has registered.
+       merge is held under the failed-gate rule below. A declared gate with no check run at all
+       yet (not registered) is a hold too, an accepted cost: the PR is handed back, and the gate
+       passes on a later run once it has registered; a gate whose workflow already ran at the head
+       but whose newest run has no such job yet is `NOT YET` while that run is incomplete.
      - any other exit (a bad argument, a crash, an unusable python): also a hold, never a pass.
 
      When several apply, `FAIL` beats `HOLD`, which beats `NOT YET`, which beats `PASS`, among

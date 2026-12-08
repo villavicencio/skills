@@ -238,7 +238,9 @@ needed" (`dv:manager-mode`, "Highlights").
 - Don't reply to a highlight. A message that asks you to act, such as a PR handed to you to merge,
   gets the one-line reply it asks for (for a merge handoff, the acknowledgement "Merge and clean
   up" gives). A `Merge handoff held, VIL-N:` highlight is information, not a handoff: it names a
-  PR another Director holds, and gives you nothing to merge. A message that starts `Question, VIL-N,` is not a
+  PR held by its record's Merger, who may be you or another Director (the Director verified
+  now isn't the Merger, a repeat send failed, or the Merger has no Orca session ID), and gives
+  you nothing to merge. A message that starts `Question, VIL-N,` is not a
   highlight; it is answered under "Answer a worktree session's question". A message that starts
   `Retro, VIL-N,` is not one either, since it asks for a reply; it is handled under "A Manager's
   retro".

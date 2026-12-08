@@ -4154,8 +4154,15 @@ does.
   3. **MergeWren:** `mergewren_review <N> <owner/repo>` exits 0 with a verdict for the reviewed
      head that "Merging on a MergeWren review" lets you merge on: `mergeable`, or one whose every
      finding is fixed or declined as that section and "Answer a worktree session's question"
-     allow. Any other exit (no verdict yet, a GitHub error, 3, 4 or 5) or verdict (`not
-     mergeable`, `partial`, `failed`, findings still open) fails it.
+     allow. Exit 2 (PENDING) while MergeWren has explicitly queued its review of the reviewed
+     head is not yet, like a pending check: the PR stays yours, held as "When a handoff that is
+     yours has to wait on you" (below) says, with its next check recorded. It is explicitly
+     queued when MergeWren's latest comment on that head (the one `mergewren_review` reads: it
+     starts `<!-- review-stack:head=<the reviewed head> ` and comes from David's account) has a
+     first `MergeWren: ` line of the helper's own placeholder form, `MergeWren: no verdict —
+     …; full confirmation of … queued`. Any other exit (no verdict yet with no such comment, a
+     GitHub error, 3, 4 or 5) or verdict (`not mergeable`, `partial`, `failed`, findings still
+     open) fails it.
   4. **Threads:** the global instructions' unresolved-threads query prints nothing.
   5. **Release order,** by how the repo releases:
      - In a repo whose PRs each raise the version: the version at the reviewed head is still
@@ -4179,8 +4186,8 @@ does.
   no longer free is a PR that fell behind (below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
   passes a gate.
 - **When a handoff that is yours has to wait on you** (the main-checkout or default-branch check
-  fails, a CI check is still pending as your turn ends, another merge comes first, or you are
-  about to stop), post a `Merge held` reply under its record with yourself as holder, by
+  fails, a CI check is still pending or MergeWren has queued its review of the reviewed head
+  (gate 3) as your turn ends, another merge comes first, or you are about to stop), post a `Merge held` reply under its record with yourself as holder, by
   ListAgents name and Orca session address, the reason and when you will look again, and keep the
   PR: it goes to no other session. Acknowledge every merge handoff that is yours, and answer the
   senders of the others, before you open a question card ("Mail before a card" in

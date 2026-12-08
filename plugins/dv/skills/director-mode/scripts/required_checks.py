@@ -66,13 +66,18 @@ Evidence for a declared gate (GitHub Actions check runs only; evidence is per wo
   - A newest run that holds no job of the required name yet (jobs register as the run progresses)
     is NOT YET while its run is queued, in progress, waiting or requested, and a HOLD once its run
     is completed without the job; it is never a pass on an older run. That needs the workflow to be
-    known: a declared gate that no check run of any run at the head carries yet (a first run still
-    registering) is a HOLD, not registered, except for a `--strict` job, whose workflow is given.
+    known: a declared gate whose job no check run at the head carries yet (a first run still
+    registering, or a job that only appears after `needs:` jobs finish) is a HOLD, not registered,
+    except for a `--strict` job, whose workflow is given. NOT YET needs the job to have appeared
+    in an earlier run of that workflow at the head.
   - A `--strict` job must come from that workflow path, and its run must be the trusted
     `pull_request_target` run for this PR: event exactly `pull_request_target`, its `head_sha` the
     reviewed head, and its `pull_requests[]` naming this PR number with `base.ref` the verified
     base and `head.sha` the reviewed head. Only such runs are candidates, the newest of them
-    decides, and none holds. (Live run 48141868212 shows these fields.)
+    decides, and none holds. (Live run 48141868212 shows these fields.) For that workflow file
+    only trusted runs are ranked: an untrusted run of it (another PR's pull_request_target run, a
+    push run) never supersedes the trusted run's jobs and stays in the FAIL and NOT YET scan. A
+    declared (non-strict) gate in the same file is judged on the newest eligible run, as any other.
   - Identity: the check run's app must be GitHub Actions (id 15368 and slug `github-actions`); a
     same-name result from another app never counts, and one with no readable app, or a slug that
     doesn't match, can't be verified and holds.
@@ -292,7 +297,8 @@ def run_record(w) -> dict:
     if not ints or not strs or w["run_attempt"] < 1:
         raise Unreadable("a workflow run at the head can't be read")
     links = []
-    for pr in w.get("pull_requests") or []:  # null or empty: no link
+    prs = w.get("pull_requests")
+    for pr in prs if isinstance(prs, list) else []:  # null or empty: no link
         try:
             if isinstance(pr["number"], int) and not isinstance(pr["number"], bool):
                 links.append((pr["number"], pr["base"]["ref"], pr["head"]["sha"]))

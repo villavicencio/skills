@@ -98,7 +98,8 @@ NOT_PROTECTED = [1, '{"message":"Branch not protected","documentation_url":"x","
                  "gh: Branch not protected (HTTP 404)\n"]
 
 
-def go(script: Path, fixture: dict, *args: str, head: str = HEAD, base: str = "main") -> dict:
+def go(script: Path, fixture: dict, *args: str, head: str = HEAD, base: str = "main",
+       pr: str = PR) -> dict:
     """One run of the script with the stand-in gh. The result: code, out, err, log (argv lists)."""
     root = Path(tempfile.mkdtemp(prefix="rc-test-"))
     try:
@@ -110,7 +111,7 @@ def go(script: Path, fixture: dict, *args: str, head: str = HEAD, base: str = "m
         env = dict(os.environ, FAKE_GH_FIXTURE=str(root / "fixture.json"),
                    FAKE_GH_LOG=str(root / "log.jsonl"),
                    PATH=f"{root / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}")
-        p = subprocess.run([sys.executable, "-I", str(script), "--repo", REPO, "--pr", PR,
+        p = subprocess.run([sys.executable, "-I", str(script), "--repo", REPO, "--pr", pr,
                             "--head", head, "--base", base, *args], capture_output=True,
                            text=True, env=env, timeout=120)
         log = root / "log.jsonl"
@@ -170,7 +171,7 @@ def wfrun(wf: str = "ci", event: str = "pull_request", t: int = 1, status: str =
             "status": status}
 
 
-def inventory(runs: list, wfruns: list, base: str) -> dict:
+def inventory(runs: list, wfruns: list, base: str, pr: str = PR) -> dict:
     """The head's workflow runs, as `actions/runs?head_sha=` answers: one per check suite of a
     GitHub Actions check run, plus the wfruns."""
     suites: dict = {}
@@ -186,7 +187,7 @@ def inventory(runs: list, wfruns: list, base: str) -> dict:
         suites[w["suite"]] = w
     records = []
     for w in suites.values():
-        links = [(int(PR), base, HEAD)] if w["links"] == "ok" else w["links"]
+        links = [(int(pr), base, HEAD)] if w["links"] == "ok" else w["links"]
         records.append({
             "id": w["suite"] + 1, "check_suite_id": w["suite"],
             "path": f".github/workflows/{w['wf']}.yml", "event": w["event"],
@@ -226,17 +227,17 @@ def paged(path: str, items: list, key: str | None = None, size: int = 100,
 
 
 def world(base: str = "main", prot=None, rules=(), runs=(), statuses=(), pr_head: str = HEAD,
-          wfruns=()) -> dict:
+          wfruns=(), pr: str = PR) -> dict:
     """The recorded answers for a PR into `base`. prot: None is "Branch not protected", else the
     [exit, stdout, stderr] triple (`classic(...)` builds a good one)."""
     enc = quote(base, safe="")
-    fx = {f"repos/{REPO}/pulls/{PR}": [0, json.dumps({"base": {"ref": base},
+    fx = {f"repos/{REPO}/pulls/{pr}": [0, json.dumps({"base": {"ref": base},
                                                        "head": {"sha": pr_head}}), ""],
           f"repos/{REPO}/branches/{enc}/protection/required_status_checks": prot or NOT_PROTECTED}
     fx.update(paged(f"repos/{REPO}/rules/branches/{enc}", list(rules)))
     fx.update(paged(f"repos/{REPO}/commits/{HEAD}/check-runs",
                     [{k: v for k, v in r.items() if k != "_wf"} for r in runs], "check_runs"))
-    fx.update(inventory(list(runs), list(wfruns), base))
+    fx.update(inventory(list(runs), list(wfruns), base, pr))
     fx.update(paged(f"repos/{REPO}/commits/{HEAD}/status", list(statuses), "statuses"))
     return fx
 
@@ -639,6 +640,11 @@ def case_strict_mismatched_pr(s):
     for links in (other_pr, other_base, other_head, [], [(99, "main", HEAD), (int(PR), "x", HEAD)]):
         out += problems(go(s, world(runs=[real(links=links)]), *STRICT), 5, "HOLD", "pr-check",
                         "for PR 7", hasnt=("PASS",))
+    # a link whose number is `true` (== 1 in Python) is not PR 1
+    fx = world(runs=[real(links=[(True, "main", HEAD)])], pr="1")
+    out += problems(go(s, fx, *STRICT, pr="1"), 5, "HOLD", "for PR 1", hasnt=("PASS",))
+    fx = world(runs=[real(links=[(1, "main", HEAD)])], pr="1")
+    out += problems(go(s, fx, *STRICT, pr="1"), 0, "PASS", "pr-check (strict)")
     # linked to this PR among others: fine
     fx = world(runs=[real(links=[(99, "main", HEAD), (int(PR), "main", HEAD)])])
     return out + problems(go(s, fx, *STRICT), 0, "PASS", "pr-check (strict)")
@@ -846,6 +852,17 @@ MUTANTS = (
      [('        w["ranked"] = w["eligible"] and (w["path"] not in strict_paths or trusted(w, ctx))',
        '        w["ranked"] = w["eligible"]')],
      ("--strict: an unexpected trigger is not the trusted run",)),
+    ("link number type check off (a boolean `true` is PR 1)",
+     [('            if isinstance(pr["number"], int) and not isinstance(pr["number"], bool):',
+       "            if True:")],
+     ("--strict: a run for another PR, head or base is not the trusted run",)),
+    ("classic null answer left out (a JSON null reads as none)",
+     [("            if readable:  # a JSON `null` or list is a shape this script doesn't know",
+       "            if data is not None:")],
+     ("a classic answer of an unknown shape holds as configured",)),
+    ("workflow runs of another commit accepted",
+     [('        if any(w["head_sha"] != head for w in inventory):', "        if False:")],
+     ("a workflow-run inventory that can't be read or doesn't cover a check run holds",)),
     ("base check off (the PR's base isn't compared)", [("    if base != base_expected:",
                                                          "    if False:")],
      ("a base changed at the same head holds",)),

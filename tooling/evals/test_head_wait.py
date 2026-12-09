@@ -3764,13 +3764,14 @@ def repeat_sends_checks(flat: dict) -> None:
 
 
 # VIL-1555: a Manager's copy of a merge handoff record goes to the Head's bot as a new chat, and
-# Orca refuses `--chat new` to a bot unless the type is `handoff` or `question` (`invalid_argument`,
-# the `merge_ready` send was refused on hal on 2026-12-09, in VIL-1546's merge handoff, as that
-# ticket's record comment reads, per the Manager; the same message for a send with no `--type` was
-# seen 2026-11-30, dotfiles docs/reference/orca-bots.md, "--chat new needs --type and a bot target").
-# A refused mail leaves no independent wake on the record's deadline, so step 3 sends it as
-# `handoff`, whose body names the one thing the Head takes over and leaves the merge with the
-# record's Merger. The repeat send to the Merger keeps `merge_ready` (REPEAT_CMD above).
+# Orca refuses `--chat new` to a bot unless the type is `handoff` or `question`
+# (`invalid_argument`). The `merge_ready` send was refused on hal on 2026-12-09, in VIL-1546's
+# merge handoff, as that ticket's record comment reads, per the Manager; the same message for a
+# send with no `--type` was seen 2026-11-30 (dotfiles docs/reference/orca-bots.md, "--chat new
+# needs --type and a bot target"). A refused mail leaves no independent wake on the record's
+# deadline, so step 3 sends it as `handoff`, whose body names the one thing the Head takes over
+# and leaves the merge with the record's Merger. The repeat send to the Merger keeps `merge_ready`
+# (REPEAT_CMD above).
 HEAD_MAIL_CMD = ('orca orchestration send --to "<his bot: address>" --chat new --type handoff '
                  '--subject "VIL-N merge handoff: <owner/repo>#<N>" '
                  '--body-file "<a file outside the repo>" --json')
@@ -3780,43 +3781,95 @@ HEAD_MAIL_BODY = ("the body first `The handoff line below is the Merger's, not y
                   "one thing: arming the deadline watch under the record's key. The record's "
                   "Merger keeps the merge, and you have no merge authority.`, then the record, "
                   "its link, the handoff line of step 2 and `No reply needed.`")
-# any code span that has a bot: address and a merge_ready type, in whatever flag order
-MERGE_READY_TO_BOT = re.compile(r"`[^`]*\bbot:[^`]*\bmerge_ready\b[^`]*`")
+FENCED = re.compile(r"```.*?```")
+SEND_FLAG = re.compile(r"--(to|chat|type)(?:=|\s+)(\"[^\"]*\"|'[^']*'|\S+)")
+
+
+def orchestration_sends(text: str) -> list:
+    """Every `orchestration send` command in `text` as a dict of its `--to`, `--chat` and `--type`
+    values (the first of each, quotes off), whatever the flag order and whether the command sits
+    in an inline code span or a fenced block. A command ends where the next one starts or its
+    span or block ends."""
+    text = " ".join(text.split())  # a line wrap hides no flag
+    units = [m.group(0)[3:-3] for m in FENCED.finditer(text)]
+    units += re.findall(r"`([^`]*)`", FENCED.sub(" ", text))
+    sends = []
+    for unit in units:
+        for seg in re.split(r"(?=\borchestration send\b)", unit):
+            if seg.startswith("orchestration send"):
+                flags: dict = {}
+                for name, value in SEND_FLAG.findall(seg):
+                    flags.setdefault(name, value.strip("\"'"))
+                sends.append(flags)
+    return sends
+
+
+def bot_send_problems(name: str, text: str) -> list:
+    """Sends in `text` that Orca refuses or that mail the Head the wrong type: a send to a bot
+    address (a `--to` value with `bot:`) of type `merge_ready`, and a send to a bot with
+    `--chat new` of any type but `handoff` or `question` (none included)."""
+    problems = []
+    for flags in orchestration_sends(text):
+        if "bot:" not in flags.get("to", ""):
+            continue
+        if flags.get("type") == "merge_ready":
+            problems.append(f"{name}: a send of type merge_ready to {flags['to']!r}")
+        elif flags.get("chat") == "new" and flags.get("type") not in ("handoff", "question"):
+            problems.append(f"{name}: a --chat new send to {flags['to']!r} of type "
+                            f"{flags.get('type')!r}, which Orca refuses")
+    return problems
+
+
+def bullet_between(text: str, start: str, end: str) -> str:
+    return text[text.index(start):text.index(end, text.index(start) + len(start))]
 
 
 def head_mail_problems(flat: dict) -> list:
     """What is wrong with the Head's copy of a merge handoff record in the two skills' text
-    (`flat`: each skill's text with whitespace collapsed)."""
+    (`flat`: each skill's text with whitespace collapsed). A forbidden form is found whatever its
+    flag order or Markdown form; the required form is pinned exactly (HEAD_MAIL_CMD, HEAD_MAIL_BODY)."""
     manager, director = flat["manager-mode"], flat["director-mode"]
     problems = []
     a, b = manager.index("3. **With a Head,**"), manager.index("4. **The acknowledgement**")
     step3 = manager[a:b]
     if HEAD_MAIL_CMD not in step3:
         problems.append("manager-mode step 3 lacks the command: " + HEAD_MAIL_CMD)
-    if "merge_ready" in step3.replace("refuses `merge_ready` there", ""):
-        problems.append("manager-mode step 3 still sends `merge_ready` to the Head")
     if HEAD_MAIL_BODY not in step3:
-        problems.append("manager-mode step 3's body lacks its order (takeover sentence first, then the "
-                        "record, its link, the step 2 line, No reply needed.): " + HEAD_MAIL_BODY)
-    for name, text in flat.items():
-        if name in ("director-mode", "manager-mode") and MERGE_READY_TO_BOT.search(text):
-            problems.append(f"{name}: a send of type merge_ready to a bot: address is left")
+        problems.append("manager-mode step 3's body lacks its order (takeover sentence first, then "
+                        "the record, its link, the step 2 line, No reply needed.): " + HEAD_MAIL_BODY)
+    for name in ("director-mode", "manager-mode"):
+        problems += bot_send_problems(name, flat[name])
     if REPEAT_CMD not in manager:
         problems.append("manager-mode step 4 lost the repeat send's `merge_ready` command")
-    c, d = director.index("- **A merge handoff.**"), director.index("- **A notice**")
-    bullet = director[c:d]
-    if "as type `handoff` (`dv:manager-mode`" not in bullet or "as type `merge_ready`" in bullet:
+    bullet = bullet_between(director, "- **A merge handoff.**", "- **A notice**")
+    if "as type `handoff` (`dv:manager-mode`" not in bullet or "merge_ready" in bullet:
         problems.append("director-mode's \"A merge handoff\" does not name the Head's copy as "
-                        "type `handoff`")
-    for name, phrase in (("manager-mode", "the merge handoff's `handoff` mail to him (step 3)"),
-                         ("director-mode", "the merge handoff's `handoff` mail always uses "
-                                           "`--chat new`")):
-        if phrase not in flat[name]:
+                        "type `handoff`, or still names `merge_ready`")
+    # the two other places that name the Head's copy: they say `handoff` (required, exact) and
+    # their whole bullet has no `merge_ready` (forbidden, in any wording)
+    for name, phrase, start, end in (
+            ("manager-mode", "the merge handoff's `handoff` mail to him (step 3)",
+             "- **The preamble's limits are Orca's defaults", "## Reporting to me"),
+            ("director-mode", "the merge handoff's `handoff` mail always uses `--chat new`",
+             "- **Reuse a settled chat,**", "\n- **")):
+        text = flat[name]
+        if phrase not in text:
             problems.append(f"{name} lacks: {phrase}")
-        stale = phrase.replace("`handoff`", "`merge_ready`")
-        if stale in flat[name]:
-            problems.append(f"{name} still has: {stale}")
+        elif "merge_ready" in bullet_between(text, start, end.lstrip("\n")):
+            problems.append(f"{name}: the bullet with `{phrase}` still names merge_ready")
     return problems
+
+
+MUTANT_A = ('`orca orchestration send --type merge_ready --chat new --to "bot:<the Head>" '
+            '--subject "x" --body-file "<f>" --json`')
+MUTANT_B = ('```bash\norca orchestration send --subject "x" --type merge_ready \\\n'
+            '  --to "bot:<the Head>" --chat new --body-file "<f>" --json\n```')
+MUTANT_C = '`orca orchestration send --to "bot:<the Head>" --chat new --type status --subject "x"`'
+OLD_MERGE_READY_TO_BOT = re.compile(r"`[^`]*\bbot:[^`]*\bmerge_ready\b[^`]*`")  # fdadd2c's check
+LEGIT_SENDS = ('`orca orchestration send --to "bot:<name>" --chat new --type question --subject "x"` '
+               '`orca orchestration send --to "bot:<the Head>" --type status --subject "x"` '
+               '`orca orchestration send --to "orca_session_id:<id>" --type merge_ready --json` '
+               f'`{HEAD_MAIL_CMD}`')
 
 
 def head_mail_check(flat: dict) -> None:
@@ -3826,6 +3879,23 @@ def head_mail_check(flat: dict) -> None:
           "thing he takes over and that the record's Merger keeps the merge, and every place "
           "that names the type says `handoff` while the repeat send keeps `merge_ready`",
           not problems, "\n     ".join(problems))
+    # the guard is not vacuous: each mutant is a send the old check let through (A and B) or a
+    # refused one it never looked at (C), and each changes the outcome of the check
+    for label, mutant, old_misses in (
+            ("a bot merge_ready send with --type before --to in an inline span", MUTANT_A, True),
+            ("the same send in a fenced bash block, flags reversed", MUTANT_B, True),
+            ("a --chat new send to a bot of type status", MUTANT_C, False)):
+        mutated = dict(flat, **{"manager-mode": flat["manager-mode"] + " " + mutant})
+        caught = bot_send_problems("x", mutant) and \
+            len(head_mail_problems(mutated)) > len(problems)
+        check(f"merge handoff (VIL-1555) mutant: {label} is caught, and the old regex "
+              f"{'missed' if old_misses else 'never covered'} it",
+              bool(caught) and not (old_misses and OLD_MERGE_READY_TO_BOT.search(" ".join(mutant.split()))),
+              str(bot_send_problems("x", mutant)))
+    check("merge handoff (VIL-1555) mutant control: a question or status to a bot, the repeat send "
+          "to an orca_session_id: address with merge_ready, and step 3's own handoff all pass",
+          not bot_send_problems("x", LEGIT_SENDS) and len(orchestration_sends(LEGIT_SENDS)) == 4,
+          str(bot_send_problems("x", LEGIT_SENDS)))
 
 
 def main() -> int:

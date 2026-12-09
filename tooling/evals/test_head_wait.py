@@ -59,7 +59,11 @@ Checked (each name below is printed with ok or FAIL):
   sentence that sends a merge handoff again naming the repeat send or `orca_session_id:` and no
   SendMessage, `from` address, uds socket or ListAgents name outside a never or no, the exact
   repeat command in step 4, and dv:director-mode taking that mail's type and subject as a
-  handoff. The fake gh answers `pr view` from the fake's state.
+  handoff; and (VIL-1555) the Head's copy of the record sent as `--chat new --type handoff`, since
+  Orca refuses `--chat new` to a bot with `merge_ready`, its body naming the one thing he takes
+  over and that the record's Merger keeps the merge, in dv:manager-mode step 3 and named alike in
+  dv:director-mode, with a tripwire: every `merge_ready` in the two skills lies inside one of a
+  few listed phrases, so a new mention fails until it is reviewed and listed. The fake gh answers `pr view` from the fake's state.
 
 Stdlib only, no network.
 
@@ -3098,6 +3102,7 @@ def test_merge_handoff() -> None:
           "never sent again, and no fallback to a ListAgents name or `from` address is left",
           rule in flat["director-mode"] and rule in flat["manager-mode"] and not left, str(left))
     repeat_sends_checks(flat)
+    head_mail_check(flat, {"director-mode": director, "manager-mode": manager})
     gate2_inventory_check(director)
 
 
@@ -3757,6 +3762,146 @@ def repeat_sends_checks(flat: dict) -> None:
     left = [f"{name}: {g}" for g in gone for name, text in flat.items() if g in text]
     check("merge handoff (Q3 round 3): no re-send to the verified Director's `from` address is "
           "left in either skill", not left, str(left))
+
+
+# VIL-1555: a Manager's copy of a merge handoff record goes to the Head's bot as a new chat, and
+# Orca refuses `--chat new` to a bot unless the type is `handoff` or `question`
+# (`invalid_argument`). The `merge_ready` send was refused on hal on 2026-12-09, in VIL-1546's
+# merge handoff, as that ticket's record comment reads, per the Manager; the same message for a
+# send with no `--type` was seen 2026-11-30 (dotfiles docs/reference/orca-bots.md, "--chat new
+# needs --type and a bot target"). A refused mail leaves no independent wake on the record's
+# deadline, so step 3 sends it as `handoff`, whose body names the one thing the Head takes over
+# and leaves the merge with the record's Merger.
+#
+# Two kinds of check, neither of which parses a shell command:
+#   - the required text is pinned exactly: step 3's command (HEAD_MAIL_CMD) and body
+#     (HEAD_MAIL_BODY), the `handoff` phrases in the three other places, and the repeat send
+#     (REPEAT_CMD, which keeps `merge_ready`);
+#   - a tripwire on the forbidden word: every `merge_ready` in the two skills must lie inside one
+#     of MERGE_READY_ALLOWED, the few phrases that name it on purpose. A new mention, in prose, in
+#     a code span or in a fenced block, in whatever flag order, fails until someone reads it and
+#     adds its phrase to the list. That is the cost: a legitimate new mention needs a list entry.
+#     Text is matched with whitespace collapsed (a Markdown line wrap hides nothing) and nothing
+#     else is normalised.
+HEAD_MAIL_CMD = ('orca orchestration send --to "<his bot: address>" --chat new --type handoff '
+                 '--subject "VIL-N merge handoff: <owner/repo>#<N>" '
+                 '--body-file "<a file outside the repo>" --json')
+# the sentence leads the body, ahead of the record and the step 2 line, which is an imperative to
+# the Director ("Merge it ... and reply with one line")
+HEAD_MAIL_BODY = ("the body first `The handoff line below is the Merger's, not yours. You take over "
+                  "one thing: arming the deadline watch under the record's key. The record's "
+                  "Merger keeps the merge, and you have no merge authority.`, then the record, "
+                  "its link, the handoff line of step 2 and `No reply needed.`")
+MERGE_READY_ALLOWED = {
+    "manager-mode": (
+        # step 3: why the Head's copy is not merge_ready
+        "and refuses `merge_ready` there;",
+        # step 4: the repeat send to the record's Merger
+        REPEAT_CMD),
+    "director-mode": (
+        # "A merge handoff comes by SendMessage ...": the Manager's repeat send, as Orca mail
+        "as the Manager's Orca mail of type `merge_ready` with the subject "
+        "`Merge handoff again, VIL-N: <the key>`",),
+}
+
+
+def merge_ready_uncovered(name: str, raw: str, allowed: tuple = None) -> list:
+    """The line (in `raw`, as read) of each `merge_ready` that lies in none of the allowed phrases
+    for skill `name` (`allowed`, when given, replaces its list). Matching is on the text with whitespace collapsed; a line is found by
+    mapping the collapsed position back to the raw one."""
+    collapsed, where = [], []
+    for i, ch in enumerate(raw):
+        if ch.isspace():
+            if collapsed and collapsed[-1] != " ":
+                collapsed.append(" ")
+                where.append(i)
+        else:
+            collapsed.append(ch)
+            where.append(i)
+    text = "".join(collapsed)
+    covered = []
+    for phrase in (MERGE_READY_ALLOWED[name] if allowed is None else allowed):
+        start = text.find(phrase)
+        while start != -1:
+            covered.append((start, start + len(phrase)))
+            start = text.find(phrase, start + 1)
+    lines = []
+    for m in re.finditer("merge_ready", text):
+        if not any(s <= m.start() and m.end() <= e for s, e in covered):
+            lines.append(raw.count("\n", 0, where[m.start()]) + 1)
+    return lines
+
+
+def head_mail_problems(flat: dict, raw: dict) -> list:
+    """What is wrong with the Head's copy of a merge handoff record in the two skills' text
+    (`flat`: each skill's text with whitespace collapsed; `raw`: as read, for line numbers)."""
+    manager, director = flat["manager-mode"], flat["director-mode"]
+    problems = []
+    a, b = manager.index("3. **With a Head,**"), manager.index("4. **The acknowledgement**")
+    step3 = manager[a:b]
+    if HEAD_MAIL_CMD not in step3:
+        problems.append("manager-mode step 3 lacks the command: " + HEAD_MAIL_CMD)
+    if HEAD_MAIL_BODY not in step3:
+        problems.append("manager-mode step 3's body lacks its order (takeover sentence first, then "
+                        "the record, its link, the step 2 line, No reply needed.): " + HEAD_MAIL_BODY)
+    if REPEAT_CMD not in manager:
+        problems.append("manager-mode step 4 lost the repeat send's `merge_ready` command")
+    c, d = director.index("- **A merge handoff.**"), director.index("- **A notice**")
+    if "as type `handoff` (`dv:manager-mode`" not in director[c:d]:
+        problems.append("director-mode's \"A merge handoff\" does not name the Head's copy as "
+                        "type `handoff`")
+    for name, phrase in (("manager-mode", "the merge handoff's `handoff` mail to him (step 3)"),
+                         ("director-mode", "the merge handoff's `handoff` mail always uses "
+                                           "`--chat new`")):
+        if phrase not in flat[name]:
+            problems.append(f"{name} lacks: {phrase}")
+    for name in ("director-mode", "manager-mode"):
+        for line in merge_ready_uncovered(name, raw[name]):
+            problems.append(f"{name} line {line}: `merge_ready` outside the allowed phrases "
+                            "(MERGE_READY_ALLOWED)")
+    return problems
+
+
+# Tripwire mutants: text added to dv:manager-mode that must fail the tripwire
+MUTANTS = (
+    ("a merge_ready send to a bot in an inline span",
+     '`orca orchestration send --to "bot:<the Head>" --chat new --type merge_ready --json`'),
+    ("the same in a fenced block, flags reversed, with a backslash-newline continuation",
+     '```bash\norca orchestration send --type merge_ready \\\n  --to "bot:<the Head>" '
+     '--chat new --json\n```'),
+    ("a plain-prose mention",
+     'Send the Head\'s copy as merge_ready.'),
+    ("a mention wrapped across two lines inside an inline span",
+     '`orca orchestration send --to "bot:<the Head>" --type\nmerge_ready`'),
+)
+
+
+def head_mail_check(flat: dict, raw: dict) -> None:
+    problems = head_mail_problems(flat, raw)
+    check("merge handoff (VIL-1555): the Head's copy of the record goes as `--chat new --type "
+          "handoff` (Orca refuses `merge_ready` on a new chat to a bot), its body names the one "
+          "thing he takes over and that the record's Merger keeps the merge, the places that name "
+          "the type say `handoff`, and every `merge_ready` in the two skills is one of the "
+          "allowed phrases (the repeat send and the sentence that says Orca refuses it for a bot)",
+          not problems, "\n     ".join(problems))
+    for label, mutant in MUTANTS:
+        mutated_raw = dict(raw, **{"manager-mode": raw["manager-mode"] + "\n" + mutant})
+        mutated_flat = dict(flat, **{"manager-mode": " ".join(mutated_raw["manager-mode"].split())})
+        uncovered = merge_ready_uncovered("manager-mode", mutated_raw["manager-mode"])
+        first_new = raw["manager-mode"].count("\n") + 2  # the first line the mutant adds
+        check(f"merge handoff (VIL-1555) tripwire mutant: {label} fails it",
+              bool(uncovered) and min(uncovered) >= first_new
+              and len(head_mail_problems(mutated_flat, mutated_raw)) > len(problems),
+              f"uncovered lines {uncovered}")
+    # the control: the two skills as they are pass, and each allowed phrase is needed (without
+    # it the `merge_ready` it covers is uncovered), so none is dead weight
+    needed = [(n, ph) for n, phs in MERGE_READY_ALLOWED.items() for ph in phs
+              if not merge_ready_uncovered(n, raw[n], tuple(x for x in phs if x != ph))]
+    check("merge handoff (VIL-1555) tripwire control: the real skills pass, and each allowed "
+          "phrase covers a `merge_ready` that is uncovered without it",
+          not any(merge_ready_uncovered(n, raw[n]) for n in MERGE_READY_ALLOWED)
+          and not needed, str([(n, merge_ready_uncovered(n, raw[n])) for n in MERGE_READY_ALLOWED])
+          + f" phrases not needed: {needed}")
 
 
 def main() -> int:

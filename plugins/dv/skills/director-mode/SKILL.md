@@ -753,7 +753,7 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   failed or unclear send, goes to its pickup there, never to `Ask David` or `Held for David`.
 - **Reuse a settled chat,** only when the `Head:` line has `chat reuse: on`, and only for a mail
   with a ticket (a closeout with no ticket always uses `--chat new`). It covers only the
-  question and closeout mails to him; the merge handoff's `merge_ready` mail always uses
+  question and closeout mails to him; the merge handoff's `handoff` mail always uses
   `--chat new` (`dv:manager-mode`, "The merge handoff", step 3). This is the one copy of the
   route rule; `dv:manager-mode` and `dv:closeout` point here. Pick the route just before you post
   your record at `sending` (for a closeout item, which is mailed with no claim first, under "A
@@ -1000,7 +1000,7 @@ authority, and changes nothing in Orca.
   idle or reading its mail. A session on another host reads as not open, so nothing is re-sent
   across hosts (assumed: this host's Orca doesn't know it).
 - **A merge handoff.** A Manager mails you a copy of each merge handoff record it posts on a
-  ticket, as type `merge_ready` (`dv:manager-mode`, "Highlights", "The merge handoff"), and
+  ticket, as type `handoff` (`dv:manager-mode`, "Highlights", "The merge handoff"), and
   again when it hands one back to its Merger at the same head after a hand-back (arm the next
   wait under the same key; an earlier re-send under the key leaves that wait a recheck); when that
   mail fails, the record on the ticket starts with your mention instead. It needs no reply. Keep

@@ -3765,16 +3765,21 @@ def repeat_sends_checks(flat: dict) -> None:
 
 # VIL-1555: a Manager's copy of a merge handoff record goes to the Head's bot as a new chat, and
 # Orca refuses `--chat new` to a bot unless the type is `handoff` or `question` (`invalid_argument`,
-# seen 2026-11-30; dotfiles docs/reference/orca-bots.md, "--chat new needs --type and a bot target").
+# the `merge_ready` send was refused on hal on 2026-12-09, in VIL-1546's merge handoff, as that
+# ticket's record comment reads, per the Manager; the same message for a send with no `--type` was
+# seen 2026-11-30, dotfiles docs/reference/orca-bots.md, "--chat new needs --type and a bot target").
 # A refused mail leaves no independent wake on the record's deadline, so step 3 sends it as
 # `handoff`, whose body names the one thing the Head takes over and leaves the merge with the
 # record's Merger. The repeat send to the Merger keeps `merge_ready` (REPEAT_CMD above).
 HEAD_MAIL_CMD = ('orca orchestration send --to "<his bot: address>" --chat new --type handoff '
                  '--subject "VIL-N merge handoff: <owner/repo>#<N>" '
                  '--body-file "<a file outside the repo>" --json')
-HEAD_MAIL_BODY = ("`The handoff line above is the Merger's, not yours. You take over one thing: "
-                  "arming the deadline watch under the record's key. The record's Merger keeps "
-                  "the merge, and you have no merge authority.` and `No reply needed.`")
+# the sentence leads the body, ahead of the record and the step 2 line, which is an imperative to
+# the Director ("Merge it ... and reply with one line")
+HEAD_MAIL_BODY = ("the body first `The handoff line below is the Merger's, not yours. You take over "
+                  "one thing: arming the deadline watch under the record's key. The record's "
+                  "Merger keeps the merge, and you have no merge authority.`, then the record, "
+                  "its link, the handoff line of step 2 and `No reply needed.`")
 # any code span that has a bot: address and a merge_ready type, in whatever flag order
 MERGE_READY_TO_BOT = re.compile(r"`[^`]*\bbot:[^`]*\bmerge_ready\b[^`]*`")
 
@@ -3791,7 +3796,8 @@ def head_mail_problems(flat: dict) -> list:
     if "merge_ready" in step3.replace("refuses `merge_ready` there", ""):
         problems.append("manager-mode step 3 still sends `merge_ready` to the Head")
     if HEAD_MAIL_BODY not in step3:
-        problems.append("manager-mode step 3's body lacks the takeover sentence: " + HEAD_MAIL_BODY)
+        problems.append("manager-mode step 3's body lacks its order (takeover sentence first, then the "
+                        "record, its link, the step 2 line, No reply needed.): " + HEAD_MAIL_BODY)
     for name, text in flat.items():
         if name in ("director-mode", "manager-mode") and MERGE_READY_TO_BOT.search(text):
             problems.append(f"{name}: a send of type merge_ready to a bot: address is left")

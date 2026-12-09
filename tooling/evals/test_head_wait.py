@@ -79,6 +79,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -3101,7 +3102,7 @@ def test_merge_handoff() -> None:
           "never sent again, and no fallback to a ListAgents name or `from` address is left",
           rule in flat["director-mode"] and rule in flat["manager-mode"] and not left, str(left))
     repeat_sends_checks(flat)
-    head_mail_check(flat)
+    head_mail_check(flat, {"director-mode": director, "manager-mode": manager})
     gate2_inventory_check(director)
 
 
@@ -3781,42 +3782,74 @@ HEAD_MAIL_BODY = ("the body first `The handoff line below is the Merger's, not y
                   "one thing: arming the deadline watch under the record's key. The record's "
                   "Merger keeps the merge, and you have no merge authority.`, then the record, "
                   "its link, the handoff line of step 2 and `No reply needed.`")
-FENCED = re.compile(r"```.*?```")
-SEND_FLAG = re.compile(r"--(to|chat|type)(?:=|\s+)(\"[^\"]*\"|'[^']*'|\S+)")
+FENCED = re.compile(r"```.*?```", re.DOTALL)
+CONTINUATION = re.compile(r"\\[ \t]*\r?\n")  # a backslash, trailing blanks, then the newline
+SEND_FLAGS = ("--to", "--chat", "--type")
+UNREAD = re.compile(r"\$[A-Za-z_{(]")  # a variable or command the test cannot expand
+
+
+def send_flag_values(tokens: list) -> dict:
+    """`--to`, `--chat` and `--type` -> every value the tokens give them, in either form (`--to
+    value` or `--to=value`); a flag with no value after it (the end, or another flag) gets ''."""
+    values: dict = {flag: [] for flag in SEND_FLAGS}
+    for i, tok in enumerate(tokens):
+        flag, eq, value = tok.partition("=")
+        if flag in SEND_FLAGS and eq:
+            values[flag].append(value)
+        elif tok in SEND_FLAGS:
+            nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
+            values[tok].append("" if nxt.startswith("--") else nxt)
+    return values
 
 
 def orchestration_sends(text: str) -> list:
-    """Every `orchestration send` command in `text` as a dict of its `--to`, `--chat` and `--type`
-    values (the first of each, quotes off), whatever the flag order and whether the command sits
-    in an inline code span or a fenced block. A command ends where the next one starts or its
-    span or block ends."""
-    text = " ".join(text.split())  # a line wrap hides no flag
+    """Every `orchestration send` command in `text` (a skill's raw text) as a dict of its `--to`,
+    `--chat` and `--type` values, each a list. It reads inline code spans and fenced blocks, in
+    any flag order, after joining a backslash-newline continuation (blanks or CRLF after the
+    backslash too) and splitting the command like a POSIX shell (shlex; a quote shlex can't
+    close falls back to a plain split with the quotes stripped). A flag may be written
+    `--to value` or `--to=value`, with its value on the next line or quoted, and a
+    `"${ORCA_CLI_COMMAND:-orca}"` before `orchestration send` changes nothing. A command ends
+    where the next one starts or its span or block ends; its flags may sit on any later line of
+    a fenced block."""
+    text = CONTINUATION.sub(" ", text)
     units = [m.group(0)[3:-3] for m in FENCED.finditer(text)]
     units += re.findall(r"`([^`]*)`", FENCED.sub(" ", text))
     sends = []
     for unit in units:
         for seg in re.split(r"(?=\borchestration send\b)", unit):
-            if seg.startswith("orchestration send"):
-                flags: dict = {}
-                for name, value in SEND_FLAG.findall(seg):
-                    flags.setdefault(name, value.strip("\"'"))
-                sends.append(flags)
+            if not seg.startswith("orchestration send"):
+                continue
+            try:
+                tokens = shlex.split(seg)
+            except ValueError:
+                tokens = [x.strip("\"'") for x in re.findall(r"\"[^\"]*\"|'[^']*'|\S+", seg)]
+            sends.append(send_flag_values(tokens))
     return sends
 
 
 def bot_send_problems(name: str, text: str) -> list:
     """Sends in `text` that Orca refuses or that mail the Head the wrong type: a send to a bot
     address (a `--to` value with `bot:`) of type `merge_ready`, and a send to a bot with
-    `--chat new` of any type but `handoff` or `question` (none included)."""
+    `--chat new` of any type but `handoff` or `question` (none included). A value the test
+    can't read (empty, a lone backslash, an unexpanded `$VAR`) in any of the three flags is a
+    problem too, so a send it can't parse fails the check instead of passing it."""
     problems = []
     for flags in orchestration_sends(text):
-        if "bot:" not in flags.get("to", ""):
+        unread = [f"{flag} {v!r}" for flag in SEND_FLAGS for v in flags[flag]
+                  if not v or v == "\\" or UNREAD.search(v)]
+        if unread:
+            problems.append(f"{name}: a send with an unreadable flag value ({', '.join(unread)})")
             continue
-        if flags.get("type") == "merge_ready":
-            problems.append(f"{name}: a send of type merge_ready to {flags['to']!r}")
-        elif flags.get("chat") == "new" and flags.get("type") not in ("handoff", "question"):
-            problems.append(f"{name}: a --chat new send to {flags['to']!r} of type "
-                            f"{flags.get('type')!r}, which Orca refuses")
+        for to in flags["--to"]:
+            if "bot:" not in to:
+                continue
+            if "merge_ready" in flags["--type"]:
+                problems.append(f"{name}: a send of type merge_ready to {to!r}")
+            elif "new" in flags["--chat"] and not (
+                    flags["--type"] and set(flags["--type"]) <= {"handoff", "question"}):
+                problems.append(f"{name}: a --chat new send to {to!r} of type "
+                                f"{flags['--type'] or None!r}, which Orca refuses")
     return problems
 
 
@@ -3824,9 +3857,10 @@ def bullet_between(text: str, start: str, end: str) -> str:
     return text[text.index(start):text.index(end, text.index(start) + len(start))]
 
 
-def head_mail_problems(flat: dict) -> list:
+def head_mail_problems(flat: dict, raw: dict) -> list:
     """What is wrong with the Head's copy of a merge handoff record in the two skills' text
-    (`flat`: each skill's text with whitespace collapsed). A forbidden form is found whatever its
+    (`flat`: each skill's text with whitespace collapsed; `raw`: as read, which the send parser
+    needs for its backslash-newline continuations). A forbidden form is found whatever its
     flag order or Markdown form; the required form is pinned exactly (HEAD_MAIL_CMD, HEAD_MAIL_BODY)."""
     manager, director = flat["manager-mode"], flat["director-mode"]
     problems = []
@@ -3838,7 +3872,7 @@ def head_mail_problems(flat: dict) -> list:
         problems.append("manager-mode step 3's body lacks its order (takeover sentence first, then "
                         "the record, its link, the step 2 line, No reply needed.): " + HEAD_MAIL_BODY)
     for name in ("director-mode", "manager-mode"):
-        problems += bot_send_problems(name, flat[name])
+        problems += bot_send_problems(name, raw[name])
     if REPEAT_CMD not in manager:
         problems.append("manager-mode step 4 lost the repeat send's `merge_ready` command")
     bullet = bullet_between(director, "- **A merge handoff.**", "- **A notice**")
@@ -3860,38 +3894,79 @@ def head_mail_problems(flat: dict) -> list:
     return problems
 
 
-MUTANT_A = ('`orca orchestration send --type merge_ready --chat new --to "bot:<the Head>" '
-            '--subject "x" --body-file "<f>" --json`')
-MUTANT_B = ('```bash\norca orchestration send --subject "x" --type merge_ready \\\n'
-            '  --to "bot:<the Head>" --chat new --body-file "<f>" --json\n```')
-MUTANT_C = '`orca orchestration send --to "bot:<the Head>" --chat new --type status --subject "x"`'
+# Mutants: skill text a guard must catch. `old` names the earlier check that let it through:
+# "regex" is fdadd2c's inline-span regex, "parser" is e757d2a's (whitespace collapsed first, then
+# SEND_FLAG's regex over the command); "" means an earlier check read it too.
 OLD_MERGE_READY_TO_BOT = re.compile(r"`[^`]*\bbot:[^`]*\bmerge_ready\b[^`]*`")  # fdadd2c's check
+OLD_SEND_FLAG = re.compile(r"--(to|chat|type)(?:=|\s+)(\"[^\"]*\"|'[^']*'|\S+)")  # e757d2a's
+
+
+def e757d2a_problem(text: str) -> bool:
+    """e757d2a's verdict on the first `orchestration send` in `text`: a bot with merge_ready, or
+    a bot with --chat new and a type other than handoff or question."""
+    flags: dict = {}
+    for name, value in OLD_SEND_FLAG.findall(" ".join(text.replace("`", " ").split())):
+        flags.setdefault(name, value.strip("\"'"))
+    if "bot:" not in flags.get("to", ""):
+        return False
+    return flags.get("type") == "merge_ready" or (
+        flags.get("chat") == "new" and flags.get("type") not in ("handoff", "question"))
+
+
+MUTANTS = (
+    ("a bot merge_ready send with --type before --to in an inline span",
+     '`orca orchestration send --type merge_ready --chat new --to "bot:<the Head>" '
+     '--subject "x" --body-file "<f>" --json`', "regex"),
+    ("the same send in a fenced bash block, flags reversed",
+     '```bash\norca orchestration send --subject "x" --type merge_ready \\\n'
+     '  --to "bot:<the Head>" --chat new --body-file "<f>" --json\n```', "regex"),
+    ("a --chat new send to a bot of type status",
+     '`orca orchestration send --to "bot:<the Head>" --chat new --type status --subject "x"`',
+     ""),
+    ("a fenced merge_ready send with --to, a backslash and the bot address on the next line",
+     '```bash\norca orchestration send --type merge_ready --to \\\n  "bot:<the Head>" '
+     '--subject "x" --json\n```', "parser"),
+    ("a continuation, with blanks and CRLF, between --type and merge_ready",
+     '```bash\r\norca orchestration send --to "bot:<the Head>" --type \\  \r\n  merge_ready '
+     '--json\r\n```', "parser"),
+    ("a bot send whose --type is a bare $TYPE",
+     '`orca orchestration send --to "bot:<the Head>" --type "$TYPE" --subject "x"`', "parser"),
+    ("a merge_ready send whose --to is a bare $HEAD (so no bot: to read)",
+     '`orca orchestration send --to $HEAD --chat new --type merge_ready --json`', "parser"),
+    ("the --flag=value form to a bot",
+     '`orca orchestration send --to=bot:<the Head> --chat=new --type=status`', ""),
+    ("a fenced send with the value on the next line and no backslash",
+     '```bash\norca orchestration send --to\n  "bot:<the Head>" --type merge_ready\n```', ""),
+    ("the ORCA_CLI_COMMAND prefix before a bot merge_ready send",
+     '`"${ORCA_CLI_COMMAND:-orca}" orchestration send --to "bot:<the Head>" --type merge_ready`',
+     ""),
+)
 LEGIT_SENDS = ('`orca orchestration send --to "bot:<name>" --chat new --type question --subject "x"` '
                '`orca orchestration send --to "bot:<the Head>" --type status --subject "x"` '
                '`orca orchestration send --to "orca_session_id:<id>" --type merge_ready --json` '
                f'`{HEAD_MAIL_CMD}`')
 
 
-def head_mail_check(flat: dict) -> None:
-    problems = head_mail_problems(flat)
+def head_mail_check(flat: dict, raw: dict) -> None:
+    problems = head_mail_problems(flat, raw)
     check("merge handoff (VIL-1555): the Head's copy of the record goes as `--chat new --type "
           "handoff` (Orca refuses `merge_ready` on a new chat to a bot), its body names the one "
           "thing he takes over and that the record's Merger keeps the merge, and every place "
           "that names the type says `handoff` while the repeat send keeps `merge_ready`",
           not problems, "\n     ".join(problems))
-    # the guard is not vacuous: each mutant is a send the old check let through (A and B) or a
-    # refused one it never looked at (C), and each changes the outcome of the check
-    for label, mutant, old_misses in (
-            ("a bot merge_ready send with --type before --to in an inline span", MUTANT_A, True),
-            ("the same send in a fenced bash block, flags reversed", MUTANT_B, True),
-            ("a --chat new send to a bot of type status", MUTANT_C, False)):
-        mutated = dict(flat, **{"manager-mode": flat["manager-mode"] + " " + mutant})
-        caught = bot_send_problems("x", mutant) and \
-            len(head_mail_problems(mutated)) > len(problems)
-        check(f"merge handoff (VIL-1555) mutant: {label} is caught, and the old regex "
-              f"{'missed' if old_misses else 'never covered'} it",
-              bool(caught) and not (old_misses and OLD_MERGE_READY_TO_BOT.search(" ".join(mutant.split()))),
-              str(bot_send_problems("x", mutant)))
+    # the guard is not vacuous: each mutant is appended to dv:manager-mode's text and must add a
+    # problem, and the earlier check named in `old` must have missed it
+    for label, mutant, old in MUTANTS:
+        mutated_raw = dict(raw, **{"manager-mode": raw["manager-mode"] + "\n" + mutant})
+        mutated_flat = dict(flat, **{"manager-mode": " ".join(mutated_raw["manager-mode"].split())})
+        caught = bool(bot_send_problems("x", mutant)) and \
+            len(head_mail_problems(mutated_flat, mutated_raw)) > len(problems)
+        missed = {"regex": not OLD_MERGE_READY_TO_BOT.search(" ".join(mutant.split())),
+                  "parser": not e757d2a_problem(mutant), "": True}[old]
+        check(f"merge handoff (VIL-1555) mutant: {label} is caught"
+              + (f", and the {'inline-span regex' if old == 'regex' else 'earlier parser'} "
+                 "missed it" if old else ""),
+              caught and missed, str(bot_send_problems("x", mutant)) + f" old missed: {missed}")
     check("merge handoff (VIL-1555) mutant control: a question or status to a bot, the repeat send "
           "to an orca_session_id: address with merge_ready, and step 3's own handoff all pass",
           not bot_send_problems("x", LEGIT_SENDS) and len(orchestration_sends(LEGIT_SENDS)) == 4,

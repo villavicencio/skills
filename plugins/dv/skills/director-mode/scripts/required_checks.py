@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """dv:director-mode, "The recheck before every merge", gate 2 (CI): proves the repo's declared gates
 passed at the reviewed head, and holds when the base branch configures any check requirement of
-its own. Read-only: every call is `gh api <path>` with no other flag, so gh sends a GET; there is
-no write, POST, PATCH or DELETE anywhere in this file.
+its own other than the one kind it can prove (below). Read-only: every call is `gh api <path>`
+with no other flag, so gh sends a GET; there is no write, POST, PATCH or DELETE anywhere in this
+file.
 
     python3 -I required_checks.py --repo <owner/repo> --pr <N> --head <40-hex sha> --base <branch>
                                   [--require NAME ...] [--strict <workflow path>=<job name> ...]
@@ -17,23 +18,45 @@ exactly `success`; skipped or neutral hold, and a same-name job from another wor
 It is a declared gate too, and a PASS line lists it as `<job> (strict)`. With no `--require` and no
 `--strict` there is nothing to prove: a PASS line says `0 required check(s)`.
 
-Scope. The gate evaluates the declared gates only. It does NOT evaluate checks the base branch
-configures. It reads classic protection and every rules page, and passes only when that complete
-read shows no check requirement. Any configured requirement holds the merge with exactly
-`configured requirements: verify by hand`, even with every declared gate green: classic
-`contexts` or `checks` (whatever app), a `required_status_checks` rule, a `workflows` (required
-workflows) rule, `code_scanning`, `merge_queue` or `required_deployments`, any rule type this
-script can't classify (unknown, untyped, or not an object), and a protection answer that can't
-be read as the shapes it knows. Verifying by hand is a diagnostic only: it does not clear the
-hold, which only a later automated PASS clears. This hold is also how the script meets the
-question of which commit GitHub requires configured checks on (the head or its test merge commit):
-with a requirement configured it never passes, and with none configured there is no such
-requirement to evaluate. An unreadable protection answer (HTTP 403, a 404 other than `Branch not
-protected`, 5xx, output that isn't JSON) or an unreadable rules page holds with its own reason.
+Scope. The gate evaluates the declared gates. It evaluates a check the base branch configures
+only by matching it to one of them (VIL-1546). It reads classic protection and every rules page,
+and passes only when that complete read shows no check requirement, or only requirements of the
+provable kind, each proven. The provable kind is a required check (classic `checks[]`, or an
+entry of a ruleset's `required_status_checks` rule) that:
+  - names exactly one declared gate of this call (`--require` or `--strict`), by its exact name;
+  - is pinned to GitHub Actions: classic `app_id` or ruleset `integration_id` 15368. One from any
+    source (`app_id` null, -1 or another value, `integration_id` absent, null or another value,
+    a classic `contexts` name with no `checks` entry) holds: GitHub's docs say any source lets
+    anyone set the status and its author can only be checked by hand ("About protected
+    branches");
+  - doesn't require the branch to be up to date (classic `strict` exactly false, the rule's
+    `strict_required_status_checks_policy` exactly false): the script doesn't prove that;
+  - and is proven when that gate passes on the evidence below (for a `--strict` job, the trusted
+    run and exactly `success`) and the PR's test merge commit (`merge_commit_sha`, read with the
+    PR) has no check run and no commit status at all. GitHub requires a check on the test merge
+    commit when that commit has a status and on the head commit otherwise (docs, "Troubleshooting
+    required status checks"), so with none there the head, where the gate was proven, is the
+    commit GitHub evaluates. Required check runs of GitHub Actions attach to the PR head (the
+    pull_request_target run 48154715909 does). A test merge commit with any result holds.
+A provable requirement whose gate is pending is NOT YET and whose gate failed is FAIL, as that
+gate's own outcome; a held gate holds with CONFIGURED as well. Every other configured
+requirement holds the merge with exactly `configured requirements: verify by hand`, even with
+every declared gate green: classic `contexts` or `checks` of another kind, a
+`required_status_checks` rule of another kind, a `workflows` (required workflows) rule,
+`code_scanning`, `merge_queue` or `required_deployments`, any rule type this script can't
+classify (unknown, untyped, or not an object), and a protection answer that can't be read as the
+shapes it knows; so does a configuration that mixes one provable requirement with one that is
+not. Verifying by hand is a diagnostic only: it does not clear the hold, which only a later
+automated PASS clears. An unreadable protection answer (HTTP 403, a 404 other than `Branch not
+protected`, 5xx, output that isn't JSON), an unreadable rules page, or a test merge commit that
+can't be read (no `merge_commit_sha`, or its check runs or statuses unreadable) holds with its own
+reason.
 
 What it reads (all `gh api`, `{base}` the PR's base branch encoded as ONE path segment, so
 `release/1.0` is `release%2F1.0`):
-  - repos/{repo}/pulls/{N}: the base branch, and the head, which must equal `--head`;
+  - repos/{repo}/pulls/{N}: the base branch, the head, which must equal `--head`, and
+    `merge_commit_sha`, which "before merging ... holds the SHA of the test merge commit" (docs,
+    "Get a pull request");
   - repos/{repo}/branches/{base}/protection/required_status_checks. HTTP 404 with the message
     `Branch not protected` (gh exits 1 and prints `gh: Branch not protected (HTTP 404)`) reads as
     none; a 200 answer with empty `contexts` and `checks` is none too;
@@ -53,7 +76,11 @@ What it reads (all `gh api`, `{base}` the PR's base branch encoded as ONE path s
     check runs, so the check-run list can still show an older attempt's green check (attempt 1 of
     run 47973258667 is hidden by filter=latest only once attempt 2's check runs exist);
   - repos/{repo}/commits/{head}/status, every page: the commit statuses (they can fail or delay
-    the gate; a declared gate is a GitHub Actions job, so a status never satisfies one).
+    the gate; a declared gate is a GitHub Actions job, so a status never satisfies one);
+  - only when every configured requirement is a candidate of the provable kind and each names
+    exactly one declared gate that doesn't hold, repos/{repo}/commits/{merge_commit_sha}/
+    check-runs and .../status, every page: the test merge commit's check results, which must be
+    none.
 
 Evidence for a declared gate (GitHub Actions check runs only; evidence is per workflow file):
   - PR-eligible: GitHub evaluates a check made by a workflow job for a PR only when the run was
@@ -102,22 +129,26 @@ Evidence for a declared gate (GitHub Actions check runs only; evidence is per wo
     doesn't match, can't be verified and holds.
 
 Outcomes (the first stdout line starts with the word; the line names the check or checks behind it):
-  PASS      the complete read shows no configured requirement, and every declared gate is present
+  PASS      the complete read shows no configured requirement, or only provable ones, each proven
+            (the line then names them after the gates), and every declared gate is present
             from GitHub Actions, current and PR-eligible, as `success`, `skipped` or `neutral`
             (GitHub counts all three as passing; a `--strict` job only `success`), and no check
             at the head failed
   NOT YET   no failure, but a check at the head (declared or not) is still `queued`,
             `in_progress`, `waiting`, `requested` or `pending`, or a declared gate's newest suite
-            has no job yet while its run is incomplete
+            has no job yet while its run is incomplete (a provable configured requirement whose
+            gate is pending is NOT YET this way)
   FAIL      any check run or status at the head that is current, declared or not, is `failure`,
             `cancelled`, `timed_out`, `action_required`, `startup_failure`, `stale` or `error`
-  HOLD      `configured requirements: verify by hand`; or a declared gate is missing, only from
+  HOLD      `configured requirements: verify by hand` (any configured requirement but a proven one
+            of the provable kind); or a declared gate is missing, only from
             another app, another workflow or runs GitHub doesn't evaluate, unverifiable, a
             `--strict` job that is skipped, neutral or without trusted provenance, or a newest
             suite that finished without it; or the evidence can't be established (the PR,
             protection, a rules page, the run inventory, check runs or statuses unreadable or
-            incomplete; a result in a state this script doesn't know; no result at all at the
-            head); or the PR's head is not `--head` or its base not `--base`
+            incomplete; the test merge commit unknown or unreadable; a result in a state this
+            script doesn't know; no result at all at the head); or the PR's head is not `--head`
+            or its base not `--base`
   When several apply: FAIL, then HOLD, then NOT YET, then PASS, among what the script could read
   (an unreadable PR, a wrong head or base, or unreadable evidence holds before anything else is
   looked at). `configured requirements: verify by hand` is a HOLD: it beats NOT YET and PASS, and a
@@ -225,12 +256,46 @@ def need(name: str, source: str, strict: str | None = None) -> dict:
             "strict": strict}
 
 
-def read_requirements(repo: str, base: str) -> list:
-    """Classic protection and every rules page. Returns the holds of reads that failed, each with
-    its own reason; a requirement that is configured, or evidence that is ambiguous, is added as
-    CONFIGURED (once) and its details go to DIAGNOSTICS."""
+def pinned(context, app, where: str, candidates: list, configured: list) -> None:
+    """One required check of the base branch's configuration. It is a candidate for the provable
+    kind only when it names a check and pins it to GitHub Actions; one from any source (no app
+    named: classic `app_id` null, a ruleset entry without `integration_id`) or from another app
+    is configured, and holds."""
+    if not isinstance(context, str) or not context:
+        configured.append(f"{where} requires a check whose name can't be read")
+    elif isinstance(app, bool) or not isinstance(app, int):
+        configured.append(f"{where} requires {context} from any source (no app named)")
+    elif app != ACTIONS_APP[0]:
+        configured.append(f"{where} requires {context} from app {app}, not GitHub Actions")
+    else:
+        candidates.append((context, where))
+
+
+def required_checks_rule(rule: dict, candidates: list, configured: list) -> None:
+    """A ruleset's required_status_checks rule: each entry is a candidate (`pinned`), and a rule
+    that requires the branch to be up to date, or of a shape this script doesn't know, holds."""
+    params = rule.get("parameters")
+    entries = params.get("required_status_checks") if isinstance(params, dict) else None
+    if not isinstance(entries, list) or not entries:
+        configured.append("a required_status_checks rule of a shape this script doesn't know")
+        return
+    if params.get("strict_required_status_checks_policy") is not False:
+        configured.append("a required_status_checks rule requires the branch to be up to date")
+    for c in entries:
+        c = c if isinstance(c, dict) else {}
+        pinned(c.get("context"), c.get("integration_id"), "a required_status_checks rule",
+               candidates, configured)
+
+
+def read_requirements(repo: str, base: str) -> tuple:
+    """Classic protection and every rules page: (holds, candidates). The holds are those of reads
+    that failed, each with its own reason; a requirement that is configured and not a candidate,
+    or evidence that is ambiguous, is added as CONFIGURED (once) and its details go to
+    DIAGNOSTICS. A candidate is (check name, where it is required): a required check pinned to
+    GitHub Actions that `prove_configured` may prove once the declared gates are judged."""
     holds: list = []
     configured: list = []
+    candidates: list = []
     try:
         code, out, err = gh_api(f"repos/{repo}/branches/{base}/protection/required_status_checks")
         if code != 0:
@@ -251,8 +316,18 @@ def read_requirements(repo: str, base: str) -> list:
                     configured.append("classic protection answered a shape this script "
                                       "doesn't know")
                 elif contexts or checks:
-                    configured.append(f"classic protection requires {len(contexts)} "
-                                      f"context(s) and {len(checks or [])} check(s)")
+                    if data.get("strict") is not False:
+                        configured.append("classic protection requires the branch to be up to "
+                                          "date")
+                    names = set()
+                    for c in checks or []:
+                        c = c if isinstance(c, dict) else {}
+                        names.add(c.get("context"))
+                        pinned(c.get("context"), c.get("app_id"), "classic protection",
+                               candidates, configured)
+                    if any(not isinstance(x, str) or x not in names for x in contexts):
+                        configured.append("classic protection requires a context with no "
+                                          "checks entry (no app named)")
     except Unreadable as e:
         holds.append(f"classic protection can't be read ({e})")
     try:
@@ -261,13 +336,54 @@ def read_requirements(repo: str, base: str) -> list:
             if not isinstance(kind, str) or not kind.strip():
                 configured.append("a ruleset rule has no readable type")
             elif kind not in HARMLESS_RULES:
-                configured.append(f"a ruleset rule of type {kind}")
+                if kind == "required_status_checks":
+                    required_checks_rule(rule, candidates, configured)
+                else:
+                    configured.append(f"a ruleset rule of type {kind}")
     except Unreadable as e:
         holds.append(f"rules can't be read: {e}")
     if configured:
         DIAGNOSTICS.extend(dict.fromkeys(configured))
         holds.append(CONFIGURED)
-    return holds
+        return holds, []
+    return holds, candidates
+
+
+def prove_configured(repo: str, candidates: list, verdicts: dict, merge) -> tuple:
+    """The provable kind of configured requirement: (holds, the names proven). Each candidate must
+    name exactly one declared gate of this call; that gate's own verdict decides (ok proves it; a
+    pending or failed gate is already NOT YET or FAIL; a held one adds CONFIGURED). GitHub
+    evaluates a required check on the head only when the PR's test merge commit has no status
+    (docs, "Troubleshooting required status checks"), so that commit must have no check run and
+    no commit status at all; with one it holds, and a test merge commit that can't be read holds
+    with its own reason."""
+    if not candidates:
+        return [], []
+    unproven = []
+    for name, where in candidates:
+        states = verdicts.get(name, [])
+        if len(states) != 1:
+            unproven.append(f"{where} requires {name}, which is not exactly one declared gate of "
+                            "this call")
+        elif states[0] == "hold":
+            unproven.append(f"{where} requires {name}, and that declared gate holds")
+    if unproven:
+        DIAGNOSTICS.extend(dict.fromkeys(unproven))
+        return [CONFIGURED], []
+    if not isinstance(merge, str) or not re.fullmatch(r"[0-9a-f]{40}", merge):
+        return ["the PR's test merge commit can't be read (merge_commit_sha "
+                f"{str(merge)[:60]!r})"], []
+    try:
+        on_merge = read_pages(f"repos/{repo}/commits/{merge}/check-runs", "check_runs") \
+            + read_pages(f"repos/{repo}/commits/{merge}/status", "statuses")
+    except Unreadable as e:
+        return [f"the test merge commit's check results can't be read: {e}"], []
+    if on_merge:
+        DIAGNOSTICS.append(f"the test merge commit {merge[:12]} has {len(on_merge)} check "
+                           "result(s), so GitHub may require the configured checks there, not at "
+                           "the head")
+        return [CONFIGURED], []
+    return [], sorted({name for name, _ in candidates})
 
 
 def classify(status: str, conclusion) -> str:
@@ -500,6 +616,7 @@ def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
         data = read_json(f"repos/{repo}/pulls/{pr}")
         base = data["base"]["ref"] if isinstance(data, dict) else None
         at = data["head"]["sha"]
+        merge = data.get("merge_commit_sha")  # the test merge commit, before the merge
     except (KeyError, TypeError):
         return "HOLD", ["the PR's base and head can't be read"]
     except Unreadable as e:
@@ -514,7 +631,8 @@ def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
 
     needs = [need(g, "declared gate") for g in declared]
     needs += [need(job, "strict gate", path) for path, job in strict]
-    holds += read_requirements(repo, base)
+    read_holds, candidates = read_requirements(repo, base)
+    holds += read_holds
     try:
         inventory = [run_record(w) for w in read_pages(f"repos/{repo}/actions/runs",
                                                        "workflow_runs", f"head_sha={head}&")]
@@ -531,10 +649,13 @@ def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
         return "HOLD", list(dict.fromkeys(holds + [f"evidence at the head: {e}"]))
     if not runs and not statuses:
         holds.append("no check result at all at the head")
-    green = []
+    green, verdicts = [], {}
     for n in needs:  # reads each deciding run's current-attempt jobs into ctx["jobs"]
         state, why = judge(n, runs, ctx)
         {"fail": fails, "hold": holds, "pending": pendings, "ok": green}[state].append(why)
+        verdicts.setdefault(n["name"], []).append(state)
+    proof_holds, proven = prove_configured(repo, candidates, verdicts, merge)
+    holds += proof_holds
     for e in runs + statuses:
         if e["superseded"] or stale_attempt(e, ctx):  # an older run, or an older attempt, of a
             continue                                   # workflow whose newer one decides
@@ -554,7 +675,9 @@ def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
         return "NOT YET", list(dict.fromkeys(pendings))
     inventory_names = ", ".join(sorted(set(green))) or "none"
     return "PASS", [f"{len(set(green))} required check(s) green at {head[:12]} on {base_expected} "
-                    f"({inventory_names})"]
+                    f"({inventory_names})"] + \
+        ([f"{len(proven)} configured requirement(s) proven by those gates "
+          f"({', '.join(proven)})"] if proven else [])
 
 
 def main(argv: list) -> int:

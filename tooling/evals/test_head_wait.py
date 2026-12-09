@@ -3103,8 +3103,8 @@ def test_merge_handoff() -> None:
 
 # Gate 2 of dv:director-mode's pre-merge recheck runs scripts/required_checks.py, which proves the
 # repo's declared gates at the reviewed head and holds on any check requirement the base branch
-# configures; it doesn't take its list from `gh pr checks --required`, which lists only checks
-# already on the PR head (gh 2.102.0, pkg/cmd/pr/checks/checks.go). The script's behaviour is
+# configures except the one kind it can prove (VIL-1546); it doesn't take its list from
+# `gh pr checks --required`, which lists only checks already on the PR head (gh 2.102.0, pkg/cmd/pr/checks/checks.go). The script's behaviour is
 # proved by test_required_checks.py. This is a text check over the prose that calls it, not a
 # proof; it fails against the gate 2 text of 3cacae8 (from `--required`), of 468e5a6 (an inventory
 # built by hand in the prose) and of the later rechecks embedded below.
@@ -3118,14 +3118,25 @@ GATE2_WANTS = (
     "`validate` and `dry-run` are its declared gates in its routine-release tests",
     "`--strict .github/workflows/release-notes-gate.yml=pr-check`",
     "Gate 2 covers only those declared gates",
-    "It does not evaluate any check the base branch configures",
-    "passes only when that complete read shows no check requirement",
+    "evaluates a check the base branch configures only by matching it to one of them",
+    "passes only when that complete read shows no check requirement, or only configured "
+    "requirements of the one kind it can prove, each proven",
+    # VIL-1546: the one provable kind, and the head-or-test-merge-commit answer for it
+    "names exactly one declared gate of the call, is pinned to GitHub Actions (app id 15368; one "
+    "from \"any source\" holds), and doesn't require the branch to be up to date",
+    "proven when that gate passes as below and the PR's test merge commit has no check run or "
+    "commit status at all",
+    "GitHub's docs say the test merge commit when it has a status, the head otherwise",
+    "A provable requirement whose gate is pending is `NOT YET`, and one whose gate failed is "
+    "`FAIL`",
+    "a mix of the provable kind and any of these",
     "holds the merge with exactly `configured requirements: verify by hand`, even with every "
     "declared gate green",
     "Looking by hand is a diagnostic only",
     "cleared by a later automated `PASS`", "never by a person's look",
     "which commit GitHub requires configured checks on (the head or its test merge commit)",
-    "holds with its own reason",
+    "or a test merge commit that can't be read (unknown, or its results unreadable), holds with "
+    "its own reason",
     "`release/1.0` is `release%2F1.0`", "`Branch not protected`, HTTP 404, reads as none",
     "never from the checks already reported on the PR",
     "the head's complete list of workflow runs (every page of "
@@ -3148,7 +3159,8 @@ GATE2_WANTS = (
     "gave with `--require` or `--strict` as an entry of its list of green checks",
     "With no `--require` and no `--strict` there is nothing to prove",
     "- exit 3, `NOT YET`", "- exit 4, `FAIL`",
-    "- exit 5, `HOLD`: `configured requirements: verify by hand`",
+    "- exit 5, `HOLD`: `configured requirements: verify by hand` (any configured requirement but "
+    "a proven one of the provable kind)",
     "The failed-gate rule below applies",
     "is held under the failed-gate rule below",
     "PR's head is not the reviewed one or its base not the verified one",
@@ -3639,6 +3651,12 @@ def gate2_inventory_check(director: str) -> None:
     check("merge recheck: the same check fails on the recheck as 99e14a8 had it (an old green check "
           "still passing after its run's attempt 2 was queued or failed)",
           any("current attempt" in x for x in stale) and len(stale) >= 2, str(stale))
+    # VIL-1546: and on a gate 2 that holds on every configured requirement (99e14a8's text, as
+    # b759239 still had it), with no provable kind and no head-or-test-merge-commit answer
+    check("merge recheck: the same check fails on a gate 2 that holds on every configured "
+          "requirement (no provable kind, no test merge commit check)",
+          any("pinned to GitHub Actions" in x for x in stale)
+          and any("test merge commit has no check run" in x for x in stale), str(stale))
     # and on the recheck as ad074ea had it: configured requirements evaluated by app id, no
     # "verify by hand" hold, no run inventory
     stale = gate2_inventory_problems(RECHECK_AT_AD074EA)

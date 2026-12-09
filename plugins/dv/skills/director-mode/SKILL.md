@@ -4156,21 +4156,31 @@ does.
      the skills repo, `--strict .github/workflows/release-notes-gate.yml=pr-check`, which is its
      declared `pr-check` gate (that workflow runs on every PR into `main`, so the call applies to
      each such PR, and a PR into another base has no such job and holds). Gate 2 covers only
-     those declared gates. It does not evaluate any check the base branch configures: it reads
-     the base branch's classic protection and every page of its rules (the base encoded as one
-     path segment, so `release/1.0` is `release%2F1.0`; `Branch not protected`, HTTP 404, reads
-     as none), and passes only when that complete read shows no check requirement. A required
-     check or workflow that is configured (classic `contexts` or `checks`, a
-     `required_status_checks`, `workflows`, `code_scanning`, `merge_queue` or
-     `required_deployments` rule, a rule type it can't classify, or a protection answer it can't
-     read as a shape it knows) holds the merge with exactly `configured requirements: verify by
-     hand`, even with every declared gate green. Looking by hand is a diagnostic only: the hold
-     is cleared by a later automated `PASS` once the configuration is gone or the script
-     evaluates it, never by a person's look. That hold is also how gate 2 meets the question of
-     which commit GitHub requires configured checks on (the head or its test merge commit): with
-     a requirement configured it never passes, and with none there is nothing to evaluate. A
-     protection answer other than that 404 that can't be read (a 403, another 404, a 5xx), or a
-     rules page that can't be read, holds with its own reason. It reads everything through
+     those declared gates, and evaluates a check the base branch configures only by matching it
+     to one of them: it reads the base branch's classic protection and every page of its rules
+     (the base encoded as one path segment, so `release/1.0` is `release%2F1.0`; `Branch not
+     protected`, HTTP 404, reads as none), and passes only when that complete read shows no check
+     requirement, or only configured requirements of the one kind it can prove, each proven.
+     That kind of configured requirement is a required check (classic `checks`, or an entry of
+     a `required_status_checks` rule) that names exactly one declared gate of the call, is
+     pinned to GitHub Actions (app id 15368; one from "any source" holds), and doesn't require
+     the branch to be up to date. It is proven when that gate passes as below and the PR's test merge commit has no check run or
+     commit status at all, which answers which commit GitHub requires configured checks on (the
+     head or its test merge commit): GitHub's docs say the test merge commit when it has a
+     status, the head otherwise, and the gate is proven at the head. A provable requirement
+     whose gate is pending is `NOT YET`, and one whose gate failed is `FAIL`; one whose gate
+     holds adds `configured requirements: verify by hand` to that hold. Every other
+     required check or workflow that is configured (classic `contexts` or `checks` of another
+     kind, a `required_status_checks` rule of another kind, a `workflows`, `code_scanning`,
+     `merge_queue` or `required_deployments` rule, a rule type it can't classify, a protection
+     answer it can't read as a shape it knows, a mix of the provable kind and any of these, or a
+     provable one with a check result on the test merge commit) holds the merge with exactly
+     `configured requirements: verify by hand`, even with every declared gate green. Looking by
+     hand is a diagnostic only: the hold is cleared by a later automated `PASS` once the
+     configuration is gone or is of the provable kind, never by a person's look. A protection
+     answer other than that 404 that can't be read (a 403, another 404, a 5xx), a rules page
+     that can't be read, or a test merge commit that can't be read (unknown, or its results
+     unreadable), holds with its own reason. It reads everything through
      `gh api`, never from the checks already reported on the PR: the PR's base branch and head
      (the head must be the reviewed one and the base the verified one, so a base changed at the
      same head holds); the head's complete list of workflow runs (every page of
@@ -4201,20 +4211,22 @@ does.
        gave with `--require` or `--strict` as an entry of its list of green checks (a `--strict`
        one as `<job> (strict)`; a gate it doesn't list was left out of the call: run it again).
        With no `--require` and no `--strict` there is nothing to prove and it says
-       `0 required check(s)`, so give the repo's declared gates.
+       `0 required check(s)`, so give the repo's declared gates. A configured requirement it
+       proved is named after the gates, as `configured requirement(s) proven`.
      - exit 3, `NOT YET`: nothing failed and nothing is missing, but a check, or a newer run of
        a declared gate, is still pending. The PR stays yours, held as "When a handoff that is
        yours has to wait on you" (below) says; run the script again later.
      - exit 4, `FAIL`: a check at the head failed, was cancelled, timed out, needed action, went
        stale or didn't start, or a commit status is in error. The failed-gate rule below
        applies.
-     - exit 5, `HOLD`: `configured requirements: verify by hand`; or a declared gate is missing
+     - exit 5, `HOLD`: `configured requirements: verify by hand` (any configured requirement but
+       a proven one of the provable kind); or a declared gate is missing
        (one that has not registered yet included), is only from another app, from workflow runs
        GitHub doesn't evaluate for a PR or, for a `--strict` job, from another workflow or
        without the trusted provenance, concluded `skipped` or `neutral` where `success` is
        needed, or has an identity the script can't verify; or the evidence can't be established
-       (a rules page, the protection answer, the workflow runs, the check runs, the statuses or
-       the PR unreadable; a result in a state the script doesn't know; no check result at all at
+       (a rules page, the protection answer, the workflow runs, the check runs, the statuses,
+       the test merge commit or the PR unreadable; a result in a state the script doesn't know; no check result at all at
        the head); or the PR's head is not the reviewed one or its base not the verified one. The
        merge is held under the failed-gate rule below. A declared gate with no check run at all
        yet (not registered) is a hold too, an accepted cost: the PR is handed back, and the gate

@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.98.0
+
 Minor release. The Manager's copy of a merge handoff record to the Head of Skills now goes as
 `--chat new --type handoff`, where it went as `--chat new --type merge_ready`. Orca refuses that
 send with `invalid_argument` (hal, 2026-12-09, during VIL-1546's merge handoff, as that
@@ -76,3 +77,5 @@ bot opens a chat as a `question` mail does: Orca refuses it.
   across two lines) each fail the tripwire, and a control shows the real skills pass and that
   each listed phrase covers a mention that would otherwise fail. The case fails on the files of
   `adb00c6`.
+
+Numbering: 0.98.0 is the next minor after 0.97.0, the higher of main's plugin.json version and the highest dv release or tag.

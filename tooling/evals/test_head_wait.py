@@ -59,7 +59,10 @@ Checked (each name below is printed with ok or FAIL):
   sentence that sends a merge handoff again naming the repeat send or `orca_session_id:` and no
   SendMessage, `from` address, uds socket or ListAgents name outside a never or no, the exact
   repeat command in step 4, and dv:director-mode taking that mail's type and subject as a
-  handoff. The fake gh answers `pr view` from the fake's state.
+  handoff; and (VIL-1555) the Head's copy of the record sent as `--chat new --type handoff`, since
+  Orca refuses `--chat new` to a bot with `merge_ready`, its body naming the one thing he takes
+  over and that the record's Merger keeps the merge, in dv:manager-mode step 3 and named alike in
+  dv:director-mode. The fake gh answers `pr view` from the fake's state.
 
 Stdlib only, no network.
 
@@ -3098,6 +3101,7 @@ def test_merge_handoff() -> None:
           "never sent again, and no fallback to a ListAgents name or `from` address is left",
           rule in flat["director-mode"] and rule in flat["manager-mode"] and not left, str(left))
     repeat_sends_checks(flat)
+    head_mail_check(flat)
     gate2_inventory_check(director)
 
 
@@ -3757,6 +3761,65 @@ def repeat_sends_checks(flat: dict) -> None:
     left = [f"{name}: {g}" for g in gone for name, text in flat.items() if g in text]
     check("merge handoff (Q3 round 3): no re-send to the verified Director's `from` address is "
           "left in either skill", not left, str(left))
+
+
+# VIL-1555: a Manager's copy of a merge handoff record goes to the Head's bot as a new chat, and
+# Orca refuses `--chat new` to a bot unless the type is `handoff` or `question` (`invalid_argument`,
+# seen 2026-11-30; dotfiles docs/reference/orca-bots.md, "--chat new needs --type and a bot target").
+# A refused mail leaves no independent wake on the record's deadline, so step 3 sends it as
+# `handoff`, whose body names the one thing the Head takes over and leaves the merge with the
+# record's Merger. The repeat send to the Merger keeps `merge_ready` (REPEAT_CMD above).
+HEAD_MAIL_CMD = ('orca orchestration send --to "<his bot: address>" --chat new --type handoff '
+                 '--subject "VIL-N merge handoff: <owner/repo>#<N>" '
+                 '--body-file "<a file outside the repo>" --json')
+HEAD_MAIL_BODY = ("`The handoff line above is the Merger's, not yours. You take over one thing: "
+                  "arming the deadline watch under the record's key. The record's Merger keeps "
+                  "the merge, and you have no merge authority.` and `No reply needed.`")
+# any code span that has a bot: address and a merge_ready type, in whatever flag order
+MERGE_READY_TO_BOT = re.compile(r"`[^`]*\bbot:[^`]*\bmerge_ready\b[^`]*`")
+
+
+def head_mail_problems(flat: dict) -> list:
+    """What is wrong with the Head's copy of a merge handoff record in the two skills' text
+    (`flat`: each skill's text with whitespace collapsed)."""
+    manager, director = flat["manager-mode"], flat["director-mode"]
+    problems = []
+    a, b = manager.index("3. **With a Head,**"), manager.index("4. **The acknowledgement**")
+    step3 = manager[a:b]
+    if HEAD_MAIL_CMD not in step3:
+        problems.append("manager-mode step 3 lacks the command: " + HEAD_MAIL_CMD)
+    if "merge_ready" in step3.replace("refuses `merge_ready` there", ""):
+        problems.append("manager-mode step 3 still sends `merge_ready` to the Head")
+    if HEAD_MAIL_BODY not in step3:
+        problems.append("manager-mode step 3's body lacks the takeover sentence: " + HEAD_MAIL_BODY)
+    for name, text in flat.items():
+        if name in ("director-mode", "manager-mode") and MERGE_READY_TO_BOT.search(text):
+            problems.append(f"{name}: a send of type merge_ready to a bot: address is left")
+    if REPEAT_CMD not in manager:
+        problems.append("manager-mode step 4 lost the repeat send's `merge_ready` command")
+    c, d = director.index("- **A merge handoff.**"), director.index("- **A notice**")
+    bullet = director[c:d]
+    if "as type `handoff` (`dv:manager-mode`" not in bullet or "as type `merge_ready`" in bullet:
+        problems.append("director-mode's \"A merge handoff\" does not name the Head's copy as "
+                        "type `handoff`")
+    for name, phrase in (("manager-mode", "the merge handoff's `handoff` mail to him (step 3)"),
+                         ("director-mode", "the merge handoff's `handoff` mail always uses "
+                                           "`--chat new`")):
+        if phrase not in flat[name]:
+            problems.append(f"{name} lacks: {phrase}")
+        stale = phrase.replace("`handoff`", "`merge_ready`")
+        if stale in flat[name]:
+            problems.append(f"{name} still has: {stale}")
+    return problems
+
+
+def head_mail_check(flat: dict) -> None:
+    problems = head_mail_problems(flat)
+    check("merge handoff (VIL-1555): the Head's copy of the record goes as `--chat new --type "
+          "handoff` (Orca refuses `merge_ready` on a new chat to a bot), its body names the one "
+          "thing he takes over and that the record's Merger keeps the merge, and every place "
+          "that names the type says `handoff` while the repeat send keeps `merge_ready`",
+          not problems, "\n     ".join(problems))
 
 
 def main() -> int:

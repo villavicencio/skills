@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.97.0
+
 Minor release. Gate 2 of `dv:director-mode`'s recheck before every merge
 (`scripts/required_checks.py`) can now prove one kind of check requirement that the base branch
 configures, instead of holding on every one: a required check pinned to GitHub Actions that names
@@ -50,3 +51,5 @@ nothing (VIL-1546).
   any source, the up-to-date setting, a mix, a name declared twice, a test merge commit with a
   result, and unreadable reads. Each new case has a mutant that changes its exit code.
   `tooling/evals/test_head_wait.py` checks gate 2's new text.
+
+Numbering: 0.97.0 is the next minor after 0.96.0, the higher of main's plugin.json version and the highest dv release or tag.

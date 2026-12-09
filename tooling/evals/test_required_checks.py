@@ -15,9 +15,10 @@ Cases (each name is printed with ok or FAIL):
   missing; on page 2 of the check runs; from the wrong app; an identity that can't be verified;
   met only by a commit status (never); the PASS line naming each gate; a comma in a gate's name;
   precedence (fail, then hold, then not yet);
-  configured requirements (each holds with exactly `configured requirements: verify by hand`, every
-  declared gate green): classic contexts, classic checks[], a classic answer of a shape the script
-  doesn't know, a required_status_checks rule (also on page 2 of the rules), a workflows rule,
+  configured requirements other than the provable kind (each holds with exactly `configured
+  requirements: verify by hand`, every declared gate green): classic contexts, classic checks[] of
+  another name or app, a classic answer of a shape the script doesn't know, a
+  required_status_checks rule of another kind (also on page 2 of the rules), a workflows rule,
   code_scanning, merge_queue and required_deployments rules, an unknown rule type, an untyped
   rule, a rule that is not an object; no requirement at all (no protection, no rules, an empty
   classic answer, harmless rule types): PASS; unreadable reads, each with its own reason (a rules
@@ -32,7 +33,15 @@ Cases (each name is printed with ok or FAIL):
   --strict: the real job from its workflow file, `success` exactly (skipped and neutral hold); a
   same-name job from another workflow; trusted provenance (event pull_request_target, this PR,
   the reviewed head, the verified base);
-  bad arguments, a crash, and the script making no write.
+  bad arguments, a crash, and the script making no write;
+  the provable kind of configured requirement (VIL-1546): a required check pinned to GitHub
+  Actions that names exactly one declared gate, with the branch not required up to date, passes
+  once that gate is proven and the test merge commit has no check result (a configured `pr-check`
+  from classic protection, a ruleset or both; a configured `validate`); its gate pending is NOT
+  YET, failed is FAIL, missing or held is a HOLD; it holds with exactly `configured requirements:
+  verify by hand` for another check name, another app, any source, the up-to-date setting, a mix
+  with another kind, a name declared twice, and a test merge commit with a check result; an
+  unreadable rules page, protection answer or test merge commit holds with its own reason.
 
 Mutation checks: for each feature, a scratch copy of the script with that one line (or two) changed
 must make the cases that cover the feature fail, and the real script passes them. A mutant whose
@@ -60,6 +69,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "plugins" / "dv" / "skills" / "director-mode" / "scripts" / "required_checks.py"
 REPO, PR = "acme/widgets", "7"
 HEAD = "1234567890abcdef1234567890abcdef12345678"
+MERGE = "fedcba9876543210fedcba9876543210fedcba98"  # the PR's test merge commit (merge_commit_sha)
 ACTIONS = (15368, "github-actions")
 OTHER = (999, "evil-app")
 GATES = ("validate", "dry-run")
@@ -235,18 +245,37 @@ def inventory(runs: list, wfruns: list, base: str, pr: str = PR, jobs: list = ()
     return out
 
 
-def rule(*entries) -> dict:
-    """A required_status_checks rule; each entry (context, integration id or None)."""
-    return {"type": "required_status_checks", "parameters": {"required_status_checks": [
-        {"context": c} if i is None else {"context": c, "integration_id": i}
-        for c, i in entries]}}
+# The two shapes below follow GitHub's REST docs, fetched 2026-12-08 23:46 UTC:
+# - a ruleset's required_status_checks rule ("Get all repository rulesets" and the create/update
+#   ruleset sections of https://docs.github.com/en/rest/repos/rules; "Get rules for a branch" there
+#   lists its rules as bare objects): `type` "required_status_checks", `parameters` with
+#   `required_status_checks` (required; each item `context`, required string, and
+#   `integration_id`, an optional integer, "The optional integration ID that this status check
+#   must originate from"), `strict_required_status_checks_policy` (required boolean) and
+#   `do_not_enforce_on_create` (boolean);
+# - classic protection's answer ("Get status checks protection",
+#   https://docs.github.com/en/rest/branches/branch-protection#get-status-checks-protection):
+#   `contexts` (required, array of string) and `checks` (required, array of objects, each
+#   `context`, required string, and `app_id`, required, integer or null), with `strict`.
 
 
-def classic(*entries, contexts=None) -> list:
-    """Classic protection's answer; each entry (context, app id or None)."""
-    return [0, json.dumps({"strict": True,
-                           "contexts": [c for c, _ in entries] if contexts is None else contexts,
-                           "checks": [{"context": c, "app_id": i} for c, i in entries]}), ""]
+def rule(*entries, strict: bool = False) -> dict:
+    """A required_status_checks rule; each entry (context, integration id or None, which leaves
+    the optional integration_id out)."""
+    return {"type": "required_status_checks", "parameters": {
+        "strict_required_status_checks_policy": strict, "do_not_enforce_on_create": False,
+        "required_status_checks": [{"context": c} if i is None else
+                                   {"context": c, "integration_id": i} for c, i in entries]}}
+
+
+def classic(*entries, contexts=None, strict=False) -> list:
+    """Classic protection's answer; each entry (context, app id or None). `strict` is the
+    "require branches to be up to date" setting; the string "absent" leaves the field out."""
+    body = {"contexts": [c for c, _ in entries] if contexts is None else contexts,
+            "checks": [{"context": c, "app_id": i} for c, i in entries]}
+    if strict != "absent":
+        body["strict"] = strict
+    return [0, json.dumps(body), ""]
 
 
 def filler_rules(n: int = 100) -> list:
@@ -264,13 +293,22 @@ def paged(path: str, items: list, key: str | None = None, size: int = 100,
 
 
 def world(base: str = "main", prot=None, rules=(), runs=(), statuses=(), pr_head: str = HEAD,
-          wfruns=(), pr: str = PR, jobs=()) -> dict:
+          wfruns=(), pr: str = PR, jobs=(), merge=MERGE, merge_runs=(),
+          merge_statuses=()) -> dict:
     """The recorded answers for a PR into `base`. prot: None is "Branch not protected", else the
-    [exit, stdout, stderr] triple (`classic(...)` builds a good one)."""
+    [exit, stdout, stderr] triple (`classic(...)` builds a good one). `merge` is the PR's
+    merge_commit_sha (the test merge commit, docs "Get a pull request"), and merge_runs and
+    merge_statuses the check runs and commit statuses on it (none by default)."""
     enc = quote(base, safe="")
     fx = {f"repos/{REPO}/pulls/{pr}": [0, json.dumps({"base": {"ref": base},
-                                                       "head": {"sha": pr_head}}), ""],
+                                                       "head": {"sha": pr_head},
+                                                       "merge_commit_sha": merge}), ""],
           f"repos/{REPO}/branches/{enc}/protection/required_status_checks": prot or NOT_PROTECTED}
+    if isinstance(merge, str):
+        fx.update(paged(f"repos/{REPO}/commits/{merge}/check-runs",
+                        [{k: v for k, v in r.items() if k != "_wf"} for r in merge_runs],
+                        "check_runs"))
+        fx.update(paged(f"repos/{REPO}/commits/{merge}/status", list(merge_statuses), "statuses"))
     fx.update(paged(f"repos/{REPO}/rules/branches/{enc}", list(rules)))
     fx.update(paged(f"repos/{REPO}/commits/{HEAD}/check-runs",
                     [{k: v for k, v in r.items() if k != "_wf"} for r in runs], "check_runs"))
@@ -424,8 +462,12 @@ def case_classic_contexts(s):
 
 
 def case_classic_checks(s):
+    # VIL-1546: classic(("validate", 15368)) alone used to be here. `validate` is a declared gate
+    # of this call and the requirement names GitHub Actions, so it is now the provable kind
+    # (case_configured_require_gate_proven); beside a second required check that is not a
+    # declared gate (`lint`), it still holds
     return hold_configured(s, prot=classic(("lint", 111))) + \
-        hold_configured(s, prot=classic(("validate", 15368))) + \
+        hold_configured(s, prot=classic(("validate", 15368), ("lint", 15368))) + \
         hold_configured(s, prot=classic(("lint", None), ("x", 222)))
 
 
@@ -853,6 +895,147 @@ def case_name_with_comma(s):
     return problems(go(s, world(runs=[run(name)]), *req(name)), 0, "PASS", name)
 
 
+# ------------------------------------------------------------------ VIL-1546: the provable kind
+# A configured requirement counts as proven only when it names exactly one declared gate of the
+# call, pinned to GitHub Actions (app 15368), the branch need not be up to date (strict off), the
+# gate itself passes, and the PR's test merge commit has no check result (GitHub then evaluates
+# the head; docs, "Troubleshooting required status checks"). Everything else holds as before.
+
+ALL = (*req(*GATES), *STRICT)
+
+
+def all_green():
+    return green(*GATES) + [real()]
+
+
+def hold_configured_all(s, **kw):
+    """Every declared gate, the strict one included, green: the configuration still holds."""
+    r = go(s, world(runs=all_green(), **kw), *ALL)
+    return problems(r, 5, exact=f"HOLD: {CONFIGURED}") + \
+        ([] if "diagnostic:" in r["err"] else ["no diagnostic on stderr"])
+
+
+def case_configured_strict_gate_proven(s):
+    """A configured `pr-check` (classic, a ruleset, both, a ruleset on page 2) passes once the
+    strict gate is proven from its trusted pull_request_target run."""
+    out = []
+    pin = ("pr-check", ACTIONS[0])
+    for where, kw in (("classic", {"prot": classic(pin)}), ("ruleset", {"rules": [rule(pin)]}),
+                      ("both", {"prot": classic(pin), "rules": [rule(pin)]}),
+                      ("ruleset on page 2", {"rules": filler_rules() + [rule(pin)]})):
+        r = go(s, world(runs=all_green(), **kw), *ALL)
+        out += [f"{where}: {x}" for x in problems(r, 0, "PASS", "pr-check (strict)", *GATES,
+                                                   "configured requirement", hasnt=(CONFIGURED,))]
+    return out
+
+
+def case_configured_require_gate_proven(s):
+    """A configured `validate` (app 15368), a --require gate, passes when the gate is proven."""
+    out = problems(go(s, world(runs=green(*GATES), prot=classic(("validate", ACTIONS[0]))),
+                      *req(*GATES)), 0, "PASS", "validate", "configured requirement")
+    fx = world(runs=green(*GATES), rules=[rule(("validate", ACTIONS[0]), ("dry-run", ACTIONS[0]))])
+    return out + problems(go(s, fx, *req(*GATES)), 0, "PASS", "validate", "dry-run")
+
+
+def case_configured_gate_not_green(s):
+    """A provable requirement never passes on its own: its gate pending is NOT YET, failed is FAIL,
+    missing or held is a HOLD."""
+    out = []
+    pin = {"prot": classic(("pr-check", ACTIONS[0]))}
+    fx = world(runs=green(*GATES) + [real(status="in_progress")], **pin)
+    out += problems(go(s, fx, *ALL), 3, "NOT YET", "pr-check", hasnt=("PASS",))
+    fx = world(runs=green(*GATES) + [real(conclusion="failure")], **pin)
+    out += problems(go(s, fx, *ALL), 4, "FAIL", "pr-check", hasnt=("PASS",))
+    fx = world(runs=green(*GATES), **pin)
+    out += problems(go(s, fx, *ALL), 5, "HOLD", "pr-check", hasnt=("PASS",))
+    fx = world(runs=green(*GATES) + [real(conclusion="skipped")], **pin)
+    return out + problems(go(s, fx, *ALL), 5, "HOLD", "strict check needs success",
+                          hasnt=("PASS",))
+
+
+def case_configured_other_name(s):
+    """A configured check that is not a declared gate of the call holds."""
+    return hold_configured_all(s, prot=classic(("lint", ACTIONS[0]))) + \
+        hold_configured_all(s, rules=[rule(("lint", ACTIONS[0]))]) + \
+        hold_configured_all(s, rules=[rule(("PR-CHECK", ACTIONS[0]))])
+
+
+def case_configured_other_app(s):
+    """A declared gate's name required from another app holds."""
+    return hold_configured_all(s, prot=classic(("validate", 111))) + \
+        hold_configured_all(s, rules=[rule(("pr-check", 222))])
+
+
+def case_configured_any_source(s):
+    """A requirement that names no app (any source: classic app_id null or -1, a classic context
+    with no checks entry, a ruleset entry without integration_id or with it null) holds."""
+    null_id = rule(("validate", ACTIONS[0]))
+    null_id["parameters"]["required_status_checks"][0]["integration_id"] = None
+    return hold_configured_all(s, prot=classic(("validate", None))) + \
+        hold_configured_all(s, prot=classic(("validate", -1))) + \
+        hold_configured_all(s, prot=classic(("validate", ACTIONS[0]),
+                                            contexts=["validate", "dry-run"])) + \
+        hold_configured_all(s, rules=[rule(("pr-check", None))]) + \
+        hold_configured_all(s, rules=[null_id])
+
+
+def case_configured_up_to_date(s):
+    """A provable check with "require branches to be up to date" on (or not readable) holds."""
+    pin = ("validate", ACTIONS[0])
+    return hold_configured_all(s, prot=classic(pin, strict=True)) + \
+        hold_configured_all(s, prot=classic(pin, strict="absent")) + \
+        hold_configured_all(s, rules=[rule(pin, strict=True)])
+
+
+def case_configured_mixed(s):
+    """One provable requirement beside one that isn't: holds."""
+    rw = {"type": "workflows", "parameters": {"workflows": [{"path": ".github/workflows/x.yml",
+                                                             "repository_id": 1}]}}
+    pin = ("pr-check", ACTIONS[0])
+    return hold_configured_all(s, prot=classic(pin), rules=[rule(("lint", ACTIONS[0]))]) + \
+        hold_configured_all(s, rules=[rule(pin), rw]) + \
+        hold_configured_all(s, prot=classic(pin, ("lint", ACTIONS[0])))
+
+
+def case_configured_gate_named_twice(s):
+    """A requirement that names two declared gates of the call (a --require and a --strict of the
+    same name) is not exactly one: holds."""
+    r = go(s, world(runs=all_green(), prot=classic(("pr-check", ACTIONS[0]))), *ALL,
+           *req("pr-check"))
+    return problems(r, 5, exact=f"HOLD: {CONFIGURED}")
+
+
+def case_configured_merge_commit_results(s):
+    """The test merge commit has a check result: GitHub may require the check there, so the head's
+    proof doesn't cover it: holds."""
+    pin = {"prot": classic(("pr-check", ACTIONS[0]))}
+    return hold_configured_all(s, merge_statuses=[{"context": "pr-check", "state": "success"}],
+                               **pin) + \
+        hold_configured_all(s, merge_runs=[run("anything", app=(222, "other"))], **pin)
+
+
+def case_configured_unreadable_beside_provable(s):
+    """An unreadable read holds with its own reason, never PASS, even when every requirement that
+    could be read is the provable kind: a rules page, the protection answer, the test merge
+    commit (unknown, or its results unreadable)."""
+    out = []
+    pin = ("pr-check", ACTIONS[0])
+    fx = world(runs=all_green(), prot=classic(pin), rules=filler_rules())
+    fx[f"repos/{REPO}/rules/branches/main?per_page=100&page=2"] = [1, "", "gh: Server Error (HTTP 502)\n"]
+    out += problems(go(s, fx, *ALL), 5, "HOLD", "rules can't be read", hasnt=("PASS", CONFIGURED))
+    fx = world(runs=all_green(), rules=[rule(pin)],
+               prot=[1, '{"message":"Upgrade"}', "gh: Upgrade to GitHub Pro (HTTP 403)\n"])
+    out += problems(go(s, fx, *ALL), 5, "HOLD", "classic protection", hasnt=("PASS", CONFIGURED))
+    for merge in (None, "not-a-sha"):
+        fx = world(runs=all_green(), prot=classic(pin), merge=merge)
+        out += problems(go(s, fx, *ALL), 5, "HOLD", "test merge commit",
+                        hasnt=("PASS", CONFIGURED))
+    fx = world(runs=all_green(), prot=classic(pin))
+    fx[f"repos/{REPO}/commits/{MERGE}/status?per_page=100&page=1"] = [1, "", "gh: Server Error (HTTP 500)\n"]
+    return out + problems(go(s, fx, *ALL), 5, "HOLD", "test merge commit",
+                          hasnt=("PASS", CONFIGURED))
+
+
 CASES = {
     "all green declared gates: PASS, exit 0": case_all_green,
     "a declared gate skipped by its own condition counts": case_skipped_declared,
@@ -869,9 +1052,9 @@ CASES = {
     "an unreadable rules page holds with its own reason": case_unreadable_rules_page,
     "configured classic contexts hold: configured requirements, verify by hand":
         case_classic_contexts,
-    "configured classic checks[] hold, whatever the app": case_classic_checks,
+    "configured classic checks[] of another kind hold (another name or app, unpinned)": case_classic_checks,
     "a classic answer of an unknown shape holds as configured": case_classic_ambiguous,
-    "a required_status_checks rule holds (on page 2 too)": case_rsc_rule,
+    "a required_status_checks rule of another kind holds (on page 2 too)": case_rsc_rule,
     "a workflows rule holds": case_workflows_rule,
     "code_scanning, merge_queue and required_deployments rules hold": case_other_requirement_rules,
     "an unknown rule type holds": case_unknown_rule_type,
@@ -912,6 +1095,21 @@ CASES = {
     "a crash inside the script is a HOLD, exit 5": case_crash_holds,
     "the PASS line names every declared gate": case_declared_gate_named_in_pass,
     "a --require name with a comma and parentheses is accepted": case_name_with_comma,
+    "a configured pr-check passes once the strict gate is proven (classic, ruleset, both)":
+        case_configured_strict_gate_proven,
+    "a configured --require gate (validate, app 15368) passes once the gate is proven":
+        case_configured_require_gate_proven,
+    "a provable requirement whose gate is pending, failed, missing or held never passes":
+        case_configured_gate_not_green,
+    "a configured check that is not a declared gate holds": case_configured_other_name,
+    "a declared gate's name required from another app holds": case_configured_other_app,
+    "a requirement from any source (no app named) holds": case_configured_any_source,
+    "a provable check with branches required up to date holds": case_configured_up_to_date,
+    "a provable requirement beside one that isn't holds": case_configured_mixed,
+    "a requirement that names two declared gates holds": case_configured_gate_named_twice,
+    "a test merge commit with a check result holds": case_configured_merge_commit_results,
+    "an unreadable read beside a provable requirement holds with its own reason":
+        case_configured_unreadable_beside_provable,
 }
 
 
@@ -939,11 +1137,11 @@ def test_read_only(s: Path) -> None:
 # Each: (what is turned off, [(exact old text, new text), ...], the cases that must then fail).
 
 CLASSIC_CASES = ("configured classic contexts hold: configured requirements, verify by hand",
-                 "configured classic checks[] hold, whatever the app")
+                 "configured classic checks[] of another kind hold (another name or app, unpinned)")
 MUTANTS = (
     ("paging off (stop after page 1)",
      [("        if len(page) < PER_PAGE:", "        if True:")],
-     ("a required_status_checks rule holds (on page 2 too)",
+     ("a required_status_checks rule of another kind holds (on page 2 too)",
       "a check run on page 2 of the check runs is read")),
     ("encoding off (the base used as given)", [('base = quote(base, safe="")', "base = base")],
      ("a slash in the base name is read as one encoded path segment",)),
@@ -954,14 +1152,16 @@ MUTANTS = (
      ("a green same-name check from the wrong app doesn't count",)),
     ("unreadable-rules hold off (a rules page that can't be read is ignored)",
      [('        holds.append(f"rules can\'t be read: {e}")', "        pass")],
-     ("an unreadable rules page holds with its own reason",)),
+     ("an unreadable rules page holds with its own reason",
+      "an unreadable read beside a provable requirement holds with its own reason")),
     ("identity check off (a run with no app counts as GitHub Actions)",
      [('        if e["app"] is None:\n            unverified.append(e)',
        '        if e["app"] is None:\n            good.append(e)')],
      ("an identity that can't be verified holds",)),
     ("protection errors all read as none",
      [("            if NOT_PROTECTED not in err.splitlines():", "            if False:")],
-     ("any other protection error holds with its own reason",)),
+     ("any other protection error holds with its own reason",
+      "an unreadable read beside a provable requirement holds with its own reason")),
     ("declared gates dropped",
      [('    needs = [need(g, "declared gate") for g in declared]', "    needs = []")],
      ("the declared gates are required with no rules, and only from GitHub Actions",)),
@@ -974,7 +1174,7 @@ MUTANTS = (
     ("required_status_checks rules left out",
      [("            elif kind not in HARMLESS_RULES:",
        '            elif kind not in HARMLESS_RULES and kind != "required_status_checks":')],
-     ("a required_status_checks rule holds (on page 2 too)",)),
+     ("a required_status_checks rule of another kind holds (on page 2 too)",)),
     ("workflows rules left out",
      [("            elif kind not in HARMLESS_RULES:",
        '            elif kind not in HARMLESS_RULES and kind != "workflows":')],
@@ -1060,7 +1260,8 @@ MUTANTS = (
     ("strict success off (skipped and neutral count)",
      [('            elif n["strict"] and any(x["what"] != "success" for x in jobs + checks):',
        "            elif False:")],
-     ("--strict: the real job from its workflow file, success exactly",)),
+     ("--strict: the real job from its workflow file, success exactly",
+      "a provable requirement whose gate is pending, failed, missing or held never passes")),
     ("strict trigger check off (any eligible event is the trusted run)",
      [('    return w["event"] == "pull_request_target" and w["head_sha"] == ctx["head"] \\',
        '    return w["head_sha"] == ctx["head"] \\')],
@@ -1068,6 +1269,47 @@ MUTANTS = (
     ("strict PR linkage off (the run needn't be linked to this PR, head and base)",
      [('        and (ctx["pr"], ctx["base"], ctx["head"]) in w["links"]', "        and True")],
      ("--strict: a run for another PR, head or base is not the trusted run",)),
+    # VIL-1546: the provable kind of configured requirement. Each mutant changes an exit code.
+    ("provable kind off (every configured requirement holds, as before VIL-1546)",
+     [("        candidates.append((context, where))",
+       '        configured.append(f"{where} requires {context}")')],
+     ("a configured pr-check passes once the strict gate is proven (classic, ruleset, both)",
+      "a configured --require gate (validate, app 15368) passes once the gate is proven",
+      "a provable requirement whose gate is pending, failed, missing or held never passes")),
+    ("requirement name not matched (any configured check counts as a declared gate)",
+     [('        states = verdicts.get(name, [])', '        states = verdicts.get(name, ["ok"])')],
+     ("a configured check that is not a declared gate holds",)),
+    ("requirement app not matched (a check required from another app counts)",
+     [("    elif app != ACTIONS_APP[0]:", "    elif False:")],
+     ("a declared gate's name required from another app holds",)),
+    ("any source accepted (a requirement that names no app counts)",
+     [("    elif isinstance(app, bool) or not isinstance(app, int):", "    elif False:"),
+      ("    elif app != ACTIONS_APP[0]:", "    elif app is not None and app != ACTIONS_APP[0]:")],
+     ("a requirement from any source (no app named) holds",)),
+    ("up-to-date setting ignored (strict protection counts)",
+     [('                    if data.get("strict") is not False:', "                    if False:"),
+      ('    if params.get("strict_required_status_checks_policy") is not False:',
+       "    if False:")],
+     ("a provable check with branches required up to date holds",)),
+    ("one provable requirement clears the others",
+     [("    if configured:", "    if configured and not candidates:")],
+     ("a provable requirement beside one that isn't holds",)),
+    ("exactly one gate not required (a name declared twice counts)",
+     [("        if len(states) != 1:", "        if not states:")],
+     ("a requirement that names two declared gates holds",)),
+    ("test merge commit not checked (the head's proof always covers it)",
+     [("    if on_merge:", "    if False:")],
+     ("a test merge commit with a check result holds",)),
+    ("test merge commit unreadable read as having no result",
+     [("        return [f\"the test merge commit's check results can't be read: {e}\"], []",
+       "        on_merge = []")],
+     ("an unreadable read beside a provable requirement holds with its own reason",)),
+    ("NOT YET dropped (a pending gate behind a configured requirement passes)",
+     [('    if pendings:\n        return "NOT YET"', '    if False:\n        return "NOT YET"')],
+     ("a provable requirement whose gate is pending, failed, missing or held never passes",)),
+    ("FAIL dropped (a failed gate behind a configured requirement passes)",
+     [('    if fails:\n        return "FAIL"', '    if False:\n        return "FAIL"')],
+     ("a provable requirement whose gate is pending, failed, missing or held never passes",)),
 )
 
 

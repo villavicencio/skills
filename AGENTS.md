@@ -43,8 +43,9 @@ checkout.
   version and dv's highest release or tag, writes it to every place the version lives
   (`plugins/dv/.claude-plugin/plugin.json`'s `version`; every skill's `metadata.version` in
   `plugins/dv/skills/*/SKILL.md`; the `VERSION` constant in
-  `plugins/dv/skills/director-mode/scripts/owner_start_check.py`, `head_request_check.py` and
-  `head_wait.py`; the version cell of the `dv` row in `README.md`), joins the fragments into
+  `plugins/dv/skills/director-mode/scripts/owner_start_check.py`, `head_request_check.py`,
+  `head_decision_check.py` and `head_wait.py`; the version cell of the `dv` row in
+  `README.md`), joins the fragments into
   `docs/release-notes/dv--v<version>.md`, deletes them, and opens the release PR from
   `release/dv-v<version>`. MergeWren reviews it like any PR. Before merging it, if anything
   merged to main since `prepare` ran, the Director runs `prepare --replace-release-pr`, which

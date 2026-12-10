@@ -468,7 +468,7 @@ def make_tree(root: Path, version: str = "0.86.0", skills=("alpha", "beta")) -> 
         write(root, f"plugins/dv/skills/{skill}/SKILL.md",
               f'---\nname: {skill}\ndescription: Mentions version: "{version}" in prose.\n'
               f'metadata:\n  author: x\n  version: "{version}"\n---\n\n# {skill}\n\nBody says {version}.\n')
-    for script in ("head_wait.py", "head_request_check.py", "owner_start_check.py"):
+    for script in ("head_wait.py", "head_request_check.py", "head_decision_check.py", "owner_start_check.py"):
         write(root, f"plugins/dv/skills/director-mode/scripts/{script}",
               f'"""Doc mentions {version}."""\nOTHER = "{version}"\nVERSION = "{version}"\nprint(VERSION)\n')
     write(root, "plugins/dv/skills/director-mode/SKILL.md",
@@ -495,6 +495,7 @@ class RewriteVersionsTest(unittest.TestCase):
             "plugins/dv/skills/director-mode/SKILL.md",
             "plugins/dv/skills/director-mode/scripts/head_wait.py",
             "plugins/dv/skills/director-mode/scripts/head_request_check.py",
+            "plugins/dv/skills/director-mode/scripts/head_decision_check.py",
             "plugins/dv/skills/director-mode/scripts/owner_start_check.py",
             "README.md",
         ]))
@@ -1039,7 +1040,7 @@ class PrepareFixture(unittest.TestCase):
         "plugins/dv/skills/alpha/SKILL.md", "plugins/dv/skills/beta/SKILL.md",
         "plugins/dv/skills/director-mode/SKILL.md",
         *(f"plugins/dv/skills/director-mode/scripts/{s}"
-          for s in ("head_wait.py", "head_request_check.py", "owner_start_check.py"))])
+          for s in ("head_wait.py", "head_request_check.py", "head_decision_check.py", "owner_start_check.py"))])
 
     def pr_command(self) -> str:
         """The command the facts give after a push: it opens the PR on GitHub."""
@@ -1104,7 +1105,7 @@ class PrepareTest(PrepareFixture):
         self.assertEqual(changed["docs/release-notes/dv--v0.87.0.md"], "A")
         self.assertEqual(changed["docs/release-notes/unreleased/VIL-1.md"], "D")
         self.assertEqual(changed["docs/release-notes/unreleased/VIL-2.md"], "D")
-        self.assertEqual(len(changed), 8 + 3)  # 8 version places (fixture), notes, 2 fragments
+        self.assertEqual(len(changed), 9 + 3)  # 9 version places (fixture), notes, 2 fragments
         self.assertEqual(self.git(self.root, "rev-list", "--count", f"main..{branch}").strip(), "1")
         notes = self.git(self.root, "show", f"{branch}:docs/release-notes/dv--v0.87.0.md")
         self.assertIn("Fix one thing.", notes)
@@ -1187,7 +1188,7 @@ class PrepareTest(PrepareFixture):
         self.assertEqual((rc, err), (0, ""), err)
         self.assertIn("-> 0.87.0", out)
         self.assertIn("release/dv-v0.87.0", out)
-        self.assertIn("Would change 11 files", out)
+        self.assertIn("Would change 12 files", out)
         self.assertIn("  A docs/release-notes/dv--v0.87.0.md", out)
         self.assertIn("  D docs/release-notes/unreleased/VIL-1.md", out)
         self.assertIn("  M README.md", out)
@@ -2804,7 +2805,7 @@ class PrCheckTest(unittest.TestCase):
         "plugins/dv/skills/beta/SKILL.md",
         "plugins/dv/skills/director-mode/SKILL.md",
         *(f"plugins/dv/skills/director-mode/scripts/{s}"
-          for s in ("head_wait.py", "head_request_check.py", "owner_start_check.py")),
+          for s in ("head_wait.py", "head_request_check.py", "head_decision_check.py", "owner_start_check.py")),
         "README.md",
     ])
 
@@ -3262,7 +3263,7 @@ class PrCheckTest(unittest.TestCase):
         alpha = "plugins/dv/skills/alpha/SKILL.md"
         manifest = "plugins/dv/.claude-plugin/plugin.json"
         scripts = [f"plugins/dv/skills/director-mode/scripts/{s}"
-                   for s in ("head_wait.py", "head_request_check.py", "owner_start_check.py")]
+                   for s in ("head_wait.py", "head_request_check.py", "head_decision_check.py", "owner_start_check.py")]
         notes = "docs/release-notes/dv--v0.89.0.md"
         for what, change, messages in (
             ("a change outside what prepare writes", {"tooling/tool.py": "print('y')\n"},

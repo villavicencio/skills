@@ -597,9 +597,10 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     A check another session ran, or a result pasted from one, settles nothing. In order:
     1. Check the question against that section's set and its exclusions (one of the CEO's 1%, a
        choice a written rule reserves, an `Approved by:` request, keeping a 13 whole, creating a
-       milestone, who merges a PR, a custody transfer). When one applies, or you can't tell, send
-       nothing to him and send the Director a highlight that this isn't a receipt question; it
-       then forwards the question.
+       milestone, who merges a PR, a custody transfer), and that its key carries this session's
+       own `$ORCA_AGENT_SESSION_ID` (the check refuses any other, and outside Orca there is none).
+       When one applies, or you can't tell, send nothing to him and send the Director a highlight
+       that this isn't a receipt question; it then forwards the question.
     2. Send the receipt question as "With no Director that can be verified" sends a question
        (below): your own original key as the hop key, your record at `sending` before the mail
        and `sent` after, a failed send to the fallback pickup and never a second send. The body is

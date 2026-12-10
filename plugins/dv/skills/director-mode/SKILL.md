@@ -506,9 +506,8 @@ receipt, and otherwise forwarded.
   the set, none of that section's exclusions applies (one of the CEO's 1%, a choice a written rule
   reserves, an `Approved by:` request, a 13 kept whole, a milestone created, who merges a PR, a
   custody transfer), the question is not marked `Re-sent: yes` and is not a closeout item ("A
-  closeout item"), no record for its original key is on the ticket, and its key carries the
-  session's own session ID. When any of these fails, or you
-  can't tell, forward it instead. Relay nothing now, mail nothing and post no record: the
+  closeout item"), and no record for its original key is on the ticket. When any of these fails,
+  or you can't tell, forward it instead. Relay nothing now, mail nothing and post no record: the
   session asks him itself, so that the check runs where his answer arrives. The way forward is
   the same as for a forwarded question ("The way forward").
 - **Otherwise:** `Ask David, VIL-N, Qk: <why it isn't yours>`, only with no Head. The session then sends
@@ -823,8 +822,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     forward, each option's reasons, every quote (as an excerpt, with the rules "Forward" gives)
     and the sources go in the Head record comment on the ticket, never in the body. That record is
     the one "A record on the ticket for each Qk" gives, with its `Question:` line holding them, and
-    with its last line replaced by `Receipt question: reply as the subject says, with the one
-    command it names below, not with "Answer from the Head".` plus that command.
+    with its last line replaced by `Receipt question: reply with the command below, not with
+    "Answer from the Head".` followed by the one reply command.
   - **The subject** is one line: `VIL-N Qk: <the question in one line>. Record: <the record
     comment's link>. Reply form: plugins/dv/skills/director-mode/scripts/head_decision_check.py at
     dv--v<version>, lines <a>-<b>.` The `<version>` is what `python3 -I "<this skill's
@@ -864,7 +863,9 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     - `NOT VERIFIED chat` or `NOT VERIFIED mail`, or any other `NOT VERIFIED`: the answer is not
       the Head's, or not an answer addressed to this session.
     - `UNREADABLE`: the check couldn't read something (a transcript, the mailbox, a claim write).
-    - `REFUSED`: nothing was read; the key, the question file or the message id is wrong.
+    - `REFUSED`: nothing was read; the key, the question file or the message id is wrong, or the
+      key names another session's ID (a question asked before a restart under a new session ID
+      can't be checked here, so it stays pending).
   - **After `VERIFIED`,** in the same turn: post the receipt comment, apply the choice (undoing
     the way forward where it differs), and send the Director a highlight with the check's first
     line and the answer's message id. The record keeps `Answered in: none`, so a receipt
@@ -880,8 +881,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     --git-common-dir`), and finding that `question`, `option`, `label`, `scope`, `answerMessage`
     and `questionSha256` equal the comment's `Key`, `Option` (number and label), `Scope`, `Answer`
     and `Question sha256`, that its `asker` is `orca_session_id:` followed by the comment's
-    `Posted by`, and that this session ID is the one in the key. A comment alone proves nothing, since a
-    ticket comment can't show who wrote it. A claim the reader can't read (another host, a missing
+    `Posted by`, and that the session ID in the key is the one `Posted by` names. A comment alone
+    proves nothing, since a ticket comment can't show who wrote it. A claim the reader can't read (another host, a missing
     file) or can't match leaves the question pending. Removing a worktree doesn't touch
     `head-decisions/` under the git common directory, and nobody deletes a file there by hand.
   - **A failed check fails closed:** the question stays pending on its way forward ("The way

@@ -51,7 +51,7 @@ REQUIRED = (*RULE_FILES, PIN, VERIFIER, PLUGIN + "scripts/dv_latest_check.py",
             ".github/workflows/release-notes-gate.yml", ".github/workflows/validate.yml")
 VERSION_SCRIPTS = {
     PLUGIN + f"skills/director-mode/scripts/{script}.py"
-    for script in ("head_request_check", "head_wait", "owner_start_check")
+    for script in ("head_request_check", "head_decision_check", "head_wait", "owner_start_check")
 }
 
 

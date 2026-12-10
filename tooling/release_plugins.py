@@ -336,7 +336,8 @@ REPLACE_FLAG = "--replace-release-pr"
 BUMP_ORDER = {"patch": 0, "minor": 1, "major": 2}
 FRAGMENT_BUMP_RE = re.compile(r"bump:[ \t]*(patch|minor|major)[ \t]*")
 # the director-mode scripts whose `VERSION` constant carries the release plugin's version
-DIRECTOR_SCRIPTS = ("head_wait.py", "head_request_check.py", "owner_start_check.py")
+DIRECTOR_SCRIPTS = ("head_wait.py", "head_request_check.py", "head_decision_check.py",
+                    "owner_start_check.py")
 
 
 class ReleaseError(Exception):

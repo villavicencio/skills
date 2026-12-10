@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.100.0
+
 Minor release. A new offline checker, `head_decision_check.py`, checks an answer mailed to a
 session against the Head's own transcript record and against the question body whose hash the
 Head's answer names, and accepts it once. It is built and tested on synthetic inputs only, with
@@ -63,3 +64,5 @@ answers. It is a check on a safety boundary (who may settle a question), so it i
   decision. Turning it on, and checking it against a real Head chat, belong to a later ticket. The
   reply's command line and output shapes the check reads are modelled on the send's and have not
   been read from a real chat.
+
+Numbering: 0.100.0 is the next minor after 0.99.0, the higher of main's plugin.json version and the highest dv release or tag.

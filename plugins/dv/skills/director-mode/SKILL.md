@@ -4287,8 +4287,7 @@ does.
   record>.` as a reply under the record (with no record, say it in the hand-back), and hand the PR
   back as the "Before merging" bullet says; where PRs each raise the version, a version that is
   no longer free is a PR that fell behind (below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
-  passes a gate. A PR whose head a custody commit moved is held by "The transfer hold" (below)
-  instead of by this holder and hand-back.
+  passes a gate.
 
   **The merge command.** When all five gates pass and the last `gh pr view` read above still
   matches, merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <the reviewed head>`,
@@ -4330,10 +4329,10 @@ does.
   2. **Push a custody commit that moves the head:** an empty commit on the PR's branch whose message
      names the old key and the new Merger, pushed fast-forward only, never forced.
   3. **Read back OPEN at that head:** `gh pr view <N> --repo <owner/repo> --json state,headRefOid`
-     must show `OPEN` with `headRefOid` exactly the custody commit. `MERGED`, another head or a
-     read that fails makes the transfer void: post no record. If the PR reads `MERGED` because the
-     old owner's merge landed first, that merge stands and there is nothing to transfer. For
-     another head, or a read that fails, the transfer hold below applies.
+     must show `OPEN` with `headRefOid` exactly the custody commit. Anything else (`MERGED`,
+     another head, a read that fails) ends the transfer, and no record is posted. If the PR reads
+     `MERGED` because the old owner's merge landed first, that merge stands and there is nothing to
+     transfer.
   4. **Post the new merge handoff record** (`dv:manager-mode`, "The merge handoff", step 1) for the
      new key, `<owner/repo>#<N>@<the custody commit>`, naming the new Merger, with `Transferred
      from: <the old key>. Decision: <the Head's decision receipt>.` after its Merger field. The old
@@ -4341,14 +4340,18 @@ does.
      the new one. This is the one record posted before MergeWren has passed its head: its `Reviewed
      head` field is the custody commit and says only which commit custody is bound to, not that it
      was reviewed. The new Merger's recheck, gates 2 and 3 above, is what requires the pass and CI
-     there. If this record can't be posted, or is lost or can't be read, the transfer hold below
-     applies.
+     there.
+
+  While transfers are disabled, step 1 refuses every request and each step waits for the one
+  before, so no later step runs and no custody commit is pushed under this procedure. What happens
+  to a PR when a transfer stops after its custody push (who holds it, who recovers it, and how the
+  Head's deadline wake treats it) is settled before transfers are turned on (VIL-1563).
 
   The new Merger merges only after a fresh MergeWren pass and CI at the new head, by the whole
   recheck above at that head; nothing carries over from the old head. The old Merger's recheck
   stops at gate 1 once the head has moved, and a merge it had already started names the old head
   with `--match-head-commit`, so GitHub refuses it; if its merge landed first, the PR
-  is `MERGED` and step 3 voids the transfer. Either way at most one merge lands.
+  is `MERGED` and step 3 ends the transfer. Either way at most one merge lands.
 
   **A push alone never authorizes the new owner.** The new owner merges only on a record at the
   PR's head that names it as Merger and carries a decision receipt that verifies. A push with no
@@ -4357,22 +4360,6 @@ does.
   new owner) and a decision that can't be verified each leave the merge held, and nobody merges.
   For a transferred PR, records at its head naming different Mergers hold the merge, in place of
   "the first record at a head decides" above.
-
-  **The transfer hold.** When a custody push moved the head and no record that verifies stands at
-  the new head (the step 3 read failed or showed another OPEN head, or the step 4 record couldn't
-  be posted, or was lost or can't be read), the PR's live Manager, which ran the push and the read-back, posts as a
-  reply under the old record: `Merge held, VIL-N. Key: <the old key>. Holder: <that Manager, by
-  name>. Reason: <the transfer step that failed and what it read>. Next check: <a new transfer
-  authorized from the start: a new authority check, a new Head decision and a new custody
-  commit>.` It overrides two parts of the failed-gate rule above: its holder, which gets the PR
-  back, and its hand-back, since the Manager keeps the PR held; and the Manager posts no ordinary
-  record at that head, since step 1 of "The merge handoff" would name the verified Director with
-  no decision behind it. The rest of the failed-gate rule stays: the format, a reply under the
-  record, and Holder: David when no session is live. The old Merger's gate 1 fails at the moved
-  head. When a commit after its reviewed head is a custody commit whose message names its record's
-  key (read the PR's commits with `gh pr view <N> --repo <owner/repo> --json commits`), whatever
-  was pushed on top of it, it merges nothing, posts no `Merge held` of its own and hands nothing
-  back: the hold is the Manager's.
 
   Scope limit, as for the merge command above: moving the head protects against a stale
   in-flight merge. It does not enforce the named owner: every session merges with the same GitHub

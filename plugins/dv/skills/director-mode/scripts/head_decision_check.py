@@ -11,10 +11,11 @@ answer of his is advice, and no result settles a choice reserved to David or a c
     python3 -I plugins/dv/skills/director-mode/scripts/head_decision_check.py --version
 
 Run it in the asking session's own Orca session (ORCA_AGENT_SESSION_ID set, and equal to the
-asker chat in --question), from a checkout of the repository. Every orca call runs the Orca CLI
-the skill's commands run, `"${ORCA_CLI_COMMAND:-orca}"`: the one executable ORCA_CLI_COMMAND
-names, or `orca` from PATH when it is unset or empty. It sends nothing and changes nothing in
-Orca. It shares the head, chat and record-locating checks with head_request_check.py (it
+asker chat in --question), from a worktree of the repository (the claim, step 6, lives in that
+repository's git common directory, so run every check of one question from the same repository).
+Every orca call runs the Orca CLI the skill's commands run, `"${ORCA_CLI_COMMAND:-orca}"`: the one
+executable ORCA_CLI_COMMAND names, or `orca` from PATH when it is unset or empty. It sends
+nothing and changes nothing in Orca. It shares the head, chat and record-locating checks with head_request_check.py (it
 imports that script's functions from the same directory and doesn't change them; the mail check
 is its own, as it reads whole bodies), and stops at the first check that fails.
 
@@ -82,9 +83,10 @@ Head answered no longer matches the answer the Head's own record shows.
              sender field all lack this record and fail.
   6. claim   a new file `<git-common-dir>/head-decisions/<VIL-N>--<asker chat>--Qk.json`, written
              in full to a temp file and linked into place only if the claim is absent, so a
-             question is accepted at most once on this repository's host and a claim file is
-             never seen partly written. The temp file (a hidden `.tmp` file in the same folder)
-             is removed on every path; a removal that fails is ignored, so it changes no outcome
+             question is accepted at most once per git common directory (one repository on this
+             host: every worktree of it shares the claim, another clone has its own) and a claim
+             file is never seen partly written. The temp file (a hidden `.tmp` file in the same
+             folder) is removed on every path; a removal that fails is ignored, so it changes no outcome
              and can leave only that hidden file behind, never a claim.
              `--check-only` stops before this step and writes nothing.
 
@@ -113,8 +115,9 @@ field or a quoted answer, not that. Search indexes a chat only through its user 
 turns; the question Orca delivers into the Head's chat is a user turn there, and its Key line
 names the question's key, so search finds that chat whatever the Head writes. A chat the search
 can't find fails closed. The Head's bot, its chats and their transcripts are read on this host
-only, so a Head on another host is refused too. The claim is a file on this host: a session on
-another host doesn't see it. The question body is the asker's own copy: a process in the same
+only, so a Head on another host is refused too. The claim is a file in the git common directory of
+the repository the check ran in, on this host: a session on another host, or in another clone of
+the repository, doesn't see it. The question body is the asker's own copy: a process in the same
 account could edit it, but an edit changes its hash, which then fails against the hash in the
 Head's answer; the body is not compared with any record of what was sent. A VERIFIED result
 settles no choice reserved to David and authorizes no transfer of merge custody.

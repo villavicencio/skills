@@ -611,13 +611,18 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
      the session that sent you the question is that session's own delivery, still in its hands:
      post nothing. Otherwise mail only when all of these hold: the question reached you
      first-hand (for a Director, a session's question not marked `Re-sent: yes`; for the asking
-     session, a key with your own session ID, never sent before to a Director or to him); no
+     session, a key with your own session ID, never sent before to a Director or to him, with
+     one exception: a question the Director answered `Ask the Head, VIL-N, Qk: …` went to a
+     Director first and is mailed to him now, under its original key, and for it only an earlier
+     send to him counts, a failed one included); no
      record for the original is there; you then post your record at `sending` (with
      `chat reuse: on`, naming the route "Reuse a settled chat" picked); and a second
      `list_comments` right after shows no record for the original but yours. When any of these
      fails, mail nothing and go to step 4.
   2. **A mail whose result has no error:** update your record to `sent` with the message id. It is
-     bookkeeping and carries no mention.
+     bookkeeping and carries no mention. A receipt question's record gets its last line in this
+     same update ("A verified Head receipt", "The question"): the message id exists only now, so
+     the record at `sending` has no such line.
   3. **A mail that fails, a result you can't read, or your own record still at `sending`:** never
      mail again by any route: no second `--chat new`, and no `--chat <id>`, whichever route the
      failed mail took. Update your record to `failed` or `unclear`
@@ -802,7 +807,9 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     of forwarding it, and mail and post nothing yourself. The session (a Manager, or a `dv:groom`
     run from its worktree session) then sends the Head the question below under its own original
     key, `VIL-N/<its session ID>/Qk`, keeps the record that "A record on the ticket for each Qk"
-    gives a straight send (`dv:manager-mode`, "On `Ask the Head`"), and runs the check. Your own
+    gives a straight send (`dv:manager-mode`, "On `Ask the Head`"), and runs the check. The
+    question went to a Director first, and that earlier send doesn't stop this one: step 1's
+    "never sent before" counts only a send to him for it. Your own
     question in the set is asked by you, as its own asker, under your own original key. A check run
     by another session, and a result pasted or quoted from one, settle nothing. A closeout
     session's mail goes under a hop key `Hk`, which the check refuses, so its questions get no
@@ -825,21 +832,39 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     `head_decision_check.py` is the exact format, and the check refuses a body in any other format
     (it doesn't read the `Head-only: <kind>.` prefix: that is the asker's claim of class, which a
     later reader checks). The way
-    forward, each option's reasons, every quote (as an excerpt, with the rules "Forward" gives)
-    and the sources go in the Head record comment on the ticket, never in the body. That record is
-    the one "A record on the ticket for each Qk" gives, with its `Question:` line holding them, and
-    with its last line replaced by `Receipt question: reply with the command below, not with
-    "Answer from the Head".` followed by the one reply command.
+    forward, each option's reasons (`none` for an option that has none), every quote (as an
+    excerpt, with the rules "Forward" gives) and the sources go in the Head record comment on the
+    ticket, never in the body. That record is the one "A record on the ticket for each Qk" gives,
+    with its `Question:` line holding them. A receipt question is never one of the CEO's 1%, so
+    that line has no `CEO's 1%:` line ("Forward" writes it only as `yes`). The record's last line
+    is not the one an ordinary record ends with: it is `Receipt question: reply with the command
+    below, not with "Answer from the Head".` followed by the one reply command, and it is added
+    when the record moves to `sent` (step 2 of the record's procedure), because the command
+    carries the question's message id, which doesn't exist while the record is at `sending`. At
+    `sending` the record has no last line of that kind.
   - **The subject** is one line: `VIL-N Qk: <the question in one line>. Record: <the record
     comment's link>. Reply form: plugins/dv/skills/director-mode/scripts/head_decision_check.py at
-    dv--v<version>, lines <a>-<b>.` The `<version>` is what `python3 -I "<this skill's
-    directory>/scripts/head_decision_check.py" --version` prints after `dv `. Lines `<a>` to `<b>`
-    are the docstring's items 3 to 5 (the answer line, the chat and the record): `<a>` is the line
-    number `grep -n -E '^  3\. form ' "<that script>"` prints, and `<b>` is the one
-    `grep -n -E '^  6\. claim ' "<that script>"` prints, minus 1. Read both at send time from the
-    script installed now, never from memory or an earlier send. He follows the form when the
-    subject points him to the checker itself at a release tag; a subject that only spells the
-    form out was declined.
+    dv--v<version>, lines <a>-<b>; the hash: lines <c>-<d>.` The record comment's link is the URL
+    of the comment as the call that posted it returned it, never one built by hand (when that call
+    returns none, name the ticket and the comment's full id instead). The line numbers come from
+    the script at the tag the subject cites, read with `git show`, never from a checkout or a
+    plugin directory that may be ahead of the release, whose line numbers can differ from the
+    tag's. At send time: `<version>` is what
+    `python3 -I "<this skill's directory>/scripts/head_decision_check.py" --version` prints after
+    `dv `; make sure the tag `dv--v<version>` is in a clone of the repository that publishes dv
+    (`git fetch origin tag dv--v<version>` when it is missing); then run
+    `git show dv--v<version>:plugins/dv/skills/director-mode/scripts/head_decision_check.py`, and
+    take every number below from that output. Lines `<a>` to `<b>` are the docstring's items 3 to
+    5 (the answer line, the chat and the record): `<a>` is the line number `grep -n -E '^  3\.
+    form '` prints on that output, and `<b>` is the one `grep -n -E '^  6\. claim '` prints, minus
+    1. Lines `<c>` to `<d>` are the docstring's definition of the hash (sha256 of the body's UTF-8
+    bytes, with no normalization): `<c>` is the line number `grep -n -F 'sha256 of the body'`
+    prints, and `<d>` is the one `grep -n -F 'own record shows.'` prints. Read all of it at send
+    time, never from memory or an earlier send. When the tag can't be fetched or read, or a
+    grep prints no line, mail nothing to him: send the Director a highlight that the question
+    can't be cited, and leave it pending on its way forward. He follows the form when the subject
+    points him to the checker itself at a release tag; a subject that only spells the form out
+    was declined.
   - **The one reply command,** and nothing else, is:
 
     ```text
@@ -855,10 +880,14 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     body exactly as sent>"}`. The check takes the options, and the hash its answer must carry, from
     this body only. A send that fails or returns no message id leaves no such file, and step 3 of
     the record's procedure stands: never mail it again.
-  - **Checking an answer.** An answer is a mail whose `payload.requestId` is the question's
-    message id (`orca orchestration check --json`). In this session, from a checkout of this
-    repository, run `python3 -I "<this skill's directory>/scripts/head_decision_check.py"
-    --question <the key> --question-file <the question record file> --message <the answer's
+  - **Checking an answer.** Read your own mailbox (`orca orchestration check --json`) and run
+    the check on each mail whose body is a `Decision` line for the key, whatever its sender, type
+    or payload; the check decides whether it is the Head's answer to this question, and a mail
+    that is no answer gets a `NOT VERIFIED` line and settles nothing. In this session, from a
+    worktree of the repository whose git common directory holds the claim ("A later reader"; use
+    the same repository for every check of one question, since another clone doesn't see its
+    claim), run `python3 -I "<this skill's directory>/scripts/head_decision_check.py"
+    --question <the key> --question-file <the question record file> --message <the mail's
     message id>` and read its first line:
     - `VERIFIED <key>: <option>` means the run claimed the question: it settles it as the Head's
       decision, for that option and its scope. Only this does. `CHECK ONLY` (`--check-only`)
@@ -876,22 +905,36 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     the way forward where it differs), and send the Director a highlight with the check's first
     line and the answer's message id (when the Director is the asker, relay it to me as a
     highlight instead). The record keeps `Answered in: none`, so a receipt
-    question's chat is never picked by "Reuse a settled chat".
+    question's chat is never picked by "Reuse a settled chat". The receipt comment is the one
+    record of the decision on the ticket: post no call-line comment besides it
+    (`dv:manager-mode`'s "Record each call the Director made for me" is for a call the Director
+    made, and the Head decided this one). The PR-body line, a `dv:groom` Decisions line and a
+    closing record that name the decision cite the receipt comment's link, as their forms say.
   - **The receipt comment** is a comment of the asker's own on the question's ticket, posted once:
-    `Head receipt, VIL-N, Qk. Key: <the key>. Option: <n> "<label>". Scope: <its scope>. Answer:
-    <the answer's message id>. Question sha256: <the hash>. Claim: <the claim file's name>. Posted
-    by: <your session ID>.` The check's output names the hash and the claim file's path; the
-    file's name is `<VIL-N>--<session ID>--Qk.json`.
+    `Head receipt, VIL-N, Qk. Key: <the key>. Option: <n> "<label>". Scope: <its scope, copied
+    word for word, with no period or other mark added after it> Answer: <the answer's message
+    id>. Question sha256: <the hash>. Claim: <the claim file's name>. Posted by: <your session
+    ID>.` The check's output names the hash and the claim file's path; the file's name is
+    `<VIL-N>--<session ID>--Qk.json`. The scope in the comment is the text between `Scope: ` and
+    the last ` Answer: ` of the comment, and a reader compares it with the claim's `scope` word
+    for word.
+  - **Where a claim lives, and who can read it.** The check writes the claim into the git common
+    directory of the repository it ran in, on this host: `<git-common-dir>/head-decisions/<the
+    claim file's name>`. Every worktree of that repository shares that directory; another clone
+    of it, even on this host, has its own and doesn't see this one.
   - **A later reader** (a successor session, you at a closeout, a closing record's author)
-    counts a receipt only after reading its claim file on the same host, at
+    counts a receipt only from a worktree of that same repository. It reads the claim file at
     `<git-common-dir>/head-decisions/<the claim file's name>` (`git rev-parse --path-format=absolute
-    --git-common-dir`), and finding that `question`, `option`, `label`, `scope`, `answerMessage`
-    and `questionSha256` equal the comment's `Key`, `Option` (number and label), `Scope`, `Answer`
-    and `Question sha256`, that its `asker` is `orca_session_id:` followed by the comment's
-    `Posted by`, and that the session ID in the key is the one `Posted by` names. A comment alone
-    proves nothing, since a ticket comment can't show who wrote it. A claim the reader can't read (another host, a missing
-    file) or can't match leaves the question pending. Removing a worktree doesn't touch
-    `head-decisions/` under the git common directory, and nobody deletes a file there by hand.
+    --git-common-dir`) and checks that: the comment's `Claim:` name is the one its `Key` gives,
+    `<VIL-N>--<session ID>--Qk.json`; the ticket and Qk in the comment's first sentence are the
+    `Key`'s; `question`, `option`, `label`, `scope`, `answerMessage` and `questionSha256` equal
+    the comment's `Key`, `Option` (number and label), `Scope`, `Answer` and `Question sha256`;
+    the claim's `asker` is `orca_session_id:` followed by the comment's `Posted by`; and the
+    session ID in the key is the one `Posted by` names. A comment alone proves nothing, since a
+    ticket comment can't show who wrote it. A claim the reader can't read (another host, another
+    clone of the repository, a missing file) or can't match leaves the question pending. Removing
+    a worktree doesn't touch `head-decisions/` under the git common directory, and nobody deletes
+    a file there by hand.
   - **A failed check fails closed:** the question stays pending on its way forward ("The way
     forward"), and it never becomes `Ask David` or `Held for David`, since it is still the
     Head's. One exception per original question, for a wrong form (`NOT VERIFIED form`, or `NOT

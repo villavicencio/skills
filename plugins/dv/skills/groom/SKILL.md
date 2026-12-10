@@ -121,7 +121,7 @@ the answer, a keep included: "<decision>. <my name>, <date>". A fork the Directo
 by an approval the Head relayed (below) is the Head form: "<decision>. <the Head's name>, through the Director (<its
 ListAgents name>), <date>", plus its `Approved by:` field when it has one. One a verified Head
 receipt settled (below) is the receipt form: "<decision>. The Head, verified receipt <key>,
-answer <message id>, <date>". Size and
+answer <message id>, receipt comment <its link>, <date>". Size and
 its points are recorded when they are set or changed. So is the no-split verdict (step 4), unless
 the ticket already records the same verdict; for a ticket pointed 13 it is my answer to a fork
 instead (step 4). Each is a verdict, not a field left as it was. A routine call that settles a

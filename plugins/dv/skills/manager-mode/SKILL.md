@@ -603,12 +603,19 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
        that this isn't a receipt question; it then forwards the question.
     2. Send the receipt question as "With no Director that can be verified" sends a question
        (below): your own original key as the hop key, your record at `sending` before the mail
-       and `sent` after, a failed send to the fallback pickup and never a second send. The body is
-       the receipt form's, the subject cites the checker at its release tag, and the route is
-       `--chat new`. When the send returns its message id, write the question record file.
-    3. When an answer arrives (a mail whose `payload.requestId` is the question's message id), run
-       the check in this session and act on its first line as that section says. `VERIFIED`
-       settles the question as the Head's decision: post the receipt comment, apply the choice
+       and `sent` after, a failed send to the fallback pickup and never a second send. The question
+       went to a Director first; that earlier send doesn't stop this one (see "With no Director
+       that can be verified": for an `Ask the Head` question only a send to him counts). The body
+       is the receipt form's, the subject cites the checker at its release tag, with the lines
+       read from that tag (`dv:director-mode`, "A verified Head receipt", "The subject"), and the
+       route is `--chat new`. The record at `sending` has no reply-command line: add it, with the
+       message id, in the update to `sent`. When the send returns its message id, write the
+       question record file.
+    3. When a mail arrives whose body is a `Decision` line for the key, whatever its sender, run
+       the check on it in this session (`dv:director-mode`, "Checking an answer") and act on its
+       first line as that section says. `VERIFIED`
+       settles the question as the Head's decision: post the receipt comment (the one record of
+       it: no separate call-line comment), apply the choice
        (for a `dv:groom` fork, its open Decisions line becomes the answer, in groom's receipt
        form), and send the Director a highlight with the check's first line and the answer's
        message id. Anything else leaves the question pending on its way forward: the one re-ask,
@@ -673,9 +680,13 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     ticket for each Qk" says, with the question's original key as your hop key: mail only a
     question asked under your own session ID and never sent before, to a Director or to him, and
     only when no record for its original key is on the ticket before you claim yours at
-    `sending` or right after; update it to `sent` after. A send that fails or returns no result
+    `sending` or right after; update it to `sent` after. The one exception is a question the
+    Director answered `Ask the Head, VIL-N, Qk: …` ("On `Ask the Head`", above): it went to a
+    Director first, so for it only an earlier send to him counts (a failed one included), and
+    it is mailed to him now under its original key. A send that fails or returns no result
     you can read gets your record's fallback mention, never a second send. Any other doubt (a
-    question sent before, a key from another session ID, another session's record) means you mail
+    question sent before, to him or, for any other question, to a Director; a key from another
+    session ID; another session's record) means you mail
     nothing and hold it for pickup there. Keep the question
     pending on its way forward, go on with work that doesn't depend
     on it, ask me nothing and open no card. At the end, a question still pending is written on the
@@ -721,7 +732,8 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
      - the Head, by a verified receipt: `the Head, verified receipt <key>, answer <message id>`,
        only for a decision in `dv:director-mode`'s Head-only set whose check printed `VERIFIED`
        in the session that asked it. Give the receipt comment's link. A later reader counts it
-       only after reading the claim file as "A verified Head receipt" says, and it never counts
+       only after reading the claim file as "A verified Head receipt" says (from a worktree of
+       the repository whose git common directory holds the claim), and it never counts
        through a `Confirmed` line;
      - `own call`, only for a decision of a kind this skill already makes yours ("'Ask David'
        becomes this");
@@ -788,10 +800,14 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   Director verified, <date>.`), plus its `Approved by:` field when it has one, and one still with him gets `<question>:
   forwarded to <the Head's name>; way forward: <what you did>. Director (<its ListAgents name>),
   <date>.` A decision a verified receipt settled gets `<question>: <option>. The Head, verified
-  receipt <key>, answer <message id>, <date>.` My name is
+  receipt <key>, answer <message id>, receipt comment <its link>, <date>.` The Director made no
+  call there: the Head decided it, and the receipt comment (`dv:director-mode`, "A verified Head
+  receipt", "The receipt comment") is its one record on the ticket, so no call-line comment is
+  posted for it, before the PR exists or after; the PR-body line is copied from the receipt
+  comment and cites its link. My name is
   my full name from Linear `whoami` or the session's instructions. A call made before the PR
-  exists, `dv:groom`'s forks included, goes first in a comment you post on the ticket, and is
-  copied into the PR body once the PR opens. Write ticket ids and PR numbers in these lines as
+  exists, `dv:groom`'s forks included, goes first in a comment you post on the ticket (a decision
+  a receipt settled excepted, as above), and is copied into the PR body once the PR opens. Write ticket ids and PR numbers in these lines as
   plain text with no closing keyword next to them. You don't edit repository files, so give the
   lines to the engineer who opens the PR, or, once it is open, read its body (`gh pr view --json
   body`) and add the lines to it with `gh pr edit`, keeping the rest of the body as it was.

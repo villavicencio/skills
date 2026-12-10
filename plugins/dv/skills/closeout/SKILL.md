@@ -1308,8 +1308,9 @@ Director confirms", below). A closing record counts only when all of these hold:
   keeps the decision open, and so does a copy of the words in anyone else's comment. A receipt
   counts only once you have read it as `dv:director-mode`'s "A verified Head receipt" says ("A
   later reader"): its comment on the open decision's ticket, matched field by field with the
-  claim file under `<git-common-dir>/head-decisions/` on this host. A claim you can't read or
-  match keeps the decision open, and so does a receipt for a choice outside the Head-only set. The
+  claim file under `<git-common-dir>/head-decisions/` of the repository the check ran in, read
+  from a worktree of that same repository on this host (another clone of it has its own). A claim
+  you can't read or match keeps the decision open, and so does a receipt for a choice outside the Head-only set. The
   Head's advice (an answer with no verified receipt), a timeout, a send, an acknowledgement, an
   `Ask the Head` or a `Forwarded to the Head`, or a yes with no source or another author keeps it
   open.

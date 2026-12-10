@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """dv:director-mode, offline Head decision receipt: checks that an answer mailed to this session
 came from this repository's registered Head, is the Head's answer to one exact question this
-session asked, and accepts it once. Live authority is off: no skill calls this script, and
-nothing in dv treats its outcome as settling a question; a Head's mailed answer stays advisory.
+session asked, and accepts it once. A VERIFIED result, run by the session that asked, settles a
+Head-only question as the Head's decision (dv:director-mode, "A verified Head receipt"); any other
+answer of his is advice, and no result settles a choice reserved to David or a custody transfer.
 
     python3 -I plugins/dv/skills/director-mode/scripts/head_decision_check.py \\
         --question <VIL-N/<asker chat>/Qk> --question-file <the asker's record> \\
@@ -115,8 +116,8 @@ can't find fails closed. The Head's bot, its chats and their transcripts are rea
 only, so a Head on another host is refused too. The claim is a file on this host: a session on
 another host doesn't see it. The question body is the asker's own copy: a process in the same
 account could edit it, but an edit changes its hash, which then fails against the hash in the
-Head's answer; the body is not compared with any record of what was sent. A VERIFIED result is
-advisory here: nothing in dv acts on it.
+Head's answer; the body is not compared with any record of what was sent. A VERIFIED result
+settles no choice reserved to David and authorizes no transfer of merge custody.
 
 Stdlib only, Python 3.9+.
 """
@@ -535,14 +536,19 @@ def main(argv: list) -> int:
         path = HRC.locate(mail["chat"], [key, k.group("ticket")], LOCATE_PAUSE_S)
         rec = read_reply_record(path, mail["chat"], question["id"], a.message)
         shown = f'option {pick["n"]} "{pick["label"]}"'
+        authority = ("authority: none; nothing was claimed, so this result settles nothing"
+                     if a.check_only else
+                     "authority: this claim settles a Head-only question as the Head's decision "
+                     "for the session that ran the check (dv:director-mode, \"A verified Head "
+                     "receipt\"); it settles no choice reserved to David and authorizes no "
+                     "transfer of merge custody")
         evidence = [f"head: {head} (bot:{head})",
                     f"mail: {a.message} from orca_session_id:{mail['chat']}",
                     f"question: {question['id']}, sha256 {question['sha256']}",
                     f"scope: {pick['scope']} (from the question's own record)",
                     f"record: {path}, the reply at line {rec['line']} ({rec['at']}) answered "
                     f"{question['id']} with {a.message}",
-                    "authority: off; this result settles nothing, and the Head's mailed answer "
-                    "stays advisory"]
+                    authority]
         if a.check_only:
             HRC.say(f"CHECK ONLY {key}: {shown}; verified, nothing claimed", *evidence)
             return EXIT_OK

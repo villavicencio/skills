@@ -448,8 +448,9 @@ CEO's 1%", below); with none, it comes to me as before.
 - **Cutting scope:** dropping part of a ticket's Scope or Done means, or moving it to a ticket of
   its own; it cuts no rule. Report each cut to me as a highlight: what was cut and where it went. The forks
   `dv:groom` keeps from you (a split as grooming's verdict, a target, a pull condition, a new
-  milestone) are not yours: with a Head they are his calls, so forward them to him; with none
-  they stay mine, and you reply `Ask David` to one that reaches you.
+  milestone) are not yours: with a Head they are his calls: reply `Ask the Head` to one that
+  "A verified Head receipt" says gets a receipt, and forward any other to him; with none they
+  stay mine, and you reply `Ask David` to one that reaches you.
 - **Any other question that is clear-cut**, which is when all of these hold:
   - the session gives a recommendation, and you agree with it;
   - that choice is reversible;
@@ -467,7 +468,8 @@ beyond me and these sessions, past the PR and the ticket the work already uses, 
 email or a release, except a routine dv release under "Release dv"). When you can't tell whether code sits on a safety boundary, treat it as held.
 With a Head, only the CEO's 1% ("The Head and the CEO's 1%") is held for me, and it reaches me
 through him; a decline on a safety boundary that is not one of those five goes to him like any
-other question you don't decide.
+other question you don't decide: as `Ask the Head` when "A verified Head receipt" says it gets a
+receipt, and otherwise forwarded.
 
 - Find a way forward that doesn't need my decision yet, and give it in your reply: fix the finding
   after all, file the risky part as its own ticket and take it out of this PR, or park it behind a
@@ -499,6 +501,15 @@ other question you don't decide.
   `Forwarded to the Head, VIL-N, Qk: <the way forward>`, the CEO's 1% included. Relay nothing now.
   He often answers within seconds, so run `orca orchestration check --json` once just before
   you reply; if his answer is there, also do what "His answer" says.
+- **Ask the Head, with a Head, for a question in the Head-only set** ("A verified Head
+  receipt"): `Ask the Head, VIL-N, Qk: <the way forward>`. Reply it only when the question is in
+  the set, none of that section's exclusions applies (one of the CEO's 1%, a choice a written rule
+  reserves, an `Approved by:` request, a 13 kept whole, a milestone created, who merges a PR, a
+  custody transfer), the question is not marked `Re-sent: yes`, no record for its original key is
+  on the ticket, and its key carries the session's own session ID. When any of these fails, or you
+  can't tell, forward it instead. Relay nothing now, mail nothing and post no record: the
+  session asks him itself, so that the check runs where his answer arrives. The way forward is
+  the same as for a forwarded question ("The way forward").
 - **Otherwise:** `Ask David, VIL-N, Qk: <why it isn't yours>`, only with no Head. The session then sends
   its own decision highlight and asks me in its own chat, in that order; you relay the highlight as "Every ask that reaches me stands
   on its own" says.
@@ -558,15 +569,19 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     kept. A verified delete still runs only by its existing procedure and guards. Your own answers
     stay within the standing approvals.
   - `dv:groom`'s Head-only forks (a target, a split, splitting a ticket pointed 13, a pull
-    condition, a new milestone): only a verified decision of the Head's. A Head's mailed answer is advisory until verified Head decision delivery ships (VIL-1193). Until then each
-    stays pending, whatever he answers. Keeping a ticket pointed 13 whole and creating a new
-    milestone need my explicit yes instead, verified as "An approval travels in its own field"
-    says, choices a written rule reserves for me (below; `dv:groom` step 4 and "From a worktree
-    session"). Until it comes, the ticket isn't ready: no `groomed` label and no start.
+    condition, a new milestone): only a verified decision of the Head's, which is a verified Head
+    receipt ("A verified Head receipt"). Any other answer of his is advice, so until a receipt
+    verifies, each stays pending, whatever he answers. Keeping a ticket pointed 13 whole and
+    creating a new milestone need my explicit yes instead, verified as "An approval travels in its
+    own field" says, choices a written rule reserves for me (below; `dv:groom` step 4 and "From a
+    worktree session"). Until the answer a choice needs comes, the ticket isn't ready: no
+    `groomed` label and no start.
   - A choice that can't be undone, and declining a high or critical finding on a safety
-    boundary: only a verified decision of the Head's, so pending until VIL-1193 ships, or my own
-    words, verified as "An approval travels in its own field" says. Their way forward: make no
-    such change, and fix the finding.
+    boundary: only a verified decision of the Head's (a verified Head receipt), or my own words,
+    verified as "An approval travels in its own field" says. One that is also one of the CEO's 1%
+    (deleting my data beyond the standing approvals, spending, reaching outside) is the first
+    bullet's, and no receipt settles it. Their way forward: make no such change, and fix the
+    finding.
   - A choice a written rule reserves for someone's explicit yes, such as filing a ticket outside
     `dv:ticket`'s three exceptions: only that person's own explicit answer to that choice, verified
     as "An approval travels in its own field" says; the Head may relay it. Its way forward: don't make the choice; it
@@ -644,20 +659,22 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   carries no mention. On a fallback or a hold the Head replies under that comment, so his advice
   doesn't depend on a live reply address: the next session responsible for the question (the
   session while it runs, otherwise you) reads every record for the original (`list_comments`)
-  and treats a reply there as advice, like his mail. A transport failure never changes who
+  and treats a reply there as advice: a ticket comment can't show who wrote it, so no reply on a
+  record is a receipt. A transport failure never changes who
   decides: the question stays his, and the CEO's 1% and the two choices reserved for my yes keep
   their route to me through him; it never becomes `Ask David` or `Held for David`. Work that
-  depends on the answer stays on hold. A Head's mailed answer is advisory until verified Head decision delivery ships (VIL-1193).
-  So is a reply on the record: neither settles the question as his ("His answer").
+  depends on the answer stays on hold. A reply on the record is advice and settles nothing as his;
+  only a verified receipt does ("A verified Head receipt", "His answer").
 
   **The limit.** Linear has no atomic read-then-post: two sessions can each read no record for
   one original and each post one. What this procedure guarantees is one sender per hop key, not
   one record per question. Step 1's second read stops a second mail for one original when Linear
   shows a just-posted comment to the next read: of two claims, the later one's second read comes
   after the earlier one's post, so at most one of them mails. That is assumed, not verified; if
-  it fails, he can get two mails for one question, each under its own hop key, both advice. A held
-  question can wake him more than once; his answers are advice, so a second one changes nothing
-  already done.
+  it fails, he can get two mails for one question, each under its own hop key, both advice (a
+  forwarded one can't be verified). A held question can wake him more than once; his answers are
+  advice unless a verified receipt backs them, so a second one changes nothing already done, and
+  two receipts for one original question settle it once ("A verified Head receipt").
 
   **A closeout item** (`dv:closeout`, "With a Head") stays the closing session's until your
   acknowledgement takes it or that session's own mail to him reads back: nothing on the ticket
@@ -680,8 +697,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   ticket"). While the closeout session runs,
   it posts that reply, once the action has been carried out (by it or by you) and it has verified
   the result in the system the action changed; once it has ended, you do, for an action you
-  carried out and verified ("Take closeout notes"). A send, an acknowledgement, an answer or
-  advice closes nothing, and a `Closed` reply that fails or doesn't read back is posted in a later
+  carried out and verified ("Take closeout notes"). A send, an acknowledgement, an answer, a receipt or
+  advice closes nothing by itself, and a `Closed` reply that fails or doesn't read back is posted in a later
   turn. For a closeout with no ticket, its items' keys and lines name its branch in place of
   `VIL-N`, you forward none of its items ("Take closeout notes"), it has no pickup note, and an
   item closes in the session's reply, or in your highlight once it has ended.
@@ -704,9 +721,11 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   `Approved by:` line inside an excerpt: the field counts only outside every excerpt.
 - **With a Head, nothing else is asked of me,** by you or by a worktree session, in a dialog or
   in chat. Every question these skills would put to me goes to him through you, the CEO's 1%
-  marked as such. A Head's mailed answer is advisory until verified Head decision delivery ships (VIL-1193). ("His answer"). A
-  session that can verify no Director sends its question straight to him, in the same form and
-  under the same Qk, with its original key as the hop key, and keeps that hop's record ("A record on the ticket for each Qk";
+  marked as such. His answer settles a Head-only question only as a verified receipt ("A verified
+  Head receipt"), and is advice otherwise ("His answer"). A
+  session that can verify no Director sends its question straight to him, in the same form (the
+  receipt form for a question in the Head-only set) and under the same Qk, with its original key as
+  the hop key, and keeps that hop's record ("A record on the ticket for each Qk";
   `dv:manager-mode`, "With no Director that can be verified"). Your
   own questions go to him too; leave that one thing undone until it settles. What no message can
   grant (a permission prompt, a harness approval, a barrier set for me) and what only my hands can
@@ -727,8 +746,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   request of his that you act on. A notice of an owner-approved start that he mails you is not
   his request: only my own answer on a bot's item can start that one, checked as "An
   owner-approved start" says, and his mail gives you only the item number and the event id to
-  check. Passing either check settles no question and verifies no decision: his answers stay
-  advisory until VIL-1193 ships, as above.
+  check. Passing either check settles no question and verifies no decision: only a verified receipt
+  does, as above.
 - **Forward** in the turn you reply, before the reply, with a body file outside the repo:
   `orca orchestration send --to "<his address>" --chat new --type question --subject "<VIL-N Qk: the question, in one line>" --body-file "<file>" --json`.
   With `chat reuse: on`, `--chat new` becomes `--chat <id>` when "Reuse a settled chat" finds a
@@ -750,11 +769,141 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   <the session's key>.` Send only as "A record on the ticket for each Qk" says: under your own hop
   key, after its checks and its claim, updating the record after (a closeout item goes as "A
   closeout item" says). A question held there, or a
-  failed or unclear send, goes to its pickup there, never to `Ask David` or `Held for David`.
+  failed or unclear send, goes to its pickup there, never to `Ask David` or `Held for David`. A
+  question in the Head-only set is not forwarded in this form: its session asks it in the receipt
+  form, and you ask your own that way ("A verified Head receipt").
+- **A verified Head receipt** settles a Head-only question as the Head's decision. It is the only
+  way an answer of his settles anything: every other answer of his, a mailed one that isn't
+  verified and a reply under a record included, is advice ("His answer"). This is the one copy of
+  the rule and of the set it covers; `dv:manager-mode`, `dv:groom` and `dv:closeout` point here.
+  The receipt rests on `scripts/head_decision_check.py` (stdlib Python; it sends nothing and
+  changes nothing in Orca). It reads the answer from the asking session's own mailbox, checks that
+  `orca bot chats` lists the sending chat as the Head's and that the chat's own transcript shows
+  one `orca orchestration reply` of an exact form to that question, and claims the question once.
+  It trusts what one account on one host can write (its docstring's Limits).
+  - **The Head-only set** is the one list of what a receipt settles. It settles a choice only when
+    "What no default decides" gives that choice to "a verified decision of the Head's", and only
+    these, each named by the kind its scope states: `target`, `split`, `13 split` (splitting a
+    ticket pointed 13), `pull condition`, `no milestone` (a new milestone fork's "No milestone"
+    answer), `irreversible choice` and `safety-boundary decline` (declining a high or critical
+    finding on a safety boundary). It never settles one of the CEO's 1%, a choice a written rule
+    reserves for someone's explicit yes, keeping a ticket pointed 13 whole, creating a milestone,
+    who merges a PR or any transfer of merge custody: each stays exactly as its own text says. A
+    question that has one of those among its options, or that needs an `Approved by:` field, is
+    not asked in the receipt form and never gets a receipt: it goes as "Forward" says.
+  - **Who asks.** The session that holds the question asks and runs the check itself, because
+    the check works only in the session whose ID is in the key, on mail delivered to that
+    session. Every session's question still comes to you first ("Answer a worktree session's
+    question"). For one in the set you reply `Ask the Head, VIL-N, Qk: <the way forward>` in place
+    of forwarding it, and mail and post nothing yourself. The session (a Manager, or a `dv:groom`
+    run from its worktree session) then sends the Head the question below under its own original
+    key, `VIL-N/<its session ID>/Qk`, keeps the record that "A record on the ticket for each Qk"
+    gives a straight send (`dv:manager-mode`, "On `Ask the Head`"), and runs the check. Your own
+    question in the set is asked by you, as its own asker, under your own original key. A check run
+    by another session, and a result pasted or quoted from one, settle nothing. A closeout
+    session's mail goes under a hop key `Hk`, which the check refuses, so its questions get no
+    receipt (`dv:closeout`, "Mail to him").
+  - **The question** goes by the command "Forward" gives, with `--type question` and always
+    `--chat new`: a receipt question never reuses a chat ("Reuse a settled chat" is for his other
+    mail), and it is sent under the record's steps 1 to 4. Its body file, outside the repo, holds
+    this and nothing else, every line ending with a newline:
+
+    ```text
+    Question, VIL-N, Qk
+    Key: VIL-N/<session ID>/Qk
+    1. <label> | scope: Head-only: <kind>. <what choosing this option settles, in one line>
+    2. <label> | scope: Head-only: <kind>. <what choosing this option settles, in one line>
+    ```
+
+    The options are numbered 1, 2, ... in order, and each scope starts `Head-only: <kind>.` with a
+    kind from the set. A label is unique, and no label or scope starts or ends with a space or
+    holds a control character; a label also holds no double quote or `|`. The docstring of
+    `head_decision_check.py` is the exact format, and the check refuses any other body. The way
+    forward, each option's reasons, every quote (as an excerpt, with the rules "Forward" gives)
+    and the sources go in the Head record comment on the ticket, never in the body. That record is
+    the one "A record on the ticket for each Qk" gives, with its `Question:` line holding them, and
+    with its last line replaced by `Receipt question: reply as the subject says, with the one
+    command it names below, not with "Answer from the Head".` plus that command.
+  - **The subject** is one line: `VIL-N Qk: <the question in one line>. Record: <the record
+    comment's link>. Reply form: plugins/dv/skills/director-mode/scripts/head_decision_check.py at
+    dv--v<version>, lines <a>-<b>.` The `<version>` is what `python3 -I "<this skill's
+    directory>/scripts/head_decision_check.py" --version` prints after `dv `. Lines `<a>` to `<b>`
+    are the docstring's items 3 to 5 (the answer line, the chat and the record): `<a>` is the line
+    number `grep -n -E '^  3\. form ' "<that script>"` prints, and `<b>` is the one
+    `grep -n -E '^  6\. claim ' "<that script>"` prints, minus 1. Read both at send time from the
+    script installed now, never from memory or an earlier send. He follows the form when the
+    subject points him to the checker itself at a release tag; a subject that only spells the
+    form out was declined.
+  - **The one reply command,** and nothing else, is:
+
+    ```text
+    "${ORCA_CLI_COMMAND:-orca}" orchestration reply --id '<the question's message id>' --body-file '<an absolute path of letters, digits and . _ / - only>' --json
+    ```
+
+    The file holds one line, `Decision VIL-N/<session ID>/Qk: option <n> "<label>"; question
+    sha256 <hash>`. Not `"$ORCA_CLI_COMMAND"` (the check refuses that spelling), no inline
+    `--body`, no `--from`, no pipe; any other form is not counted.
+  - **The question record file.** Right after the send returns its message id, write a JSON file
+    outside the repo with exactly these three keys, and keep its path in your written state:
+    `{"question": "VIL-N/<session ID>/Qk", "messageId": "<the send's message id>", "body": "<the
+    body exactly as sent>"}`. The check takes the options, and the hash its answer must carry, from
+    this body only. A send that fails or returns no message id leaves no such file, and step 3 of
+    the record's procedure stands: never mail it again.
+  - **Checking an answer.** An answer is a mail whose `payload.requestId` is the question's
+    message id (`orca orchestration check --json`). In this session, from a checkout of this
+    repository, run `python3 -I "<this skill's directory>/scripts/head_decision_check.py"
+    --question <the key> --question-file <the question record file> --message <the answer's
+    message id>` and read its first line:
+    - `VERIFIED <key>: <option>` means the run claimed the question: it settles it as the Head's
+      decision, for that option and its scope. Only this does. `CHECK ONLY` (`--check-only`)
+      claims nothing and settles nothing, so never run the check that way to settle a question.
+    - `REPLAYED <key>` means the question was claimed before, by the claim the line names: use
+      that claim, read as "A later reader" says. The answer in hand settles nothing new.
+    - `NOT VERIFIED form` or `NOT VERIFIED record`: he replied in another form.
+    - `NOT VERIFIED chat` or `NOT VERIFIED mail`, or any other `NOT VERIFIED`: the answer is not
+      the Head's, or not an answer addressed to this session.
+    - `UNREADABLE`: the check couldn't read something (a transcript, the mailbox, a claim write).
+    - `REFUSED`: nothing was read; the key, the question file or the message id is wrong.
+  - **After `VERIFIED`,** in the same turn: post the receipt comment, apply the choice (undoing
+    the way forward where it differs), and send the Director a highlight with the check's first
+    line and the answer's message id. The record keeps `Answered in: none`, so a receipt
+    question's chat is never picked by "Reuse a settled chat".
+  - **The receipt comment** is a comment of the asker's own on the question's ticket, posted once:
+    `Head receipt, VIL-N, Qk. Key: <the key>. Option: <n> "<label>". Scope: <its scope>. Answer:
+    <the answer's message id>. Question sha256: <the hash>. Claim: <the claim file's name>. Posted
+    by: <your session ID>.` The check's output names the hash and the claim file's path; the
+    file's name is `<VIL-N>--<session ID>--Qk.json`.
+  - **A later reader** (a successor session, you at a closeout, a closing record's author)
+    counts a receipt only after reading its claim file on the same host, at
+    `<git-common-dir>/head-decisions/<the claim file's name>` (`git rev-parse --path-format=absolute
+    --git-common-dir`), and finding that `question`, `option`, `label`, `scope`, `answerMessage`
+    and `questionSha256` equal the comment's `Key`, `Option` (number and label), `Scope`, `Answer`
+    and `Question sha256`, that its `asker` is `orca_session_id:` followed by the comment's
+    `Posted by`, and that this session ID is the one in the key. A comment alone proves nothing, since a
+    ticket comment can't show who wrote it. A claim the reader can't read (another host, a missing
+    file) or can't match leaves the question pending. Removing a worktree doesn't touch
+    `head-decisions/` under the git common directory, and nobody deletes a file there by hand.
+  - **A failed check fails closed:** the question stays pending on its way forward ("The way
+    forward"), and it never becomes `Ask David` or `Held for David`, since it is still the
+    Head's. One exception per original question, for a wrong form (`NOT VERIFIED form` or
+    `record`): ask once more, straight to him, under your next Qk: a new record whose `Question:` line
+    says `Re-sent: yes` and names the old Qk, a subject that cites the checker again, and a
+    highlight to the Director; a second wrong-form reply leaves it pending. For `UNREADABLE`, run
+    the check again in a later turn, up to 3 runs in all over at least 30 minutes (stop the timer
+    you start for it by its task id), and ask nothing again. An answer from a chat that isn't the
+    Head's (`NOT VERIFIED chat` or `mail`) is never re-asked: send the Director a highlight naming
+    it and the answer's message id, and it brings it to me. For `REFUSED`, fix the arguments and
+    run again.
+  - **One settlement per original question.** The first `VERIFIED` claim settles it. A later,
+    different `VERIFIED` claim for the same original question (a re-ask's, or a late answer to the
+    first ask) settles nothing: post no receipt comment for it, and send the Director a highlight,
+    which brings it to me. A late answer to a question already settled another way changes
+    nothing already done.
 - **Reuse a settled chat,** only when the `Head:` line has `chat reuse: on`, and only for a mail
   with a ticket (a closeout with no ticket always uses `--chat new`). It covers only the
   question and closeout mails to him; the merge handoff's `handoff` mail always uses
-  `--chat new` (`dv:manager-mode`, "The merge handoff", step 3). This is the one copy of the
+  `--chat new` (`dv:manager-mode`, "The merge handoff", step 3), as does a receipt question ("A
+  verified Head receipt"). This is the one copy of the
   route rule; `dv:manager-mode` and `dv:closeout` point here. Pick the route just before you post
   your record at `sending` (for a closeout item, which is mailed with no claim first, under "A
   closeout item" or `dv:closeout`'s "Mail to him", just before the send), and write it on the
@@ -766,7 +915,7 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
      posted it, and whose `Chat:` value is `new` or exactly that chat id. A sender fills that line
      only from his answer (step 4), so that chat carried an earlier question for this ticket, and
      his answer to it was delivered: that is what makes the chat settled (the question itself
-     settles only as "His answer" says). No such record: `--chat new`.
+     settles only as "His answer" or "A verified Head receipt" says). No such record: `--chat new`.
   2. **No question open in it, and no earlier mail of this one:** no Head record on the ticket
      has that chat id as its `Chat:` value with `Answered in: none`, whatever its status, and you
      send it nothing else in this turn. Nor may the chat be on any route you know of for this
@@ -843,9 +992,11 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   the session's. An item under "What no default decides" takes the way forward that bullet
   gives.
 - **His answer** comes back to you as mail and wakes you (`orca orchestration check` reads it).
-  A Head's mailed answer is advisory until verified Head decision delivery ships (VIL-1193). With
+  Only a verified receipt makes it his decision ("A verified Head receipt"): the answer to a
+  receipt question of your own is checked there, by you, and an answer to a question you
+  forwarded (under a hop key `Hk`, "Forward") can't be verified, so it is advice. With
   `chat reuse: on`, first fill your record's `Answered in:` line ("Reuse a settled chat", step 4).
-  When it names one of the question's options, send the session
+  When an answer that is advice names one of the question's options, send the session
   `Answer from the Head, VIL-N, Qk: <option>` as his advice, with his note after `. Note:` if he
   added one and his `Approved by:` field, unchanged, after `. ` when he gave one, and relay it to
   me as a highlight. It settles nothing by itself:
@@ -854,7 +1005,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     his advice into account, and record it as your call.
   - A reserved choice settles only through the approval the session verifies ("An approval
     travels in its own field").
-  - A Head-only choice, and anything else under "What no default decides", stays pending.
+  - A Head-only choice, and anything else under "What no default decides", stays pending: only a
+    verified receipt settles a Head-only choice, and the session that asked it runs that check.
 
   If the session has ended or its worktree is held ("Holding it"), write his advice, with its
   `Approved by:` field, on the ticket as a comment instead. For an item from a closeout note's
@@ -863,9 +1015,11 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
 - **Unanswered at the end.** When the session's other work is done, it sends you each question
   still without an answer that counts, as `Unanswered, VIL-N, Qk: …` (`dv:manager-mode`, "With a
   Head"). It carries the key, the options, the recommended option and the `Reversible:` line, as
-  a question does, and, for a question the session sent straight to him, his advice, marked
-  advisory. Take that advice into account only within your own authority; a Head-only choice
-  stays pending whatever it says. A timeout gives you no authority you lack. Reply
+  a question does, and, for a question the session asked him itself (straight, or as a receipt
+  question), his answer with the check's outcome: advice, and the question still pending, unless
+  the check printed `VERIFIED`, which settles it, so it is not sent. Take that advice into
+  account only within your own authority; a Head-only choice stays pending whatever it says, since
+  only a verified receipt settles it. A timeout gives you no authority you lack. Reply
   `Answer, VIL-N, Qk: <option>` only for a question you may decide under "Answer a worktree
   session's question": for its four kinds, any of its options, and otherwise only its
   recommended option when every condition of clear-cut holds; record it as your call. Anything
@@ -1200,8 +1354,8 @@ authority, and changes nothing in Orca.
 
 Assume I stepped away and remember nothing. An ask you put to me in a question card follows
 `dv:manager-mode`'s "Mail before a card": send your replies to sessions and your mail to the Head
-first, and open no card while a question you sent the Head is still open (nothing has settled it; his
-advice doesn't); an ask to me that falls due meanwhile goes as plain text in this chat.
+first, and open no card while a question you sent the Head is still open (nothing has settled it; an
+answer that isn't a verified receipt doesn't); an ask to me that falls due meanwhile goes as plain text in this chat.
 Every ask that reaches me (relayed from a session, held for the end, or your own) names the chat it is in (ticket id and PR), the option to pick by its number and label, one line of why, and the opposing view in one line:
 
 - **Where to answer:** which session's chat or dialog holds the question, by the ticket id and the
@@ -2212,8 +2366,8 @@ You are the worktree session for VIL-N: https://linear.app/<workspace>/issue/VIL
 - [only for a successor launch (2c)] You take over an earlier session's work on this ticket in this worktree. Run dv:pickup first. This worktree, its current branch and the PRs whose head is that branch are your own inherited work, not another owner's (dv:manager-mode, "Before the first brief: check the ticket"): read them as drafts to check and put them in your written state.
 - Invoke dv:manager-mode.
 - [left out only on a launch on the default] Pilot setting (item 120): model <id>, effort <level>. Reason: <one line>.
-- [only when the ticket has no groomed label] Run dv:groom VIL-N forks-only right away, before the first hire. Each fork goes to the Director first, and is asked here only when dv:groom's "Forks-only mode" falls back to me. If grooming leaves VIL-N not ready or splits it: when this project has a Head (dv:director-mode, "The Head and the CEO's 1%"), send the Director, as a question (dv:manager-mode, "Questions go to the Director first"), each decision that would make VIL-N ready and that grooming hasn't already sent. A fork grooming already sent keeps its Qk; never send a second question for the same fork. The Head's answer to a fork is advice only (dv:director-mode, "His answer"): it applies no fork's answer, authorizes no split and starts nothing. A Head-only fork stays pending; a reserved choice settles only through an approval you verify (dv:manager-mode, "On `Forwarded to the Head`"). Make no split while the split fork is pending, and start only once the ready test passes. With no Head, stop, send the Director a decision highlight, then ask me here.
-- Before the first hire, start the work only when dv:groom's ready test passes (its step 7 "Order of writes" item 5 and step 8 item 1, on the ticket as it then stands), with no allowance beyond the pending decisions that test already allows; a Head-only fork, pending while the Head's answers are advisory (dv:director-mode, "What no default decides"), fails it. If it fails and dv:groom hasn't run in this session, run dv:groom VIL-N forks-only first and follow the line above.
+- [only when the ticket has no groomed label] Run dv:groom VIL-N forks-only right away, before the first hire. Each fork goes to the Director first, and is asked here only when dv:groom's "Forks-only mode" falls back to me. If grooming leaves VIL-N not ready or splits it: when this project has a Head (dv:director-mode, "The Head and the CEO's 1%"), send the Director, as a question (dv:manager-mode, "Questions go to the Director first"), each decision that would make VIL-N ready and that grooming hasn't already sent. A fork grooming already sent keeps its Qk; never send a second question for the same fork. The Head's answer to a fork is advice (dv:director-mode, "His answer"): it applies no fork's answer, authorizes no split and starts nothing, unless you verified it yourself as a receipt (dv:director-mode, "A verified Head receipt"; dv:manager-mode, "On `Ask the Head`"). Only a VERIFIED receipt settles a Head-only fork, and until one does it stays pending; a reserved choice settles only through an approval you verify (dv:manager-mode, "On `Forwarded to the Head`"). Make no split while the split fork is pending, and start only once the ready test passes. With no Head, stop, send the Director a decision highlight, then ask me here.
+- Before the first hire, start the work only when dv:groom's ready test passes (its step 7 "Order of writes" item 5 and step 8 item 1, on the ticket as it then stands), with no allowance beyond the pending decisions that test already allows; a Head-only fork with no VERIFIED receipt (dv:director-mode, "What no default decides"), fails it. If it fails and dv:groom hasn't run in this session, run dv:groom VIL-N forks-only first and follow the line above.
 - Before any commit, rename this branch to this repo's own rule: the global <type>/vil-N-<slug>,
   or a stricter rule in the repo's CLAUDE.md or AGENTS.md (for example vil-NNN-<slug>).
 - When the ticket's reviewer passes its PR, hand the PR to the Director (the home session). Don't
@@ -2278,7 +2432,7 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   ticket: decide it, or leave its line out of your reply, and the session mails it to him.
   An item stays open until its action is done and verified, so a later note from the session
   lists the items still open. Once that session has ended, its open items are yours to resume:
-  act on an answer as "His answer" says, and post the `Closed` reply for each item whose action
+  act on an answer as "His answer" says, or on a receipt as "A verified Head receipt" says, and post the `Closed` reply for each item whose action
   you carried out and verified ("A closeout item"). With or without a Head, an open decision on
   the ticket that you settle once its session has ended, or whose action you carry out and
   verify then, gets `dv:manager-mode`'s closing record from you ("An open decision on the
@@ -2778,7 +2932,7 @@ carries no session id or more than one, ends nothing.
    took it with `Forwarded to the Head`; `list_comments` on its ticket shows the session's pickup
    note for it; and nothing more is owed by the session (it is
    not the losses item; the way forward in your `Forwarded` line asks nothing of the session; and
-   no `Answer` of yours, no advice you relayed, and no reply from him under its records or in your
+   no `Answer` of yours, no answer you relayed, and no reply from him under its records or in your
    mail calls for an action of the session's; only the session reads his mail to it, so for that
    part its own `Handed over: yes` stands). An item with no ticket never passes this way, and a read
    that fails or can't be done fails the check. An item a copy marks `Handed over: no` that your
@@ -4317,8 +4471,8 @@ does.
   head, so that a merge still in flight under the old owner is refused. **Transfers are
   disabled.** The authority check, `python3 -I "<this skill's directory>/scripts/transfer_authority.py" --request <file>`
   (a JSON file naming the old key, the new head, the new Merger and the decision), refuses every request and
-  never exits 0, until verified Head decision delivery ships: a transfer needs a decision from the
-  Head of Skills that a session can verify as his, and nothing delivers one yet. A refusal moves
+  never exits 0: a transfer needs its own separate approval from David, and no Head receipt ("A
+  verified Head receipt"), verified or not, authorizes one. A refusal moves
   nothing: no push, no record, and the PR stays with its record's Merger. Turning transfers on, and
   the live exercise of one, is later work, as is how the new Merger receives its handoff; this text
   is the order the guard rules out two merges in, written before any transfer is ever allowed.
@@ -4335,7 +4489,7 @@ does.
      transfer.
   4. **Post the new merge handoff record** (`dv:manager-mode`, "The merge handoff", step 1) for the
      new key, `<owner/repo>#<N>@<the custody commit>`, naming the new Merger, with `Transferred
-     from: <the old key>. Decision: <the Head's decision receipt>.` after its Merger field. The old
+     from: <the old key>. Decision: <David's own approval of this transfer, with its source>.` after its Merger field. The old
      and the new handoff each bind to an exact commit: the old key to the old head, the new key to
      the new one. This is the one record posted before MergeWren has passed its head: its `Reviewed
      head` field is the custody commit and says only which commit custody is bound to, not that it
@@ -4354,10 +4508,10 @@ does.
   is `MERGED` and step 3 ends the transfer. Either way at most one merge lands.
 
   **A push alone never authorizes the new owner.** The new owner merges only on a record at the
-  PR's head that names it as Merger and carries a decision receipt that verifies. A push with no
-  such record, a decision receipt that is lost or can't be read, a conflicting handoff (records
+  PR's head that names it as Merger and carries David's approval of the transfer, verified. A push
+  with no such record, an approval that is lost or can't be read, a conflicting handoff (records
   at the new head naming different Mergers, or a handoff for the old head still in flight to the
-  new owner) and a decision that can't be verified each leave the merge held, and nobody merges.
+  new owner) and an approval that can't be verified each leave the merge held, and nobody merges.
   For a transferred PR, records at its head naming different Mergers hold the merge, in place of
   "the first record at a head decides" above.
 

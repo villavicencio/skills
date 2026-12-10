@@ -43,7 +43,8 @@ Checked (each name below is printed with ok or FAIL):
   - the mail, the Head line, a bad question file, a bad argument and a failing orca call, the
     run budget, ORCA_CLI_COMMAND, --version under -I and no shell=True
   - the script only reads: every orca call it makes is inbox, bot chats or search
-  - VERSION matches plugin.json and head_request_check.py's; no SKILL.md names this script
+  - VERSION matches plugin.json and head_request_check.py's; dv:director-mode names this script
+    and the one reply command line, and that line passes this script's own reply-form check
 
 Stdlib only, no network. Needs git.
 
@@ -379,10 +380,10 @@ def test_genuine() -> None:
               and data.get("asker") == f"orca_session_id:{ASKER}", json.dumps(data))
         check("genuine: the claim file is in the case's own git directory",
               str(c.claim_dir()).startswith(str(c.root)), str(c.claim_dir()))
-        check("genuine: the evidence names the reply's line, the scope, the claim and that "
-              "nothing is settled",
+        check("genuine: the evidence names the reply's line, the scope, the claim and the "
+              "authority the claim carries",
               "the reply at line 3" in out and "scope: VIL-1568 only" in out and "claim:" in out
-              and "settles nothing" in out, out)
+              and "settles a Head-only question as the Head's decision" in out, out)
         code, first, out = c.run(*c.args())
         check("replay: the same answer again is REPLAYED, exit 3",
               code == 3 and first.startswith(f"REPLAYED {KEY}") and MSG in first, out)
@@ -931,10 +932,18 @@ def test_static() -> None:
                        text=True)
     check("static: --version names the dv release (run with -I, the shared script found)",
           p.stdout.strip() == f"head_decision_check.py dv {HDC.VERSION}", p.stdout + p.stderr)
-    named = [str(s) for s in (REPO_ROOT / "plugins").glob("*/skills/*/SKILL.md")
-             if "head_decision_check" in s.read_text()]
-    check("authority off: no SKILL.md names this script, so nothing calls it", not named,
-          str(named))
+    skill = (REPO_ROOT / "plugins/dv/skills/director-mode/SKILL.md").read_text()
+    one_command = ('"${ORCA_CLI_COMMAND:-orca}" orchestration reply --id \'<the question\'s '
+                   'message id>\' --body-file \'<an absolute path of letters, digits and . _ / - '
+                   'only>\' --json')
+    flags = HDC.reply_flags(one_command.replace("<the question's message id>", QID).replace(
+        "<an absolute path of letters, digits and . _ / - only>", "/tmp/head-decision-q1.txt"))
+    check("skill: dv:director-mode names this script and the one reply command line, and the "
+          "line passes the reply-form check",
+          "scripts/head_decision_check.py" in skill and skill.count(one_command) == 1
+          and flags is not None and HDC.is_answer_reply(flags, HOME)
+          and '"$ORCA_CLI_COMMAND" orchestration reply' not in skill,
+          f"{skill.count(one_command)} {flags}")
     check("tests: no case wrote a head-decisions folder under this repository's git directory",
           real_claim_dirs() == REAL_BEFORE, str(real_claim_dirs()))
 

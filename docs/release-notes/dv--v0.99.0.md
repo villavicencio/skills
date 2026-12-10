@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.99.0
+
 Minor release. Every dv merge is now bound to the commit it was reviewed at, and `dv:director-mode`
 now says how a ready PR's merge custody could move to another Director without two merges
 landing. Moving custody is written down but disabled: its authority check refuses every request
@@ -58,3 +59,5 @@ rules, not a test of GitHub.
 Not changed: every other rule in both skills (nothing is reworded, only added), and every version.
 Not in this release: turning transfers on, the live exercise, and how a new Merger receives its
 handoff.
+
+Numbering: 0.99.0 is the next minor after 0.98.0, the higher of main's plugin.json version and the highest dv release or tag.

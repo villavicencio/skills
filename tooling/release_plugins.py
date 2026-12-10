@@ -63,9 +63,9 @@ Stdlib only; needs `git` and an authenticated `gh` (GH_TOKEN in Actions).
 version (main's in a real run, which needs HEAD at main) and dv's highest release
 (published or draft) or `dv--v*` git tag on GitHub in `--repo` as the base, raises it by the
 largest bump, writes the new version to every place a bump changes (plugin.json,
-each skill's `metadata.version`, the `VERSION` of the three director-mode
-scripts, the dv row of README.md's plugin table), joins the fragments into
-`docs/release-notes/dv--v<next>.md`, deletes them, commits that on the branch
+each skill's `metadata.version`, the `VERSION` of each director-mode
+script in DIRECTOR_SCRIPTS, the dv row of README.md's plugin table), joins the fragments
+into `docs/release-notes/dv--v<next>.md`, deletes them, commits that on the branch
 `release/dv-v<next>`, pushes it to GitHub and opens the PR with `gh pr create`. The
 commit message and the PR body name main's commit, the one the checks found HEAD at (a real
 run refuses, changing nothing, if HEAD moved after the checks and before its first change).
@@ -128,7 +128,7 @@ rewrite setting applies to the GitHub URL, GIT_CONFIG is set so that `git config
 cannot show them, or they cannot be read (checked first, before any network git call); a symlink
 sits on any input it reads or acts on (checked next, before any file is opened, and
 a directory is listed only when it and its parents are not symlinks: every entry
-under plugins/ and its manifest, dv's skills, the three scripts, README.md, the
+under plugins/ and its manifest, dv's skills, the DIRECTOR_SCRIPTS scripts, README.md, the
 release-notes directory, the fragments); a fragment is bad or none
 exists; a PR from a `release/dv-v*` branch is open in `--repo` (with
 `--replace-release-pr`, when two or more are open, or the one open is not one it replaces,
@@ -266,8 +266,8 @@ and GITHUB_SHA do not have exactly one merge base. Then:
   (`docs/release-notes/unreleased/*.md`, the files `prepare` reads) is a regular file whose text
   `prepare` would take; a PR that changes anything under `plugins/dv/` adds or changes at least
   one; and every version place it changes (the files `prepare` writes: plugin.json's top-level
-  `version`, each skill's `metadata.version`, the `VERSION` of the three director-mode scripts,
-  the version cell of README.md's dv row) reads the same values as at the merge base, and carries
+  `version`, each skill's `metadata.version`, the `VERSION` of each director-mode script in
+  `DIRECTOR_SCRIPTS`, the version cell of README.md's dv row) reads the same values as at the merge base, and carries
   the version no other way than it did there (a second top-level `version` key in plugin.json,
   an escaped one, a `version` key or `metadata:` mapping added to a SKILL.md's frontmatter, or a
   second `VERSION` line in a script fails). A place the PR adds or deletes is not compared. A file
@@ -586,9 +586,9 @@ def input_symlink_problems(root: Path, plugin: str = RELEASE_PLUGIN) -> list[str
     """Symlink problems on every input prepare reads or acts on, found without reading a file.
 
     Checked: plugins/ and every entry under it, each plugin's `.claude-plugin/plugin.json`,
-    the release plugin's skills/ directory, each skill directory and its SKILL.md, the three
-    director-mode scripts, README.md, and the release-notes directory with its `unreleased/`
-    fragments directory and each fragment. It lists directories but opens no file, and it
+    the release plugin's skills/ directory, each skill directory and its SKILL.md, the
+    DIRECTOR_SCRIPTS director-mode scripts, README.md, and the release-notes directory with its
+    `unreleased/` fragments directory and each fragment. It lists directories but opens no file, and it
     lists a directory only when neither that directory nor any parent of it is a symlink
     (that symlink is reported instead), so `read_plugins` and the rewrite never follow one.
     """
@@ -1395,8 +1395,8 @@ def pr_body(p: Prepared, plugin: str) -> str:
         f"Base version {p.base}: the higher of main's plugin.json version "
         f"({p.main_version}) and the highest {plugin} release or `{plugin}--v*` tag on GitHub. "
         f"The PR sets the version "
-        f"in plugin.json, every skill's `metadata.version`, the `VERSION` of the three "
-        f"director-mode scripts and the {plugin} row of README.md; adds "
+        f"in plugin.json, every skill's `metadata.version`, the `VERSION` of each "
+        f"director-mode script in `DIRECTOR_SCRIPTS` and the {plugin} row of README.md; adds "
         f"`{NOTES_DIR}/{tag_for(plugin, p.version)}.md`; deletes the fragments.\n\n"
         "Merging it publishes the release through `release.yml`. Code that merged to main "
         "after this PR opened ships under this version but is not in its notes: if anything "

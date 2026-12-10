@@ -12,8 +12,7 @@ from a real chat when this was written, so each of these shapes is an assumption
 
 Checked (each name below is printed with ok or FAIL):
   - a genuine answer passes once (VERIFIED, one claim file naming the question, the scope read
-    from the asker's record), and the same answer again, and a second genuine answer to the same
-    question, are REPLAYED; --check-only claims nothing
+    from the asker's record), and the same answer again is REPLAYED; --check-only claims nothing
   - a forged sender field (a message claiming the Head's chat whose id the chat's record never
     returned), a quoted answer (in an inbound turn, in the Head's text, in a tool call with no
     command record), a send in place of a reply, an echo that prints an ok result, a reply from
@@ -26,6 +25,10 @@ Checked (each name below is printed with ok or FAIL):
     a Codex one fails with NOT VERIFIED record
   - only a command that is one `orchestration reply` with the form's flags counts
   - the output checks (ok false, exit code, status, message ids, two results, differing records)
+  - a question answered more than once (two completed replies to it, whatever message ids their
+    outputs carry) fails for either answer and claims nothing, and leaves an earlier claim alone;
+    a reply to another question, a reply that didn't complete and one command logged twice with
+    identical records don't count against it
   - the mail, the Head line, a bad question file, a bad argument and a failing orca call, the
     run budget, ORCA_CLI_COMMAND, --version under -I and no shell=True
   - the script only reads: every orca call it makes is inbox, bot chats or search
@@ -360,20 +363,7 @@ def test_genuine() -> None:
     finally:
         c.close()
 
-    # The Head answered twice with two genuine replies: the question is accepted once.
-    c = Case(records=genuine("exec-1") + genuine("exec-2", msg=MSG2),
-             inbox=[mail(), mail(MSG2, body=answer(2))])
-    try:
-        c.run(*c.args())
-        code, first, out = c.run(*c.args(MSG2))
-        check("replay: a second genuine answer to the same question is REPLAYED, nothing new",
-              code == 3 and first.startswith("REPLAYED") and c.claims() == [
-                  f"{TICKET}--{ASKER}--Q1.json"], out)
-        data = json.loads((c.claim_dir() / f"{TICKET}--{ASKER}--Q1.json").read_text())
-        check("replay: the first answer stays the claim", data.get("answerMessage") == MSG
-              and data.get("option") == 1, json.dumps(data))
-    finally:
-        c.close()
+    # Two genuine replies to one question fail instead: see test_answered_more_than_once.
 
     c = Case()
     try:
@@ -550,12 +540,47 @@ def test_record_shapes() -> None:
            Case(records=[run_item(shell_reply(), envelope()),
                          run_item(shell_reply(), envelope(), status="failed")]),
            "NOT VERIFIED record", contains="differing")
-    expect("record: two replies that returned this message id fail",
+    expect("record: two replies that returned this message id fail (answered more than once)",
            Case(records=[run_item(shell_reply(), envelope(), "exec-1"),
                          run_item(shell_reply(), envelope(), "exec-2")]),
-           "NOT VERIFIED record", contains="2 replies")
+           "NOT VERIFIED record", contains="answered more than once (2", claims=0)
     expect("record: transcript lines that are JSON but not an object are skipped",
            Case(records=[[1, 2], "text"] + genuine()), "VERIFIED", claims=1)
+
+
+def test_answered_more_than_once() -> None:
+    two = genuine("exec-1") + genuine("exec-2", msg=MSG2)
+    for msg in (MSG, MSG2):
+        c = Case(records=two, inbox=[mail(), mail(MSG2, body=answer(2))])
+        expect(f"once: two replies to one question with different message ids fail when "
+               f"{msg} is checked, and claim nothing", c, "NOT VERIFIED record", *c.args(msg),
+               contains="answered more than once (2", claims=0)
+    c = Case(records=two, inbox=[mail(), mail(MSG2, body=answer(2))])
+    expect("once: the failure names the count and is not a replay", c, "NOT VERIFIED record",
+           *c.args(MSG), contains="2 completed replies", claims=0)
+    # A claim that exists stays as it is: the second reply makes the check fail, not replay.
+    c = Case(records=genuine("exec-1"), inbox=[mail(), mail(MSG2, body=answer(2))])
+    try:
+        c.run(*c.args(MSG))
+        claim = c.claim_dir() / f"{TICKET}--{ASKER}--Q1.json"
+        before = claim.read_text()
+        Case.write_transcript(c.transcript, [meta()] + genuine("exec-1")
+                              + genuine("exec-2", msg=MSG2))
+        code, first, out = c.run(*c.args(MSG2))
+        check("once: a second reply after a claim fails, and the claim is left alone",
+              code == 1 and first.startswith("NOT VERIFIED record") and claim.read_text() == before
+              and c.claims() == [claim.name], out)
+    finally:
+        c.close()
+    expect("once: a reply to another question beside the genuine one still verifies",
+           Case(records=genuine("exec-1") + [run_item(shell_reply(qid=OTHER_Q), envelope(MSG2),
+                                                       "exec-2")]), "VERIFIED", claims=1)
+    expect("once: a reply to the question that did not complete is not counted",
+           Case(records=genuine("exec-1") + [run_item(shell_reply(), envelope(MSG2), "exec-2",
+                                                       code=1)]), "VERIFIED", claims=1)
+    expect("once: the same command logged twice with identical records counts once",
+           Case(records=[run_item(shell_reply(), envelope(), "exec-1"),
+                         run_item(shell_reply(), envelope(), "exec-1")]), "VERIFIED", claims=1)
 
 
 def test_reply_form() -> None:
@@ -746,7 +771,8 @@ def test_static() -> None:
 
 
 def main() -> int:
-    for test in (test_genuine, test_sender, test_form, test_record_shapes, test_reply_form,
+    for test in (test_genuine, test_sender, test_form, test_record_shapes,
+                 test_answered_more_than_once, test_reply_form,
                  test_mail_head_and_refusals, test_failures, test_static):
         test()
     print()

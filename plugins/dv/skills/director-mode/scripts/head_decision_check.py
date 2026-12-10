@@ -54,7 +54,10 @@ run is REFUSED. The scope of a decision comes only from this record, never from 
              flag, command, separator, pipe, redirection, heredoc, comment, substitution or
              variable; --body-file a plain path the shell doesn't expand. It completed with exit
              code 0 and its own output is exactly one Orca result, ok, whose messageId is the
-             answer's id, with no message id but that and the question's. A quoted answer, a send
+             answer's id, with no message id but that and the question's. The chat must hold
+             exactly one completed reply to the question, whatever message id each one's output
+             carries: two or more (the question answered more than once) fail, for each of their
+             answers, and create no claim. A quoted answer, a send
              in place of a reply, a reply to another message, a reply from another chat and a
              caller-set sender field all lack this record and fail.
   6. claim   a new file `<git-common-dir>/head-decisions/<VIL-N>--<asker chat>--Qk.json`, created
@@ -318,7 +321,7 @@ def read_reply_record(path: str, head_chat: str, qid: str, msg: str) -> dict:
                 runs.setdefault(item["id"], []).append((n, rec.get("timestamp"), item))
     except OSError as e:
         raise Stop("UNREADABLE", f"record: {path} can't be read: {e}")
-    matches, near = [], []
+    matches, near, answered = [], [], 0
     for found in runs.values():
         n, stamp, item = found[0]
         cmd = HRC.command_line(item)
@@ -328,6 +331,10 @@ def read_reply_record(path: str, head_chat: str, qid: str, msg: str) -> dict:
         if flags["--id"] != qid:
             near.append(f"reply at line {n}: answers another message")
             continue
+        # One command logged more than once is one reply; whatever its output carries, a
+        # completed reply to this question counts toward "answered more than once".
+        if any(f[2].get("status") == "completed" and f[2].get("exit_code") == 0 for f in found):
+            answered += 1
         if any(f[2] != item for f in found[1:]):
             near.append(f"reply at line {n}: {len(found)} differing records of one command")
             continue
@@ -336,6 +343,9 @@ def read_reply_record(path: str, head_chat: str, qid: str, msg: str) -> dict:
             matches.append({"line": n, "at": stamp})
         else:
             near.append(f"reply at line {n}: {why}")
+    if answered > 1:
+        raise Stop("NOT VERIFIED", f"record: the question was answered more than once ({answered} "
+                   "completed replies to it in the chat's transcript)")
     if len(matches) == 1:
         return matches[0]
     if matches:

@@ -153,6 +153,7 @@ class World:
         self.alive = True  # the transfer, until it is void or refused
         self.log = []
         self.old_ok = False
+        self.merge_facts = []
         self.held = None
 
     # the old owner: the recheck's final read, then the merge command with its reviewed head
@@ -212,7 +213,12 @@ class World:
         if why:
             self.held = why
             return
-        self.log.append(("new", pr.merge(pr.head)))
+        facts = {"head": pr.head, "record": any(r["key"] == KEY1 for r in pr.records),
+                 "passed": pr.head in pr.passed}  # what was true at the moment it merged
+        status = pr.merge(pr.head)
+        self.log.append(("new", status))
+        if status == 200:
+            self.merge_facts.append(facts)
 
 
 STEPS = {"old": ("old_reread", "old_merge"),
@@ -327,9 +333,10 @@ def case_every_interleaving(mutants):
             landed = w.pr.merges[0] if status == 200 and w.pr.merges else None
             if who == "old" and landed not in (None, H0):
                 out.append(f"{order}: the old owner's merge landed {landed[:7]}, not its reviewed head")
-        for m in w.pr.merges:
-            if m == H1 and (H1 not in w.pr.passed or KEY1 not in [r["key"] for r in w.pr.records]):
-                out.append(f"{order}: the new head merged without its record, pass and CI")
+        for f in w.merge_facts:  # checked as the merge happened, not at the end of the schedule
+            if f["head"] == H1 and not (f["record"] and f["passed"]):
+                out.append(f"{order}: the new head merged without its record, pass and CI "
+                           f"(record {f['record']}, pass {f['passed']}) at that moment")
         if len(out) > 5:
             break
     if not out and n != 756:  # 9 steps, in the multiset 2 + 5 + 2: 9! / (2! 5! 2!)
@@ -367,6 +374,15 @@ def case_held(mutants):
     w.new_try()
     if w.pr.merges:
         out.append("a record at the new head without a fresh MergeWren pass and CI: merged")
+    # a push whose read-back failed, so no record: the old owner's gate 1 fails, nobody merges
+    w = World(accept_all, mutants)
+    w.pr.push(H1)
+    w.pr.passed.add(H1)
+    w.old_reread()
+    w.old_merge()
+    w.new_try()
+    if w.pr.merges or w.old_ok:
+        out.append(f"a moved head with no record: merges {w.pr.merges}, old owner ready {w.old_ok}")
     # and with everything in place it merges, so the cases above aren't held by something else
     w = World(accept_all, mutants)
     w.pr.push(H1)
@@ -382,7 +398,7 @@ CASES = {
     "1. old final read, then transfer: the old merge is refused (409)": case_old_final_read_then_transfer,
     "2. old merge lands first: the transfer is void": case_old_merge_first,
     "3. both act after the push: only the new head merges": case_both_after_push,
-    "every interleaving: at most one merge": case_every_interleaving,
+    "every interleaving: each merge lands at the head its owner reviewed": case_every_interleaving,
     "held: push alone, lost receipt, conflicting handoff, unverifiable decision": case_held,
 }
 

@@ -4330,8 +4330,12 @@ does.
      names the old key and the new Merger, pushed fast-forward only, never forced.
   3. **Read back OPEN at that head:** `gh pr view <N> --repo <owner/repo> --json state,headRefOid`
      must show `OPEN` with `headRefOid` exactly the custody commit. `MERGED`, another head or a
-     read that fails makes the transfer void: post no record, and the old record's Merger keeps
-     the PR (a merge the old owner landed first stands, and there is nothing to transfer).
+     read that fails makes the transfer void: post no record. If the old owner's merge landed
+     first, it stands and there is nothing to transfer. If the push had already moved the head,
+     the old record names the old head, so its Merger's gate 1 fails and nobody may merge: the PR
+     is held (`Merge held`, below) and goes back to its Manager, who posts a record for the
+     head as it now stands once MergeWren has passed it, by step 1 of "The merge handoff" as for
+     any new head.
   4. **Post the new merge handoff record** (`dv:manager-mode`, "The merge handoff", step 1) for the
      new key, `<owner/repo>#<N>@<the custody commit>`, naming the new Merger, with `Transferred
      from: <the old key>. Decision: <the Head's decision receipt>.` after its Merger field. The old

@@ -15,7 +15,7 @@ no write, and prints one line.
   exit 0 never happens while transfers are disabled.
   exit 2: a bad argument, `-h` included (also a refusal).
 
-    python3 -I transfer_authority.py --request <file>
+    python3 -I plugins/dv/skills/director-mode/scripts/transfer_authority.py --request <file>
 """
 
 from __future__ import annotations

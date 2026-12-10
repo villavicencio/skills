@@ -4,9 +4,10 @@ came from this repository's registered Head, is the Head's answer to one exact q
 session asked, and accepts it once. Live authority is off: no skill calls this script, and
 nothing in dv treats its outcome as settling a question; a Head's mailed answer stays advisory.
 
-    python3 -I head_decision_check.py --question <VIL-N/<asker chat>/Qk> \\
-        --question-file <the asker's record> --message <answer msg id> [--check-only]
-    python3 -I head_decision_check.py --version
+    python3 -I plugins/dv/skills/director-mode/scripts/head_decision_check.py \\
+        --question <VIL-N/<asker chat>/Qk> --question-file <the asker's record> \\
+        --message <answer msg id> [--check-only]
+    python3 -I plugins/dv/skills/director-mode/scripts/head_decision_check.py --version
 
 Run it in the asking session's own Orca session (ORCA_AGENT_SESSION_ID set, and equal to the
 asker chat in --question), from a checkout of the repository. Every orca call runs the Orca CLI
@@ -16,17 +17,28 @@ Orca. It shares the head, mail, chat and record-locating checks with head_reques
 imports that script's functions from the same directory and doesn't change them), and stops at
 the first check that fails.
 
-The question record (--question-file) is the asker's own note of the question it sent, a JSON
+The question record (--question-file) is the asker's own copy of the question it sent, a JSON
 object with exactly these keys:
 
     {"question": "VIL-N/<asker chat>/Qk",   same as --question
      "messageId": "msg_<12 hex>",           the id of the question message, as Orca issued it
-     "sha256": "<64 lowercase hex>",        sha256 of the question body as Orca recorded it
-     "options": [{"n": 1, "label": "...", "scope": "..."}, ...]}   numbered, labels unique
+     "body": "<the question text>"}         the exact text sent, hashed as its UTF-8 bytes
 
-A label has no double quote or control character; an option number is an integer from 1 to 999,
-labels and scopes are non-empty, there are 1 to 50 options and the file is at most 1 MiB, or the
-run is REFUSED. The scope of a decision comes only from this record, never from the answer.
+The body is the only source of the question's options and scopes, in this one format, every line
+ending with a newline (no blank line, no carriage return, no other line):
+
+    Question, VIL-N, Qk
+    Key: VIL-N/<asker chat>/Qk
+    1. <label> | scope: <scope>
+    2. <label> | scope: <scope>
+
+The header and the key line name --question's key. Options are numbered 1, 2, 3 ... in order, 1 to
+50 of them. A label is unique, has no double quote, `|` or control character, and neither starts
+nor ends with a space; a scope has no control character and neither starts nor ends with a space.
+A body that is not in this format, a record with another key or any other field, and a file over
+1 MiB are REFUSED. The check computes sha256 of the body's UTF-8 bytes, with no normalization:
+the answer must carry that hash, so a record whose body, a scope included, was edited after the
+Head answered no longer matches the answer the Head's own record shows.
 
   1. head    this repository's `Head:` line (AGENTS.md and CLAUDE.md at the top level) and the
              `bot:<name>` address it names, as head_request_check.py reads it.
@@ -36,9 +48,10 @@ run is REFUSED. The scope of a decision comes only from this record, never from 
   3. form    the body is exactly the answer line, compared exactly (at most one trailing
              newline, the end of a one-line body file):
                  Decision VIL-N/<asker chat>/Qk: option <n> "<label>"; question sha256 <hash>
-             for the question in --question; the hash is the record's; option n is in the record
-             with exactly that label. An edited label, an unknown option, a hash that isn't the
-             record's, another question's key and anything added to the line fail here.
+             for the question in --question; the hash is the one computed from the record's
+             body; option n is in that body with exactly that label. An edited label, an unknown
+             option, a hash that isn't the body's, another question's key and anything added to
+             the line fail here.
   4. chat    `orca bot chats --bot "<name>" --all --json` lists the sender chat as one of the
              Head's. The sender field only names the chat to check; another department's Head's
              chat, and a Head on another host (not listed here), fail here.
@@ -62,9 +75,11 @@ run is REFUSED. The scope of a decision comes only from this record, never from 
              --body, an extra flag, a pipe) is not counted. A quoted answer, a send in place of a
              reply, a reply to another message, a reply from another chat and a caller-set
              sender field all lack this record and fail.
-  6. claim   a new file `<git-common-dir>/head-decisions/<VIL-N>--<asker chat>--Qk.json`, created
-             only if it is absent, so a question is accepted at most once on this repository's
-             host. `--check-only` stops before this step and writes nothing.
+  6. claim   a new file `<git-common-dir>/head-decisions/<VIL-N>--<asker chat>--Qk.json`, written
+             in full to a temp file and linked into place only if the claim is absent (the temp
+             file is removed on every path), so a question is accepted at most once on this
+             repository's host and a claim file is never seen partly written.
+             `--check-only` stops before this step and writes nothing.
 
 The first line starts with the outcome:
   VERIFIED <key>: <option>   checks 1 to 5 passed and this run claimed the question; the next
@@ -90,7 +105,10 @@ field or a quoted answer, not that. Search indexes a chat only through its user 
 turns, so the Head names the question's key in his own reply text in that chat; a chat the search
 can't find fails closed. The Head's bot, its chats and their transcripts are read on this host
 only, so a Head on another host is refused too. The claim is a file on this host: a session on
-another host doesn't see it. A VERIFIED result is advisory here: nothing in dv acts on it.
+another host doesn't see it. The question body is the asker's own copy: a process in the same
+account could edit it, but an edit changes its hash, which then fails against the hash in the
+Head's answer; the body is not compared with any record of what was sent. A VERIFIED result is
+advisory here: nothing in dv acts on it.
 
 Stdlib only, Python 3.9+.
 """
@@ -98,6 +116,7 @@ Stdlib only, Python 3.9+.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import importlib.util
 import json
 import os
@@ -105,6 +124,7 @@ import re
 import shlex
 import sys
 import time
+import uuid
 
 VERSION = "0.99.0"
 LOCATE_PAUSE_S = 30
@@ -132,18 +152,51 @@ EXIT_OK, EXIT_NO, EXIT_USAGE, EXIT_REPLAYED = HRC.EXIT_OK, HRC.EXIT_NO, HRC.EXIT
 
 RE_KEY = re.compile(r"(?P<ticket>VIL-[1-9][0-9]{0,6})/(?P<chat>" + HRC.UUID
                     + r")/Q(?P<k>[1-9][0-9]{0,3})")
-RE_HASH = re.compile(r"[0-9a-f]{64}")
 RE_DECISION = re.compile(
     r"Decision (?P<key>" + RE_KEY.pattern + r"): option (?P<n>[1-9][0-9]{0,2})"
     r' "(?P<label>[^"]*)"; question sha256 (?P<hash>[0-9a-f]{64})')
-RE_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 # ------------------------------------------------------------------------------ the question
 
 
+RE_OPTION = re.compile(
+    r"(?P<n>[1-9][0-9]{0,2})\. (?P<label>[^\s\"|\x00-\x1f\x7f](?:[^\"|\x00-\x1f\x7f]*[^\s\"|"
+    r"\x00-\x1f\x7f])?) \| scope: (?P<scope>[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]*"
+    r"[^\s\x00-\x1f\x7f])?)")
+
+
+def parse_body(body: str, key: str) -> dict:
+    """The options of a question body in the one format above: {n: {label, scope}}. ValueError
+    names what is wrong."""
+    k = RE_KEY.fullmatch(key)
+    if not body.endswith("\n"):
+        raise ValueError("the body doesn't end with a newline")
+    lines = body[:-1].split("\n")
+    if lines[0] != f"Question, {k.group('ticket')}, Q{k.group('k')}":
+        raise ValueError("the first line is not `Question, VIL-N, Qk` for this question")
+    if len(lines) < 3 or lines[1] != f"Key: {key}":
+        raise ValueError("the second line is not `Key: <this question's key>`")
+    options = lines[2:]
+    if len(options) > MAX_OPTIONS:
+        raise ValueError(f"more than {MAX_OPTIONS} options")
+    by_n, labels = {}, set()
+    for want, line in enumerate(options, 1):
+        m = RE_OPTION.fullmatch(line)
+        if not m:
+            raise ValueError(f"line {want + 2} is not `{want}. <label> | scope: <scope>`")
+        if int(m.group("n")) != want:
+            raise ValueError(f"line {want + 2} is numbered {m.group('n')}, not {want}")
+        if m.group("label") in labels:
+            raise ValueError(f"two options share the label {m.group('label')!r}")
+        labels.add(m.group("label"))
+        by_n[want] = {"label": m.group("label"), "scope": m.group("scope")}
+    return by_n
+
+
 def read_question(path: str, key: str) -> dict:
-    """The asker's record of the question, validated, or Stop(REFUSED)."""
+    """The asker's record of the question, validated, or Stop(REFUSED). The options come from
+    the body only, and the hash is computed from it."""
     try:
         if os.path.getsize(path) > QUESTION_FILE_MAX_BYTES:
             raise Stop("REFUSED", f"--question-file {path} is over {QUESTION_FILE_MAX_BYTES} bytes")
@@ -157,33 +210,24 @@ def read_question(path: str, key: str) -> dict:
     def bad(why: str):
         return Stop("REFUSED", f"--question-file {path}: {why}")
 
-    if not isinstance(data, dict) or set(data) != {"question", "messageId", "sha256", "options"}:
-        raise bad("not an object with exactly question, messageId, sha256 and options")
+    if not isinstance(data, dict) or set(data) != {"question", "messageId", "body"}:
+        raise bad("not an object with exactly question, messageId and body")
     if data["question"] != key:
         raise bad(f"its question is {data['question']!r}, not {key}")
     if not isinstance(data["messageId"], str) or not HRC.RE_MSG.fullmatch(data["messageId"]):
         raise bad("messageId is not an Orca message id, msg_ and 12 hex digits")
-    if not isinstance(data["sha256"], str) or not RE_HASH.fullmatch(data["sha256"]):
-        raise bad("sha256 is not 64 lowercase hex digits")
-    options, labels = data["options"], set()
-    if not isinstance(options, list) or not 1 <= len(options) <= MAX_OPTIONS:
-        raise bad(f"options is not a list of 1 to {MAX_OPTIONS} options")
-    by_n = {}
-    for o in options:
-        if not isinstance(o, dict) or set(o) != {"n", "label", "scope"}:
-            raise bad("an option is not an object with exactly n, label and scope")
-        n, label, scope = o["n"], o["label"], o["scope"]
-        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 999 or n in by_n:
-            raise bad(f"option number {n!r} is not a unique integer from 1 to 999")
-        if not isinstance(label, str) or not label or '"' in label or RE_CONTROL.search(label):
-            raise bad(f"option {n}'s label is empty or has a double quote or control character")
-        if not isinstance(scope, str) or not scope or RE_CONTROL.search(scope):
-            raise bad(f"option {n}'s scope is empty or has a control character")
-        if label in labels:
-            raise bad(f"two options share the label {label!r}")
-        labels.add(label)
-        by_n[n] = {"label": label, "scope": scope}
-    return {"id": data["messageId"], "sha256": data["sha256"], "options": by_n}
+    if not isinstance(data["body"], str):
+        raise bad("body is not text")
+    try:
+        raw = data["body"].encode("utf-8")
+    except UnicodeEncodeError:
+        raise bad("body is not valid UTF-8 text")
+    try:
+        options = parse_body(data["body"], key)
+    except ValueError as e:
+        raise bad(f"body: {e}")
+    return {"id": data["messageId"], "sha256": hashlib.sha256(raw).hexdigest(),
+            "options": options}
 
 
 # ------------------------------------------------------------------------------ 3. form
@@ -194,7 +238,8 @@ def answer_line(key: str, n: int, label: str, digest: str) -> str:
 
 
 def read_answer(mail: dict, key: str, question: dict) -> dict:
-    """The option the answer picks, from the question's own record, or Stop(NOT VERIFIED)."""
+    """The option the answer picks, from the question body's own options, or Stop(NOT
+    VERIFIED)."""
     body = mail["body"] if isinstance(mail["body"], str) else ""
     text = body[:-1] if body.endswith("\n") else body
     m = RE_DECISION.fullmatch(text)
@@ -205,7 +250,7 @@ def read_answer(mail: dict, key: str, question: dict) -> dict:
         raise Stop("NOT VERIFIED", f"form: the answer is for {m.group('key')}, not {key}")
     if m.group("hash") != question["sha256"]:
         raise Stop("NOT VERIFIED", "form: the question hash in the answer is not the hash of the "
-                   "question this session asked")
+                   "question body in this session's record")
     n = int(m.group("n"))
     option = question["options"].get(n)
     if option is None:
@@ -358,6 +403,14 @@ def read_reply_record(path: str, head_chat: str, qid: str, msg: str) -> dict:
 # ------------------------------------------------------------------------------ 6. claim
 
 
+def write_new(path: str, text: str) -> None:
+    """Create `path` (it must not exist), write `text` and flush it to disk."""
+    with open(path, "x", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
 def claim(common: str, key: str, m: "re.Match", question: dict, pick: dict, msg: str,
           head: str, head_chat: str, own: str) -> str:
     folder = os.path.join(common, "head-decisions")
@@ -368,11 +421,26 @@ def claim(common: str, key: str, m: "re.Match", question: dict, pick: dict, msg:
               "answerMessage": msg, "head": head, "chat": head_chat,
               "asker": f"orca_session_id:{own}",
               "claimedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    # The record is written in full to a temp file of its own, then linked into place: the link
+    # fails if the claim exists, so a claim file is never seen empty or partly written, and the
+    # temp file is removed on every path.
+    tmp = os.path.join(folder, f".{os.path.basename(path)}.{uuid.uuid4().hex}.tmp")
+    exists = False
     try:
         os.makedirs(folder, exist_ok=True)
-        with open(path, "x", encoding="utf-8") as fh:
-            fh.write(json.dumps(record, indent=1) + "\n")
-    except FileExistsError:
+        write_new(tmp, json.dumps(record, indent=1) + "\n")
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            exists = True
+    except OSError as e:
+        raise Stop("UNREADABLE", f"claim: {path} can't be written: {e}")
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    if exists:
         before = ""
         try:
             with open(path, encoding="utf-8") as fh:
@@ -381,8 +449,6 @@ def claim(common: str, key: str, m: "re.Match", question: dict, pick: dict, msg:
         except (OSError, ValueError, AttributeError):
             before = " (its claim file can't be read)"
         raise Stop("REPLAYED", f"{key}: accepted before{before}; claim file {path}")
-    except OSError as e:
-        raise Stop("UNREADABLE", f"claim: {path} can't be written: {e}")
     return path
 
 

@@ -12,14 +12,19 @@ from a real chat when this was written, so each of these shapes is an assumption
 
 Checked (each name below is printed with ok or FAIL):
   - a genuine answer passes once (VERIFIED, one claim file naming the question, the scope read
-    from the asker's record), and the same answer again is REPLAYED; --check-only claims nothing
+    from the question body in the asker's record), and the same answer again is REPLAYED;
+    --check-only claims nothing
+  - the question body is the only source of options and scopes, and its sha256 must be the
+    answer's: a record whose scope, label or options were edited fails, a body in another format,
+    or a record with a separate options or sha256 field, is REFUSED
+  - a claim that can't be written in full (a failed write or link) leaves no claim or temp file
   - a forged sender field (a message claiming the Head's chat whose id the chat's record never
     returned), a quoted answer (in an inbound turn, in the Head's text, in a tool call with no
     command record), a send in place of a reply, an echo that prints an ok result, a reply from
     another chat and a reply to another question all fail with NOT VERIFIED record
   - an edited option label, an option the question lacks, another option's label, a widened
     scope (extra text in the label or on the line), another question's key and a question hash
-    that isn't the asker's all fail with NOT VERIFIED form
+    that isn't the question body's all fail with NOT VERIFIED form
   - a chat that isn't the Head's, another department's Head's chat and a Head on another host
     (his chats here don't include the sender) fail with NOT VERIFIED chat; a Head chat that is not
     a Codex one fails with NOT VERIFIED record
@@ -99,15 +104,24 @@ MSG2 = "msg_aaaaaaaaaaaa"
 FORGED = "msg_0123456789ab"
 TICKET = "VIL-1568"
 KEY = f"{TICKET}/{ASKER}/Q1"
-QUESTION_BODY = "Question, VIL-1568, Q1\n1. Approve the narrow fix\n2. Hold\n3. Take the rework\n"
-SHA = hashlib.sha256(QUESTION_BODY.encode()).hexdigest()
 OPTIONS = [{"n": 1, "label": "Approve the narrow fix", "scope": "VIL-1568 only"},
            {"n": 2, "label": "Hold", "scope": "no change"},
            {"n": 3, "label": "Take the rework", "scope": "VIL-1568 and its children"}]
 
 
+def body_of(options: list = OPTIONS, key: str = KEY) -> str:
+    """The question text in the script's one format."""
+    ticket, _, q = key.split("/")
+    head = f"Question, {ticket}, {q}\nKey: {key}\n"
+    return head + "".join(f"{o['n']}. {o['label']} | scope: {o['scope']}\n" for o in options)
+
+
+QUESTION_BODY = body_of()
+SHA = hashlib.sha256(QUESTION_BODY.encode("utf-8")).hexdigest()
+
+
 def question_record(**over) -> dict:
-    rec = {"question": KEY, "messageId": QID, "sha256": SHA, "options": OPTIONS}
+    rec = {"question": KEY, "messageId": QID, "body": QUESTION_BODY}
     rec.update(over)
     return rec
 
@@ -500,9 +514,30 @@ def test_form() -> None:
             ("an empty body", "")):
         expect(f"form: {label} fails", Case(inbox=[mail(body=body)]), "NOT VERIFIED form",
                claims=0)
-    # The hash that counts is the one in the asker's own record.
-    expect("form: the answer's hash is the one in the question record, not the Head's",
-           Case(question=question_record(sha256="1" * 64)), "NOT VERIFIED form", claims=0)
+    # The options and scopes come from the question body, and the answer's hash must be the
+    # body's: a record edited after the Head answered no longer matches his answer.
+    edited = [dict(o) for o in OPTIONS]
+    edited[0]["scope"] = "every ticket"
+    expect("form: a record whose scope was edited (the body no longer hashes to the Head's) fails",
+           Case(question=question_record(body=body_of(edited))), "NOT VERIFIED form",
+           contains="hash", claims=0)
+    relabelled = [dict(o) for o in OPTIONS]
+    relabelled[0]["label"] = "Approve everything"
+    expect("form: a record whose label was edited fails",
+           Case(question=question_record(body=body_of(relabelled))), "NOT VERIFIED form",
+           claims=0)
+    expect("form: a record with an option added fails",
+           Case(question=question_record(body=body_of(OPTIONS + [
+               {"n": 4, "label": "Do all", "scope": "everything"}]))), "NOT VERIFIED form",
+           claims=0)
+    c = Case(question=question_record(body=body_of(edited)))
+    try:
+        code, first, out = c.run(*c.args())
+        check("form: the edited scope never reaches a claim or the Head's record",
+              first.startswith("NOT VERIFIED form") and not c.claims()
+              and not [x for x in c.calls() if x[:1] == ["search"]], out)
+    finally:
+        c.close()
 
 
 def test_record_shapes() -> None:
@@ -684,37 +719,90 @@ def test_mail_head_and_refusals() -> None:
     refused("usage: a missing question file is REFUSED", Case(), "--question", KEY,
             "--question-file", "/nonexistent/q.json", "--message", MSG)
     refused("question file: not JSON is REFUSED", Case(question="not json"))
+    refused("question file: a body with a lone surrogate (not UTF-8 text) is REFUSED",
+            Case(question='{"question": "%s", "messageId": "%s", "body": "\\ud800"}' % (KEY, QID)))
     refused("question file: a JSON list is REFUSED", Case(question="[1]"))
+    bad_bodies = (
+        ("a body in the wrong format (no header)", QUESTION_BODY.split("\n", 1)[1]),
+        ("a body with another ticket in its header",
+         QUESTION_BODY.replace("Question, VIL-1568, Q1", "Question, VIL-1, Q1")),
+        ("a body whose header names another question",
+         QUESTION_BODY.replace("Question, VIL-1568, Q1", "Question, VIL-1568, Q2")),
+        ("a body whose key line names another question",
+         QUESTION_BODY.replace(f"Key: {KEY}", f"Key: {TICKET}/{ASKER}/Q2")),
+        ("a body whose key line names another asker chat",
+         QUESTION_BODY.replace(f"Key: {KEY}", f"Key: {TICKET}/{STRANGER}/Q1")),
+        ("a body with no key line", QUESTION_BODY.replace(f"Key: {KEY}\n", "")),
+        ("a body with no options", f"Question, {TICKET}, Q1\nKey: {KEY}\n"),
+        ("a body with no final newline", QUESTION_BODY[:-1]),
+        ("a body with a blank line", QUESTION_BODY.replace("2. Hold", "\n2. Hold")),
+        ("a body with a second newline at the end", QUESTION_BODY + "\n"),
+        ("a body with a carriage return", QUESTION_BODY.replace("\n2.", "\r\n2.")),
+        ("a body with a line that is not an option", QUESTION_BODY + "Pick one.\n"),
+        ("options numbered out of order", QUESTION_BODY.replace("2. Hold", "3. Hold")),
+        ("options that don't start at 1", QUESTION_BODY.replace("1. Approve", "2. Approve")),
+        ("an option with no scope", QUESTION_BODY.replace(" | scope: no change", "")),
+        ("an option with an empty scope", QUESTION_BODY.replace("no change", "")),
+        ("an option with an empty label", QUESTION_BODY.replace("2. Hold", "2. ")),
+        ("an option whose label has a double quote", QUESTION_BODY.replace("Hold", 'Ho"ld')),
+        ("an option whose label has a pipe", QUESTION_BODY.replace("Hold", "Ho|ld")),
+        ("an option whose label ends with a space", QUESTION_BODY.replace("Hold |", "Hold  |")),
+        ("an option whose scope has a tab", QUESTION_BODY.replace("no change", "no\tchange")),
+        ("two options with one label", QUESTION_BODY.replace("Take the rework", "Hold")),
+        ("an option number written as 01", QUESTION_BODY.replace("1. Approve", "01. Approve")),
+        ("51 options", body_of([{"n": i, "label": f"L{i}", "scope": "s"}
+                                for i in range(1, 52)])),
+        ("a body that is not text", None))
     for label, rec in (
-            ("a missing key", {k: v for k, v in question_record().items() if k != "options"}),
+            ("a missing key", {k: v for k, v in question_record().items() if k != "body"}),
             ("an extra key", question_record(extra=1)),
+            ("a separate options field", question_record(options=OPTIONS)),
+            ("a separate sha256 field", question_record(sha256=SHA)),
             ("another question's key", question_record(question=f"{TICKET}/{ASKER}/Q2")),
             ("a bad message id", question_record(messageId="msg_1")),
-            ("an uppercase hash", question_record(sha256=SHA.upper())),
-            ("a short hash", question_record(sha256=SHA[:63])),
-            ("no options", question_record(options=[])),
-            ("options that aren't a list", question_record(options={})),
-            ("an option with an extra key", question_record(options=[
-                {"n": 1, "label": "A", "scope": "s", "x": 1}])),
-            ("an option with no scope", question_record(options=[{"n": 1, "label": "A"}])),
-            ("an empty scope", question_record(options=[{"n": 1, "label": "A", "scope": ""}])),
-            ("an option number that is a boolean", question_record(options=[
-                {"n": True, "label": "A", "scope": "s"}])),
-            ("an option number of zero", question_record(options=[
-                {"n": 0, "label": "A", "scope": "s"}])),
-            ("two options with one number", question_record(options=[
-                {"n": 1, "label": "A", "scope": "s"}, {"n": 1, "label": "B", "scope": "s"}])),
-            ("two options with one label", question_record(options=[
-                {"n": 1, "label": "A", "scope": "s"}, {"n": 2, "label": "A", "scope": "s"}])),
-            ("a label with a double quote", question_record(options=[
-                {"n": 1, "label": 'A "b"', "scope": "s"}])),
-            ("a label with a newline", question_record(options=[
-                {"n": 1, "label": "A\nb", "scope": "s"}])),
-            ("an empty label", question_record(options=[{"n": 1, "label": "", "scope": "s"}]))):
+            *((label, question_record(body=body)) for label, body in bad_bodies)):
         refused(f"question file: {label} is REFUSED", Case(question=rec))
 
 
 def test_failures() -> None:
+    # A write that fails part way leaves no claim and no temp file, and the next run claims.
+    c = Case()
+    saved_write = HDC.write_new
+
+    def failing_write(path: str, text: str) -> None:
+        with open(path, "x", encoding="utf-8") as fh:
+            fh.write(text[:10])
+        raise OSError("disk full")
+    try:
+        HDC.write_new = failing_write
+        code, first, out = c.run(*c.args())
+        left = sorted(p.name for p in c.claim_dir().iterdir()) if c.claim_dir().is_dir() else []
+        check("claim: a write that fails part way is UNREADABLE and leaves no claim or temp file",
+              code == 1 and first.startswith("UNREADABLE claim") and left == [], f"{out} {left}")
+        HDC.write_new = saved_write
+        code, first, out = c.run(*c.args())
+        check("claim: the next run claims, not REPLAYED", code == 0 and first.startswith(
+            "VERIFIED") and c.claims() == [f"{TICKET}--{ASKER}--Q1.json"], out)
+        data = json.loads((c.claim_dir() / f"{TICKET}--{ASKER}--Q1.json").read_text())
+        check("claim: the claim file holds a complete record", data.get("answerMessage") == MSG
+              and data.get("scope") == "VIL-1568 only", json.dumps(data))
+    finally:
+        HDC.write_new = saved_write
+        c.close()
+    c = Case()
+    saved_link = HDC.os.link
+
+    def failing_link(src: str, dst: str) -> None:
+        raise OSError("links not supported")
+    try:
+        HDC.os.link = failing_link
+        code, first, out = c.run(*c.args())
+        left = sorted(p.name for p in c.claim_dir().iterdir()) if c.claim_dir().is_dir() else []
+        check("claim: a link that fails is UNREADABLE and leaves no claim or temp file",
+              code == 1 and first.startswith("UNREADABLE claim") and left == [], f"{out} {left}")
+    finally:
+        HDC.os.link = saved_link
+        c.close()
     for label, key in (("inbox", "orchestration inbox"), ("bot chats", "bot chats"),
                        ("search", f"search {KEY}")):
         expect(f"unreadable: a failing {label} call is UNREADABLE", Case(fail=[key]),

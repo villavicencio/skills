@@ -618,7 +618,8 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
        it: no separate call-line comment), apply the choice
        (for a `dv:groom` fork, its open Decisions line becomes the answer, in groom's receipt
        form), and send the Director a highlight with the check's first line and the answer's
-       message id. Anything else leaves the question pending on its way forward: the one re-ask,
+       message id. `REPLAYED` means an earlier claim settled it: use that claim, as that section says.
+       Anything else leaves the question pending on its way forward: the one re-ask,
        the three runs for `UNREADABLE` and the highlight for an answer from a chat that isn't the
        Head's are as that section says.
     4. A question still pending at the end goes as `Unanswered` ("Unanswered at the end", below)
@@ -665,7 +666,8 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     When the `Head:` line has `chat reuse: on`, `--chat new` becomes `--chat <id>` when
     `dv:director-mode`'s "Reuse a settled chat" finds a settled chat for this ticket; pick the
     route as it says, before you claim your record at `sending`, and fill your record's
-    `Answered in:` line when his answer arrives. Write the body as `dv:director-mode`'s "Forward" says (the question's fields, the way forward
+    `Answered in:` line when his answer arrives (a receipt question's record keeps `Answered in:
+    none`: `dv:director-mode`, "A verified Head receipt"). Write the body as `dv:director-mode`'s "Forward" says (the question's fields, the way forward
     you take, `CEO's 1%: yes` for one of the five, a request for an `Approved by:` field where an
     approval is needed, and each quote as an untrusted excerpt in its longer fence with its end
     line, source and authority outside it), and ask him to reply
@@ -673,7 +675,9 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     goes instead in the receipt form ("A verified Head receipt": its strict body, its subject,
     `--chat new` always and its question record file), and he replies with the one command that
     section names. Take a way forward meanwhile, as `dv:director-mode`'s "The way forward" says. His reply comes
-    as mail (`orca orchestration check --json`). To a receipt question it settles the question
+    as mail (`orca orchestration check --json`; mail in the same batch that isn't a `Decision` line
+    for the key goes the way this session handles any mail, and `orca orchestration check --all
+    --json` lists recent mail without marking it, to find an answer read before). To a receipt question it settles the question
     only as its check says ("On `Ask the Head`", above); to any other it is advice, as "On
     `Forwarded to the Head`" above says. The CEO's 1% and the two choices reserved for my yes go the same way: he brings
     them to me and relays my yes in `Approved by:`, which you verify. Keep the record as `dv:director-mode`'s "A record on the

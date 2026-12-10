@@ -545,7 +545,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   read his closing list, `scripts/review_chat_tabs.py` in his bot folder
   (`~/.orca/bots/<his Linear handle>/`), which names the chats David asked him to close. While a
   session can't read that file, every send of its goes to `--chat new`; it still writes the
-  record's `Chat:` line and fills `Answered in:`, so other senders' checks stay right. A
+  record's `Chat:` line and fills `Answered in:` (a receipt question's record keeps `Answered in:
+  none`), so other senders' checks stay right. A
   `Head:` line without the field keeps `--chat new` for every send, and none of the reuse fields
   or checks apply. Reuse changes only where the mail lands: the keys,
   the record, the approval rules and who decides stay as this section says, and his own scheduled
@@ -840,8 +841,10 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     is not the one an ordinary record ends with: it is `Receipt question: reply with the command
     below, not with "Answer from the Head".` followed by the one reply command, and it is added
     when the record moves to `sent` (step 2 of the record's procedure), because the command
-    carries the question's message id, which doesn't exist while the record is at `sending`. At
-    `sending` the record has no last line of that kind.
+    carries the question's message id, which doesn't exist while the record is at `sending`. The
+    reply command goes on its own line, in a code block (a `text` fence, as "The one reply
+    command" below shows it), under the `Receipt question:` line. At `sending` the record has no
+    last line of that kind.
   - **The subject** is one line: `VIL-N Qk: <the question in one line>. Record: <the record
     comment's link>. Reply form: plugins/dv/skills/director-mode/scripts/head_decision_check.py at
     dv--v<version>, lines <a>-<b>; the hash: lines <c>-<d>.` The record comment's link is the URL
@@ -882,7 +885,9 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     the record's procedure stands: never mail it again.
   - **Checking an answer.** Read your own mailbox (`orca orchestration check --json`) and run
     the check on each mail whose body is a `Decision` line for the key, whatever its sender, type
-    or payload; the check decides whether it is the Head's answer to this question, and a mail
+    or payload. Mail in the same batch that is not a `Decision` line for the key goes the way this
+    session handles any mail. `orca orchestration check --all --json` lists recent mail without
+    marking it, to find an answer read before. The check decides whether it is the Head's answer to this question, and a mail
     that is no answer gets a `NOT VERIFIED` line and settles nothing. In this session, from a
     worktree of the repository whose git common directory holds the claim ("A later reader"; use
     the same repository for every check of one question, since another clone doesn't see its
@@ -905,7 +910,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     the way forward where it differs), and send the Director a highlight with the check's first
     line and the answer's message id (when the Director is the asker, relay it to me as a
     highlight instead). The record keeps `Answered in: none`, so a receipt
-    question's chat is never picked by "Reuse a settled chat". The receipt comment is the one
+    question's chat is never picked by "Reuse a settled chat"; the fill rules for `Answered in:`
+    elsewhere (step 4 of "Reuse a settled chat", "His answer") don't apply to it. The receipt comment is the one
     record of the decision on the ticket: post no call-line comment besides it
     (`dv:manager-mode`'s "Record each call the Director made for me" is for a call the Director
     made, and the Head decided this one). The PR-body line, a `dv:groom` Decisions line and a
@@ -1015,7 +1021,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
        shows fewer than 100 messages, each with `handled` true: no mail waits in it.
      - `orca bot item list --bot "<his name>" --chat <the chat id> --json` shows no open item. An
        item there means the chat is held for another purpose or waits on an approval.
-  4. **His answer fills `Answered in:`.** His answer to a mail comes from
+  4. **His answer fills `Answered in:`.** This is for a question mailed under a hop key, never a
+     receipt question: its record keeps `Answered in: none` ("A verified Head receipt"). His answer to a mail comes from
      `orca_session_id:<the chat's id>` (its `from`; the id is the text after `orca_session_id:`
      up to the first space or the end, since Orca can add ` on <host>`) with `payload.requestId`
      exactly equal to that send's message id (`orca orchestration check --json` reads it). When it arrives, the sender writes that chat id
@@ -1049,7 +1056,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   Only a verified receipt makes it his decision ("A verified Head receipt"): the answer to a
   receipt question of your own is checked there, by you, and an answer to a question you
   forwarded (under a hop key `Hk`, "Forward") can't be verified, so it is advice. With
-  `chat reuse: on`, first fill your record's `Answered in:` line ("Reuse a settled chat", step 4).
+  `chat reuse: on`, first fill your record's `Answered in:` line ("Reuse a settled chat", step 4),
+  except a receipt question's record, which keeps `Answered in: none` ("A verified Head receipt").
   When an answer that is advice names one of the question's options, send the session
   `Answer from the Head, VIL-N, Qk: <option>` as his advice, with his note after `. Note:` if he
   added one and his `Approved by:` field, unchanged, after `. ` when he gave one, and relay it to

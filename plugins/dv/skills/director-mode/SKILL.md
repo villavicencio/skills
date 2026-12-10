@@ -4333,9 +4333,10 @@ does.
      read that fails makes the transfer void: post no record. If the old owner's merge landed
      first, it stands and there is nothing to transfer. If the push had already moved the head,
      the old record names the old head, so its Merger's gate 1 fails and nobody may merge: the PR
-     is held (`Merge held`, below) and goes back to its Manager, who posts a record for the
-     head as it now stands once MergeWren has passed it, by step 1 of "The merge handoff" as for
-     any new head.
+     is held (`Merge held`, below) until a new transfer is authorized from the start, with a new
+     check, a new decision and a new custody commit. The Manager posts no ordinary record at that
+     head in the meantime, since step 1 of "The merge handoff" would name the verified Director
+     with no decision behind it.
   4. **Post the new merge handoff record** (`dv:manager-mode`, "The merge handoff", step 1) for the
      new key, `<owner/repo>#<N>@<the custody commit>`, naming the new Merger, with `Transferred
      from: <the old key>. Decision: <the Head's decision receipt>.` after its Merger field. The old
@@ -4360,7 +4361,8 @@ does.
   at a head decides" above. Post `Merge held` as the recheck's failed-gate rule gives it, with the
   reason, and merge nothing. The holder is the Merger of the record at the PR's head; with none
   there (a push alone, a lost record), it is the old record's Merger, whose gate 1 fails at the
-  moved head and who hands the PR back to its Manager by that rule.
+  moved head. It posts `Merge held` and does not hand the PR back for an ordinary record: the PR
+  stays held until a new transfer is authorized.
 
   Scope limit, as for the merge command above: moving the head protects against a stale
   in-flight merge. It does not enforce the named owner: every session merges with the same GitHub

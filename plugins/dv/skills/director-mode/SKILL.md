@@ -4288,6 +4288,22 @@ does.
   back as the "Before merging" bullet says; where PRs each raise the version, a version that is
   no longer free is a PR that fell behind (below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
   passes a gate.
+
+  **The merge command.** When all five gates pass and the last `gh pr view` read above still
+  matches, merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <the reviewed head>`,
+  and never with `--auto`. A handed-over, re-sent and repaired PR alike merges this way (a repair
+  is the stale-PR update below, whose PR comes back through this recheck; there is no other
+  repair merge), and so does the release merge ("Release dv"). The flag binds the merge to the
+  commit you reviewed: GitHub refuses the merge when the PR's head is not the commit given (its
+  merge endpoint answers 409 for that and 405 once the PR cannot be merged, REST docs, "Merge a
+  pull request"; what `gh` prints for either is its own), so a push or a merge that lands after
+  your last read leaves this command refused. Treat any non-zero exit as a failed read: read the PR
+  again with `gh pr view` and rerun the gates from gate 1 (a PR that reads `MERGED` at the
+  reviewed head is gate 1's case, not a failure). `--auto` merges later,
+  at a head nobody here reviewed, so it is never used. Scope limit: the head check protects
+  against a stale in-flight merge. It does not enforce the named owner: every session merges
+  with the same GitHub credentials, so the record's Merger rule above is what says who merges,
+  and a session that reads the right head could still run this command.
 - **When a handoff that is yours has to wait on you** (the main-checkout or default-branch check
   fails, a CI check is still pending or MergeWren has queued its review of the reviewed head
   (gate 3) as your turn ends, another merge comes first, or you are about to stop), post a `Merge held` reply under its record with yourself as holder, by
@@ -4295,6 +4311,59 @@ does.
   PR: it goes to no other session. Acknowledge every merge handoff that is yours, and answer the
   senders of the others, before you open a question card ("Mail before a card" in
   `dv:manager-mode`), since mail queues behind an open card. With a Head, his wake reads the reply; with none, tell me too.
+- **An exceptional transfer of merge custody (disabled).** A PR that passed MergeWren waits on
+  its record's Merger, and the rule above stands: only that Merger merges it. A transfer is the
+  one exceptional way to give a ready PR to another Director, and it works by moving the PR's
+  head, so that a merge still in flight under the old owner is refused. **Transfers are
+  disabled.** The authority check, `python3 -I "<this skill's directory>/scripts/transfer_authority.py" --request <file>`
+  (a JSON file naming the old key, the new head, the new Merger and the decision), refuses every request and
+  never exits 0, until verified Head decision delivery ships: a transfer needs a decision from the
+  Head of Skills that a session can verify as his, and nothing delivers one yet. A refusal moves
+  nothing: no push, no record, and the PR stays with its record's Merger. Turning transfers on, and
+  the live exercise of one, is later work, as is how the new Merger receives its handoff; this text
+  is the order the guard rules out two merges in, written before any transfer is ever allowed.
+  When one is allowed, the PR's live Manager, which owns its branch and posts its records, does
+  these in order, and each step waits for the one before (a PR with no live session has no
+  Manager to do them, so it stays with its Merger):
+  1. **The authority check exits 0** for this request. Any other exit ends the transfer here.
+  2. **Push a custody commit that moves the head:** an empty commit on the PR's branch whose message
+     names the old key and the new Merger, pushed fast-forward only, never forced.
+  3. **Read back OPEN at that head:** `gh pr view <N> --repo <owner/repo> --json state,headRefOid`
+     must show `OPEN` with `headRefOid` exactly the custody commit. Anything else (`MERGED`,
+     another head, a read that fails) ends the transfer, and no record is posted. If the PR reads
+     `MERGED` because the old owner's merge landed first, that merge stands and there is nothing to
+     transfer.
+  4. **Post the new merge handoff record** (`dv:manager-mode`, "The merge handoff", step 1) for the
+     new key, `<owner/repo>#<N>@<the custody commit>`, naming the new Merger, with `Transferred
+     from: <the old key>. Decision: <the Head's decision receipt>.` after its Merger field. The old
+     and the new handoff each bind to an exact commit: the old key to the old head, the new key to
+     the new one. This is the one record posted before MergeWren has passed its head: its `Reviewed
+     head` field is the custody commit and says only which commit custody is bound to, not that it
+     was reviewed. The new Merger's recheck, gates 2 and 3 above, is what requires the pass and CI
+     there.
+
+  While transfers are disabled, step 1 refuses every request and each step waits for the one
+  before, so no later step runs and no custody commit is pushed under this procedure. What happens
+  to a PR when a transfer stops after its custody push (who holds it, who recovers it, and how the
+  Head's deadline wake treats it) is settled before transfers are turned on (VIL-1563).
+
+  The new Merger merges only after a fresh MergeWren pass and CI at the new head, by the whole
+  recheck above at that head; nothing carries over from the old head. The old Merger's recheck
+  stops at gate 1 once the head has moved, and a merge it had already started names the old head
+  with `--match-head-commit`, so GitHub refuses it; if its merge landed first, the PR
+  is `MERGED` and step 3 ends the transfer. Either way at most one merge lands.
+
+  **A push alone never authorizes the new owner.** The new owner merges only on a record at the
+  PR's head that names it as Merger and carries a decision receipt that verifies. A push with no
+  such record, a decision receipt that is lost or can't be read, a conflicting handoff (records
+  at the new head naming different Mergers, or a handoff for the old head still in flight to the
+  new owner) and a decision that can't be verified each leave the merge held, and nobody merges.
+  For a transferred PR, records at its head naming different Mergers hold the merge, in place of
+  "the first record at a head decides" above.
+
+  Scope limit, as for the merge command above: moving the head protects against a stale
+  in-flight merge. It does not enforce the named owner: every session merges with the same GitHub
+  credentials, so the record, not GitHub, is what says who merges.
 - A PR's worktree session is live when ListAgents lists it: the session that handed you the PR,
   or a peer whose name is the PR's worktree folder's basename, then `-`, then a suffix with no
   `-` in it. When that can't be told, treat the session as live and ask me.

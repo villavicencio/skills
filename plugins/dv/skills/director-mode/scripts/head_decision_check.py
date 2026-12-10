@@ -76,9 +76,11 @@ Head answered no longer matches the answer the Head's own record shows.
              reply, a reply to another message, a reply from another chat and a caller-set
              sender field all lack this record and fail.
   6. claim   a new file `<git-common-dir>/head-decisions/<VIL-N>--<asker chat>--Qk.json`, written
-             in full to a temp file and linked into place only if the claim is absent (the temp
-             file is removed on every path), so a question is accepted at most once on this
-             repository's host and a claim file is never seen partly written.
+             in full to a temp file and linked into place only if the claim is absent, so a
+             question is accepted at most once on this repository's host and a claim file is
+             never seen partly written. The temp file (a hidden `.tmp` file in the same folder)
+             is removed on every path; a removal that fails is ignored, so it changes no outcome
+             and can leave only that hidden file behind, never a claim.
              `--check-only` stops before this step and writes nothing.
 
 The first line starts with the outcome:
@@ -87,7 +89,8 @@ The first line starts with the outcome:
   CHECK ONLY <key>: <option> checks 1 to 5 passed; nothing claimed
   REPLAYED <key>             the question was accepted before: nothing is settled again
   NOT VERIFIED <check>: <why>  a check failed
-  UNREADABLE <check>: <why>    a read failed
+  UNREADABLE <check>: <why>    a read failed (a transcript that is missing, can't be statted
+                               or can't be read, a claim that can't be written, included)
   After NOT VERIFIED, UNREADABLE or REPLAYED, a `question: <key>` line (once the question file
   was read) and, once the mail was read, a `sender chat: <chat id>` line (only what the
   message's sender field claims) are added.
@@ -341,10 +344,13 @@ def read_reply_record(path: str, head_chat: str, qid: str, msg: str) -> dict:
     Stop(NOT VERIFIED). Reads what head_request_check.read_record reads: Codex's own entry for
     each command its agent ran (an `item_completed` event whose item is a `CommandExecution`).
     Message records are never read."""
-    if not os.path.isabs(path) or not os.path.isfile(path):
-        raise Stop("UNREADABLE", f"record: {path} is not a file")
-    if os.path.getsize(path) > HRC.TRANSCRIPT_MAX_BYTES:
-        raise Stop("UNREADABLE", f"record: {path} is over {HRC.TRANSCRIPT_MAX_BYTES} bytes")
+    try:
+        if not os.path.isabs(path) or not os.path.isfile(path):
+            raise Stop("UNREADABLE", f"record: {path} is not a file")
+        if os.path.getsize(path) > HRC.TRANSCRIPT_MAX_BYTES:
+            raise Stop("UNREADABLE", f"record: {path} is over {HRC.TRANSCRIPT_MAX_BYTES} bytes")
+    except OSError as e:  # a transcript that vanishes or can't be statted between the checks
+        raise Stop("UNREADABLE", f"record: {path} can't be read: {e}")
     runs = {}
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -439,7 +445,7 @@ def claim(common: str, key: str, m: "re.Match", question: dict, pick: dict, msg:
         try:
             os.unlink(tmp)
         except OSError:
-            pass
+            pass  # best effort: no outcome depends on it, and the claim is already in place or not
     if exists:
         before = ""
         try:

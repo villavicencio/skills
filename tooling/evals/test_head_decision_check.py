@@ -18,6 +18,8 @@ Checked (each name below is printed with ok or FAIL):
     answer's: a record whose scope, label or options were edited fails, a body in another format,
     or a record with a separate options or sha256 field, is REFUSED
   - a claim that can't be written in full (a failed write or link) leaves no claim or temp file
+    (a temp file that can't be removed changes no outcome); a transcript that is gone or can't be
+    statted is UNREADABLE
   - a forged sender field (a message claiming the Head's chat whose id the chat's record never
     returned), a quoted answer (in an inbound turn, in the Head's text, in a tool call with no
     command record), a send in place of a reply, an echo that prints an ok result, a reply from
@@ -788,6 +790,54 @@ def test_failures() -> None:
               and data.get("scope") == "VIL-1568 only", json.dumps(data))
     finally:
         HDC.write_new = saved_write
+        c.close()
+    # A transcript that vanishes, or can't be statted, is UNREADABLE, not a crash.
+    c = Case()
+    try:
+        c.transcript.unlink()
+        code, first, out = c.run(*c.args())
+        check("record: a transcript that is gone is UNREADABLE record, nothing claimed",
+              code == 1 and first.startswith("UNREADABLE record") and not c.claims(), out)
+    finally:
+        c.close()
+    c = Case()
+    saved_size = HDC.os.path.getsize
+
+    def failing_size(path):
+        if str(path).endswith("rollout-head.jsonl"):
+            raise OSError("stat failed")
+        return saved_size(path)
+    try:
+        HDC.os.path.getsize = failing_size
+        code, first, out = c.run(*c.args())
+        check("record: a transcript whose stat fails is UNREADABLE record, nothing claimed",
+              code == 1 and first.startswith("UNREADABLE record") and "stat failed" in first
+              and not c.claims(), out)
+    finally:
+        HDC.os.path.getsize = saved_size
+        c.close()
+    # A temp file that can't be removed changes no outcome: VERIFIED, then REPLAYED, as usual.
+    c = Case()
+    saved_unlink = HDC.os.unlink
+
+    def failing_unlink(path):
+        raise OSError("unlink refused")
+    try:
+        HDC.os.unlink = failing_unlink
+        code, first, out = c.run(*c.args())
+        check("claim: a temp file that can't be removed still gives VERIFIED and one claim",
+              code == 0 and first.startswith("VERIFIED")
+              and f"{TICKET}--{ASKER}--Q1.json" in c.claims(), out)
+        code, first, out = c.run(*c.args())
+        check("claim: a temp file that can't be removed still gives REPLAYED on the next run",
+              code == 3 and first.startswith("REPLAYED"), out)
+        left = [n for n in c.claims() if n.endswith(".tmp")]
+        check("claim: the failed removal leaves only hidden .tmp files, never a second claim",
+              all(n.startswith(".") for n in left) and
+              [n for n in c.claims() if not n.endswith(".tmp")] == [f"{TICKET}--{ASKER}--Q1.json"],
+              str(c.claims()))
+    finally:
+        HDC.os.unlink = saved_unlink
         c.close()
     c = Case()
     saved_link = HDC.os.link

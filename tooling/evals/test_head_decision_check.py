@@ -5,10 +5,12 @@ Each case gets a temp root holding a git repository (AGENTS.md with a Head: line
 search hits), the Head chat's transcript and the asker's record of its question. Every claim file
 goes into that temp repository's git directory, never this repository's. The transcript records
 are modelled on test_head_request_check.py's: Codex `item_completed` events for a
-`CommandExecution`. A reply is modelled on a send: the reply's command line is
-`orca orchestration reply --id <question> [--from <chat>] --body-file <path> --json` and its
-output is the same `{"ok": true, "result": {"messageId": ...}}` envelope; no such record was read
-from a real chat when this was written, so each of these shapes is an assumption (VIL-1568).
+`CommandExecution`. The reply's shapes are the ones read from a real Head reply to a disposable
+question (VIL-1569): its command line is `"${ORCA_CLI_COMMAND:-orca}" orchestration reply --id
+<question> --body-file <path> --json` (the values may be quoted; --from is optional) and its
+output is `{"ok": true, "result": {"messageId": ...}}`. The fake inbox lists rows as Orca does:
+with --full, whole, naming `from_handle` and `to_handle`; without it, as a preview naming
+`from` and `to`, with each body cut to 200 characters.
 
 Checked (each name below is printed with ok or FAIL):
   - a genuine answer passes once (VERIFIED, one claim file naming the question, the scope read
@@ -36,6 +38,8 @@ Checked (each name below is printed with ok or FAIL):
     outputs carry) fails for either answer and claims nothing, and leaves an earlier claim alone;
     a reply to another question, a reply that didn't complete and one command logged twice with
     identical records don't count against it
+  - the mail is listed with --full, so an answer line longer than the listing's 200-character
+    preview (a long label) still verifies
   - the mail, the Head line, a bad question file, a bad argument and a failing orca call, the
     run budget, ORCA_CLI_COMMAND, --version under -I and no shell=True
   - the script only reads: every orca call it makes is inbox, bot chats or search
@@ -150,7 +154,14 @@ if key in state.get("fail", []):
     err("runtime_unavailable")
 if a[:2] == ["orchestration", "inbox"]:
     term = a[a.index("--terminal") + 1]
-    out({"messages": state["inbox"].get(term, [])})
+    rows = state["inbox"].get(term, [])
+    if "--full" not in a:  # Orca's preview: other field names, each body cut to 200 characters
+        cut = lambda s: s if not isinstance(s, str) or len(s) <= 200 \
+            else s[:200] + "\u2026 (truncated; --full)"
+        rows = [{"id": r.get("id"), "type": r.get("type"), "from": r.get("from_handle"),
+                 "to": r.get("to_handle"), "subject": r.get("subject"), "handled": True,
+                 "body": cut(r.get("body"))} for r in rows]
+    out({"messages": rows})
 if a[:2] == ["bot", "chats"]:
     bot = a[a.index("--bot") + 1]
     if bot not in state["bots"]:
@@ -229,9 +240,11 @@ def genuine(run_id: str = "exec-1", msg: str = MSG, qid: str = QID) -> list:
 
 
 def mail(msg: str = MSG, frm: str = HOME, body: str | None = None, to: str = ASKER) -> dict:
-    return {"id": msg, "type": "handoff", "from": f"orca_session_id:{frm}",
-            "to": f"orca_session_id:{to}", "subject": f"Re: Question, {TICKET}, Q1",
-            "body": LINE if body is None else body, "handled": False}
+    """The answer as a whole inbox row (--full): a bot's reply to a question is a status."""
+    return {"id": msg, "run_id": "run_unbound", "from_handle": f"orca_session_id:{frm}",
+            "to_handle": f"orca_session_id:{to}", "subject": f"Re: Question, {TICKET}, Q1",
+            "body": LINE if body is None else body, "type": "status", "priority": "normal",
+            "thread_id": QID, "payload": json.dumps({"requestId": QID}), "read": 1}
 
 
 def hit(chat: str, path: str, agent: str = "codex", queries=None) -> dict:
@@ -376,6 +389,9 @@ def test_genuine() -> None:
         allowed = {("orchestration", "inbox"), ("bot", "chats"), ("search",)}
         bad = [x for x in c.calls() if tuple(x[:2]) not in allowed and tuple(x[:1]) not in allowed]
         check("read only: every orca call is inbox, bot chats or search", not bad, str(bad))
+        inbox = [x for x in c.calls() if x[:2] == ["orchestration", "inbox"]]
+        check("mail: the inbox is listed whole (--full), never as the 200-character preview",
+              bool(inbox) and all("--full" in x for x in inbox), str(inbox))
     finally:
         c.close()
 
@@ -392,6 +408,17 @@ def test_genuine() -> None:
     finally:
         c.close()
 
+    long_opts = OPTIONS[:2] + [{"n": 3, "label": "Take the rework, with every child ticket "
+                                "regroomed before any of them is pulled", "scope": "VIL-1568"}]
+    long_body = body_of(long_opts)
+    long_sha = hashlib.sha256(long_body.encode("utf-8")).hexdigest()
+    long_line = (f'Decision {KEY}: option 3 "{long_opts[2]["label"]}"; question sha256 '
+                 f'{long_sha}\n')
+    expect("genuine: an answer line longer than the inbox's 200-character preview passes",
+           Case(inbox=[mail(body=long_line)], question=question_record(body=long_body)),
+           "VERIFIED", claims=1)
+    check("genuine: that answer line is longer than the preview", len(long_line) > 200,
+          str(len(long_line)))
     expect("genuine: the other options pass with their own labels",
            Case(inbox=[mail(body=answer(3))]), "VERIFIED", claims=1)
     expect("genuine: a body that is the line and one newline (a one-line body file) passes",
@@ -670,6 +697,8 @@ def test_mail_head_and_refusals() -> None:
     expect("mail: an answer not in this mailbox fails", Case(inbox=[]), "NOT VERIFIED mail")
     expect("mail: an answer addressed to another session fails",
            Case(inbox=[mail(to=STRANGER)]), "NOT VERIFIED mail")
+    expect("mail: a row with no sender handle fails",
+           Case(inbox=[dict(mail(), from_handle=None)]), "NOT VERIFIED mail")
     expect("head: no Head line fails", Case(agents_md="# repo\n"), "NOT VERIFIED head",
            contains="no Head")
     expect("head: a Head line with no bot address fails",

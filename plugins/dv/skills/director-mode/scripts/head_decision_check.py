@@ -13,9 +13,9 @@ Run it in the asking session's own Orca session (ORCA_AGENT_SESSION_ID set, and 
 asker chat in --question), from a checkout of the repository. Every orca call runs the Orca CLI
 the skill's commands run, `"${ORCA_CLI_COMMAND:-orca}"`: the one executable ORCA_CLI_COMMAND
 names, or `orca` from PATH when it is unset or empty. It sends nothing and changes nothing in
-Orca. It shares the head, mail, chat and record-locating checks with head_request_check.py (it
-imports that script's functions from the same directory and doesn't change them), and stops at
-the first check that fails.
+Orca. It shares the head, chat and record-locating checks with head_request_check.py (it
+imports that script's functions from the same directory and doesn't change them; the mail check
+is its own, as it reads whole bodies), and stops at the first check that fails.
 
 The question record (--question-file) is the asker's own copy of the question it sent, a JSON
 object with exactly these keys:
@@ -43,8 +43,12 @@ Head answered no longer matches the answer the Head's own record shows.
   1. head    this repository's `Head:` line (AGENTS.md and CLAUDE.md at the top level) and the
              `bot:<name>` address it names, as head_request_check.py reads it.
   2. mail    the answer message with the --message id among the newest 500 in this session's own
-             mailbox, addressed to this session and from an `orca_session_id:<chat id>`. Only
-             the id comes from the caller: the sender and body come from Orca's record.
+             mailbox, listed whole (`orca orchestration inbox --terminal orca_session_id:<own
+             id> --limit 500 --full --json`, whose rows name the sender `from_handle` and the
+             recipient `to_handle`: without --full the listing cuts each body to 200
+             characters, and an answer line with a long label is longer), addressed to this
+             session and from an `orca_session_id:<chat id>`. Only the id comes from the caller:
+             the sender and body come from Orca's record.
   3. form    the body is exactly the answer line, compared exactly (at most one trailing
              newline, the end of a one-line body file):
                  Decision VIL-N/<asker chat>/Qk: option <n> "<label>"; question sha256 <hash>
@@ -105,7 +109,8 @@ fit is `UNREADABLE`.
 Limits: the transcript is a file in the same account as other sessions, so a process that
 writes into the Head's own transcript could forge a record; this check stops a forged sender
 field or a quoted answer, not that. Search indexes a chat only through its user and assistant
-turns, so the Head names the question's key in his own reply text in that chat; a chat the search
+turns; the question Orca delivers into the Head's chat is a user turn there, and its Key line
+names the question's key, so search finds that chat whatever the Head writes. A chat the search
 can't find fails closed. The Head's bot, its chats and their transcripts are read on this host
 only, so a Head on another host is refused too. The claim is a file on this host: a session on
 another host doesn't see it. The question body is the asker's own copy: a process in the same
@@ -231,6 +236,34 @@ def read_question(path: str, key: str) -> dict:
         raise bad(f"body: {e}")
     return {"id": data["messageId"], "sha256": hashlib.sha256(raw).hexdigest(),
             "options": options}
+
+
+# ------------------------------------------------------------------------------ 2. mail
+
+
+def read_mail(own: str, msg: str) -> dict:
+    """The answer's sender chat and whole body from this session's own mailbox, or Stop.
+    head_request_check.read_mail lists without --full, which cuts each body to 200 characters;
+    an answer line with a long label is longer, so this reads the whole rows, whose sender and
+    recipient fields are `from_handle` and `to_handle`."""
+    res = HRC.orca("mail", ["orchestration", "inbox", "--terminal", f"orca_session_id:{own}",
+                            "--limit", "500", "--full"])
+    rows = res.get("messages")
+    if not isinstance(rows, list):
+        raise Stop("UNREADABLE", "mail: the inbox listed no messages field")
+    found = [r for r in rows if isinstance(r, dict) and r.get("id") == msg]
+    if len(found) != 1:
+        raise Stop("NOT VERIFIED", f"mail: {msg} is not in this session's mailbox"
+                   if not found else f"mail: {msg} is listed {len(found)} times")
+    m = found[0]
+    if m.get("to_handle") != f"orca_session_id:{own}":
+        raise Stop("NOT VERIFIED", f"mail: {msg} is addressed to {m.get('to_handle')!r}, not this "
+                   "session")
+    sender = HRC.RE_SENDER.fullmatch(str(m.get("from_handle") or ""))
+    if not sender:
+        raise Stop("NOT VERIFIED", f"mail: {msg} is not from an Orca chat "
+                   f"({m.get('from_handle')!r})")
+    return {"chat": sender.group(1), "body": m.get("body")}
 
 
 # ------------------------------------------------------------------------------ 3. form
@@ -495,7 +528,7 @@ def main(argv: list) -> int:
         top = HRC.git(["rev-parse", "--show-toplevel"])
         common = HRC.git(["rev-parse", "--path-format=absolute", "--git-common-dir"])
         head = HRC.read_head(top)
-        mail = HRC.read_mail(own, a.message)
+        mail = read_mail(own, a.message)
         known.append(f"sender chat: {mail['chat']} (as the message's sender field names it)")
         pick = read_answer(mail, key, question)
         HRC.check_chat(head, mail["chat"])

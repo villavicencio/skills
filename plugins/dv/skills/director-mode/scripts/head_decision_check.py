@@ -50,16 +50,18 @@ run is REFUSED. The scope of a decision comes only from this record, never from 
              `item_completed` event for a `CommandExecution`) must show exactly one command that
              is the answer's reply and nothing else: the CLI as `${ORCA_CLI_COMMAND:-orca}` or
              `orca`, then `orchestration reply`, `--id` (the question's message id), `--body-file`
-             and `--json` once each and `--from` (the Head's chat) at most once, with no other
+             and `--json` once each and `--from` (the Head's chat, or `$ORCA_AGENT_SESSION_ID`)
+             at most once, with no other
              flag, command, separator, pipe, redirection, heredoc, comment, substitution or
              variable; --body-file a plain path the shell doesn't expand. It completed with exit
              code 0 and its own output is exactly one Orca result, ok, whose messageId is the
              answer's id, with no message id but that and the question's. The chat must hold
-             exactly one completed reply to the question, whatever message id each one's output
-             carries: two or more (the question answered more than once) fail, for each of their
-             answers, and create no claim. A quoted answer, a send
-             in place of a reply, a reply to another message, a reply from another chat and a
-             caller-set sender field all lack this record and fail.
+             exactly one completed reply of this form to the question, whatever message id each
+             one's output carries: two or more (the question answered more than once) fail, for
+             each of their answers, and create no claim. A reply of another form (an inline
+             --body, an extra flag, a pipe) is not counted. A quoted answer, a send in place of a
+             reply, a reply to another message, a reply from another chat and a caller-set
+             sender field all lack this record and fail.
   6. claim   a new file `<git-common-dir>/head-decisions/<VIL-N>--<asker chat>--Qk.json`, created
              only if it is absent, so a question is accepted at most once on this repository's
              host. `--check-only` stops before this step and writes nothing.
@@ -72,7 +74,8 @@ The first line starts with the outcome:
   NOT VERIFIED <check>: <why>  a check failed
   UNREADABLE <check>: <why>    a read failed
   After NOT VERIFIED, UNREADABLE or REPLAYED, a `question: <key>` line (once the question file
-  was read) and, once the mail was read, a `sender chat: <chat id>` line (only what the message's sender field claims) are added.
+  was read) and, once the mail was read, a `sender chat: <chat id>` line (only what the
+  message's sender field claims) are added.
   REFUSED <why>              a bad or unknown argument, a bad question file, or no Orca session:
                              nothing was read from Orca
 Exit codes: 0 VERIFIED or CHECK ONLY, 1 NOT VERIFIED or UNREADABLE, 2 REFUSED, 3 REPLAYED.
@@ -348,9 +351,6 @@ def read_reply_record(path: str, head_chat: str, qid: str, msg: str) -> dict:
                    "completed replies to it in the chat's transcript)")
     if len(matches) == 1:
         return matches[0]
-    if matches:
-        raise Stop("NOT VERIFIED", f"record: {len(matches)} replies in the chat's transcript "
-                   "returned this message id")
     raise Stop("NOT VERIFIED", "record: no reply in the chat's transcript answered the question "
                "with this message" + (" (" + "; ".join(near[:3]) + ")" if near else ""))
 

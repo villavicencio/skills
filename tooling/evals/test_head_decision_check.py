@@ -561,7 +561,9 @@ def test_answered_more_than_once() -> None:
     # A claim that exists stays as it is: the second reply makes the check fail, not replay.
     c = Case(records=genuine("exec-1"), inbox=[mail(), mail(MSG2, body=answer(2))])
     try:
-        c.run(*c.args(MSG))
+        code, first, out = c.run(*c.args(MSG))
+        check("once: the first of the two replies verifies while it is the only one",
+              code == 0 and first.startswith("VERIFIED"), out)
         claim = c.claim_dir() / f"{TICKET}--{ASKER}--Q1.json"
         before = claim.read_text()
         Case.write_transcript(c.transcript, [meta()] + genuine("exec-1")

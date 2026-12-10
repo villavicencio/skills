@@ -161,7 +161,8 @@ manager-mode's check on an `Answer from the Head` says:
 When the scope, the points, the milestone's name or its definition changed materially since my
 yes, that yes no longer counts: the choice stays pending, and the Head asks me once. A fork that
 has either of these two among its options is forwarded in `dv:director-mode`'s "Forward" form and
-never asked as a receipt question.
+never asked as a receipt question; its Head-only part (how to split a 13, "No milestone" against
+an existing milestone) can be asked as a receipt question of its own.
 
 Until that yes comes, the fork stays pending: nothing is created, the ticket is not ready and gets
 no `groomed` label, and its Decisions line, once settled, records my yes, relayed by the Head,

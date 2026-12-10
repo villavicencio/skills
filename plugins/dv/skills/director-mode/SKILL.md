@@ -569,7 +569,7 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     kept. A verified delete still runs only by its existing procedure and guards. Your own answers
     stay within the standing approvals.
   - `dv:groom`'s Head-only forks (a target, a split, splitting a ticket pointed 13, a pull
-    condition, a new milestone): only a verified decision of the Head's, which is a verified Head
+    condition, a new milestone fork's "No milestone" answer): only a verified decision of the Head's, which is a verified Head
     receipt ("A verified Head receipt"). Any other answer of his is advice, so until a receipt
     verifies, each stays pending, whatever he answers. Keeping a ticket pointed 13 whole and
     creating a new milestone need my explicit yes instead, verified as "An approval travels in its
@@ -773,7 +773,7 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   question in the Head-only set is not forwarded in this form: its session asks it in the receipt
   form, and you ask your own that way ("A verified Head receipt").
 - **A verified Head receipt** settles a Head-only question as the Head's decision. It is the only
-  way an answer of his settles anything: every other answer of his, a mailed one that isn't
+  way an answer of his settles a Head-only question: every other answer of his, a mailed one that isn't
   verified and a reply under a record included, is advice ("His answer"). This is the one copy of
   the rule and of the set it covers; `dv:manager-mode`, `dv:groom` and `dv:closeout` point here.
   The receipt rests on `scripts/head_decision_check.py` (stdlib Python; it sends nothing and
@@ -783,14 +783,18 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   It trusts what one account on one host can write (its docstring's Limits).
   - **The Head-only set** is the one list of what a receipt settles. It settles a choice only when
     "What no default decides" gives that choice to "a verified decision of the Head's", and only
-    these, each named by the kind its scope states: `target`, `split`, `13 split` (splitting a
-    ticket pointed 13), `pull condition`, `no milestone` (a new milestone fork's "No milestone"
-    answer), `irreversible choice` and `safety-boundary decline` (declining a high or critical
-    finding on a safety boundary). It never settles one of the CEO's 1%, a choice a written rule
+    these, each named by the kind its scope states: `target`, `split`, `13 split` (how to split a
+    ticket pointed 13: every option splits it), `pull condition`, `no milestone` (a new milestone
+    fork's "No milestone" answer, asked among options none of which creates a milestone),
+    `irreversible choice` and `safety-boundary decline` (declining a high or critical finding on a
+    safety boundary). It never settles one of the CEO's 1%, a choice a written rule
     reserves for someone's explicit yes, keeping a ticket pointed 13 whole, creating a milestone,
     who merges a PR or any transfer of merge custody: each stays exactly as its own text says. A
-    question that has one of those among its options, or that needs an `Approved by:` field, is
-    not asked in the receipt form and never gets a receipt: it goes as "Forward" says.
+    question that has one of those among its options (a 13 kept whole, a milestone created), or
+    that needs an `Approved by:` field, is not asked in the receipt form and never gets a receipt:
+    it goes as "Forward" says. So a fork that offers a 13 kept whole or a milestone created goes
+    as "Forward" says, and its Head-only part, how to split or "No milestone" against an existing
+    milestone, can be asked as a receipt question of its own under its own Qk.
   - **Who asks.** The session that holds the question asks and runs the check itself, because
     the check works only in the session whose ID is in the key, on mail delivered to that
     session. Every session's question still comes to you first ("Answer a worktree session's
@@ -818,7 +822,9 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     The options are numbered 1, 2, ... in order, and each scope starts `Head-only: <kind>.` with a
     kind from the set. A label is unique, and no label or scope starts or ends with a space or
     holds a control character; a label also holds no double quote or `|`. The docstring of
-    `head_decision_check.py` is the exact format, and the check refuses any other body. The way
+    `head_decision_check.py` is the exact format, and the check refuses a body in any other format
+    (it doesn't read the `Head-only: <kind>.` prefix: that is the asker's claim of class, which a
+    later reader checks). The way
     forward, each option's reasons, every quote (as an excerpt, with the rules "Forward" gives)
     and the sources go in the Head record comment on the ticket, never in the body. That record is
     the one "A record on the ticket for each Qk" gives, with its `Question:` line holding them, and
@@ -868,7 +874,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
       can't be checked here, so it stays pending).
   - **After `VERIFIED`,** in the same turn: post the receipt comment, apply the choice (undoing
     the way forward where it differs), and send the Director a highlight with the check's first
-    line and the answer's message id. The record keeps `Answered in: none`, so a receipt
+    line and the answer's message id (when the Director is the asker, relay it to me as a
+    highlight instead). The record keeps `Answered in: none`, so a receipt
     question's chat is never picked by "Reuse a settled chat".
   - **The receipt comment** is a comment of the asker's own on the question's ticket, posted once:
     `Head receipt, VIL-N, Qk. Key: <the key>. Option: <n> "<label>". Scope: <its scope>. Answer:
@@ -887,14 +894,16 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     `head-decisions/` under the git common directory, and nobody deletes a file there by hand.
   - **A failed check fails closed:** the question stays pending on its way forward ("The way
     forward"), and it never becomes `Ask David` or `Held for David`, since it is still the
-    Head's. One exception per original question, for a wrong form (`NOT VERIFIED form` or
-    `record`): ask once more, straight to him, under your next Qk: a new record whose `Question:` line
+    Head's. One exception per original question, for a wrong form (`NOT VERIFIED form`, or `NOT
+    VERIFIED record` saying no reply answered the question with this message): ask once more,
+    straight to him, under your next Qk: a new record whose `Question:` line
     says `Re-sent: yes` and names the old Qk, a subject that cites the checker again, and a
     highlight to the Director; a second wrong-form reply leaves it pending. For `UNREADABLE`, run
     the check again in a later turn, up to 3 runs in all over at least 30 minutes (stop the timer
     you start for it by its task id), and ask nothing again. An answer from a chat that isn't the
-    Head's (`NOT VERIFIED chat` or `mail`) is never re-asked: send the Director a highlight naming
-    it and the answer's message id, and it brings it to me. For `REFUSED`, fix the arguments and
+    Head's (`NOT VERIFIED chat` or `mail`), and a question he answered more than once (`NOT
+    VERIFIED record` saying so), is never re-asked: send the Director a highlight naming it and
+    the answer's message id, and it brings it to me. For `REFUSED`, fix the arguments and
     run again.
   - **One settlement per original question.** The first `VERIFIED` claim settles it. A later,
     different `VERIFIED` claim for the same original question (a re-ask's, or a late answer to the
@@ -2455,7 +2464,7 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
   state records, a call you may make yourself ("Answer a worktree session's question") and make
   the same way now, or a way forward that needed no one's yes and settled it. With a Head, never
   confirm an item under "What no default decides": only what its bullet names settles it, and
-  closeout counts a yes in any record. Confirm it by the line
+  closeout counts a yes or a verified receipt in any record, never through your line. Confirm it by the line
   `Confirmed, VIL-N, Qk: <that record's link>`, its `VIL-N` and `Qk` those of the record's
   `Key:`, in your reply to the note (with a Head, your acknowledgement, below), and bring it to no
   one. The line is your answer that counts: the session posts its own closing record on it and

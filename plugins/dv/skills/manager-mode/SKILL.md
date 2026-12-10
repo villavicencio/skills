@@ -434,7 +434,7 @@ I follow ticket work through the Director, so the Director gets the big moments 
 - a blocker, or a decision waiting on me;
 - a session that runs on another model or effort than the kickoff prompt's pilot line ("Expected setting"), naming the requested and the actual setting;
 - a routine call made under "Decisions and escalation": a stale PR updated, findings fixed or declined, a spin-off filed (with its id);
-- a Head receipt checked (`dv:director-mode`, "A verified Head receipt"): the check's first line and the answer's message id, and, for each of these, what happened: a re-ask, an answer from a chat that isn't the Head's, a later `VERIFIED` claim for a question already settled, a third `UNREADABLE` run.
+- a receipt check run (`dv:director-mode`, "A verified Head receipt"): the check's first line and the answer's message id, and, for each of these, what happened: a re-ask, an answer from a chat that isn't the Head's, a later `VERIFIED` claim for a question already settled, a third `UNREADABLE` run.
 
 An engineer's retro is not a highlight: it asks for a reply, so it goes as its own message ("Collect a retro from every engineer you hire" under "Running the team"), sent to the Director the same way.
 
@@ -560,8 +560,8 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   anywhere in this skill, goes to the Director. What no message can grant (a permission prompt, a
   harness approval, a barrier set for me) is not a question and still comes to me ("Decisions and
   escalation", "Limits"). A question forwarded to the Head never blocks other work. Only the
-  grooming work that depends on a `dv:groom` fork only the Head decides (a target, as `dv:groom` step 3, "Targets", says; a split, a pull
-  condition, a new milestone) waits, and it stays pending until a verified Head receipt settles it
+  grooming work that depends on a `dv:groom` fork only the Head decides (a target, as `dv:groom` step 3, "Targets", says; a split, splitting a ticket pointed 13, a pull
+  condition, a new milestone fork's "No milestone" answer) waits, and it stays pending until a verified Head receipt settles it
   or, for a choice that is mine, I do: the ticket's start and its `groomed` label (`dv:director-mode`, "What no default
   decides"):
   - **On `Forwarded to the Head, VIL-N, Qk: <the way forward>`**, take the way forward and keep
@@ -632,7 +632,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     fallback pickup (`dv:director-mode`, "A record on the ticket for each Qk"), not to me.
   - **Unanswered at the end.** When the ticket's other work is done, send the Director, for each
     question still without an answer that counts (a held kind and a forwarded one included),
-    `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as "The message" says>. Head answer: <for a question you asked him yourself, straight or as a receipt question: his option and note, with its message id and the check's first line (`NOT VERIFIED` or `UNREADABLE`, or none run), which is advice only; none otherwise>.`,
+    `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as "The message" says>. Head answer: <for a question you asked him yourself, straight or as a receipt question: his option and note, with its message id and the check's first line (`NOT VERIFIED`, `UNREADABLE`, `REPLAYED` or `REFUSED`, or none run), which is advice only; none otherwise>.`,
     and wait for it as for a question. The key is the question's original one, and the answer line
     is advice only: a question whose check printed `VERIFIED` is settled as `the Head, verified
     receipt <key>, answer <message id>` and is not sent here. The Director may decide within its

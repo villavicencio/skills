@@ -505,8 +505,9 @@ receipt, and otherwise forwarded.
   receipt"): `Ask the Head, VIL-N, Qk: <the way forward>`. Reply it only when the question is in
   the set, none of that section's exclusions applies (one of the CEO's 1%, a choice a written rule
   reserves, an `Approved by:` request, a 13 kept whole, a milestone created, who merges a PR, a
-  custody transfer), the question is not marked `Re-sent: yes`, no record for its original key is
-  on the ticket, and its key carries the session's own session ID. When any of these fails, or you
+  custody transfer), the question is not marked `Re-sent: yes` and is not a closeout item ("A
+  closeout item"), no record for its original key is on the ticket, and its key carries the
+  session's own session ID. When any of these fails, or you
   can't tell, forward it instead. Relay nothing now, mail nothing and post no record: the
   session asks him itself, so that the check runs where his answer arrives. The way forward is
   the same as for a forwarded question ("The way forward").

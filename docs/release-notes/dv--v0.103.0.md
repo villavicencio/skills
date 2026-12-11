@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.103.0
+
 Minor release. `dv:manager-mode` has a new "Workflow rules" section that applies only in a
 project whose `AGENTS.md` or `CLAUDE.md` has a line starting `Workflow rules: on`. A project
 without that line reads and behaves as before. A project adds the line only once the Director
@@ -63,3 +64,5 @@ department is reserved to David.
   project's rules), two in "Running the team" (the rerun of `dv-latest-check` and the review
   rounds), and one in "Reporting to me". No other existing text changes, and the first-step
   block stays identical in every dv skill.
+
+Numbering: 0.103.0 is the next minor after 0.102.0, the higher of main's plugin.json version and the highest dv release or tag.

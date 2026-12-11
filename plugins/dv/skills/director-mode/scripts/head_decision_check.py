@@ -138,7 +138,7 @@ import sys
 import time
 import uuid
 
-VERSION = "0.102.0"
+VERSION = "0.103.0"
 LOCATE_PAUSE_S = 30
 QUESTION_FILE_MAX_BYTES = 1024 * 1024
 MAX_OPTIONS = 50

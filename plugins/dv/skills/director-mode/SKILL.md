@@ -4697,7 +4697,10 @@ does.
      and the new handoff each bind to an exact commit: the old key to the old head, the new key to
      the new one. This is the one record posted before MergeWren has passed its head: its `Reviewed
      head` field is the custody commit and says only which commit custody is bound to, not that it
-     was reviewed. The new Merger's recheck, gates 2 and 3 above, is what requires the pass and CI
+     was reviewed. In place of the check there that MergeWren passed the head, the Manager
+     checks step 3's read-back (`OPEN` at the custody commit) and that the Merger's session ID is
+     the one the request and David's approval name; every ordinary record keeps the MergeWren
+     check. The new Merger's recheck, gates 2 and 3 above, is what requires the pass and CI
      there.
   5. **Send the new Merger its handoff** by Orca mail to that recorded session ID, as the repeat
      send of `dv:manager-mode`'s "The merge handoff", step 4, goes: `orca orchestration send --to

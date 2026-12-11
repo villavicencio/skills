@@ -909,8 +909,9 @@ needing my approval stand as written.
    `not verified` is a rerun of the check, not a reload, and stays as written. When the first
    step sends you to a fresh session (`stale`, or `patch-behind` at its seam), hand over to a
    fresh successor chat, but only while this session ends before its closeout, which is what
-   step 2c takes over. `own-release` is reached only once your closeout has completed, and after
-   a completed `dv:closeout` nothing is left to hand over, so no successor is launched:
+   step 2c takes over. At `own-release` the first step has you go on until your `dv:closeout`
+   completes, which ends your work on the ticket, so no successor is launched there; after a
+   completed `dv:closeout` nothing is left to hand over:
    - Run `dv:handoff` as the first step orders it (on `stale`, through writing `HANDOFF.md`;
      at a `patch-behind` seam, to completion). Then send the Director a line with the facts the
      first step names for `stale` (the loaded and latest versions, the PR you own, and the
@@ -952,9 +953,11 @@ needing my approval stand as written.
    - Before opening the PR, check the change against every rule and helper it crosses, and
      name its preconditions, exceptions and checks in the report. Close each finding on the
      final candidate, batch the fixes, and push once.
-   - While editing, run only the checks related to each edit. On the finished candidate, before
-     each push, run one full local suite (the project's whole local test set), with no edit
-     during that run; an edit supersedes it, so run it again.
+   - Run only targeted local checks for what the change touches (the tests that cover or
+     read what changed, the validator, any lint the project's CI runs on it), then push. Do not
+     run the project's whole local suite before a push: a green CI check that runs every test
+     on the current head is the full-suite check. A check's result covers only the text it ran
+     on, so after an edit run the related check again.
    - A test that checks an invariant asserts it at the moment of the action (when a merge
      succeeds, say), not only at the end of a schedule.
 4. **Rethink after two substantive review rounds.** A substantive review round is a MergeWren

@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.101.0
+
 Minor release. A VERIFIED result of `head_decision_check.py`, run by the session that asked, now
 settles a Head-only question as the Head's decision. Every other answer of the Head's stays advice,
 and a choice reserved to David still needs his own verified answer. `dv:director-mode`,
@@ -128,3 +129,5 @@ release notes of earlier versions (they keep the old wording as history).
   a Head's mailed answer stays advisory. In the live check on disposable sessions the Head followed
   the cited form anyway.
 - Transfers of merge custody stay off. No Head receipt authorizes one.
+
+Numbering: 0.101.0 is the next minor after 0.100.0, the higher of main's plugin.json version and the highest dv release or tag.

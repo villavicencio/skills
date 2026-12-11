@@ -371,7 +371,7 @@ An agent knows only what the brief says. Write it for a capable engineer who has
 - **What is already known:** findings, reproductions, what was tried and ruled out. Point at files and documents to read instead of retyping them.
 - **Exact scope:** what to change and, as important, what to leave alone. When the change is rule text on a safety boundary (deletes, secrets, paths a session reads), tell the engineer to add nothing beyond the asked change and to report any further gap it notices in its report instead of writing a fix for it.
 - **Replacement text:** when the brief supplies replacement wording for a rule, check or procedure, list each obligation the original carries and verify that the replacement preserves each one, or explain in the brief why it is dropped. Tell the engineer to independently compare the replacement against the original and include its own obligation list in its report.
-- **The project's rules that apply** (test-first loop, commit format, review gates, anything that needs my approval). Point at the instructions file and name the rules that matter most. Where the workflow rules are on, a brief that starts a unit changing rule text or code adds the lines of "Workflow rules", rule 3 (a fix-round or merge-in brief only its last two).
+- **The project's rules that apply** (test-first loop, commit format, review gates, anything that needs my approval). Point at the instructions file and name the rules that matter most. Where the workflow rules are on, a brief that changes rule text or code adds the lines of "Workflow rules", rule 3.
 - **Done means:** the commands that must pass and the state the work must be left in (committed, pushed, clean tree), including anything the engineer set up that cleanup will have to undo.
 - **Waiting for the reviewer**, when the unit includes a MergeWren wait: run `MERGEWREN_WAIT_S=480 mergewren_review <pr>` in the foreground with a 600000 ms timeout, so each call ends inside the 10-minute command limit with the helper's own `PENDING` (exit 2) instead of being cut off. Run it again after a `PENDING` or a timeout, until it returns a verdict or the deadline the brief sets for the wait passes; at the deadline, report instead of waiting longer. These reruns are the manager's instruction, so they are not a rerun "on its own" under dotfiles `docs/agents/code-review.md`, "Fix rounds"; the engineer still reports when the deadline passes. A foreground wait may not stay there: the harness moves a long command to the background after about 180 seconds. If it does, wait for that one shell and start no second copy.
 - **No shell left behind:** before it writes its final report, the engineer must stop each background shell it started, as "Stop only what it owns" says, and say in the report that none is left running, or name each one it had to leave running because it could not stop it that way.
@@ -925,9 +925,8 @@ needing my approval stand as written.
    to the default branch is not covered (a project rule such as the skills repo's "Push to
    main is NOT pre-authorized" stands). Shipping this way grants no live authority (turning on
    anything a release ships stays with me), no reserved decision and no unrelated start.
-3. **Preflight and test cadence.** Put these lines in each brief that starts a unit changing
-   rule text or code (a fix-round or merge-in brief for that unit needs only the last two
-   lines), and fill in the project's own commands where a line names a check:
+3. **Preflight and test cadence.** Put these lines in every brief that changes rule text or
+   code, and fill in the project's own commands where a line names a check:
    - When the brief changes rule text: before editing, make a table of each existing rule the
      new text touches and whether it keeps or overrides it, and how; include it in the report.
    - When a new path goes through an existing procedure, list each precondition of that

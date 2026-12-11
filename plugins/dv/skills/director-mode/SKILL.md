@@ -1376,31 +1376,15 @@ authority, and changes nothing in Orca.
   head or the PR's head is that custody commit and the Manager's transfer hold names it, a
   transfer stopped after its custody push and the Manager that pushed holds the PR (the transfer
   hold, there). Close the wait `not-settled`, blocker `transfer stopped after its custody push:
-  <the custody commit>`, and post no holder of your own: your hold names the transfer's holder, the Manager that pushed
-  (by name and `orca_session_id:` address, from its transfer hold or its `Custody transfer
-  started` reply under the record) while Orca on this host lists it open, and David when it doesn't.
+  <the custody commit>`, and post no holder of your own: your hold names the transfer's
+  holder, the Manager that pushed (by name and `orca_session_id:` address, from its transfer
+  hold or its `Custody transfer started` reply under the record) while Orca on this host lists
+  it open, and David when it doesn't.
   It never names the record's Merger, which posts no `Merge held` for that head and gets nothing
-  back. Then the next check:
-  - That Manager is open in Orca and no wait for this transfer has sent to it: arm W<k+1> in
-    the same run, after the disposition, under the key `<owner/repo>#<N>@<the PR's head as you
-    read it>`, with `--owner orca_session_id:<that Manager's session ID>`, `--owner-session`
-    and `--waiting-session` that ID, and T the first whole minute at least 2 minutes ahead.
-    The old key can't carry this re-send: under a PR key the script sends only while the PR
-    reads `OPEN` at the key's commit, and only to that key's one owner session. At each wake
-    under that key: `settled` when a record now stands at the PR's head with no transfer hold
-    for it (the Manager's mail of that record arms its own wait) or the PR reads merged or
-    closed; at W<k+1> only, `re-sent` when the PR still reads `OPEN` at the wait's key commit,
-    the transfer still stands stopped and the Manager is open in Orca, the body `Transfer
-    stopped, VIL-N: <the old key>. The PR's head <the custody commit or the head read> has no
-    record that verifies. You hold the PR: post
-    the transfer hold under the old record if it isn't there. It moves only by a new transfer
-    authorized from the start or by David's word.` with the record's link, and next check
-    W<k+2> under the same key about 15 minutes later; `not-settled` otherwise, with the next
-    check below.
-  - In any other case (no Manager open in Orca, a wait for this transfer already sent to it, a
-    send the script refused or that came out unclear, or the head moved again): hold the PR for
-    David. Your hold names the holder as above and its next check is David; the wait's next
-    check is none.
+  back. Hold the PR for David: the hold's next check is David, and the wait's next check is
+  none. Send nothing and arm no further wait for the transfer: the old key can't carry a send
+  (under a PR key the script sends only while the PR reads `OPEN` at the key's commit), and
+  only David's word or a new transfer authorized from the start moves the PR.
 
   Nothing here merges, posts a record or names a Merger. With no Head, David is the next check
   (`dv:manager-mode`, "The merge handoff", step 1).
@@ -4693,8 +4677,8 @@ does.
      started, VIL-N. Key: <the old key>. New Merger: <its ListAgents name>,
      orca_session_id:<its session ID>. Decision: <David's own approval of this transfer, with
      its source>. If it stops after the push: Holder: <this Manager, by ListAgents name and
-     orca_session_id: address>, or David once no session is live. Next check: <with a Head, his
-     wake on this record; with none, David>.` A custody commit counts as a transfer's only with
+     orca_session_id: address>, or David once no session is live. Next check: David.` A
+     custody commit counts as a transfer's only with
      this reply under the record naming the same new Merger session ID as the commit's message;
      a commit with that message and no such reply is an ordinary moved head. A reply that
      doesn't post ends the transfer here, before any push.
@@ -4733,11 +4717,11 @@ does.
   couldn't be posted, or was lost or can't be read), the Manager that pushed posts, as a reply
   under the old record: `Merge held, VIL-N. Key: <the old key>. Holder: <itself, by ListAgents
   name and orca_session_id: address>. Reason: <transfer stopped after custody commit <its
-  full sha>: the step that stopped and what it read>. Next check: <with a Head, his wake on
-  the old record; with none, David>.` Its `Custody transfer started` reply (step 1) already
+  full sha>: the step that stopped and what it read>. Next check: David.` Its `Custody
+  transfer started` reply (step 1) already
   named that holder and next check before the push, so a Manager that stops before it can post
-  this hold still leaves them on the ticket. It is the failed-gate rule's format, with two differences: the holder is the Manager that pushed, and
-  the PR is handed back to no one. While the hold stands, the Manager posts no ordinary record
+  this hold still leaves them on the ticket. It is the failed-gate rule's format, with two
+  differences: the holder is the Manager that pushed, and the PR is handed back to no one. While the hold stands, the Manager posts no ordinary record
   for the PR, at the custody commit or any head after it (step 1 of "The merge handoff" would
   name its verified Director with no decision behind it), and makes no repeat send or re-hand
   under the old record. The PR moves again only by a new transfer authorized from the start (a
@@ -4746,8 +4730,8 @@ does.
   hold names. The old Merger merges nothing at the moved head, posts no `Merge held` of its own for it
   and hands nothing back (the failed-gate rule's exception, above). The Head's merge-handoff wake
   treats the PR as a transfer in progress ("Head's wake for a waiting item", "A merge handoff"):
-  it names no holder of its own, and at its deadline re-sends to that Manager or, with no
-  Manager open in Orca, holds the PR for David. With no Head, David is the next check. The new
+  it names no holder of its own, and at its deadline holds the PR for David, sending nothing.
+  With no Head, David is the next check as well. The new
   Merger still merges only on a record at the PR's head that names it and carries David's
   verified approval (below), so a stopped transfer gives no one a merge.
 

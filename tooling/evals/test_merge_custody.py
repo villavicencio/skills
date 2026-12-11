@@ -24,8 +24,9 @@ and then proves each check can fail:
                         every stop point, with the Manager open or gone, with and without a Head,
                         exactly one holder is named (the Manager that pushed, or David once no
                         session is live), the old Merger posts no hold and hands nothing back, the
-                        Head's deadline wake names no holder of its own, re-sends once to the
-                        Manager's Orca session ID or holds the PR for David, and nothing merges.
+                        Head's deadline wake names no holder of its own and holds the PR for
+                        David (no send, no further wait), the Manager's replies name David as
+                        next check, and nothing merges.
                         Controls: a completed transfer and a recovered one are no transfer in
                         progress (the Head's hold names the later record's Merger), and a custody
                         message with no `Custody transfer started` reply, or one naming another
@@ -45,12 +46,12 @@ unmutated one exits 0: the merge flag dropped from the feature merge and from th
 `--auto` added or the flag given no value, the verifier changed to accept, merge ignoring the SHA, a
 push alone authorizing the new owner, the new owner merging without a fresh MergeWren pass and CI
 at the new head, past a conflicting handoff, or on a lost or unverifiable decision; the
-transfer-hold rule dropped, or only its Head part (the wake names the old Merger, or neither
-re-sends nor holds for David), its old-Merger part (a hold and a hand-back), the Manager's hold,
-the started reply, or the re-send's key; a custody message alone, a started reply for another
+transfer-hold rule dropped, or only its Head part (the wake names the old Merger, or doesn't
+hold the PR for David), its old-Merger part (a hold and a hand-back), the Manager's hold or the
+started reply; the Head's wake re-sending to the Manager and arming a wait; the Manager's hold
+naming the Head's wake as next check; a custody message alone, a started reply for another
 session ID, a hold for another commit or a hold on a head that is no custody commit taken as a
-transfer; the Head's
-hold naming the old Merger after a later record; the new Merger's
+transfer; the Head's hold naming the old Merger after a later record; the new Merger's
 handoff sent by SendMessage or to another session ID. A mutant whose edit isn't found
 exactly once fails the test, so the check can't go vacuous.
 
@@ -455,17 +456,18 @@ def cmd_interleavings(argv: list) -> int:
 # handoff", step 1. The push lands, then the transfer stops before a record that verifies stands
 # at the new head. The Manager that pushed holds the PR (David once no session is live), the old
 # Merger posts nothing and hands nothing back, and the Head's deadline wake names no holder of its
-# own: it re-sends once to that Manager by its Orca session ID, or holds the PR for David.
+# own and holds the PR for David, sending nothing and arming no further wait.
 
 MANAGER, MANAGER_SID, OLD_SID, NEW_SID = "skills-mgr", "sid-manager", "sid-old", "sid-new"
 DAVID = "David"
-H2, H3 = "c" * 40, "d" * 40
+H2 = "c" * 40
 CUSTODY_PREFIX = f"Custody transfer, VIL-N: {KEY0} to "
 CUSTODY_MSG = f"{CUSTODY_PREFIX}{NEW}, orca_session_id:{NEW_SID}"
 STOPS = ("before-readback", "readback-failed", "pushed-over", "record-not-posted",
          "record-unreadable")
 HOLD_MUTANTS = ("no-transfer-hold", "head-names-old-merger", "no-recovery",
-                "old-merger-hands-back", "manager-silent", "resend-old-key", "no-started-reply",
+                "old-merger-hands-back", "manager-silent", "head-resends", "manager-next-wake",
+                "no-started-reply",
                 "commit-alone-is-evidence", "superseded-names-old-merger", "any-started-id",
                 "any-hold-sha", "hold-head-not-custody")
 
@@ -482,22 +484,21 @@ class StopWorld:
     it, from the Manager's `Custody transfer started` reply (posted before the push) on: (author,
     holder, next check, whether the Manager was open in Orca then).
     The Head's hold is one reply, edited in place, so only its newest text counts. `waits` are the
-    Head's waits as head_wait.py sees them: (key commit, owner session, sent)."""
+    Head's waits on the PR (key commit, owner session); `sends` is what it sent."""
 
-    def __init__(self, stop, manager_posts, manager_open, manager_answers, head, stale_head_hold,
-                 moved_again=False, mutants=()):
+    def __init__(self, stop, manager_posts, manager_open, head, stale_head_hold, mutants=()):
         self.mutants = set(mutants)
         if "no-transfer-hold" in self.mutants:  # the whole rule gone: every part of it
             self.mutants |= {"head-names-old-merger", "no-recovery", "old-merger-hands-back",
                              "manager-silent", "no-started-reply"}
-        self.stop, self.head, self.moved_again = stop, head, moved_again
+        self.stop, self.head = stop, head
         self.manager_posts = manager_posts and stop != "before-readback"
-        self.manager_open, self.manager_answers = manager_open, manager_answers
+        self.manager_open = manager_open
         self.pr = PR()
         self.commits = []  # (sha, message) after the reviewed head
         self.holds = []
         self.head_hold = ("head", OLD, "item W2", True) if stale_head_hold else None
-        self.waits = [(H0, OLD_SID, False)]  # the old record's wait
+        self.waits = [(H0, OLD_SID)]  # the old record's wait
         self.sends, self.handed_back = [], []
         self.waits_next = None  # the Head's last next check
         self.started_sid = None  # the new Merger session ID the started reply names
@@ -507,7 +508,7 @@ class StopWorld:
     def push_and_stop(self, started=True, started_sid=NEW_SID):
         if started and "no-started-reply" not in self.mutants:
             self.started_sid = started_sid
-            self.holds.append(("started", MANAGER, "head wake" if self.head else DAVID, True))
+            self.holds.append(("started", MANAGER, DAVID, True))
         self.pr.push(H1)
         self.commits.append((H1, CUSTODY_MSG))
         if self.stop == "pushed-over":
@@ -522,7 +523,8 @@ class StopWorld:
     def post_manager_hold(self, sha=H1):
         if not any(a == "manager" for a, *_ in self.holds):
             self.hold_sha = sha  # the custody commit this Manager pushed
-            self.holds.append(("manager", MANAGER, "head wake" if self.head else DAVID, True))
+            nxt = "the Head's wake" if "manager-next-wake" in self.mutants and self.head else DAVID
+            self.holds.append(("manager", MANAGER, nxt, True))
 
     def custody_shas(self) -> list:
         """The custody commits for the key, each backed by the Manager's started reply."""
@@ -564,17 +566,6 @@ class StopWorld:
             self.pr.records.append({"key": f"acme/widgets#7@{self.pr.head}", "head": self.pr.head,
                                     "merger": NEW, "decision": None})  # its verified Director now
 
-    # head_wait.py's send under a PR key: only while the PR reads OPEN at the key's commit, only
-    # to that key's one owner session, and once per key
-    def script_send(self, key_head, owner_sid) -> bool:
-        if self.pr.state != "OPEN" or self.pr.head != key_head:
-            return False
-        if any(k == key_head and (o != owner_sid or sent) for k, o, sent in self.waits):
-            return False
-        self.waits.append((key_head, owner_sid, True))
-        self.sends.append(("orca-mail", f"orca_session_id:{owner_sid}"))
-        return True
-
     # the Head's wake on the old record's key, at its deadline
     def head_wake(self):
         if not self.head:
@@ -594,20 +585,10 @@ class StopWorld:
             self.head_hold = ("head", holder, "none", self.manager_open)
             self.waits_next = "none"
             return
-        if self.manager_open and not self.sends:
-            self.head_hold = ("head", holder, "re-send wait", self.manager_open)
-            key_head = H0 if "resend-old-key" in self.mutants else self.pr.head  # W<k+1>'s key
-            if self.moved_again:  # a push lands between the arm and the wait's wake
-                self.pr.push(H3)
-                self.commits.append((H3, "fixup again"))
-            if self.transfer_in_progress() and self.manager_open:
-                if self.script_send(key_head, MANAGER_SID) and self.manager_answers \
-                        and "manager-silent" not in self.mutants:
-                    self.post_manager_hold()
-            if not self.transfer_in_progress():
-                return
-            holder = self.holder_now()
-        self.head_hold = ("head", holder, DAVID, self.manager_open)  # W<k+2> or the hold for David
+        if "head-resends" in self.mutants and self.manager_open:  # the cut re-send and its wait
+            self.waits.append((self.pr.head, MANAGER_SID))
+            self.sends.append(("orca-mail", f"orca_session_id:{MANAGER_SID}"))
+        self.head_hold = ("head", holder, DAVID, self.manager_open)  # the hold for David
         self.waits_next = DAVID
 
 
@@ -637,45 +618,38 @@ def stop_problems(w: StopWorld) -> list:
         out.append(f"the holds name {names} in turn, not one holder")
     if w.head and w.head_hold and w.head_hold[1] != w.holder_now():
         out.append(f"the Head's hold names {w.head_hold[1]}, the holder now is {w.holder_now()}")
-    # the Manager posts its transfer hold when it is running at the stop, or answers the re-send
-    if (w.manager_posts or (w.manager_answers and w.sends)) and not any(
-            a == "manager" for a, *_ in w.holds):
+    # the Manager posts its transfer hold when it is running at the stop
+    if w.manager_posts and not any(a == "manager" for a, *_ in w.holds):
         out.append("the Manager that pushed posted no transfer hold")
-    for kind, to in w.sends:
-        if (kind, to) != ("orca-mail", f"orca_session_id:{MANAGER_SID}"):
-            out.append(f"a re-send went {kind} to {to}")
-    if len(w.sends) > 1:
-        out.append(f"{len(w.sends)} re-sends, at most one")
-    if w.head:  # recovery: the Head re-sends to an open Manager once, and the next check is David
-        if w.manager_open and not w.sends and not w.moved_again:
-            out.append("the Manager is open in Orca and the Head's wake re-sent nothing to it")
-        if not w.manager_open and w.sends:
-            out.append("the Head re-sent to a Manager that Orca doesn't list open")
-        if w.waits_next != DAVID:
-            out.append(f"the Head's wake left the next check as {w.waits_next}, not David")
-    else:  # with no Head, David is the next check, named on the ticket before the push
-        nexts = [n for a, _, n, _ in w.holds if a in ("manager", "started")]
-        if not nexts or any(n != DAVID for n in nexts):
-            out.append(f"with no Head the ticket names next check {nexts or 'nothing'}, not David")
+    # the Head's wake sends nothing and arms no further wait; it holds the PR for David
+    if w.sends:
+        out.append(f"the Head's wake sent {w.sends}")
+    if len(w.waits) > 1:
+        out.append(f"the Head armed {len(w.waits) - 1} more wait(s) for the transfer")
+    if w.head and w.waits_next != DAVID:
+        out.append(f"the Head's wake left the next check as {w.waits_next}, not David")
+    # David is the next check on every reply of the Manager's, with a Head or without one
+    nexts = [n for a, _, n, _ in w.holds if a in ("manager", "started")]
+    if not nexts or any(n != DAVID for n in nexts):
+        out.append(f"the Manager's replies name next check {nexts or 'nothing'}, not David")
     if not posted:
         out.append("no reply on the ticket names a holder for the stopped transfer")
     return out
 
 
 def case_transfer_stops(mutants):
-    """Every stop point after the custody push, with the Manager open or gone, answering or not,
-    with and without a Head, a Head hold from before the push or none, a push between the Head's
-    arm and its wait's wake or none, and the old Merger's recheck before the wake, after it or
-    never. A record that was posted but can't be read back is a stop only the Manager judges, so
+    """Every stop point after the custody push, with the Manager open or gone, with and without a
+    Head, a Head hold from before the push or none, and the old Merger's recheck before the wake,
+    after it or never. A record that was posted but can't be read back is a stop only the Manager judges, so
     it comes with the Manager's hold."""
     out, n = [], 0
-    for stop, posts, open_, answers, head, stale, moved, order in itertools.product(
-            STOPS, (True, False), (True, False), (True, False), (True, False), (True, False),
-            (True, False), ("before", "after", "never")):
+    for stop, posts, open_, head, stale, order in itertools.product(
+            STOPS, (True, False), (True, False), (True, False), (True, False),
+            ("before", "after", "never")):
         if stop == "record-unreadable" and not posts:
             continue
         n += 1
-        w = StopWorld(stop, posts, open_, answers, head, stale and head, moved, mutants)
+        w = StopWorld(stop, posts, open_, head, stale and head, mutants)
         w.push_and_stop()
         if order == "before":
             w.old_recheck()
@@ -683,11 +657,11 @@ def case_transfer_stops(mutants):
         if order == "after":
             w.old_recheck()
         for p in stop_problems(w):
-            out.append(f"{stop}, posts={posts}, open={open_}, answers={answers}, head={head}, "
-                       f"stale={stale}, moved={moved}, old={order}: {p}")
+            out.append(f"{stop}, posts={posts}, open={open_}, head={head}, stale={stale}, "
+                       f"old={order}: {p}")
         if len(out) > 5:
             break
-    want = (len(STOPS) - 1) * 2 ** 6 * 3 + 2 ** 5 * 3  # six two-way choices, three orders
+    want = (len(STOPS) - 1) * 2 ** 4 * 3 + 2 ** 3 * 3  # four two-way choices, three orders
     if not out and n != want:
         out.append(f"{n} cases were tried, expected {want}")
     return out
@@ -696,11 +670,11 @@ def case_transfer_stops(mutants):
 def case_completed_transfer_is_no_hold(mutants):
     """Controls. A transfer whose record stands at the custody commit, and a stopped transfer later
     recovered by a new transfer's record at a new custody commit, are no transfer in progress: the
-    Head's ordinary wake names the later record's Merger and re-sends nothing to the Manager, and
+    Head's ordinary wake names the later record's Merger and sends nothing to the Manager, and
     the old Merger posts nothing. A commit with the custody message but no started reply is an
     ordinary moved head: the failed-gate rule applies as written."""
     out = []
-    w = StopWorld("record-not-posted", False, True, True, True, False, mutants=mutants)
+    w = StopWorld("record-not-posted", False, True, True, False, mutants=mutants)
     w.push_and_stop()
     w.pr.records.append({"key": KEY1, "head": H1, "merger": NEW, "transferred_from": KEY0,
                          "decision": RECEIPT})
@@ -712,7 +686,7 @@ def case_completed_transfer_is_no_hold(mutants):
         out.append(f"after a completed transfer the Head's hold names {w.head_hold}, not {NEW}")
     # a transfer that stopped (hold posted), then a new transfer from the start at a new head
     third, h4 = "director-third", "e" * 40
-    w = StopWorld("record-not-posted", True, True, True, True, False, mutants=mutants)
+    w = StopWorld("record-not-posted", True, True, True, False, mutants=mutants)
     w.push_and_stop()
     w.pr.push(h4)
     w.commits.append((h4, f"{CUSTODY_PREFIX}{third}, orca_session_id:sid-third"))
@@ -723,7 +697,7 @@ def case_completed_transfer_is_no_hold(mutants):
         out.append(f"a recovered transfer still read as stopped: sends {w.sends}, "
                    f"Head hold {w.head_hold}")
     # a commit with the custody message and no started reply
-    w = StopWorld("record-not-posted", False, True, True, True, False, mutants=mutants)
+    w = StopWorld("record-not-posted", False, True, True, False, mutants=mutants)
     w.push_and_stop(started=False)
     w.head_wake()
     w.old_recheck()
@@ -732,14 +706,14 @@ def case_completed_transfer_is_no_hold(mutants):
     if not w.handed_back:
         out.append("with no started reply the old Merger skipped the failed-gate rule")
     # a started reply naming another session ID than the custody commit's message
-    w = StopWorld("record-not-posted", False, True, True, True, False, mutants=mutants)
+    w = StopWorld("record-not-posted", False, True, True, False, mutants=mutants)
     w.push_and_stop(started_sid=OTHER_SID_STOP)
     w.head_wake()
     w.old_recheck()
     if w.transfer_in_progress() or w.sends or not w.handed_back:
         out.append("a started reply for another session ID backed the custody commit")
     # a transfer hold that names another commit than the PR's head, with a record at the head
-    w = StopWorld("record-unreadable", True, True, True, True, False, mutants=mutants)
+    w = StopWorld("record-unreadable", True, True, True, False, mutants=mutants)
     w.push_and_stop()
     w.hold_sha = "f" * 40
     w.head_wake()
@@ -748,7 +722,7 @@ def case_completed_transfer_is_no_hold(mutants):
                    f"Head hold {w.head_hold}")
     # a hold that names the PR's head, but that head is no custody commit (a push on top of it),
     # with a record at the head: the record decides, not the hold
-    w = StopWorld("pushed-over", True, True, True, True, False, mutants=mutants)
+    w = StopWorld("pushed-over", True, True, True, False, mutants=mutants)
     w.push_and_stop()
     w.hold_sha = H2
     w.pr.records.append({"key": f"acme/widgets#7@{H2}", "head": H2, "merger": NEW,
@@ -1014,10 +988,11 @@ def main(argv: list) -> int:
         check(f"mutant ({what}): `interleavings` exits non-zero", p.returncode == 1, p.stdout[-300:])
     for flag, what in (("no-transfer-hold", "the transfer-hold rule dropped"),
                        ("head-names-old-merger", "the Head's wake names the old Merger as holder"),
-                       ("no-recovery", "the Head's wake neither re-sends nor holds for David"),
+                       ("no-recovery", "the Head's wake doesn't hold the PR for David"),
                        ("old-merger-hands-back", "the old Merger posts a hold and hands the PR back"),
                        ("manager-silent", "the Manager that pushed posts no transfer hold"),
-                       ("resend-old-key", "the Head's re-send goes under the old key"),
+                       ("head-resends", "the Head's wake re-sends to the Manager and arms a wait"),
+                       ("manager-next-wake", "the Manager's hold names the Head's wake as next check"),
                        ("no-started-reply", "no started reply before the push"),
                        ("commit-alone-is-evidence", "a custody message alone counts as a transfer"),
                        ("superseded-names-old-merger",

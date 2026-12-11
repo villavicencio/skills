@@ -972,16 +972,22 @@ needing my approval stand as written.
    - A production brief: the engineer's transcript, as "The startup check" names it, shows
      an assistant action after the brief, or the engineer has sent a message. With none, apply
      "Chase a silent agent" now.
-   - A successor chat, whenever one starts: its first line is a `dv-latest-check: current:`
-     line showing the loaded and the latest version, in its transcript or in its first message;
-     that is how the dv it actually loaded is verified. Any other first line means it did not
-     load the latest dv.
+   - A successor chat, whenever one starts: its first `dv-latest-check:` line, in its transcript
+     or in its first message, read with the outcomes the first step defines: `current`,
+     `patch-behind` ("only patch releases are newer"), `own-release` ("the newer release came
+     from your `--pr` PR's merge, with no release between"), `stale` ("any other newer release,
+     such as a minor or major one from another merge") or `not verified` ("the check can't run
+     or read a version"). `current` shows the dv it loaded is the latest release or a
+     development copy at or above it; each of the three that name a newer release shows that
+     one exists and the loaded dv is behind it; `not verified` does not show the loaded dv is
+     the latest (the check could not run or read a version, or the loaded or installed version
+     is ahead of every stable release), so it is held and rerun as the first step says.
    - A merge handoff: the Director's `Merge handoff taken` reply, read by message, by
      `orca orchestration check --json` or as a reply under the record on the ticket ("The merge
      handoff", step 4). The record's 15-minute acknowledge-by time does not move and this check
      sends nothing. With no reply, read the PR (`gh pr view`) and write what you found in your
-     written state; step 4 stays the only repeat send, and its timed recheck (a Head's wake on
-     the record, or your own read of the PR at the acknowledge-by time) stands.
+     written state; step 4's rules for a repeat send and its timed recheck (a Head's wake on
+     the record, or your own read of the PR at the acknowledge-by time) stand.
 
 ## If you are already mid-task
 

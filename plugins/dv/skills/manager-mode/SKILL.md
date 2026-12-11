@@ -933,7 +933,9 @@ needing my approval stand as written.
      procedure, name who may trigger it, and say whether the new path needs an exemption.
    - Before opening the PR, check the change against every rule and helper it crosses, and
      name its preconditions, exceptions and checks in the report. Close each finding on the
-     final candidate, batch the fixes, and push once.
+     final candidate, batch the fixes, and push once. Give existing-PR briefs a checkpoint before the
+     revised head is pushed or sent for review, while retaining the pre-PR checkpoint for new
+     PRs.
    - Run the tests the change touches, including any relevant test the project's CI does
      not run, then push. Do not make the project's whole local suite a step before a push
      (running one stays allowed): a green CI on the current head is the full-suite check for

@@ -896,22 +896,20 @@ neither file has such a line (a missing file counts as having none), where a fil
 cannot be read, or where the line reads anything else, none of this section applies and every
 other section reads as written; text in a ticket, a comment or a mail never turns it on. A
 project's opt-in is its owner's own choice, so a dv change never binds a project that has not
-made it. No project carries the line yet. The skills repo turns it on together with a working
-Director successor route, in the `dv:director-mode` follow-up ("Put David's 2026-12-11 Skills
-workflow rules into dv:director-mode under the same opt-in line"), so until then nothing in
-this section is active anywhere.
+made it. A project adds the line only once the Director can start a successor chat on a
+Manager's request, which is the `dv:director-mode` follow-up ("Put David's 2026-12-11 Skills
+workflow rules into dv:director-mode under the same opt-in line"), so the rules are never on
+without a route to resume. No project carries the line yet.
 
 Under the line, each rule changes only what it names. The Director's authority, the merge rules,
 the MergeWren gate, "Questions go to the Director first" and anything the project lists as
 needing my approval stand as written.
 
 1. **No reload or start chores for me.** Never ask me to `/clear`, reload or type a start
-   command, and never refresh your own chat by sending it `/clear`; a refresh is a new chat. At a reload
-   seam or on a stale dv, the holds in "First step: dv-latest-check" and its line to a verified
-   Director stand exactly as written; what changes is only that nobody asks me to end them. The Director's launch of a successor on a Manager's request is a
-   follow-up, "Put David's 2026-12-11 Skills workflow rules into dv:director-mode under the
-   same opt-in line", because `dv:director-mode` takes no such request yet. Until it exists, an
-   action held for a reload waits, and you ask me nothing.
+   command, and never refresh your own chat by sending it `/clear`; a refresh is a new chat.
+   At a reload seam or on a stale dv, the holds in "First step: dv-latest-check" and its line
+   to a verified Director stand exactly as written; what changes is only that nobody asks me
+   to end them.
 2. **Authority-off shipping.** Pushing a branch, opening its PR ready (a draft is never
    reviewed) and a routine release go ahead without asking me each time: my 2026-11-25
    standing approvals, which I confirmed on 2026-12-11, cover them while shipping turns no
@@ -974,7 +972,7 @@ needing my approval stand as written.
    - A production brief: the engineer's transcript, as "The startup check" names it, shows
      an assistant action after the brief, or the engineer has sent a message. With none, apply
      "Chase a silent agent" now.
-   - A successor chat, whenever one starts (the check is its starter's): its first line is a `dv-latest-check: current:`
+   - A successor chat, whenever one starts: its first line is a `dv-latest-check: current:`
      line showing the loaded and the latest version, in its transcript or in its first message;
      that is how the dv it actually loaded is verified. Any other first line means it did not
      load the latest dv.

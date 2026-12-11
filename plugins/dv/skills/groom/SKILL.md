@@ -121,7 +121,8 @@ the answer, a keep included: "<decision>. <my name>, <date>". A fork the Directo
 by an approval the Head relayed (below) is the Head form: "<decision>. <the Head's name>, through the Director (<its
 ListAgents name>), <date>", plus its `Approved by:` field when it has one. One a verified Head
 receipt settled (below) is the receipt form: "<decision>. The Head, verified receipt <key>,
-answer <message id>, receipt comment <its link>, <date>". Size and
+answer <message id>, receipt comment <its link>, <date>" (`<key>` is the receipt comment's own
+key; a wrong-form re-ask's comment names the original after `Re-asks:`). Size and
 its points are recorded when they are set or changed. So is the no-split verdict (step 4), unless
 the ticket already records the same verdict; for a ticket pointed 13 it is my answer to a fork
 instead (step 4). Each is a verdict, not a field left as it was. A routine call that settles a
@@ -143,7 +144,8 @@ which this session asks him in the receipt form (`dv:manager-mode`, "On `Ask the
 `dv:director-mode`'s "A verified Head receipt" gives it no receipt, forwarded. A fork only
 the Head decides (a target, as step 3, "Targets", says; a split, splitting a ticket pointed 13, a pull condition, a new
 milestone fork's "No milestone" answer) is settled by a verified Head receipt, which this session
-checks itself, and by no other answer of his: until one verifies, the fork stays pending,
+checks itself (the check, and the question's eligibility: `dv:director-mode`, "A verified Head
+receipt"), and by no other answer of his: until one verifies, the fork stays pending,
 whatever he answers, and the ticket isn't ready and gets no
 `groomed` label. Two choices settle on my explicit yes instead, relayed in his answer's
 `Approved by:` field and verified by this session against my own words in the source it names, as

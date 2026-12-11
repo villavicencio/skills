@@ -1309,8 +1309,15 @@ Director confirms", below). A closing record counts only when all of these hold:
   counts only once you have read it as `dv:director-mode`'s "A verified Head receipt" says ("A
   later reader"): its comment on the open decision's ticket, matched field by field with the
   claim file under `<git-common-dir>/head-decisions/` of the repository the check ran in, read
-  from a worktree of that same repository on this host (another clone of it has its own). A claim
-  you can't read or match keeps the decision open, and so does a receipt for a choice outside the Head-only set. The
+  from a worktree of that same repository on this host (another clone of it has its own); the
+  question's body, read from the `Body sent:` block of its Head record, whose sha256 must be the
+  claim's `questionSha256` and which must pass that section's "Eligibility" check (every option's
+  scope a Head-only kind; not one of the CEO's 1%, no reserved option and no `Approved by:`
+  field); and, for a receipt with `Re-asks:`, the re-ask's link to its original question and the
+  one settlement per original (the earliest claim wins). A claim
+  you can't read or match keeps the decision open, and so does a receipt for a choice outside the
+  Head-only set, a failed eligibility check (list the decision as open, with the key, the check
+  that failed and the answer's message id) and a re-ask whose link doesn't verify. The
   Head's advice (an answer with no verified receipt), a timeout, a send, an acknowledgement, an
   `Ask the Head` or a `Forwarded to the Head`, or a yes with no source or another author keeps it
   open.

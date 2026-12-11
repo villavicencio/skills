@@ -434,7 +434,7 @@ I follow ticket work through the Director, so the Director gets the big moments 
 - a blocker, or a decision waiting on me;
 - a session that runs on another model or effort than the kickoff prompt's pilot line ("Expected setting"), naming the requested and the actual setting;
 - a routine call made under "Decisions and escalation": a stale PR updated, findings fixed or declined, a spin-off filed (with its id);
-- a receipt check run (`dv:director-mode`, "A verified Head receipt"): the check's first line and the answer's message id, and, for each of these, what happened: a re-ask, an answer from a chat that isn't the Head's, a later `VERIFIED` claim for a question already settled, a third `UNREADABLE` run.
+- a receipt check run (`dv:director-mode`, "A verified Head receipt"): the check's first line and the answer's message id, and, for each of these, what happened: a re-ask, an answer from a chat that isn't the Head's, a later `VERIFIED` claim for a question already settled, a receipt that failed the eligibility check, a third `UNREADABLE` run.
 
 An engineer's retro is not a highlight: it asks for a reply, so it goes as its own message ("Collect a retro from every engineer you hire" under "Running the team"), sent to the Director the same way.
 
@@ -606,19 +606,27 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
        and `sent` after, a failed send to the fallback pickup and never a second send. The question
        went to a Director first; that earlier send doesn't stop this one (see "With no Director
        that can be verified": for an `Ask the Head` question only a send to him counts). The body
-       is the receipt form's, the subject cites the checker at its release tag, with the lines
+       is the receipt form's, written to its body file before anything else (the file is the
+       `--body-file`, and your record at `sending` carries the body as sent in a `Body sent:` code
+       block), the subject cites the checker at its release tag, with the lines
        read from that tag (`dv:director-mode`, "A verified Head receipt", "The subject"), and the
        route is `--chat new`. The record at `sending` has no reply-command line: add it, with the
        message id, in the update to `sent`. When the send returns its message id, write the
-       question record file.
+       question record file. A session that stopped after the send and before that file rebuilds
+       it from the body file and the message id, and never sends again (`dv:director-mode`, "A
+       question record file that is missing after a send").
     3. When a mail arrives whose body is a `Decision` line for the key, whatever its sender, run
        the check on it in this session (`dv:director-mode`, "Checking an answer") and act on its
        first line as that section says. `VERIFIED`
-       settles the question as the Head's decision: post the receipt comment (the one record of
+       settles the question as the Head's decision once that section's "Eligibility" check holds
+       (a check that fails means no receipt comment, nothing applied and a highlight to the
+       Director): post the receipt comment (the one record of
        it: no separate call-line comment), apply the choice
        (for a `dv:groom` fork, its open Decisions line becomes the answer, in groom's receipt
        form), and send the Director a highlight with the check's first line and the answer's
-       message id. `REPLAYED` means an earlier claim settled it: use that claim, as that section says.
+       message id. `REPLAYED` means an earlier claim settled it: use that claim, as that section says
+       (when the claim is this session's and the ticket has no receipt comment for the key, post it
+       from the claim and then do what `VERIFIED` does, once).
        Anything else leaves the question pending on its way forward: the one re-ask,
        the three runs for `UNREADABLE` and the highlight for an answer from a chat that isn't the
        Head's are as that section says.
@@ -642,7 +650,8 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     question still without an answer that counts (a held kind and a forwarded one included),
     `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as "The message" says>. Head answer: <for a question you asked him yourself, straight or as a receipt question: his option and note, with its message id and the check's first line (`NOT VERIFIED`, `UNREADABLE`, `REPLAYED` or `REFUSED`, or none run), which is advice only; none otherwise>.`,
     and wait for it as for a question. The key is the question's original one, and the answer line
-    is advice only: a question whose check printed `VERIFIED` is settled as `the Head, verified
+    is advice only: a question whose check printed `VERIFIED` and that passed "Eligibility"
+    (`dv:director-mode`, "A verified Head receipt") is settled as `the Head, verified
     receipt <key>, answer <message id>` and is not sent here. The Director may decide within its
     own authority, and a Head-only choice stays pending. Its `Answer` is the Director's own decision, which may follow
     the Head's advice; each Qk settles once, and any later reply on it changes nothing. A timeout
@@ -735,9 +744,13 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
        put my yes on the ticket as my own comment, and link that;
      - the Head, by a verified receipt: `the Head, verified receipt <key>, answer <message id>`,
        only for a decision in `dv:director-mode`'s Head-only set whose check printed `VERIFIED`
-       in the session that asked it. Give the receipt comment's link. A later reader counts it
-       only after reading the claim file as "A verified Head receipt" says (from a worktree of
-       the repository whose git common directory holds the claim), and it never counts
+       in the session that asked it and whose question passed "Eligibility" there; `<key>` is the
+       receipt comment's own key (a wrong-form re-ask's, whose comment names the original after
+       `Re-asks:`). Give the receipt comment's link. A later reader counts it
+       only after reading the claim file and the question's body in its Head record as "A
+       verified Head receipt" says ("A later reader": from a worktree of
+       the repository whose git common directory holds the claim; the question's eligibility; a
+       re-ask's link to its original), and it never counts
        through a `Confirmed` line;
      - `own call`, only for a decision of a kind this skill already makes yours ("'Ask David'
        becomes this");
@@ -770,7 +783,8 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   record is its closer's claim, and a ticket comment proves nothing about who sent an answer, so
   a reader counts one settled by the Director, `own call` or `way forward` only when it posted
   that record itself, one settled by a yes only once it has verified the yes in its source, and one
-  settled by a receipt only once it has read the claim file ("A verified Head receipt")
+  settled by a receipt only once it has read the claim file and the question's body in its Head
+  record, and a re-ask's link to its original ("A verified Head receipt", "A later reader")
   (`dv:closeout`, "Open decisions on the ticket"). A record posted by one session, or by the
   Director, therefore leaves the decision listed in any other session's closeout note, with that
   record's link, until the Director checks that record and confirms it to that session with

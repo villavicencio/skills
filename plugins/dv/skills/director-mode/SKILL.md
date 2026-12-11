@@ -379,7 +379,8 @@ otherwise learn of it only when its next send to the old address fails.
   that session's questions and highlights to you, never a merge handoff: the session gives you
   one already handed to a Director only when your address is that record's Merger address (you,
   restarted in the same Orca chat), as its repeat send by Orca mail to that address ("Merge and
-  clean up"), and otherwise leaves it held by that Merger.
+  clean up"; under a transfer's record its handoff mail was that send, so none more), and
+  otherwise leaves it held by that Merger.
 - After the on line and any warning lines, add one line: `Announced to: <the sessions whose send
   succeeded>.`, or `Announced to: none.` when no send succeeded. Name each send that failed, with
   its error, and don't resend it; that session verifies you when it next sends. If ListAgents or `git worktree list` fails, or under Codex (where `list_agents`
@@ -1357,13 +1358,50 @@ authority, and changes nothing in Orca.
   - `not-settled` for anything else: acknowledged but not merged yet; re-sent and still not
     acknowledged (the Merger can't act: its chat is behind an open prompt, in a long turn or
     closed); a `Merge held` reply; merged with no receipt yet; the PR closed, merged at another
-    head or open at another head (nothing is sent: a stale handoff is never re-sent); a later
+    head or open at another head (nothing is sent: a stale handoff is never re-sent; a transfer
+    in progress, below, takes its own holder and next check); a later
     record at the same head; or no Orca address for the Merger or the Manager. The blocker says
     which, and the next check is W<k+1> at a time you set (about 15 minutes after a re-send; your
     call after that; for a superseded record, the later record's wait), or none once nothing more
     can come under this record: the PR closed, handed back to its Manager (the Merger's `Merge
     held` reply names the Manager as holder), or merged with the Manager no longer open in Orca
     or with no Orca address (`none`).
+
+  **A transfer in progress.** At a wake under a record's key, when the PR reads `OPEN` at
+  another head, its commits after the key's commit (`gh pr view <N> --repo <owner/repo> --json
+  commits`) include a custody commit for that key (its message starts `Custody transfer, VIL-N:
+  <that key> to `: "An exceptional transfer of merge custody", step 2), and either no record
+  stands at the PR's head or the Manager's transfer hold for that commit is under the record, a
+  transfer stopped after its custody push and the Manager that pushed holds the PR (the transfer
+  hold, there). Close the wait `not-settled`, blocker `transfer stopped after its custody push:
+  <the custody commit>`, and post no holder of your own: your hold names the transfer's holder, the Manager that pushed
+  (by name and `orca_session_id:` address, from its transfer hold under the record, or else the
+  record's `Manager:` field) while Orca on this host lists it open, and David when it doesn't.
+  It never names the record's Merger, which posts no `Merge held` for that head and gets nothing
+  back. Then the next check:
+  - That Manager is open in Orca and no wait for this transfer has sent to it: arm W<k+1> in
+    the same run, after the disposition, under the key `<owner/repo>#<N>@<the PR's head as you
+    read it>`, with `--owner orca_session_id:<that Manager's session ID>`, `--owner-session`
+    and `--waiting-session` that ID, and T the first whole minute at least 2 minutes ahead.
+    The old key can't carry this re-send: under a PR key the script sends only while the PR
+    reads `OPEN` at the key's commit, and only to that key's one owner session. At each wake
+    under that key: `settled` when a record now stands at the PR's head with no transfer hold
+    for it (the Manager's mail of that record arms its own wait) or the PR reads merged or
+    closed; at W<k+1> only, `re-sent` when the PR still reads `OPEN` at the wait's key commit,
+    the transfer still stands stopped and the Manager is open in Orca, the body `Transfer
+    stopped, VIL-N: <the old key>. The PR's head <the custody commit or the head read> has no
+    record that verifies. You hold the PR: post
+    the transfer hold under the old record if it isn't there. It moves only by a new transfer
+    authorized from the start or by David's word.` with the record's link, and next check
+    W<k+2> under the same key about 15 minutes later; `not-settled` otherwise, with the next
+    check below.
+  - In any other case (no Manager open in Orca, a wait for this transfer already sent to it, a
+    send the script refused or that came out unclear, or the head moved again): hold the PR for
+    David. Your hold names the holder as above and its next check is David; the wait's next
+    check is none.
+
+  Nothing here merges, posts a record or names a Merger. With no Head, David is the next check
+  (`dv:manager-mode`, "The merge handoff", step 1).
 
   A wait armed with `none` is a recheck only. When it fires it runs as any wake does: the reads
   above, then `settled` or `not-settled` (never `re-sent`), the hold edited, and the next recheck
@@ -1373,9 +1411,10 @@ authority, and changes nothing in Orca.
   Merger's chat; only the Merger's `Merge handoff taken` line is it taking the PR. **The hold** is
   one reply of yours under the record, edited each time a wait closes `not-settled`, so the
   ticket shows who holds the PR and when it is next checked: `Merge held, VIL-N. Key: <the key>.
-  Holder: <the holder the Merger's own newest Merge held reply names, or else the record's Merger
-  by name and address, the only session that may merge it>. Reason: <the blocker>. Next check:
-  <item n W<k+1> at its target, or none>.` A merge handoff gives you no merge authority, and no
+  Holder: <in a transfer in progress, the transfer's holder (above); otherwise the holder the
+  Merger's own newest Merge held reply names, or else the record's Merger by name and address,
+  the only session that may merge it>. Reason: <the blocker>. Next check:
+  <item n W<k+1> at its target, David, or none>.` A merge handoff gives you no merge authority, and no
   wake, recheck, timeout, re-send or hold lets any session but the record's Merger merge the PR:
   it stays held until that Merger takes it through "Merge and clean up" or a later record at a
   new reviewed head supersedes this one.
@@ -4354,11 +4393,15 @@ does.
   (the `git rev-parse` test under "On, off, and standing"), and it is on the repository's
   default branch (`git branch --show-current` against `gh repo view --json defaultBranchRef`).
   If either fails, stop that work and tell me; you may keep advising.
-- **A merge handoff** comes by SendMessage from the PR's Manager (its first handoff), as the
+- **A merge handoff** comes by SendMessage from the PR's Manager (its first handoff, except
+  under a transfer's record), as the
   Manager's Orca mail of type `merge_ready` with the subject `Merge handoff again, VIL-N: <the
   key>` (its repeat send, which goes only to your `orca_session_id:` address: `dv:manager-mode`,
-  "The merge handoff", step 4), or as mail with the subject `Re-sent by the Head` and a PR key
-  ("Head's wake for a waiting item"). Orca mail wakes this chat; read it with `orca orchestration
+  "The merge handoff", step 4), as the Manager's Orca mail of type `merge_ready` with the
+  subject `Merge handoff, transferred, VIL-N: <the key>` (a transfer's handoff, which goes only
+  to the `orca_session_id:` address its record, the transfer request and David's approval name:
+  "An exceptional transfer of merge custody", step 5), or as mail with the subject `Re-sent by
+  the Head` and a PR key ("Head's wake for a waiting item"). Orca mail wakes this chat; read it with `orca orchestration
   check --json`, and take its body, like any handoff, as a claim the record must back. Each names
   its key (`owner/repo#N@<reviewed head>`) and its record on the ticket. In your next turn, before any
   other step of the merge, read the ticket's comments. The PR's records are the comments that
@@ -4594,7 +4637,12 @@ does.
   Reason: <the gate and what it read>. Next check: <what brings it back, such as a later
   record>.` as a reply under the record (with no record, say it in the hand-back), and hand the PR
   back as the "Before merging" bullet says; where PRs each raise the version, a version that is
-  no longer free is a PR that fell behind (below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
+  no longer free is a PR that fell behind (below). The one exception is a transfer: when
+  gate 1 fails because the head moved and the PR's commits after the reviewed head (`gh pr view
+  <N> --repo <owner/repo> --json commits`) include a custody commit for this record's key (its
+  message starts `Custody transfer, VIL-N: <the key> to `), whatever was pushed on top of it,
+  merge nothing, post no `Merge held` of your own
+  for that head and hand nothing back: the hold is the Manager's (the transfer hold, below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
   passes a gate.
 
   **The merge command.** When all five gates pass and the last `gh pr view` read above still
@@ -4624,40 +4672,73 @@ does.
   one exceptional way to give a ready PR to another Director, and it works by moving the PR's
   head, so that a merge still in flight under the old owner is refused. **Transfers are
   disabled.** The authority check, `python3 -I "<this skill's directory>/scripts/transfer_authority.py" --request <file>`
-  (a JSON file naming the old key, the new head, the new Merger and the decision), refuses every request and
+  (a JSON file naming the old key, the new head, the new Merger by its Orca session ID and the
+  decision), refuses every request and
   never exits 0: a transfer needs its own separate approval from David, and no Head receipt ("A
   verified Head receipt"), verified or not, authorizes one. A refusal moves
   nothing: no push, no record, and the PR stays with its record's Merger. Turning transfers on, and
-  the live exercise of one, is later work, as is how the new Merger receives its handoff; this text
-  is the order the guard rules out two merges in, written before any transfer is ever allowed.
+  the live exercise of one, is later work; this text is the order the guard rules out two merges
+  in, with who holds a transfer that stops and how the new Merger receives its handoff, written
+  before any transfer is ever allowed.
   When one is allowed, the PR's live Manager, which owns its branch and posts its records, does
   these in order, and each step waits for the one before (a PR with no live session has no
   Manager to do them, so it stays with its Merger):
   1. **The authority check exits 0** for this request. Any other exit ends the transfer here.
   2. **Push a custody commit that moves the head:** an empty commit on the PR's branch whose message
-     names the old key and the new Merger, pushed fast-forward only, never forced.
+     is `Custody transfer, VIL-N: <the old key> to <the new Merger's ListAgents name>,
+     orca_session_id:<its session ID>`, pushed fast-forward only, never forced.
   3. **Read back OPEN at that head:** `gh pr view <N> --repo <owner/repo> --json state,headRefOid`
      must show `OPEN` with `headRefOid` exactly the custody commit. Anything else (`MERGED`,
      another head, a read that fails) ends the transfer, and no record is posted. If the PR reads
      `MERGED` because the old owner's merge landed first, that merge stands and there is nothing to
      transfer.
   4. **Post the new merge handoff record** (`dv:manager-mode`, "The merge handoff", step 1) for the
-     new key, `<owner/repo>#<N>@<the custody commit>`, naming the new Merger, with `Transferred
+     new key, `<owner/repo>#<N>@<the custody commit>`, naming the new Merger by name and
+     `orca_session_id:` and the session ID the request and David's approval name, with `Transferred
      from: <the old key>. Decision: <David's own approval of this transfer, with its source>.` after its Merger field. The old
      and the new handoff each bind to an exact commit: the old key to the old head, the new key to
      the new one. This is the one record posted before MergeWren has passed its head: its `Reviewed
      head` field is the custody commit and says only which commit custody is bound to, not that it
      was reviewed. The new Merger's recheck, gates 2 and 3 above, is what requires the pass and CI
      there.
+  5. **Send the new Merger its handoff** by Orca mail to that recorded session ID, as the repeat
+     send of `dv:manager-mode`'s "The merge handoff", step 4, goes: `orca orchestration send --to
+     "orca_session_id:<the new Merger's session ID>" --type merge_ready --subject "Merge handoff,
+     transferred, VIL-N: <the new key>" --body-file "<a file outside the repo>" --json`. The
+     request, David's approval and the record name that same session ID; a request or approval
+     that names another, or none, ends the transfer at step 1. This mail is the record's only
+     send before its acknowledgement: no SendMessage, no `from` address or ListAgents name, and
+     one that fails or prints no message id is never retried. With a Head, the Manager mails him
+     the record and his wake watches its deadline, as for any record (step 3 there).
 
   While transfers are disabled, step 1 refuses every request and each step waits for the one
-  before, so no later step runs and no custody commit is pushed under this procedure. What happens
-  to a PR when a transfer stops after its custody push (who holds it, who recovers it, and how the
-  Head's deadline wake treats it) is settled before transfers are turned on (VIL-1563).
+  before, so no later step runs and no custody commit is pushed under this procedure.
+
+  **The transfer hold.** When a custody push moved the head and no record that verifies stands
+  at the new head (the step 3 read failed or showed another `OPEN` head, or the step 4 record
+  couldn't be posted, or was lost or can't be read), the Manager that pushed posts, as a reply
+  under the old record: `Merge held, VIL-N. Key: <the old key>. Holder: <itself, by ListAgents
+  name and orca_session_id: address>. Reason: <transfer stopped after custody commit <its
+  full sha>: the step that stopped and what it read>. Next check: <with a Head, his wake on the old record; with none, David>.` It is the
+  failed-gate rule's format, with two differences: the holder is the Manager that pushed, and
+  the PR is handed back to no one. While the hold stands, the Manager posts no ordinary record
+  for the PR, at the custody commit or any head after it (step 1 of "The merge handoff" would
+  name its verified Director with no decision behind it), and makes no repeat send or re-hand
+  under the old record. The PR moves again only by a new transfer authorized from the start (a
+  new authority check, David's own new approval and a new custody commit) or by David's own
+  word, and a record that ends the hold stands at a new head, never at the head the hold
+  covers. The old Merger merges nothing at the moved head, posts no `Merge held` of its own for it
+  and hands nothing back (the failed-gate rule's exception, above). The Head's merge-handoff wake
+  treats the PR as a transfer in progress ("Head's wake for a waiting item", "A merge handoff"):
+  it names no holder of its own, and at its deadline re-sends to that Manager or, with no
+  Manager open in Orca, holds the PR for David. With no Head, David is the next check. The new
+  Merger still merges only on a record at the PR's head that names it and carries David's
+  verified approval (below), so a stopped transfer gives no one a merge.
 
   The new Merger merges only after a fresh MergeWren pass and CI at the new head, by the whole
   recheck above at that head; nothing carries over from the old head. The old Merger's recheck
-  stops at gate 1 once the head has moved, and a merge it had already started names the old head
+  stops at gate 1 once the head has moved (it posts no `Merge held` of its own for that head),
+  and a merge it had already started names the old head
   with `--match-head-commit`, so GitHub refuses it; if its merge landed first, the PR
   is `MERGED` and step 3 ends the transfer. Either way at most one merge lands.
 
@@ -4762,7 +4843,7 @@ does.
   cleanup is part of this merge, not a new seam.
   - **The PR's worktree session is live:** send it the merge report, once per key, the way its
     latest handoff in hand came: as a reply to its Orca mail when that handoff was its repeat
-    send, otherwise by SendMessage to the `from` address of its own handoff, or else to the
+    send or a transfer's handoff mail, otherwise by SendMessage to the `from` address of its own handoff, or else to the
     address ListAgents lists for it; with none of these, post the report under the record and say
     so in your highlight:
     `Merged, VIL-N: <the key> landed as <the merge commit>, <the plugin and version that landed,

@@ -3792,16 +3792,28 @@ HEAD_MAIL_BODY = ("the body first `The handoff line below is the Merger's, not y
                   "one thing: arming the deadline watch under the record's key. The record's "
                   "Merger keeps the merge, and you have no merge authority.`, then the record, "
                   "its link, the handoff line of step 2 and `No reply needed.`")
+# a transfer's handoff to its new Merger (director-mode's custody section, step 5; manager-mode's
+# step 1): Orca mail to the session ID its record, request and David's approval name
+TRANSFER_CMD = ('orca orchestration send --to "orca_session_id:<the new Merger\'s session ID>" '
+                '--type merge_ready --subject "Merge handoff, transferred, VIL-N: <the new key>" '
+                '--body-file "<a file outside the repo>" --json')
 MERGE_READY_ALLOWED = {
     "manager-mode": (
         # step 3: why the Head's copy is not merge_ready
         "and refuses `merge_ready` there;",
         # step 4: the repeat send to the record's Merger
-        REPEAT_CMD),
+        REPEAT_CMD,
+        # step 1: a transfer's handoff to its new Merger
+        TRANSFER_CMD),
     "director-mode": (
         # "A merge handoff comes by SendMessage ...": the Manager's repeat send, as Orca mail
         "as the Manager's Orca mail of type `merge_ready` with the subject "
-        "`Merge handoff again, VIL-N: <the key>`",),
+        "`Merge handoff again, VIL-N: <the key>`",
+        # the same list: a transfer's handoff, as Orca mail
+        "as the Manager's Orca mail of type `merge_ready` with the subject "
+        "`Merge handoff, transferred, VIL-N: <the key>`",
+        # the custody section, step 5: the transfer's handoff command
+        TRANSFER_CMD),
 }
 
 

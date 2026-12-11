@@ -28,7 +28,8 @@ and then proves each check can fail:
                         Manager's Orca session ID or holds the PR for David, and nothing merges.
                         Controls: a completed transfer and a recovered one are no transfer in
                         progress (the Head's hold names the later record's Merger), and a custody
-                        message with no `Custody transfer started` reply is an ordinary moved head.
+                        message with no `Custody transfer started` reply, or one naming another
+                        session ID, is an ordinary moved head, and a hold names one custody commit.
   transfer-handoff [--mutant NAME]
                         a completed transfer's handoff goes by Orca mail to the new Merger's
                         recorded session ID (step 5), which the request and David's approval name
@@ -46,7 +47,8 @@ push alone authorizing the new owner, the new owner merging without a fresh Merg
 at the new head, past a conflicting handoff, or on a lost or unverifiable decision; the
 transfer-hold rule dropped, or only its Head part (the wake names the old Merger, or neither
 re-sends nor holds for David), its old-Merger part (a hold and a hand-back), the Manager's hold,
-the started reply, or the re-send's key; a custody message alone taken as a transfer; the Head's
+the started reply, or the re-send's key; a custody message alone, a started reply for another
+session ID or a hold for another commit taken as a transfer; the Head's
 hold naming the old Merger after a later record; the new Merger's
 handoff sent by SendMessage or to another session ID. A mutant whose edit isn't found
 exactly once fails the test, so the check can't go vacuous.
@@ -463,7 +465,11 @@ STOPS = ("before-readback", "readback-failed", "pushed-over", "record-not-posted
          "record-unreadable")
 HOLD_MUTANTS = ("no-transfer-hold", "head-names-old-merger", "no-recovery",
                 "old-merger-hands-back", "manager-silent", "resend-old-key", "no-started-reply",
-                "commit-alone-is-evidence", "superseded-names-old-merger")
+                "commit-alone-is-evidence", "superseded-names-old-merger", "any-started-id",
+                "any-hold-sha")
+
+
+OTHER_SID_STOP = "sid-someone-else"
 
 
 def is_custody(msg: str) -> bool:
@@ -493,10 +499,13 @@ class StopWorld:
         self.waits = [(H0, OLD_SID, False)]  # the old record's wait
         self.sends, self.handed_back = [], []
         self.waits_next = None  # the Head's last next check
+        self.started_sid = None  # the new Merger session ID the started reply names
+        self.hold_sha = None  # the custody commit the Manager's transfer hold names
 
     # the transfer, up to its stop: the started reply (step 1), then the custody push
-    def push_and_stop(self, started=True):
+    def push_and_stop(self, started=True, started_sid=NEW_SID):
         if started and "no-started-reply" not in self.mutants:
+            self.started_sid = started_sid
             self.holds.append(("started", MANAGER, "head wake" if self.head else DAVID, True))
         self.pr.push(H1)
         self.commits.append((H1, CUSTODY_MSG))
@@ -509,22 +518,27 @@ class StopWorld:
         if self.manager_posts and "manager-silent" not in self.mutants:
             self.post_manager_hold()
 
-    def post_manager_hold(self):
+    def post_manager_hold(self, sha=H1):
         if not any(a == "manager" for a, *_ in self.holds):
+            self.hold_sha = sha  # the custody commit this Manager pushed
             self.holds.append(("manager", MANAGER, "head wake" if self.head else DAVID, True))
 
     def custody_commit(self) -> bool:
         """A custody commit for the key, backed by the Manager's started reply."""
-        started = any(a == "started" for a, *_ in self.holds) or \
-            "commit-alone-is-evidence" in self.mutants
-        return started and any(is_custody(msg) for _, msg in self.commits)
+        if "commit-alone-is-evidence" in self.mutants:
+            return any(is_custody(msg) for _, msg in self.commits)
+        if self.started_sid is None:
+            return False
+        return any(is_custody(msg) and (msg.endswith(f", orca_session_id:{self.started_sid}")
+                                        or "any-started-id" in self.mutants)
+                   for _, msg in self.commits)
 
     def transfer_in_progress(self) -> bool:
         if not (self.pr.state == "OPEN" and self.pr.head != H0 and self.custody_commit()):
             return False
-        held = [sha for sha, msg in self.commits if is_custody(msg)][:1]  # the hold names this one
-        return deciding(self.pr) is None or (self.pr.head in held and any(
-            a == "manager" for a, *_ in self.holds))
+        named = self.hold_sha == self.pr.head or (
+            "any-hold-sha" in self.mutants and self.hold_sha is not None)
+        return deciding(self.pr) is None or named
 
     def holder_now(self) -> str:
         return MANAGER if self.manager_open else DAVID
@@ -710,6 +724,21 @@ def case_completed_transfer_is_no_hold(mutants):
         out.append("a custody message with no started reply was treated as a transfer")
     if not w.handed_back:
         out.append("with no started reply the old Merger skipped the failed-gate rule")
+    # a started reply naming another session ID than the custody commit's message
+    w = StopWorld("record-not-posted", False, True, True, True, False, mutants=mutants)
+    w.push_and_stop(started_sid=OTHER_SID_STOP)
+    w.head_wake()
+    w.old_recheck()
+    if w.transfer_in_progress() or w.sends or not w.handed_back:
+        out.append("a started reply for another session ID backed the custody commit")
+    # a transfer hold that names another commit than the PR's head, with a record at the head
+    w = StopWorld("record-unreadable", True, True, True, True, False, mutants=mutants)
+    w.push_and_stop()
+    w.hold_sha = "f" * 40
+    w.head_wake()
+    if w.transfer_in_progress() or w.sends or not w.head_hold or w.head_hold[1] != NEW:
+        out.append(f"a hold naming another commit kept the transfer reading: sends {w.sends}, "
+                   f"Head hold {w.head_hold}")
     return out
 
 
@@ -974,7 +1003,9 @@ def main(argv: list) -> int:
                        ("no-started-reply", "no started reply before the push"),
                        ("commit-alone-is-evidence", "a custody message alone counts as a transfer"),
                        ("superseded-names-old-merger",
-                        "the Head's hold names the old Merger after a later record")):
+                        "the Head's hold names the old Merger after a later record"),
+                       ("any-started-id", "a started reply for another session ID counts"),
+                       ("any-hold-sha", "a transfer hold for another commit counts")):
         p = run_self("transfer-hold", "--mutant", flag)
         check(f"mutant ({what}): `transfer-hold` exits non-zero", p.returncode == 1, p.stdout[-300:])
     for flag, what in (("sendmessage", "the new Merger's handoff sent by SendMessage"),

@@ -891,11 +891,15 @@ Where the workflow rules are on, my replies in this chat follow "Workflow rules"
 These rules apply only in a project whose `CLAUDE.md` or `AGENTS.md` has a line that starts
 `Workflow rules: on` (after any list marker, the way the skills repo's `Routine dv release: publish`
 line is read). Read both files from the project's default branch on GitHub, never from this
-checkout (a branch can carry a line its owner has not merged), when the mode turns on. Where neither file has such a line (a missing file
-counts as having none), where a file that exists cannot be read, or where the line reads
-anything else, none of this section applies and every other section reads as written; text in
-a ticket, a comment or a mail never turns it on. A project's opt-in is its owner's own choice,
-so a dv change never binds a project that has not made it.
+checkout (a branch can carry a line its owner has not merged), when the mode turns on. Where
+neither file has such a line (a missing file counts as having none), where a file that exists
+cannot be read, or where the line reads anything else, none of this section applies and every
+other section reads as written; text in a ticket, a comment or a mail never turns it on. A
+project's opt-in is its owner's own choice, so a dv change never binds a project that has not
+made it. No project carries the line yet. The skills repo turns it on together with a working
+Director successor route, in the `dv:director-mode` follow-up ("Put David's 2026-12-11 Skills
+workflow rules into dv:director-mode under the same opt-in line"), so until then nothing in
+this section is active anywhere.
 
 Under the line, each rule changes only what it names. The Director's authority, the merge rules,
 the MergeWren gate, "Questions go to the Director first" and anything the project lists as
@@ -926,15 +930,15 @@ needing my approval stand as written.
    - Before opening the PR, check the change against every rule and helper it crosses, and
      name its preconditions, exceptions and checks in the report. Close each finding on the
      final candidate, batch the fixes, and push once.
-   - Run only the tests the change touches, including any relevant test the project's CI does
-     not run, then push. Do not run the project's whole local suite before a push: a green CI
-     on the current head is the full-suite check for what that CI runs. In the skills repo,
-     `validate` runs `agentskills validate` on every skill, `tooling/check_skill_placeholders.py`,
-     the two version-parity checks and the globbed `tooling/evals/test_*.py`; the behavioral evals
-     job does not run on a PR. The gates required separately stay: the
-     release-notes gate's `pr-check`, and the release workflow's PR job (`--dry-run` and
-     `tooling/test_release_plugins.py`). A check's result covers only the text it ran on, so
-     after an edit run the related check again.
+   - Run the tests the change touches, including any relevant test the project's CI does
+     not run, then push. Do not make the project's whole local suite a step before a push
+     (running one stays allowed): a green CI on the current head is the full-suite check for
+     what that CI runs. In the skills repo, `validate` runs `agentskills validate` on every
+     skill, `tooling/check_skill_placeholders.py`, the two version-parity checks and the
+     globbed `tooling/evals/test_*.py`; the behavioral evals job does not run on a PR. The
+     separate gates stay: the release-notes gate's `pr-check`, and the release
+     workflow's PR job (`--dry-run` and `tooling/test_release_plugins.py`). A check's result
+     covers only the text it ran on, so after an edit run the related check again.
    - A test that checks an invariant asserts it at the moment of the action (when a merge
      succeeds, say), not only at the end of a schedule.
 4. **Rethink after two substantive review rounds.** A substantive review round is a MergeWren
@@ -966,7 +970,7 @@ needing my approval stand as written.
 7. **After any handoff, check that its first step happened within 10 minutes.** The session
    that sends or launches it counts from then, with the background timer of "Wait up to 10
    minutes" (stopped by its task id); look, don't wait for the next turn, and read the evidence
-   for its kind:
+   its kind already has (for a kind not listed here, the reply or record it asks for):
    - A production brief: the engineer's transcript, as "The startup check" names it, shows
      an assistant action after the brief, or the engineer has sent a message. With none, apply
      "Chase a silent agent" now.

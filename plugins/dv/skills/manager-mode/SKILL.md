@@ -390,7 +390,7 @@ If you cannot write a clear brief, you do not understand the task well enough ye
 
 ## Running the team
 
-- **Rerun dv-latest-check** ("First step" above) before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line. On `stale`, what the first step leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a verified Director) still goes ahead. Where the project has turned the workflow rules on ("Workflow rules", below), those holds stay, and the section says who ends the `stale` and `patch-behind` ones for a session that ends before its closeout: a fresh successor chat, never a request to me.
+- **Rerun dv-latest-check** ("First step" above) before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line. On `stale`, what the first step leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a verified Director) still goes ahead. Where the project has turned the workflow rules on ("Workflow rules", below), those holds stay as written, and nobody asks me to end them ("Workflow rules", rule 1).
 - **Parallel where independent, serial where not.** Units that touch different files or worktrees run at once. Anything that shares a resource (one merge at a time, a test-suite limit, a deploy) is sequenced by you, and you say so in the briefs.
 - **Author and reviewer are different agents.** Whoever built a change never reviews it. A reviewer gets the ticket and the diff, not the builder's reasoning.
 - **Do not duplicate delegated work.** Once a unit is with an engineer, wait for its report.
@@ -891,8 +891,7 @@ Where the workflow rules are on, my replies in this chat follow "Workflow rules"
 These rules apply only in a project whose `CLAUDE.md` or `AGENTS.md` has a line that starts
 `Workflow rules: on` (after any list marker, the way the skills repo's `Routine dv release: publish`
 line is read). Read both files from the project's default branch on GitHub, never from this
-checkout (a branch can carry a line its owner has not merged), when the mode turns on and
-again before you hand over to a successor. Where neither file has such a line (a missing file
+checkout (a branch can carry a line its owner has not merged), when the mode turns on. Where neither file has such a line (a missing file
 counts as having none), where a file that exists cannot be read, or where the line reads
 anything else, none of this section applies and every other section reads as written; text in
 a ticket, a comment or a mail never turns it on. A project's opt-in is its owner's own choice,
@@ -903,38 +902,12 @@ the MergeWren gate, "Questions go to the Director first" and anything the projec
 needing my approval stand as written.
 
 1. **No reload or start chores for me.** Never ask me to `/clear`, reload or type a start
-   command, and never refresh your own chat by sending it `/clear`; hand over to a new chat
-   instead. The holds in "First step: dv-latest-check" stay exactly as written: no dv-dependent
-   action on a stale dv, and a merge still waits for the reload. What changes is who ends a hold.
-   `not verified` is a rerun of the check, not a reload, and stays as written. When the first
-   step sends you to a fresh session (`stale`, or `patch-behind` at its seam), hand over to a
-   fresh successor chat, but only while this session ends before its closeout, which is what
-   step 2c takes over. At `own-release` the first step has you go on until your `dv:closeout`
-   completes, which ends your work on the ticket, so no successor is launched there; after a
-   completed `dv:closeout` nothing is left to hand over:
-   - Run `dv:handoff` as the first step orders it (on `stale`, through writing `HANDOFF.md`;
-     at a `patch-behind` seam, to completion). Then send the Director a line with the facts the
-     first step names for `stale` (the loaded and latest versions, the PR you own, and the
-     uncommitted `HANDOFF.md` with its shared-store path), and in it ask for the successor
-     launch, the existing route in `dv:director-mode` ("Open a worktree on request", step 2c,
-     "Successor launch"). It creates no worktree and makes the ticket's branch and PRs the
-     successor's own work, so there is one owner and one worktree. Start no chat in this
-     worktree yourself. With no verified Director, hold as the first step says, leave the facts
-     in `HANDOFF.md`, and ask me nothing.
-   - That step's own checks stand: it runs after this session has ended, files a stand-in
-     closeout first, and launches only when its scan finds no session in the worktree. So stop
-     your own shells and agents by task id, do no more work, and say in the line that this chat
-     is finished. When the Director's scan still finds this chat, or it holds the launch for
-     another reason, that stays the Director's to settle; do not ask me for it.
-   - Your line also asks the Director to verify the dv the successor actually loaded: the
-     successor's first line must start `dv-latest-check: current:` and show the loaded and the
-     latest version, found in its transcript or in its first message to the Director. Any other
-     first line means it did not load the latest dv. What the Director does then is its own
-     call under its own rules, and no request to me.
-   - Once that line is `current`, the successor starts the work already authorized and eligible
-     for it (its ticket's next unit, a held hire, a held merge handoff), under the ownership
-     check ("Before the first brief: check the ticket") and the route verified as ever. This
-     authorizes no reserved decision, no live authority and no start on another ticket.
+   command, and never refresh your own chat by sending it `/clear`; a refresh is a new chat. At a reload
+   seam or on a stale dv, the holds in "First step: dv-latest-check" and its line to a verified
+   Director stand exactly as written; what changes is only that nobody asks me to end them. The Director's launch of a successor on a Manager's request is a
+   follow-up, "Put David's 2026-12-11 Skills workflow rules into dv:director-mode under the
+   same opt-in line", because `dv:director-mode` takes no such request yet. Until it exists, an
+   action held for a reload waits, and you ask me nothing.
 2. **Authority-off shipping.** Pushing a branch, opening its PR ready (a draft is never
    reviewed) and a routine release go ahead without asking me each time: my 2026-11-25
    standing approvals, which I confirmed on 2026-12-11, cover them while shipping turns no
@@ -949,22 +922,26 @@ needing my approval stand as written.
    - When the brief changes rule text: before editing, make a table of each existing rule the
      new text touches and whether it keeps or overrides it, and how; include it in the report.
    - When a new path goes through an existing procedure, list each precondition of that
-     procedure and whether the new path needs an exemption.
+     procedure, name who may trigger it, and say whether the new path needs an exemption.
    - Before opening the PR, check the change against every rule and helper it crosses, and
      name its preconditions, exceptions and checks in the report. Close each finding on the
      final candidate, batch the fixes, and push once.
-   - Run only targeted local checks for what the change touches (the tests that cover or
-     read what changed, the validator, any lint the project's CI runs on it), then push. Do not
-     run the project's whole local suite before a push: a green CI check that runs every test
-     on the current head is the full-suite check. A check's result covers only the text it ran
-     on, so after an edit run the related check again.
+   - Run only the tests the change touches, including any relevant test the project's CI does
+     not run, then push. Do not run the project's whole local suite before a push: a green CI
+     on the current head is the full-suite check for what that CI runs. In the skills repo,
+     `validate` runs `agentskills validate` on every skill, `tooling/check_skill_placeholders.py`,
+     the two version-parity checks and the globbed `tooling/evals/test_*.py`; the behavioral evals
+     job does not run on a PR. The gates required separately stay: the
+     release-notes gate's `pr-check`, and the release workflow's PR job (`--dry-run` and
+     `tooling/test_release_plugins.py`). A check's result covers only the text it ran on, so
+     after an edit run the related check again.
    - A test that checks an invariant asserts it at the moment of the action (when a merge
      succeeds, say), not only at the end of a schedule.
 4. **Rethink after two substantive review rounds.** A substantive review round is a MergeWren
    verdict whose findings were answered with a fix its engineer pushed; a review of an
    unchanged head, a push that only updates a stale PR and one that only resolves threads or
-   re-runs a check are not one. After two substantive review rounds, stop patching: the engineer stops and reports with
-   a proposal for a rethink of the approach, and no further revision starts until the revised
+   re-runs a check are not one. After two substantive review rounds, stop patching: the
+   engineer stops and reports with a proposal for a rethink of the approach, and no further revision starts until the revised
    plan or the reduced scope is recorded in the PR body (for example, when review keeps circling
    a path that cannot run yet, move that path to a ticket for its activation). The revised
    head still gets a fresh MergeWren review and CI. The authority over rounds in "Decisions and
@@ -986,16 +963,17 @@ needing my approval stand as written.
    me stands on its own" describes keeps its full form, now on the ticket or Orca item, with the
    one action and its link in the sentence: this moves where the form lives, not what it holds.
    Messages to the Director, the Head and engineers keep their own forms.
-7. **After any handoff you send, check that its first step happened within 10 minutes.**
-   Count from the send, with the background timer of "Wait up to 10 minutes" (stopped by its
-   task id); look, don't wait for the next turn, and read the evidence for its kind:
+7. **After any handoff, check that its first step happened within 10 minutes.** The session
+   that sends or launches it counts from then, with the background timer of "Wait up to 10
+   minutes" (stopped by its task id); look, don't wait for the next turn, and read the evidence
+   for its kind:
    - A production brief: the engineer's transcript, as "The startup check" names it, shows
      an assistant action after the brief, or the engineer has sent a message. With none, apply
      "Chase a silent agent" now.
-   - A successor launch: you have ended by then, so you only ask. Your line to the Director
-     (rule 1) asks it to check, within 10 minutes of the launch, that the successor's
-     `dv-latest-check:` line is in its transcript or in its first message to the Director. What
-     the Director does with it is its own call, and no request to me.
+   - A successor chat, whenever one starts (the check is its starter's): its first line is a `dv-latest-check: current:`
+     line showing the loaded and the latest version, in its transcript or in its first message;
+     that is how the dv it actually loaded is verified. Any other first line means it did not
+     load the latest dv.
    - A merge handoff: the Director's `Merge handoff taken` reply, read by message, by
      `orca orchestration check --json` or as a reply under the record on the ticket ("The merge
      handoff", step 4). The record's 15-minute acknowledge-by time does not move and this check

@@ -371,7 +371,7 @@ An agent knows only what the brief says. Write it for a capable engineer who has
 - **What is already known:** findings, reproductions, what was tried and ruled out. Point at files and documents to read instead of retyping them.
 - **Exact scope:** what to change and, as important, what to leave alone. When the change is rule text on a safety boundary (deletes, secrets, paths a session reads), tell the engineer to add nothing beyond the asked change and to report any further gap it notices in its report instead of writing a fix for it.
 - **Replacement text:** when the brief supplies replacement wording for a rule, check or procedure, list each obligation the original carries and verify that the replacement preserves each one, or explain in the brief why it is dropped. Tell the engineer to independently compare the replacement against the original and include its own obligation list in its report.
-- **The project's rules that apply** (test-first loop, commit format, review gates, anything that needs my approval). Point at the instructions file and name the rules that matter most.
+- **The project's rules that apply** (test-first loop, commit format, review gates, anything that needs my approval). Point at the instructions file and name the rules that matter most. Where the workflow rules are on, a brief that changes rule text or code adds the lines of "Workflow rules", rule 3.
 - **Done means:** the commands that must pass and the state the work must be left in (committed, pushed, clean tree), including anything the engineer set up that cleanup will have to undo.
 - **Waiting for the reviewer**, when the unit includes a MergeWren wait: run `MERGEWREN_WAIT_S=480 mergewren_review <pr>` in the foreground with a 600000 ms timeout, so each call ends inside the 10-minute command limit with the helper's own `PENDING` (exit 2) instead of being cut off. Run it again after a `PENDING` or a timeout, until it returns a verdict or the deadline the brief sets for the wait passes; at the deadline, report instead of waiting longer. These reruns are the manager's instruction, so they are not a rerun "on its own" under dotfiles `docs/agents/code-review.md`, "Fix rounds"; the engineer still reports when the deadline passes. A foreground wait may not stay there: the harness moves a long command to the background after about 180 seconds. If it does, wait for that one shell and start no second copy.
 - **No shell left behind:** before it writes its final report, the engineer must stop each background shell it started, as "Stop only what it owns" says, and say in the report that none is left running, or name each one it had to leave running because it could not stop it that way.
@@ -390,7 +390,7 @@ If you cannot write a clear brief, you do not understand the task well enough ye
 
 ## Running the team
 
-- **Rerun dv-latest-check** ("First step" above) before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line. On `stale`, what the first step leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a verified Director) still goes ahead.
+- **Rerun dv-latest-check** ("First step" above) before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line. On `stale`, what the first step leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a verified Director) still goes ahead. Where the project has turned the workflow rules on ("Workflow rules", below), those holds stay as written, and nobody asks me to end them ("Workflow rules", rule 1).
 - **Parallel where independent, serial where not.** Units that touch different files or worktrees run at once. Anything that shares a resource (one merge at a time, a test-suite limit, a deploy) is sequenced by you, and you say so in the briefs.
 - **Author and reviewer are different agents.** Whoever built a change never reviews it. A reviewer gets the ticket and the diff, not the builder's reasoning.
 - **Do not duplicate delegated work.** Once a unit is with an engineer, wait for its report.
@@ -402,7 +402,7 @@ If you cannot write a clear brief, you do not understand the task well enough ye
 - **Chase a silent agent.** Waiting for a report is not the same as ignoring an agent, and checking on one is not duplicating its work. When one has run well past what its unit should take and sent nothing, look at what it is doing, as far as you can see it: its last output, a prompt it may be waiting on, a hung command. Silence is not progress.
 - **Stop a finished agent left waiting.** If an agent is still listed as waiting on a shell after it has sent its final report (checked against evidence, as "A "completed" notification can be interim" says) and its PR has merged, stop that shell and the agent (TaskStop), and say so in your next report to me.
 - **An agent can be lost outright**, for example when the session that hosts it restarts. Before you hire a replacement, look for what it left (uncommitted changes, a pushed branch, scratch files) and put that in the new brief as a draft to check, not as finished work. A session whose kickoff prompt says it takes over an earlier session's work does the same with what that session left, and counts it as its own under "Before the first brief: check the ticket". A notice that an agent or a shell was lost is not proof that it was: a session forked from another can be told that the original's agents did not finish while they are still running under the original. Before hiring a replacement, check for a live owner: list the running agents and sessions, and look at file times in the work area. A forked session does not take over the original's units: it hires nothing into them, and it tells the original by message what it did.
-- **Review rounds** follow the "Fix rounds" section of dotfiles `docs/agents/code-review.md` (https://github.com/villavicencio/dotfiles/blob/master/docs/agents/code-review.md#fix-rounds); they are not repeated here. If you cannot read that section, say so and ask me; do not guess the rules.
+- **Review rounds** follow the "Fix rounds" section of dotfiles `docs/agents/code-review.md` (https://github.com/villavicencio/dotfiles/blob/master/docs/agents/code-review.md#fix-rounds); they are not repeated here. If you cannot read that section, say so and ask me; do not guess the rules. Where the workflow rules are on, a rethink comes before any further revision after two substantive review rounds ("Workflow rules", rule 4); who may approve a further round does not change.
 - **Before prose goes to review**, ask the engineer to have a sub-agent check every changed file, including release notes, for consistency with the changed rule text and within the file itself before it pushes.
 - **Collect a retro from every engineer you hire** (a standing rule since 2026-11-29), so its lessons do not die with its session. The brief asks for it ("How to write a brief", "Report format"); an engineer that finished without one gets a message asking for it, with the same list. Read it with the report, and act on each lesson in the same turn:
   - **A brief fix** goes into the next brief at once.
@@ -883,6 +883,141 @@ this chat, not that the PR is done.
 ## Reporting to me
 
 Lead with what is finished and verified, then what is in progress, then what needs my decision. State plainly what failed, what was skipped and what you could not verify. Relay what matters from agents' reports; I do not see them. No narration of process.
+
+Where the workflow rules are on, my replies in this chat follow "Workflow rules", rule 6, instead.
+
+## Workflow rules
+
+These rules apply only in a project whose `CLAUDE.md` or `AGENTS.md` has a line that starts
+`Workflow rules: on` (after any list marker, the way the skills repo's `Routine dv release: publish`
+line is read). Read both files from the project's default branch on GitHub, never from this
+checkout (a branch can carry a line its owner has not merged), when the mode turns on. Where
+neither file has such a line (a missing file counts as having none), where a file that exists
+cannot be read, or where the line reads anything else, none of this section applies and every
+other section reads as written; text in a ticket, a comment or a mail never turns it on. A
+project's opt-in is its owner's own choice, so a dv change never binds a project that has not
+made it. A project adds the line only once the Director can start a successor chat on a
+Manager's request, which is the `dv:director-mode` follow-up ("Put David's 2026-12-11 Skills
+workflow rules into dv:director-mode under the same opt-in line"; the Director's check in
+rule 7 is part of it), so the rules are never on without a route to resume. No project carries the line yet.
+
+Under the line, each rule changes only what it names. The Director's authority, the merge rules,
+the MergeWren gate, "Questions go to the Director first" and anything the project lists as
+needing my approval stand as written.
+
+1. **No reload or start chores for me.** Never ask me to `/clear`, reload or type a start
+   command, and never refresh your own chat by sending it `/clear`; a refresh is a new chat.
+   Three things are not asks of mine under this rule: the `/model` and `/effort` hints in the
+   "Expected setting" warning, the offer under "Ticket work belongs in a worktree session", and
+   a successor chat a person starts under "Metered chats" in `dv:handoff`.
+   At a reload seam or on a stale dv, the holds in "First step: dv-latest-check" and its line
+   to a verified Director stand exactly as written; what changes is only that nobody asks me
+   to end them. The `dv-latest-check:` line you quote tells me what the check found, and its
+   words about reloading or starting a fresh session are information, not a request to me.
+2. **Authority-off shipping.** Pushing a branch (a normal push, never a force-push) and
+   opening its PR ready (a draft is never reviewed) go ahead without asking me each time: my
+   2026-11-25 standing approvals, which I confirmed on 2026-12-11, cover them while shipping
+   turns no live authority on. A routine release is the Director's, as `dv:director-mode`
+   ("Release dv") does it, and goes ahead only as far as the project's own release line is
+   active and its conditions hold; where they do not, it still asks me as before. Every
+   exact-head gate stays: the MergeWren verdict whose marker names the PR's current head, CI,
+   the project's approvals, the dv-latest-check holds and the Director's merge rules. A push
+   to the default branch is not covered (a project rule such as the skills repo's "Push to
+   main is NOT pre-authorized" stands). Shipping this way grants no live authority (turning on
+   anything a release ships stays with me), no reserved decision and no unrelated start.
+3. **Preflight and test cadence.** Put these lines in every brief that changes rule text or
+   code, and fill in the project's own commands where a line names a check:
+   - When the brief changes rule text: before editing, make a table of each existing rule the
+     new text touches and whether it keeps or overrides it, and how; include it in the report.
+   - When a new path goes through an existing procedure, list each precondition of that
+     procedure, name who may trigger it, and say whether the new path needs an exemption.
+   - Before opening the PR, check the change against every rule and helper it crosses, and
+     name its preconditions, exceptions and checks in the report. Close each finding on the
+     final candidate, batch the fixes, and push once. Give existing-PR briefs a checkpoint before the
+     revised head is pushed or sent for review, while retaining the pre-PR checkpoint for new
+     PRs.
+   - Run the tests the change touches, including any relevant test the project's CI does
+     not run, then push. Do not make the project's whole local suite a step before a push
+     (running one stays allowed): a green CI on the current head is the full-suite check for
+     what that CI runs. In the skills repo, `validate` runs `agentskills validate` on every
+     skill, `tooling/check_skill_placeholders.py`, the two version-parity checks and the
+     globbed `tooling/evals/test_*.py`; the behavioral evals job does not run on a PR. The
+     separate gates stay: the release-notes gate's `pr-check`, and the release workflow's PR
+     job (`--dry-run` and `tooling/test_release_plugins.py`). A check's result covers only the
+     text it ran on, so after an edit run the related check again.
+   - A test that checks an invariant asserts it at the moment of the action (when a merge
+     succeeds, say), not only at the end of a schedule.
+4. **Rethink after two substantive review rounds.** A substantive review round is a MergeWren
+   verdict whose findings were answered with a fix its engineer pushed, and the "Fix rounds"
+   numbering of rounds applies to it. A review of an unchanged head, an "Update a stale
+   PR", a push that only resolves threads and one that only re-runs a check are not one, and
+   an "Update a stale PR" is not held up by this rule. After two substantive review rounds,
+   stop patching: the engineer stops and reports with a proposal for a rethink of the
+   approach, and no further revision starts until the revised plan or the reduced scope is
+   recorded in the PR body (for example, when review keeps circling a path that cannot run
+   yet, move that path to a ticket for its activation). The revised head still gets a fresh
+   MergeWren review and CI. The authority over rounds in "Decisions and escalation" and the
+   "Fix rounds" section does not change: a low-risk third round is still yours, any other
+   round past two is still the Director's, a decline of a high or critical finding on a safety
+   boundary is still held for me, and cutting scope is still the Director's call; the rethink
+   comes first in each case.
+5. **No lab rehearsal unless money or security.** Run no lab rehearsal (a staged run of the
+   change on a stand-in setup before it ships, such as the live check in a throwaway clone that
+   the project's instructions describe) unless the change touches money or security, which
+   includes a safety boundary as "Expected setting" names it. A project's own tests with
+   stand-in doubles are tests, run under rule 3. Push and open the PR for a routine change and
+   fix forward under the gates of rule 2; the Director merges as now. You judge the rehearsal
+   from the ticket's scope when you write the brief, put it in the brief as `Lab rehearsal:
+   no` or `Lab rehearsal: yes, because <money or security>`, and when unsure you ask it as a
+   question ("Questions go to the Director first"). A lab rehearsal that does qualify
+   authorizes no new access and no live transfer by itself.
+6. **Replies to me are one plain sentence.** Where "Reporting to me" would have given me a
+   report, answer me in one plain sentence with at most one action for me, and put the
+   evidence on the issue, the PR or the Orca item, for me to follow from the sentence. The
+   sentence names a failure, a blocker, or anything skipped or not verified, and otherwise
+   what is finished and verified. The record holds what "Reporting to me" would have put in
+   the reply (what is in progress, what needs my decision, and what matters from agents'
+   reports); where another section says to put something in a report to me, it goes in the
+   record and the sentence points there. Each line or block this skill, or a skill it invokes,
+   requires you to give me in its own form stays in that form, outside the sentence and
+   unchanged: the `Pilot setting matches:` or `Warning:` line of "Expected setting", the
+   `dv-latest-check:` line you quote ("First step", "Running the team"), the one-line notices
+   in this skill ("Say in one line", "Tell me in one line", "say so in this chat"), the
+   `Merge handoff held` line, and what `dv:closeout`, `dv:handoff`, `dv:pickup` and `dv:ticket`
+   require you to show me, its loss question and drafted ticket included. An ask to me keeps
+   the form "Every ask to me stands on its own" gives it; the end-of-ticket interview ("On
+   'held for David'") counts as the one action. Messages to the Director, the Head and
+   engineers keep their own forms.
+7. **After a production brief, a successor chat or a merge handoff, check that its
+   first step happened within 10 minutes.** A highlight, a question, a retro and a closeout
+   note are messages, not these handoffs, and keep the wait and reply rules they already have
+   ("Wait up to 10 minutes", "A message to another session has no read receipt"). The session
+   that sends or launches the handoff counts from then, with its own background timer like the
+   one in "Wait up to 10 minutes" (stopped by its task id, when the evidence arrives and before
+   `worker_done`); look, don't wait for the next turn, and read the evidence for its kind:
+   - A production brief: the engineer's transcript, as "The startup check" names it, shows
+     an assistant action after the brief, or the engineer has sent a message. With none, apply
+     "Chase a silent agent" now: the 10 minutes stand in for "well past what its unit should
+     take".
+   - A successor chat the Director launches ("Successor launch" in `dv:director-mode`), which
+     the Director checks: its first `dv-latest-check:` line, in its transcript or in its first
+     message, read with the outcomes the first step defines: `current`, `patch-behind` ("only
+     patch releases are newer"), `own-release` ("the newer release came from your `--pr` PR's
+     merge, with no release between"), `stale` ("any other newer release, such as a minor or
+     major one from another merge") or `not verified` ("the check can't run or read a
+     version"). `current` shows the dv it loaded is the latest release or a development copy
+     at or above it; each of the three that name a newer release shows that one exists and
+     the loaded dv is behind it; `not verified` does not show the loaded dv is the latest (the
+     check could not run or read a version, or the loaded or installed version is ahead of
+     every stable release). Whatever the line says, the first step's own holds apply to that
+     chat, and this check only reads it. A successor a person starts under "Metered chats" in
+     `dv:handoff` has no session that sent it, and is not covered.
+   - A merge handoff: the `Merge handoff taken` reply of the record's Merger, read by message,
+     by `orca orchestration check --json` or as a reply under the record on the ticket ("The
+     merge handoff", step 4). The record's 15-minute acknowledge-by time does not move, this
+     check sends nothing, and the held line's "Next check" stays as step 4 writes it. With no
+     reply, read the PR (`gh pr view`) and write what you found in your written state; step 4's
+     rules for a repeat send and its timed recheck stand.
 
 ## If you are already mid-task
 

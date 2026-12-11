@@ -119,7 +119,10 @@ Decisions line (not "Title keeps its [scratch] prefix"). A fork keeps the defaul
 the answer, a keep included: "<decision>. <my name>, <date>". A fork the Director answered for me
 (below) names both: "<decision>. Director (<its ListAgents name>) for <my name>, <date>". One settled
 by an approval the Head relayed (below) is the Head form: "<decision>. <the Head's name>, through the Director (<its
-ListAgents name>), <date>", plus its `Approved by:` field when it has one. Size and
+ListAgents name>), <date>", plus its `Approved by:` field when it has one. One a verified Head
+receipt settled (below) is the receipt form: "<decision>. The Head, verified receipt <key>,
+answer <message id>, receipt comment <its link>, <date>" (`<key>` is the receipt comment's own
+key; a wrong-form re-ask's comment names the original after `Re-asks:`). Size and
 its points are recorded when they are set or changed. So is the no-split verdict (step 4), unless
 the ticket already records the same verdict; for a ticket pointed 13 it is my answer to a fork
 instead (step 4). Each is a verdict, not a field left as it was. A routine call that settles a
@@ -133,12 +136,17 @@ counts as an answer, its hold while the Director check is pending, and its fall-
 Director decides a fork only under `dv:director-mode`'s "Answer a worktree session's question":
 cutting scope is its call, any other fork only when it is clear-cut. An answer that adds a short
 note counts as manager-mode's "What counts as the answer" says; one that relays the Head's
-answer is advice (below). A split, a target, a pull
+answer is advice, not a receipt (below). A split, a target, a pull
 condition or a fork that offers a new milestone (step 3, "Milestone") is never the Director's.
 When the project has a Head, the Head of <department> (`dv:director-mode`, "The Head and the CEO's 1%"), it goes to the
-Director like any other fork, and the Director forwards it to the Head. A Head's mailed answer is advisory until verified Head decision delivery ships (VIL-1193). So a fork only
+Director like any other fork, and the Director sends it on to the Head: with `Ask the Head`, after
+which this session asks him in the receipt form (`dv:manager-mode`, "On `Ask the Head`"), or, when
+`dv:director-mode`'s "A verified Head receipt" gives it no receipt, forwarded. A fork only
 the Head decides (a target, as step 3, "Targets", says; a split, splitting a ticket pointed 13, a pull condition, a new
-milestone fork's "No milestone" answer) stays pending, whatever he answers: the ticket isn't ready and gets no
+milestone fork's "No milestone" answer) is settled by a verified Head receipt, which this session
+checks itself (the check, and the question's eligibility: `dv:director-mode`, "A verified Head
+receipt"), and by no other answer of his: until one verifies, the fork stays pending,
+whatever he answers, and the ticket isn't ready and gets no
 `groomed` label. Two choices settle on my explicit yes instead, relayed in his answer's
 `Approved by:` field and verified by this session against my own words in the source it names, as
 manager-mode's check on an `Answer from the Head` says:
@@ -153,7 +161,10 @@ manager-mode's check on an `Answer from the Head` says:
   needs my relayed yes. Choosing an existing milestone follows the cases in step 3, unchanged.
 
 When the scope, the points, the milestone's name or its definition changed materially since my
-yes, that yes no longer counts: the choice stays pending, and the Head asks me once.
+yes, that yes no longer counts: the choice stays pending, and the Head asks me once. A fork that
+has either of these two among its options is forwarded in `dv:director-mode`'s "Forward" form and
+never asked as a receipt question; its Head-only part (how to split a 13, "No milestone" against
+an existing milestone) can be asked as a receipt question of its own.
 
 Until that yes comes, the fork stays pending: nothing is created, the ticket is not ready and gets
 no `groomed` label, and its Decisions line, once settled, records my yes, relayed by the Head,
@@ -164,8 +175,8 @@ under Decisions as open, take the way forward the reply names, and manager-mode 
 "Questions go to the Director first" says. With a Head, a fork on its way forward is not a gap
 for the ready test (step 8), except anything under `dv:director-mode`'s "What no default decides"
 (a fork only the Head decides, a choice that can't be undone, a safety-boundary decline, one of
-the CEO's 1%, a choice a written rule reserves): until its required answer comes it is a gap, and
-its way forward never settles it. Run no Director
+the CEO's 1%, a choice a written rule reserves): until its required answer comes (for a fork only
+the Head decides, a verified Head receipt) it is a gap, and its way forward never settles it. Run no Director
 probe of your own; if manager-mode has not sent its probe yet, it sends it before the first fork
 goes out. With no Director that can be verified, or for each fork whose answer doesn't count, ask
 me as step 6 says, except a held kind (spending money, reaching outside, or declining a high or
@@ -693,9 +704,10 @@ Then, for the parts below, the result is either an edit-list item (step 7) or an
 - **Targets.** A numeric threshold or target (a time, a count, a size) is mine to set, or, in
   forks-only mode with a Head, his ("From a worktree session", under "Forks-only mode"). This is
   the one statement of who settles a target; the other mentions here and in `dv:manager-mode`
-  point to it. While the Head's answers are advisory (VIL-1193), a target the Head decides stays
-  pending, whatever he answers, even when he relays my yes: a relayed yes settles only keeping a
-  13 whole and creating a milestone. Do not
+  point to it. A target the Head decides is settled by a verified Head receipt
+  (`dv:director-mode`, "A verified Head receipt") and by no other answer of his, even one that
+  relays my yes: a relayed yes settles only keeping a 13 whole and creating a milestone. Until a
+  receipt verifies, the target stays pending. Do not
   confirm a target for me, and do not make up one for a check you propose. Bring it to the interview
   with any measured figures beside it. Only when I decline to set it, or say I cannot yet, write it
   as "proposed, not confirmed" and list it under Needs you in the report.
@@ -963,7 +975,8 @@ finding in one sentence; from a worktree session, each fork goes to the Director
 worktree session: forks go to the Director first", under "Forks-only mode"), and only
 those that section sends to me are asked here. If there are no forks, say so in one line, ask nothing
 and go to step 7. Each answer to a fork is recorded in the default form, or in the Director form
-when the Director answered it, or in the Head form when an approval the Head relayed settled it. Each routine call that "Recording" (under "Forks-only mode")
+when the Director answered it, in the Head form when an approval the Head relayed settled it, or in the receipt form when a
+verified Head receipt settled it. Each routine call that "Recording" (under "Forks-only mode")
 says to record is recorded in the "Decided by dv:groom (forks-only)" form, and no other is. Your
 call to file a
 spin-off stands as the approval to create it with what the proposal showed (folding one in is a

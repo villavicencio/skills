@@ -3,8 +3,8 @@
 (dv:director-mode, "An exceptional transfer of merge custody").
 
 Transfers are DISABLED. This script refuses every request, whatever it says: `decide` never
-allows. The transfer needs a decision from the Head of Skills that a session can verify as his own,
-and that verified delivery does not exist yet. A later change turns transfers on by replacing
+allows. A transfer needs its own separate approval from David, and no Head receipt (a VERIFIED
+result of head_decision_check.py) authorizes one. A later change turns transfers on by replacing
 `decide`; until then a Director or Manager that runs this script gets a refusal and moves nothing.
 
 Offline: it reads one JSON file (`--request <file>`, or `-` for stdin), makes no network call and
@@ -26,8 +26,9 @@ import sys
 from dataclasses import dataclass
 
 EXIT_REFUSED = 5
-REASON = ("transfers of merge custody are disabled until verified Head decision delivery ships; "
-          "no request is authorized, so nothing moves")
+REASON = ("transfers of merge custody are disabled; a transfer needs its own separate approval "
+          "from David, and no Head receipt authorizes one, so no request is authorized and "
+          "nothing moves")
 
 
 @dataclass(frozen=True)

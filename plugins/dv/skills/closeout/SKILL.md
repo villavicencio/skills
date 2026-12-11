@@ -1285,11 +1285,13 @@ Director confirms", below). A closing record counts only when all of these hold:
   decision's own fields: the verified Director with an answer that counts (its `Confirmed` line
   included, below); my own explicit yes with its source; with a Head, for a choice a written
   rule reserves for someone else's explicit yes, the yes, with its source, of the person the open
-  decision's `Reserved:` names; `own call`, only for a decision of a kind `dv:manager-mode`'s
+  decision's `Reserved:` names; with a Head, the Head, by a verified receipt
+  (`the Head, verified receipt <key>, answer <message id>`), only for a decision in
+  `dv:director-mode`'s Head-only set; `own call`, only for a decision of a kind `dv:manager-mode`'s
   "'Ask David' becomes this" makes the session's own; or `way forward`, only when the way
   forward, which needs no one's yes, settled it.
 - Its settlement is one you can verify yourself. A yes, mine or that person's, in its source
-  (below), you can verify whoever posted the record. The other three rest on what only the
+  (below), and a receipt (below), you can verify whoever posted the record. The other three rest on what only the
   closing session saw (the Director's reply from its verified `from` address, its own call, its
   own way forward), so they count only in a closing record this session posted itself: one your
   written state records, by its comment id and text, with the answer or call it rests on, and
@@ -1303,9 +1305,23 @@ Director confirms", below). A closing record counts only when all of these hold:
   yourself, as `dv:director-mode`'s "An approval travels in its own field" says: that person's
   own ticket comment (its Linear author that person's own account; for mine, my own account) or
   that person's message in a chat you can read. A source you can't read (a chat that isn't yours)
-  keeps the decision open, and so does a copy of the words in anyone else's comment. The Head's
-  advice, a timeout, a send, an acknowledgement, a `Forwarded to the Head`, or a yes with no
-  source or another author keeps it open.
+  keeps the decision open, and so does a copy of the words in anyone else's comment. A receipt
+  counts only once you have read it as `dv:director-mode`'s "A verified Head receipt" says ("A
+  later reader"): its comment on the open decision's ticket, matched field by field with the
+  claim file under `<git-common-dir>/head-decisions/` of the repository the check ran in, read
+  from a worktree of that same repository on this host (another clone of it has its own); the
+  question's body, read from the `Body sent:` block of its Head record, whose sha256 must be the
+  claim's `questionSha256` and which must pass that section's "Eligibility" check (every option's
+  scope a Head-only kind; not one of the CEO's 1%, no reserved option and no `Approved by:`
+  field); for a receipt with `Re-asks:`, the re-ask's link to its original question; and, for
+  every receipt, the one settlement per original (the earliest claim wins, "A later reader" and
+  "One settlement per original question"). A claim
+  you can't read or match keeps the decision open, and so does a receipt for a choice outside the
+  Head-only set, a failed eligibility check (list the decision as open, with the key, the check
+  that failed and the answer's message id) a re-ask whose link doesn't verify and a claim that lost to an earlier one. The
+  Head's advice (an answer with no verified receipt), a timeout, a send, an acknowledgement, an
+  `Ask the Head` or a `Forwarded to the Head`, or a yes with no source or another author keeps it
+  open.
 - Its `Verified:` names a check and a result that shows the action done, and, where this session
   can run that check now (`get_issue` for a ticket's state, `gh pr view` for a PR), the action
   still stands: the result it names, or a later one the work reached in its normal course (a
@@ -1323,7 +1339,7 @@ link naming a closing record this copy lists, compared exactly, and its `VIL-N` 
 that record's `Key:` (`dv:director-mode`, "Take closeout notes"). It confirms only a record that
 meets every condition above but the third, which the line stands in for: so its `Settled by:`
 must be one the form allows for this decision, and with a Head a `Confirmed` line for a decision
-under "What no default decides" confirms nothing. That line is then the Director's answer that
+under "What no default decides" confirms nothing, and a receipt never counts through one. That line is then the Director's answer that
 counts, given to this session. On it, run the record's `Verified:` check yourself, and when it shows the
 action still standing, post your own closing record for that key in `dv:manager-mode`'s form:
 its action and `Answer:` the confirmed record's, word for word; its `Verified:` your check and
@@ -1858,9 +1874,11 @@ CEO's 1%" defines it. With none, skip it. With a Head, every question these skil
 me goes to him, so closeout asks me nothing, in a dialog or in chat. It uses that section's
 forms: the pickup note and the record ("A record on the ticket for each Qk"), the mail ("Forward"),
 the approval ("An approval travels in its own field") and "What no default decides". Of its open
-items, only the CEO's 1% reach me, and only through him. A Head's mailed answer is advisory
-until verified Head decision delivery ships (VIL-1193): no answer from him settles an item or
-counts as my yes.
+items, only the CEO's 1% reach me, and only through him. His answers to this session's own
+mail are advice: that mail goes under a hop key `Hk`, which the receipt check refuses, so none of
+them settles an item or counts as my yes (`dv:director-mode`, "A verified Head receipt"). A receipt
+a session verified earlier, for an item's original key, settles a Head-only item only through a
+closing record that counts (Step 3, "Open decisions on the ticket").
 
 **What changes in the steps:**
 
@@ -1925,7 +1943,7 @@ pickup note reads back, the reply says so and the item is not handed over. With 
 no log.
 
 An item stays open until a `Closed` reply under its pickup note closes it (`dv:director-mode`, "A
-closeout item"): a send, an acknowledgement, an answer or advice closes nothing. An item that is
+closeout item"): a send, an acknowledgement, an answer, a receipt or advice closes nothing by itself. An item that is
 also an open decision on the ticket closes only by a closing record that counts (Step 3, "Open
 decisions on the ticket"), on the open decision's own ticket, and posted under its pickup note
 too when that note is on another ticket; a `Closed` reply not in that form leaves it open. While this
@@ -2031,8 +2049,8 @@ session's, rather than its original key, which an earlier send may have used. On
 whose ID is in a hop key mails under it, so two sessions never mail under one key. Nothing on the
 ticket is claimed first and no record there stops a send: steps 1 to 4 of "A record on the ticket
 for each Qk" don't apply. So he can get one item more than once, each time under its own key (an
-earlier send of the question, a Director's forward, this session's own): each is advice, the keys
-show it, and a second one changes nothing ("The limit" there).
+earlier send of the question, a Director's forward, this session's own): each is advice (these mails go under a hop key `Hk`, which the receipt check
+refuses), the keys show it, and a second one changes nothing ("The limit" there).
 
 A send whose result shows a message id and no error delivers the item. One that returns an error,
 or whose result can't be read, doesn't: unless something delivers the item first, send it once
@@ -2051,9 +2069,11 @@ and whether it goes once more.
 
 **His answers** come by mail to this session (`orca orchestration check --json`), as a reply
 under a record, or relayed by the Director (`Answer from the Head`). Each is advice ("His
-answer" there): take its option only for a decision this session's own rules already give it
+answer" there), never a receipt: this session's mail goes under a hop key `Hk`, which the receipt
+check refuses. Take its option only for a decision this session's own rules already give it
 (`dv:manager-mode`, "'Ask David' becomes this"). Every other item stays open on its way forward,
-and an item under "What no default decides" settles only as that bullet says.
+and an item under "What no default decides" settles only as that bullet says (a Head-only one, by
+a verified receipt that a closing record carries, as Step 3 says; a choice that can't be undone or a safety-boundary decline also by my own verified yes).
 
 **The losses.** When a standing yes of mine covers every listed loss (Step 2, "A standing yes
 for the losses"), its note not failed by Step 3's pairing check, there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
@@ -2087,7 +2107,7 @@ Known limits: an item nothing has delivered when this session ends gets no mail;
 if it landed, lets him pick it up, and the note's saved copies keep it. An item that only this
 session's mail delivered, or that nothing delivered, is never handed over, so it keeps this
 session from being closed or released through the Director's checks until it closes or an
-acknowledgement takes it (with his answers advisory, that can be long). He can get one item more
+acknowledgement takes it (with his answers to its mail advice only, that can be long). He can get one item more
 than once (its pickup note, an earlier send of the question, a Director's forward, this session's
 sends), each time as advice. A session that stops after a send but before the next saved copy
 loses that send's result, so a later run can mail the item again, even under the same key. Two

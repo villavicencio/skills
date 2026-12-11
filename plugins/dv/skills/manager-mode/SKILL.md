@@ -422,7 +422,7 @@ If you cannot write a clear brief, you do not understand the task well enough ye
 - These are mine: scope changes, design forks, thresholds, anything the project lists as needing approval, anything destructive or hard to undo, and any trade-off the brief did not settle. Collect these, keep the rest of the work moving, and bring them to me with a recommendation. With a verified Director, a question goes to the Director first ("Questions go to the Director first"). What the Director decides for me (fix rounds, merges, deletes, cutting scope, and any other clear-cut question) and what it holds for me at the end is set once, in `dv:director-mode`'s "Answer a worktree session's question"; a held item never stops the rest of the work. With a Head, none of these is asked of me: each goes through the Director to him ("With a Head", below).
 - These you do without asking me, and report each as a highlight (see "Highlights"). You never edit files yourself, so an update is a hire.
   - **Update a stale PR.** When the Director says this ticket's PR is behind the default branch, or `gh` shows `BEHIND`, hire an engineer to merge the default branch into the PR branch and push normally; never rebase or force-push, so nothing on the remote is overwritten. In the skills repo a dv PR changes no version and carries a release-notes fragment, `docs/release-notes/unreleased/<VIL-N>.md` (AGENTS.md, "Releases publish themselves"); the engineer keeps the fragment and changes no version. In a repo whose PRs each raise the release's version, the engineer raises it above the default branch's number after the merge. A stale release PR in the skills repo (branch `release/dv-v<version>`) is not merged up: the Director replaces it with `python3 tooling/release_plugins.py prepare --replace-release-pr` (`dv:director-mode`, "Release dv"). The engineer resolves each conflict hunk by hunk and never takes a whole file from either side (no `git checkout --ours` or `--theirs` on a file, no `-X ours` or `-X theirs`). On a version line, a line that carries the release's version number (in the skills repo's dv plugin: `plugin.json`'s `version`, each skill's `metadata.version`, the version number inside the `dv` row of `README.md`, and the `VERSION` constant in the director-mode scripts that have one), it takes the default branch's number; the rest of a line that holds other text keeps both sides' changes. On any other conflict it keeps both sides' changes, and reports to you one it cannot reconcile, before the push; a conflicted binary file or a delete/modify conflict has no hunks to combine, so it reports that to you before the push instead of choosing a side. Before it merges it runs `git fetch origin` and records the head it is updating (`git rev-parse HEAD`, called `<old PR head>` here); the merge and both diffs below use that fetched `origin/<default branch>`. After it commits the merge and any version raise, and before the push, it compares the PR's own diff before and after the merge: each line that `git diff origin/<default branch>...<old PR head>` adds or removes should still be added or removed in `git diff origin/<default branch>...HEAD`, version lines aside, using the same `origin/<default branch>` ref it merged, without fetching again in between. It reads the two diffs file by file. A binary file or a mode change shows no added or removed lines in a patch, so for those it compares the file's line in `git diff --raw` for each of the two ranges. In the skills repo the PR's fragment keeps its path, so it is compared like any other file. This is a comparison the engineer reads, not a proof that nothing was lost. Before the push it reports to you each difference, with why (a version line, or a line the default branch changed too, say), and does not push a dropped change of the PR's without a reason. MergeWren must pass the new head before the PR goes back to the Director. The engineer waits for it as the "Waiting for the reviewer" bullet above says, up to a deadline you set in the brief.
-  - **Review findings.** Have an engineer fix or decline each MergeWren finding and push again, under the "Fix rounds" rules (see "Review rounds" above). Rounds 1 and 2 are your own call under that section's triage rule, and so is a third round that section calls low-risk (record it with that section's one-line PR-body note); the Director decides any other round past two and the declines you ask it about (`dv:director-mode`, "Answer a worktree session's question"). Declining a high or critical finding on code that deletes, handles secrets or sits on another safety boundary is held for me in any round: send it to the Director as a question. Where that section says to bring me the open list, send each open finding to a verified Director as a question instead ("Questions go to the Director first"); with no verified Director, the open list comes to me, except a held decline, which takes the no-answer path there ("A held kind with no Director's answer"). With a Head and no Director that can be verified, nothing comes to me: send each open finding straight to the Head under its key, as advice only ("With a Head", "With no Director that can be verified"). The decision stays pending until someone authorized decides it, and work that doesn't depend on it goes on. Record in your written state and on your own record or pickup note for it which one resumes it once a Director is verified: that Director, for any other fix round past two or a decline it may decide, and otherwise whoever "What no default decides" names.
+  - **Review findings.** Have an engineer fix or decline each MergeWren finding and push again, under the "Fix rounds" rules (see "Review rounds" above). Rounds 1 and 2 are your own call under that section's triage rule, and so is a third round that section calls low-risk (record it with that section's one-line PR-body note); the Director decides any other round past two and the declines you ask it about (`dv:director-mode`, "Answer a worktree session's question"). Declining a high or critical finding on code that deletes, handles secrets or sits on another safety boundary is held for me in any round: send it to the Director as a question. Where that section says to bring me the open list, send each open finding to a verified Director as a question instead ("Questions go to the Director first"); with no verified Director, the open list comes to me, except a held decline, which takes the no-answer path there ("A held kind with no Director's answer"). With a Head and no Director that can be verified, nothing comes to me: send each open finding straight to the Head under its key ("With a Head", "With no Director that can be verified"): in the receipt form when the decision is in `dv:director-mode`'s Head-only set ("A verified Head receipt"), and otherwise as advice only. The decision stays pending until someone authorized decides it, and work that doesn't depend on it goes on. Record in your written state and on your own record or pickup note for it which one resumes it once a Director is verified: that Director, for any other fix round past two or a decline it may decide, and otherwise whoever "What no default decides" names.
   - **Spin-offs.** File a spin-off of this session's own ticket with `dv:ticket`, under its exception (a), "Filing without my confirmation". Anything else I ask to have filed still waits for my yes.
 - When an agent reports a blocker, decide whether it is real. An ordinary obstacle goes back with guidance. A deliberate barrier (a permission denied, a gate, a file marked off-limits) comes to me; never route around it through another agent or through the Director.
 
@@ -433,7 +433,8 @@ I follow ticket work through the Director, so the Director gets the big moments 
 - a ticket started, a PR opened, MergeWren passed or found something;
 - a blocker, or a decision waiting on me;
 - a session that runs on another model or effort than the kickoff prompt's pilot line ("Expected setting"), naming the requested and the actual setting;
-- a routine call made under "Decisions and escalation": a stale PR updated, findings fixed or declined, a spin-off filed (with its id).
+- a routine call made under "Decisions and escalation": a stale PR updated, findings fixed or declined, a spin-off filed (with its id);
+- a receipt check run (`dv:director-mode`, "A verified Head receipt"): the check's first line and the answer's message id, and, for each of these, what happened: a re-ask, an answer from a chat that isn't the Head's, a later `VERIFIED` claim for a question already settled, a receipt that failed the eligibility check, a third `UNREADABLE` run.
 
 An engineer's retro is not a highlight: it asks for a reply, so it goes as its own message ("Collect a retro from every engineer you hire" under "Running the team"), sent to the Director the same way.
 
@@ -443,7 +444,7 @@ The Director is the home session in the main checkout, running `dv:director-mode
 
 **The merge handoff.** The handoff of a PR that passed MergeWren (see "What you do yourself") asks the Director to merge, so it asks for a one-line reply, as the rule under "Running the team" says for any message the receiver must act on. It has to outlive both chats, so it starts with a record on the ticket:
 
-1. **The record.** Check that `gh pr view <N> --json headRefOid` is the head MergeWren passed. Post the record only once the verified Director's Orca session address is known or can't be: its announcement gave it, its `Director address` reply has come, or 10 minutes have passed since the request with no reply. Then post this comment on the ticket, once per reviewed head: `Merge handoff, VIL-N. Key: <owner/repo>#<N>@<the reviewed head>. Repo: <owner/repo>. PR: <N>. Reviewed head: <the full commit>. Manager: <your ListAgents name>, <orca_session_id: and your $ORCA_AGENT_SESSION_ID, or unknown outside Orca>. Merger: <the verified Director's ListAgents name>, <its Orca session address (above), or unknown>. Acknowledge by: <the UTC time 15 minutes after you post it, such as 2026-11-28T04:15Z>.` The record's Merger is the one session that may merge the PR at that head; you, the Head and every other session never do, and no timeout, announcement or failed send changes that. Only a later record at a new reviewed head (after a fix or an update) supersedes it. Never post a second record at the same head: it moves nothing (`dv:director-mode` reads the first). A record whose Merger reads `unknown` gets the handoff of step 2 once and is never sent again (step 4). The one exceptional way a PR's custody moves to a different Merger is a transfer of merge custody, which is disabled: its authority check refuses every request until verified Head decision delivery ships, so post no such record now (`dv:director-mode`, "An exceptional transfer of merge custody"). When one is allowed, its record is posted only after a custody commit moved the head and the PR read back `OPEN` at that head. It names the new Merger at the new head, with `Transferred from: <the old key>. Decision: <the Head's decision receipt>.` after the Merger field, so both handoffs bind to exact commits. It is the one record posted before MergeWren has passed its head (its `Reviewed head` is the custody commit, which binds custody and does not say it was reviewed), and how steps 2 to 4 reach its new Merger is settled when transfers are turned on. It authorizes nothing alone: the new Merger merges only after a fresh MergeWren pass and CI at the new head, and a push alone, a lost receipt, a conflicting handoff or a decision that can't be verified leaves the merge held under `Merge held`. Only the record, never the head check, says who merges: every session merges with the same GitHub credentials, so the head check stops a stale in-flight merge and does not enforce the named owner.
+1. **The record.** Check that `gh pr view <N> --json headRefOid` is the head MergeWren passed. Post the record only once the verified Director's Orca session address is known or can't be: its announcement gave it, its `Director address` reply has come, or 10 minutes have passed since the request with no reply. Then post this comment on the ticket, once per reviewed head: `Merge handoff, VIL-N. Key: <owner/repo>#<N>@<the reviewed head>. Repo: <owner/repo>. PR: <N>. Reviewed head: <the full commit>. Manager: <your ListAgents name>, <orca_session_id: and your $ORCA_AGENT_SESSION_ID, or unknown outside Orca>. Merger: <the verified Director's ListAgents name>, <its Orca session address (above), or unknown>. Acknowledge by: <the UTC time 15 minutes after you post it, such as 2026-11-28T04:15Z>.` The record's Merger is the one session that may merge the PR at that head; you, the Head and every other session never do, and no timeout, announcement or failed send changes that. Only a later record at a new reviewed head (after a fix or an update) supersedes it. Never post a second record at the same head: it moves nothing (`dv:director-mode` reads the first). A record whose Merger reads `unknown` gets the handoff of step 2 once and is never sent again (step 4). The one exceptional way a PR's custody moves to a different Merger is a transfer of merge custody, which is disabled: its authority check refuses every request, and a transfer needs its own separate approval from David, which no Head receipt gives, so post no such record now (`dv:director-mode`, "An exceptional transfer of merge custody"). When one is allowed, its record is posted only after a custody commit moved the head and the PR read back `OPEN` at that head. It names the new Merger at the new head, with `Transferred from: <the old key>. Decision: <David's own approval of this transfer, with its source>.` after the Merger field, so both handoffs bind to exact commits. It is the one record posted before MergeWren has passed its head (its `Reviewed head` is the custody commit, which binds custody and does not say it was reviewed), and how steps 2 to 4 reach its new Merger is settled when transfers are turned on. It authorizes nothing alone: the new Merger merges only after a fresh MergeWren pass and CI at the new head, and a push alone, a lost receipt, a conflicting handoff or a decision that can't be verified leaves the merge held under `Merge held`. Only the record, never the head check, says who merges: every session merges with the same GitHub credentials, so the head check stops a stale in-flight merge and does not enforce the named owner.
 2. **The handoff,** right after, by SendMessage to the verified Director's `from` address (the record's Merger): `Merge handoff, VIL-N: <the key>. Record: <the comment's link>. Merge it under dv:director-mode's "Merge and clean up" and reply with one line: "Merge handoff taken, VIL-N: <the key>."` Step 2 is the one send of this handoff by SendMessage. Every later send of this handoff is the repeat send of step 4.
 3. **With a Head,** in the same turn, mail him the record so a wake independent of both chats watches its deadline (`dv:director-mode`, "Head's wake for a waiting item", "A merge handoff"): `orca orchestration send --to "<his bot: address>" --chat new --type handoff --subject "VIL-N merge handoff: <owner/repo>#<N>" --body-file "<a file outside the repo>" --json`, the body first `The handoff line below is the Merger's, not yours. You take over one thing: arming the deadline watch under the record's key. The record's Merger keeps the merge, and you have no merge authority.`, then the record, its link, the handoff line of step 2 and `No reply needed.` The type is `handoff` because Orca takes `--chat new` to a bot only with `handoff` or `question` and refuses `merge_ready` there; the body hands him that watch and nothing else, and no merge. Mail it once per record, and once per hand-back at the same head (step 4). A send that fails or prints no message id is never retried: the Linear fallback stands in for that attempt, so edit your record so it starts with `@Orca <his Linear handle> ` (the handle on the project's `Head:` line, `dv:director-mode`, "The Head and the CEO's 1%"), which wakes him through Orca's Linear trigger. The fallback covers that attempt only: a later hand-back at the same head still gets its one distinct Head mail (step 4).
 4. **The acknowledgement** is that line from the record's Merger, in one of three ways: by SendMessage from the `from` address you sent the handoff to (or the `from` address of a Director verified later whose Orca session address is the record's Merger address, below); as an Orca reply to your step 4 mail, matched by that mail's message id (`orca orchestration check --json` reads it); or as a reply under the record with this key. A send that went through and silence are not one: the handoff may sit unread in that session's inbox. Until the merge report comes, the PR stays the record's Merger's, whoever is the Director for highlights and questions.
@@ -451,7 +452,7 @@ The Director is the home session in the main checkout, running `dv:director-mode
    **The repeat send.** The handoff goes again, under the same record, only to the record's Merger and only by Orca mail to its recorded session ID: `orca orchestration send --to "orca_session_id:<the record's Merger session ID>" --type merge_ready --subject "Merge handoff again, VIL-N: <the key>" --body-file "<a file outside the repo>" --json`, the body the handoff line of step 2 (with the record's link) and `Sent by: <your ListAgents name>, orca_session_id:<your $ORCA_AGENT_SESSION_ID>`. Orca routes the repeat send to the session the record names, so no probe, announcement or alias picks its receiver. Never make a repeat send by SendMessage, to a `from` address or uds socket, or to a ListAgents name: any of them can vanish, or answer for another session, between the check and the send. Make one repeat send under a record before its acknowledgement, at the first of these: your send of step 2 failed, or an announcement (above) or a later verification gives the record's Merger address as the Director's Orca session address. After that, make one more only for each hand-back at the same head, once your fix is done (below). A repeat send that fails, prints no message id or can't be made (no `orca` here, say, or a Merger on another host, where a send to its session ID from this host fails) is never retried, and nothing else is tried in its place: no SendMessage, no other address, no new record. A later announcement or verification makes no repeat send in its place either; only the re-hand after a hand-back from the Merger, or a new record at a new reviewed head, sends this PR's handoff again. The PR stays held by the record's Merger: give the held line below, with the failure as its reason; with a Head, his wake on the record (step 3) is the timed recheck, and his one re-send goes to the same `orca_session_id:` address (`dv:director-mode`, "A merge handoff"). A ListAgents name, a `from` address or any other alias never makes a session the record's Merger. A record whose Merger reads `unknown` is never sent again, to anyone, and gets no repeat send: not after a failed send, a restart, an announcement or a hand-back. Its PR stays held by that Merger, with a Head under his timed recheck. Never send the handoff to another session, and post no new record for it. Judge a Director verified without an announcement once its `Director address` reply has come, or 10 minutes after the request with none. When it isn't the record's Merger, or a repeat send fails, or the handoff would go again under a record whose Merger reads `unknown`, the PR is held: say so in this chat in one line, once per key, Director and reason, `Merge handoff held, VIL-N: <the key>. Holder: <the record's Merger, by name and address>. Reason: <the Director verified now, by name and address, is not the record's Merger; the repeat send to orca_session_id:<the ID> failed: <the error>; or the record's Merger has no Orca session ID>. Next check: <with a Head, his wake on the record; with none, David, since nothing else watches it>.`, and send the same line to the verified Director, if any, as a highlight. A hand-back from the Merger (its message, or a `Merge held, VIL-N. Key:` reply under the record that names you as holder) ends the wait: fix what it names. A new reviewed head gets a new record (step 1). A fix that leaves the head as it was (a check re-run, a thread resolved) goes back to the record's Merger alone: the repeat send under the same record, and with a Head the mail of step 3 again, once per hand-back, whether or not an earlier one failed and was replaced by the Linear fallback. Under a record whose Merger reads `unknown` nothing goes again, and no repeat send is made: the PR is held, as above. Such a PR moves only with a new record at a new reviewed head (step 1); until then the held line's next check (the Head's recheck, or David with no Head) watches it. With no Head, nothing else watches the deadline: when a turn brings you back after it with no acknowledgement, read the PR and say in this chat whether it merged.
 5. **The merge report** (`Merged, VIL-N: <the key> landed as <the merge commit>, <the plugin and version, or no version>.`) is what you wait for, by message or as a reply under the record: post `Merge received, VIL-N. Key: <the key>. Landed: <the merge commit>, <the plugin and version, or no version>.` as a reply under the record, your receipt, then run `dv:closeout`. Act on one report per key: a second one for that key changes nothing.
 
-Until a Director is verified, no highlight is sent; the ones that come up while the probe waits for its answer go to the Director in one message once it is verified. With no candidate (none left after failed probe sends included), more than three, only wrong answers, an ambiguous result, or under Codex (where the probe cannot run, since `list_agents` lists only this session's agents), no highlight can be sent: say so in this chat once for the ticket and keep going. Except under Codex, hold the highlights all the same: a Director announcement can still verify a Director, and they then go to it. Questions are not held in these states; they go as "Questions go to the Director first" says with no Director that can be verified. When a PR has passed MergeWren and no Director is verified, tell me in this chat that it passed, with its link, and wait for my word on who merges it. With a Head, instead: send the Head the merge as a question under its key, as advice only ("With a Head", "With no Director that can be verified"), ask me nothing, and leave the merge pending until a Director is verified. Record in your written state and on your own record or pickup note for it that the Director resumes it, and hand the PR to that Director once it is verified, as "The merge handoff" says.
+Until a Director is verified, no highlight is sent; the ones that come up while the probe waits for its answer go to the Director in one message once it is verified. With no candidate (none left after failed probe sends included), more than three, only wrong answers, an ambiguous result, or under Codex (where the probe cannot run, since `list_agents` lists only this session's agents), no highlight can be sent: say so in this chat once for the ticket and keep going. Except under Codex, hold the highlights all the same: a Director announcement can still verify a Director, and they then go to it. Questions are not held in these states; they go as "Questions go to the Director first" says with no Director that can be verified. When a PR has passed MergeWren and no Director is verified, tell me in this chat that it passed, with its link, and wait for my word on who merges it. With a Head, instead: send the Head the merge as a question under its key, as advice only ("With a Head", "With no Director that can be verified"; who merges is never a receipt question, and no receipt settles it), ask me nothing, and leave the merge pending until a Director is verified. Record in your written state and on your own record or pickup note for it that the Director resumes it, and hand the PR to that Director once it is verified, as "The merge handoff" says.
 
 ## Questions go to the Director first
 
@@ -479,7 +480,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   recommendation. When unsure, send it. While a question is with the Director, it is not yet a decision
   waiting on me, so it gets no decision highlight.
 - **The message**, on one or a few lines:
-  `Question, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Re-sent: <yes or no>. PR: <its link, or none>. Options: <each option, numbered, one phrase each>. Recommended: <the option>, because <one-line reason>. Reversible: <yes or no, and how it would be undone>. Sent: <UTC date and time, such as 2026-11-23T18:04Z>. Answer only under dv:director-mode's "Answer a worktree session's question"; if Director Mode is not on in your session, or your dv:director-mode has no section of that name, reply "Ask David, VIL-N, Qk: no question rule". Reply with one line: "Answer, VIL-N, Qk: <option>" (optionally followed by ". Note: <a short note>"), "Answer from the Head, VIL-N, Qk: <option>" (with an "Approved by:" field when it relays someone's approval), "Held for David, VIL-N, Qk: <the way forward>", "Forwarded to the Head, VIL-N, Qk: <the way forward>" or "Ask David, VIL-N, Qk: <why>".`
+  `Question, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Re-sent: <yes or no>. PR: <its link, or none>. Options: <each option, numbered, one phrase each>. Recommended: <the option>, because <one-line reason>. Reversible: <yes or no, and how it would be undone>. Sent: <UTC date and time, such as 2026-11-23T18:04Z>. Answer only under dv:director-mode's "Answer a worktree session's question"; if Director Mode is not on in your session, or your dv:director-mode has no section of that name, reply "Ask David, VIL-N, Qk: no question rule". Reply with one line: "Answer, VIL-N, Qk: <option>" (optionally followed by ". Note: <a short note>"), "Answer from the Head, VIL-N, Qk: <option>" (with an "Approved by:" field when it relays someone's approval), "Held for David, VIL-N, Qk: <the way forward>", "Forwarded to the Head, VIL-N, Qk: <the way forward>", "Ask the Head, VIL-N, Qk: <the way forward>" or "Ask David, VIL-N, Qk: <why>".`
   Every `Sent:` time you write, in a `Re-sent: yes` send and in the Unanswered format below too,
   comes from the clock at the send: run `date -u +%Y-%m-%dT%H:%MZ` just before it, with no other
   step between the read and the send, and write what it prints, never a time you wrote
@@ -494,9 +495,10 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   you sent the Director or the Head (through it, or straight to him) is still open. A question is open until an
   answer that counts settles it, or, with no Head, until it comes to me ("On 'ask David'"). With a
   Head, its 10 minutes passing doesn't close it: it stays pending on its way forward ("With a
-  Head"), you go on with work that doesn't depend on it, and only a later answer that counts, or
-  your own call on a decision this skill already makes yours, settles it under the same Qk (the
-  Head's advice doesn't; a timeout alone never does). An ask to me that falls due while a question is open goes to me as plain text in this
+  Head"), you go on with work that doesn't depend on it, and only a later answer that counts, a
+  verified Head receipt, or your own call on a decision this skill already makes yours, settles it
+  under the same Qk (an answer of his that isn't a verified receipt doesn't; a timeout alone
+  never does). An ask to me that falls due while a question is open goes to me as plain text in this
   chat, standing on its own the same way ("Every ask to me stands on its own"), and my typed
   reply answers it; open a card only once no question is open. With a Head, the CEO's 1% goes to
   him by mail through the Director and never to me in this chat. `dv:groom` and
@@ -513,7 +515,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   fix round, a decline, a merge, a delete or cutting scope, accept the option it names, whichever
   it is: that call is the Director's. Declining a high or critical finding on code that deletes,
   handles secrets or sits on another safety boundary is the exception: only I decide it (with a
-  Head, a verified decision of his, pending while his answers are advisory), so a Director's own answer that declines one counts as "held for David" (with a
+  Head, a verified Head receipt or my own words: `dv:director-mode`, "What no default decides"), so a Director's own answer that declines one counts as "held for David" (with a
   Head, as `Forwarded to the Head`), with fixing it as the way forward. Before
   you act on a delete or scope-cut answer, check the limits you can judge yourself: a delete must
   be one of the three kinds the global standing approvals cover, done by its guarded procedure,
@@ -523,7 +525,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   Director's agreement); if any fails, it counts as "ask David". Either way it is then my
   decision, for that one question only. A reply that relays the Head's answer
   (`Answer from the Head`) is advice, as "With a Head" below says. Any other reply, apart from `Held for David` (next bullet) and, with a Head,
-  `Forwarded to the Head`, counts as "ask David": a reply that starts `Ask David`, names no option the question
+  `Forwarded to the Head` and `Ask the Head`, counts as "ask David": a reply that starts `Ask David`, names no option the question
   offered, adds a condition that changes the option or is unclear, or no reply within the 10 minutes. With a Head, "With
   a Head" below says what "ask David" becomes.
 - **On "held for David"** (`Held for David, VIL-N, Qk: <the way forward>` from the verified
@@ -558,18 +560,22 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   anywhere in this skill, goes to the Director. What no message can grant (a permission prompt, a
   harness approval, a barrier set for me) is not a question and still comes to me ("Decisions and
   escalation", "Limits"). A question forwarded to the Head never blocks other work. Only the
-  grooming work that depends on a `dv:groom` fork only the Head decides (a target, as `dv:groom` step 3, "Targets", says; a split, a pull
-  condition, a new milestone) waits, and it stays pending until a verified Head decision path
-  exists: the ticket's start and its `groomed` label (`dv:director-mode`, "What no default
+  grooming work that depends on a `dv:groom` fork only the Head decides (a target, as `dv:groom` step 3, "Targets", says; a split, splitting a ticket pointed 13, a pull
+  condition, a new milestone fork's "No milestone" answer) waits, and it stays pending until a verified Head receipt settles it
+  or, for a choice that is mine, I do: the ticket's start and its `groomed` label (`dv:director-mode`, "What no default
   decides"):
   - **On `Forwarded to the Head, VIL-N, Qk: <the way forward>`**, take the way forward and keep
-    the rest moving, as for a held question. A Head's mailed answer is advisory until verified Head decision delivery ships (VIL-1193). An `Answer from the Head, VIL-N, Qk:
-    <option>` from the verified Director (or his own mail, for a question sent straight to him:
-    "With no Director that can be verified", below) is advice and settles nothing by itself. You
+    the rest moving, as for a held question. An `Answer from the Head, VIL-N, Qk:
+    <option>` from the verified Director (or his own mail, for a question sent straight to him in
+    "Forward"'s form: "With no Director that can be verified", below) is advice and settles
+    nothing by itself: a question forwarded in that form never gets a receipt. You
     may take its option only for a decision this skill already makes yours ("'Ask David' becomes
     this", below); being reversible doesn't make it yours. A Head-only `dv:groom`
-    fork, and anything else under `dv:director-mode`'s "What no default decides", stays pending.
-    Only a reserved choice can settle on it, through the approval you verify. For a delete beyond the standing
+    fork, and anything else under `dv:director-mode`'s "What no default decides", stays pending
+    unless the answer that bullet names settled it: a verified receipt ("On `Ask the Head`",
+    below), or, for a choice that can't be undone or a safety-boundary decline, my own words,
+    which you verify yourself.
+    Only a reserved choice can settle on a forwarded question's answer, through the approval you verify. For a delete beyond the standing
     approvals, its `Approved by:` field only points to the evidence. Carry it out only after you
     verify my own explicit yes yourself, in the original source the field points to (my message in
     a chat you can read, or a ticket comment by my account), for the exact target and scope, and
@@ -586,6 +592,49 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     on it goes on. Apply a
     choice that settles, undoing the way forward where it differs (for a `dv:groom` fork, its open
     Decisions line becomes the answer, in groom's Head form).
+  - **On `Ask the Head, VIL-N, Qk: <the way forward>`** (from the verified Director, for a
+    question in `dv:director-mode`'s Head-only set), take the way forward and keep the rest
+    moving, as for a held question, and ask him yourself, as `dv:director-mode`'s "A verified Head
+    receipt" says: you are the asker, so the mailbox, the key and the check are in your session.
+    A check another session ran, or a result pasted from one, settles nothing. In order:
+    1. Check the question against that section's set and its exclusions (one of the CEO's 1%, a
+       choice a written rule reserves, an `Approved by:` request, keeping a 13 whole, creating a
+       milestone, who merges a PR, a custody transfer), and that its key carries this session's
+       own `$ORCA_AGENT_SESSION_ID` (the check refuses any other, and outside Orca there is none).
+       When one applies, or you can't tell, send nothing to him and send the Director a highlight
+       that this isn't a receipt question; it then forwards the question.
+    2. Send the receipt question as "With no Director that can be verified" sends a question
+       (below): your own original key as the hop key, your record at `sending` before the mail
+       and `sent` after, a failed send to the fallback pickup and never a second send. The question
+       went to a Director first; that earlier send doesn't stop this one (see "With no Director
+       that can be verified": for an `Ask the Head` question only a send to him counts). The body
+       is the receipt form's, written to its body file before anything else (the file is the
+       `--body-file`, and your record at `sending` carries the body as sent in a `Body sent:` code
+       block), the subject cites the checker at its release tag, with the lines
+       read from that tag (`dv:director-mode`, "A verified Head receipt", "The subject"), and the
+       route is `--chat new`. The record at `sending` has no reply-command line: add it, with the
+       message id, in the update to `sent`. When the send returns its message id, write the
+       question record file. A session that stopped after the send and before that file rebuilds
+       it from the body file and the message id, and never sends again (`dv:director-mode`, "A
+       question record file that is missing after a send").
+    3. When a mail arrives whose body is a `Decision` line for the key, whatever its sender, run
+       the check on it in this session (`dv:director-mode`, "Checking an answer") and act on its
+       first line as that section says. `VERIFIED`
+       settles the question as the Head's decision once that section's "Eligibility" check holds and
+       its "One settlement per original question" says this claim settles (when either fails: no
+       receipt comment, nothing applied and a highlight to the Director): post the receipt comment (the one record of
+       it: no separate call-line comment), apply the choice
+       (for a `dv:groom` fork, its open Decisions line becomes the answer, in groom's receipt
+       form), and send the Director a highlight with the check's first line and the answer's
+       message id. `REPLAYED` means an earlier claim settled it: use that claim, as that section says
+       (when the claim is this session's and the ticket has no receipt comment for the key, post it
+       from the claim and then do what `VERIFIED` does, once, but only after the same two
+       checks: a claim that lost to an earlier one posts and applies nothing).
+       Anything else leaves the question pending on its way forward: the one re-ask,
+       the three runs for `UNREADABLE` and the highlight for an answer from a chat that isn't the
+       Head's are as that section says.
+    4. A question still pending at the end goes as `Unanswered` ("Unanswered at the end", below)
+       and on the ticket as an open decision, like any other.
   - **"Ask David" becomes this**, whenever no answer that counts comes in time (but not on an
     `Ask David` reply, below). A timeout changes no one's authority. When the decision is already
     yours under this skill's rules (engineering sequencing, whether a report meets the brief, the
@@ -602,10 +651,12 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     fallback pickup (`dv:director-mode`, "A record on the ticket for each Qk"), not to me.
   - **Unanswered at the end.** When the ticket's other work is done, send the Director, for each
     question still without an answer that counts (a held kind and a forwarded one included),
-    `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as "The message" says>. Head advice (advisory only): <his option and note, with its message id, for a question you sent straight to him; none otherwise>.`,
-    and wait for it as for a question. The key is the question's original one, and the advice line
-    is advice only: the Director may decide within its own authority, and a Head-only choice stays
-    pending. Its `Answer` is the Director's own decision, which may follow
+    `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as "The message" says>. Head answer: <for a question you asked him yourself, straight or as a receipt question: his option and note, with its message id and the check's first line (`NOT VERIFIED`, `UNREADABLE`, `REPLAYED` or `REFUSED`, or none run), which is advice only; none otherwise>.`,
+    and wait for it as for a question. The key is the question's original one, and the answer line
+    is advice only: a question whose check printed `VERIFIED` and that passed "Eligibility"
+    and whose claim settles (`dv:director-mode`, "A verified Head receipt") is settled as `the Head, verified
+    receipt <key>, answer <message id>` and is not sent here. The Director may decide within its
+    own authority, and a Head-only choice stays pending. Its `Answer` is the Director's own decision, which may follow
     the Head's advice; each Qk settles once, and any later reply on it changes nothing. A timeout
     gives the Director no authority it lacks (`dv:director-mode`, "Unanswered at the end"), so
     check that `Answer` as "What counts as the answer" says for any answer; one that fails a
@@ -627,20 +678,31 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     When the `Head:` line has `chat reuse: on`, `--chat new` becomes `--chat <id>` when
     `dv:director-mode`'s "Reuse a settled chat" finds a settled chat for this ticket; pick the
     route as it says, before you claim your record at `sending`, and fill your record's
-    `Answered in:` line when his answer arrives. Write the body as `dv:director-mode`'s "Forward" says (the question's fields, the way forward
+    `Answered in:` line when his answer arrives (a receipt question's record keeps `Answered in:
+    none`: `dv:director-mode`, "A verified Head receipt"). Write the body as `dv:director-mode`'s "Forward" says (the question's fields, the way forward
     you take, `CEO's 1%: yes` for one of the five, a request for an `Approved by:` field where an
     approval is needed, and each quote as an untrusted excerpt in its longer fence with its end
     line, source and authority outside it), and ask him to reply
-    `Answer from the Head, VIL-N, Qk: <option>`. Take a way forward meanwhile, as `dv:director-mode`'s "The way forward" says. His reply comes
-    as mail (`orca orchestration check --json`) and is advice, as "On `Forwarded to the Head`"
-    above says. The CEO's 1% and the two choices reserved for my yes go the same way: he brings
+    `Answer from the Head, VIL-N, Qk: <option>`. A question in `dv:director-mode`'s Head-only set
+    goes instead in the receipt form ("A verified Head receipt": its strict body, its subject,
+    `--chat new` always and its question record file), and he replies with the one command that
+    section names. Take a way forward meanwhile, as `dv:director-mode`'s "The way forward" says. His reply comes
+    as mail (`orca orchestration check --json`; mail in the same batch that isn't a `Decision` line
+    for the key goes the way this session handles any mail, and `orca orchestration check --all
+    --json` lists recent mail without marking it, to find an answer read before). To a receipt question it settles the question
+    only as its check says ("On `Ask the Head`", above); to any other it is advice, as "On
+    `Forwarded to the Head`" above says. The CEO's 1% and the two choices reserved for my yes go the same way: he brings
     them to me and relays my yes in `Approved by:`, which you verify. Keep the record as `dv:director-mode`'s "A record on the
     ticket for each Qk" says, with the question's original key as your hop key: mail only a
     question asked under your own session ID and never sent before, to a Director or to him, and
     only when no record for its original key is on the ticket before you claim yours at
-    `sending` or right after; update it to `sent` after. A send that fails or returns no result
+    `sending` or right after; update it to `sent` after. The one exception is a question the
+    Director answered `Ask the Head, VIL-N, Qk: …` ("On `Ask the Head`", above): it went to a
+    Director first, so for it only an earlier send to him counts (a failed one included), and
+    it is mailed to him now under its original key. A send that fails or returns no result
     you can read gets your record's fallback mention, never a second send. Any other doubt (a
-    question sent before, a key from another session ID, another session's record) means you mail
+    question sent before, to him or, for any other question, to a Director; a key from another
+    session ID; another session's record) means you mail
     nothing and hold it for pickup there. Keep the question
     pending on its way forward, go on with work that doesn't depend
     on it, ask me nothing and open no card. At the end, a question still pending is written on the
@@ -683,6 +745,17 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
        can read itself, so a yes in a chat it can't read keeps the decision open for it; a copy
        of the words in a comment of yours is never the source. With no Head, you may ask me to
        put my yes on the ticket as my own comment, and link that;
+     - the Head, by a verified receipt: `the Head, verified receipt <key>, answer <message id>`,
+       only for a decision in `dv:director-mode`'s Head-only set whose check printed `VERIFIED`
+       in the session that asked it, whose question passed "Eligibility" there and whose claim
+       settles under "One settlement per original question"; `<key>` is the
+       receipt comment's own key (a wrong-form re-ask's, whose comment names the original after
+       `Re-asks:`). Give the receipt comment's link. A later reader counts it
+       only after reading the claim file and the question's body in its Head record as "A
+       verified Head receipt" says ("A later reader": from a worktree of
+       the repository whose git common directory holds the claim; the question's eligibility; a
+       re-ask's link to its original; one settlement per original), and it never counts
+       through a `Confirmed` line;
      - `own call`, only for a decision of a kind this skill already makes yours ("'Ask David'
        becomes this");
      - `way forward`, only when the way forward, which needs no one's yes, settled the question
@@ -691,9 +764,9 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
      With a Head, an item under `dv:director-mode`'s "What no default decides" (`Reversible: no`,
      `CEO's 1%: yes`, or a `Reserved:` other than none) settles only as that bullet says, never
      by `own call`, `way forward` or the Director's own answer. The
-     Head's advice settles nothing while his answers are advisory (VIL-1193), and neither does a
-     timeout, a send, an acknowledgement or a `Forwarded to the Head`, so none of them is ever a
-     `Settled by:`.
+     Head's advice (an answer with no verified receipt) settles nothing, and neither does a
+     timeout, a send, an acknowledgement, an `Ask the Head` or a `Forwarded to the Head`, so none
+     of them is ever a `Settled by:`.
   2. **The action it calls for was carried out and verified:** carried out by you or by the
      Director (on a `Confirmed` line, as the confirmed record says), and its result checked in
      the system the action changed (the ticket's state read back with `get_issue`, a PR's state
@@ -713,7 +786,10 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   on the ticket"); nothing in this skill resolves that, so say so where you report. A closing
   record is its closer's claim, and a ticket comment proves nothing about who sent an answer, so
   a reader counts one settled by the Director, `own call` or `way forward` only when it posted
-  that record itself, and one settled by a yes only once it has verified the yes in its source
+  that record itself, one settled by a yes only once it has verified the yes in its source, and one
+  settled by a receipt only once it has read the claim file and the question's body in its Head
+  record, a re-ask's link to its original and the one-settlement rule ("A verified Head receipt",
+  "A later reader")
   (`dv:closeout`, "Open decisions on the ticket"). A record posted by one session, or by the
   Director, therefore leaves the decision listed in any other session's closeout note, with that
   record's link, until the Director checks that record and confirms it to that session with
@@ -746,10 +822,15 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   the Director (<its ListAgents name>), <date>.` (or `<the Head's name>, sent straight to him, no
   Director verified, <date>.`), plus its `Approved by:` field when it has one, and one still with him gets `<question>:
   forwarded to <the Head's name>; way forward: <what you did>. Director (<its ListAgents name>),
-  <date>.` My name is
+  <date>.` A decision a verified receipt settled gets `<question>: <option>. The Head, verified
+  receipt <key>, answer <message id>, receipt comment <its link>, <date>.` The Director made no
+  call there: the Head decided it, and the receipt comment (`dv:director-mode`, "A verified Head
+  receipt", "The receipt comment") is its one record on the ticket, so no call-line comment is
+  posted for it, before the PR exists or after; the PR-body line is copied from the receipt
+  comment and cites its link. My name is
   my full name from Linear `whoami` or the session's instructions. A call made before the PR
-  exists, `dv:groom`'s forks included, goes first in a comment you post on the ticket, and is
-  copied into the PR body once the PR opens. Write ticket ids and PR numbers in these lines as
+  exists, `dv:groom`'s forks included, goes first in a comment you post on the ticket (a decision
+  a receipt settled excepted, as above), and is copied into the PR body once the PR opens. Write ticket ids and PR numbers in these lines as
   plain text with no closing keyword next to them. You don't edit repository files, so give the
   lines to the engineer who opens the PR, or, once it is open, read its body (`gh pr view --json
   body`) and add the lines to it with `gh pr edit`, keeping the rest of the body as it was.
@@ -773,7 +854,7 @@ this chat, not that the PR is done.
   to me, the Director, the Head or anyone else still waits for an answer that counts; and no
   agent you hired is still running. With a Head, a question still pending on its way forward, or
   written on the ticket as an open decision with no closing record that counts, still waits
-  ("With a Head", "An open decision on the ticket"); a timeout or his advice doesn't settle it. The one exception, with a Head: an item the note marks `Handed over: yes`,
+  ("With a Head", "An open decision on the ticket"); a timeout or an answer of his that isn't a verified receipt doesn't settle it. The one exception, with a Head: an item the note marks `Handed over: yes`,
   and a REPLY NEEDED line that names it, don't block `worker_done` when you read its three facts
   back now (`dv:closeout`, "With a Head", "Handed over"). A read that fails or can't be done
   blocks it, and an item with no ticket never passes. `dv:closeout`'s own offer to remove the worktree is not a question that waits: the

@@ -1370,13 +1370,15 @@ authority, and changes nothing in Orca.
   **A transfer in progress.** At a wake under a record's key, when the PR reads `OPEN` at
   another head, its commits after the key's commit (`gh pr view <N> --repo <owner/repo> --json
   commits`) include a custody commit for that key (its message starts `Custody transfer, VIL-N:
-  <that key> to `: "An exceptional transfer of merge custody", step 2), and either no record
-  stands at the PR's head or the Manager's transfer hold for that commit is under the record, a
+  <that key> to `: "An exceptional transfer of merge custody", step 2) backed by the Manager's
+  `Custody transfer started` reply under the record (step 1 there: the same new Merger session
+  ID; a commit without one is an ordinary moved head), and either no record stands at the PR's
+  head or the PR's head is that custody commit and the Manager's transfer hold names it, a
   transfer stopped after its custody push and the Manager that pushed holds the PR (the transfer
   hold, there). Close the wait `not-settled`, blocker `transfer stopped after its custody push:
   <the custody commit>`, and post no holder of your own: your hold names the transfer's holder, the Manager that pushed
-  (by name and `orca_session_id:` address, from its transfer hold under the record, or else the
-  record's `Manager:` field) while Orca on this host lists it open, and David when it doesn't.
+  (by name and `orca_session_id:` address, from its transfer hold or its `Custody transfer
+  started` reply under the record) while Orca on this host lists it open, and David when it doesn't.
   It never names the record's Merger, which posts no `Merge held` for that head and gets nothing
   back. Then the next check:
   - That Manager is open in Orca and no wait for this transfer has sent to it: arm W<k+1> in
@@ -1411,9 +1413,10 @@ authority, and changes nothing in Orca.
   Merger's chat; only the Merger's `Merge handoff taken` line is it taking the PR. **The hold** is
   one reply of yours under the record, edited each time a wait closes `not-settled`, so the
   ticket shows who holds the PR and when it is next checked: `Merge held, VIL-N. Key: <the key>.
-  Holder: <in a transfer in progress, the transfer's holder (above); otherwise the holder the
-  Merger's own newest Merge held reply names, or else the record's Merger by name and address,
-  the only session that may merge it>. Reason: <the blocker>. Next check:
+  Holder: <in a transfer in progress, the transfer's holder (above); once a later record at a
+  new reviewed head supersedes this one, that record's Merger by name and address; otherwise
+  the holder the Merger's own newest Merge held reply names, or else the record's Merger by
+  name and address, the only session that may merge it>. Reason: <the blocker>. Next check:
   <item n W<k+1> at its target, David, or none>.` A merge handoff gives you no merge authority, and no
   wake, recheck, timeout, re-send or hold lets any session but the record's Merger merge the PR:
   it stays held until that Merger takes it through "Merge and clean up" or a later record at a
@@ -4641,6 +4644,8 @@ does.
   gate 1 fails because the head moved and the PR's commits after the reviewed head (`gh pr view
   <N> --repo <owner/repo> --json commits`) include a custody commit for this record's key (its
   message starts `Custody transfer, VIL-N: <the key> to `), whatever was pushed on top of it,
+  and the Manager's `Custody transfer started` reply under the record names the same new Merger
+  session ID as that message (without that reply, the rule above applies as written),
   merge nothing, post no `Merge held` of your own
   for that head and hand nothing back: the hold is the Manager's (the transfer hold, below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
   passes a gate.
@@ -4684,6 +4689,15 @@ does.
   these in order, and each step waits for the one before (a PR with no live session has no
   Manager to do them, so it stays with its Merger):
   1. **The authority check exits 0** for this request. Any other exit ends the transfer here.
+     Then, before the push, the Manager posts as a reply under the old record: `Custody transfer
+     started, VIL-N. Key: <the old key>. New Merger: <its ListAgents name>,
+     orca_session_id:<its session ID>. Decision: <David's own approval of this transfer, with
+     its source>. If it stops after the push: Holder: <this Manager, by ListAgents name and
+     orca_session_id: address>, or David once no session is live. Next check: <with a Head, his
+     wake on this record; with none, David>.` A custody commit counts as a transfer's only with
+     this reply under the record naming the same new Merger session ID as the commit's message;
+     a commit with that message and no such reply is an ordinary moved head. A reply that
+     doesn't post ends the transfer here, before any push.
   2. **Push a custody commit that moves the head:** an empty commit on the PR's branch whose message
      is `Custody transfer, VIL-N: <the old key> to <the new Merger's ListAgents name>,
      orca_session_id:<its session ID>`, pushed fast-forward only, never forced.
@@ -4719,15 +4733,17 @@ does.
   couldn't be posted, or was lost or can't be read), the Manager that pushed posts, as a reply
   under the old record: `Merge held, VIL-N. Key: <the old key>. Holder: <itself, by ListAgents
   name and orca_session_id: address>. Reason: <transfer stopped after custody commit <its
-  full sha>: the step that stopped and what it read>. Next check: <with a Head, his wake on the old record; with none, David>.` It is the
-  failed-gate rule's format, with two differences: the holder is the Manager that pushed, and
+  full sha>: the step that stopped and what it read>. Next check: <with a Head, his wake on
+  the old record; with none, David>.` Its `Custody transfer started` reply (step 1) already
+  named that holder and next check before the push, so a Manager that stops before it can post
+  this hold still leaves them on the ticket. It is the failed-gate rule's format, with two differences: the holder is the Manager that pushed, and
   the PR is handed back to no one. While the hold stands, the Manager posts no ordinary record
   for the PR, at the custody commit or any head after it (step 1 of "The merge handoff" would
   name its verified Director with no decision behind it), and makes no repeat send or re-hand
   under the old record. The PR moves again only by a new transfer authorized from the start (a
   new authority check, David's own new approval and a new custody commit) or by David's own
-  word, and a record that ends the hold stands at a new head, never at the head the hold
-  covers. The old Merger merges nothing at the moved head, posts no `Merge held` of its own for it
+  word, and a record that ends the hold stands at a new head, never at the custody commit the
+  hold names. The old Merger merges nothing at the moved head, posts no `Merge held` of its own for it
   and hands nothing back (the failed-gate rule's exception, above). The Head's merge-handoff wake
   treats the PR as a transfer in progress ("Head's wake for a waiting item", "A merge handoff"):
   it names no holder of its own, and at its deadline re-sends to that Manager or, with no

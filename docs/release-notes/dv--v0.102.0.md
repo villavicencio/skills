@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.102.0
+
 Minor release. The rules for a merge-custody transfer now say who holds a PR when the transfer
 stops after its custody push, who recovers it, and how the Head's deadline wake treats it. They
 also say how a transfer's new Merger receives its merge handoff. Transfers stay disabled:
@@ -86,3 +87,5 @@ taken as a transfer; the Head's hold naming the old Merger after a later record;
 Merger's handoff sent by SendMessage or to another session ID.
 `tooling/evals/test_head_wait.py` allows the two new `merge_ready` phrases (the transfer's
 handoff command and its subject).
+
+Numbering: 0.102.0 is the next minor after 0.101.0, the higher of main's plugin.json version and the highest dv release or tag.

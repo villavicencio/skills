@@ -919,14 +919,19 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     --question <the key> --question-file <the question record file> --message <the mail's
     message id>` and read its first line:
     - `VERIFIED <key>: <option>` means the run claimed the question: it settles it as the Head's
-      decision, for that option and its scope, once "Eligibility" holds. Only this does. `CHECK ONLY` (`--check-only`)
+      decision, for that option and its scope, once "Eligibility" holds and "One settlement per
+      original question" says this claim settles. Only this does. `CHECK ONLY` (`--check-only`)
       claims nothing and settles nothing, so never run the check that way to settle a question.
     - `REPLAYED <key>` means the question was claimed before, by the claim the line names: use
       that claim, read as "A later reader" says. The answer in hand settles nothing new. One case
       needs a step: the claim's `asker` is `orca_session_id:` followed by this session's ID, and
       the ticket (`list_comments`) has no receipt comment for the key. The earlier run stopped
       between the claim and the comment, and since it posts the comment before it applies
-      anything, nothing was applied. Then, after "Eligibility" below passes, post the receipt
+      anything, nothing was applied, unless the claim lost: a claim with no comment may be one
+      that "One settlement per original question" says settles nothing, and replaying it would
+      apply a second decision. So first make that check on this claim, and "Eligibility" below;
+      when either fails, post nothing, apply nothing and send the highlight that section names.
+      When both pass, post the receipt
       comment from the claim's fields, in the form "The receipt comment" gives (`option`, `label`,
       `scope` word for word, `answerMessage`, `questionSha256`, the claim file's name, this
       session's ID, and `Re-asks:` when the key's Head record says `Re-sent: yes`), and then do
@@ -942,7 +947,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
       can't be checked here, so it stays pending).
   - **Eligibility** is the one check of whether a receipt may settle its question. The asker makes
     it before it posts or applies anything for a claim (after `VERIFIED`, and after a `REPLAYED`
-    that needs a receipt comment), and every later reader makes it before counting a receipt. The
+    that needs a receipt comment), together with "One settlement per original question", and
+    every later reader makes both before counting a receipt. The
     claim doesn't show it: the check doesn't read the `Head-only: <kind>.` prefix, and field
     equality between a comment and a claim says nothing about the question. It is made on the
     question's own body: for the asker, its body file; for a reader, the `Body sent:` block of the
@@ -965,7 +971,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     highlight with the key, the check that failed and the answer's message id, which brings it to
     me (a Director that finds it relays it to me as a highlight; a closeout session lists the
     decision as open in its note, with the same three).
-  - **After `VERIFIED`,** in the same turn, when "Eligibility" holds: post the receipt comment,
+  - **After `VERIFIED`,** in the same turn, when "Eligibility" holds and "One settlement per
+    original question" says this claim settles: post the receipt comment,
     then apply the choice (undoing the way forward where it differs; the comment goes first, so a
     missing one means nothing was applied), and send the Director a highlight with the check's
     first line and the answer's message id (when the Director is the asker, relay it to me as a
@@ -1002,16 +1009,14 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     lineage: the Head record for the re-ask's key says `Re-sent: yes` and names the original's
     Qk; the original key and the re-ask's key have the same ticket and the same session ID; the
     re-ask's body has the same options and scopes, in the same order, as the original's body (both
-    are in their Head records' `Body sent:` blocks); and no earlier `VERIFIED` claim exists for
-    the original key (one settlement per original question: of the claims for the original key and
-    for its re-ask, the earliest `claimedAt` wins, so a re-ask's receipt counts only when the
-    original key has no claim file or a later one, and an original's receipt counts only when no
-    re-ask of it has an earlier claim; equal times settle neither). A receipt without `Re-asks:`
-    settles only its own key. A comment alone proves nothing, since a ticket comment can't show
-    who wrote it. A claim the reader can't read (another host, another
+    are in their Head records' `Body sent:` blocks). Every receipt, with `Re-asks:` or without,
+    also passes "One settlement per original question": a re-ask's receipt counts only when the
+    original key has no earlier claim, and an original's receipt only when no re-ask of it has an
+    earlier one. A receipt without `Re-asks:` settles only its own key. A comment alone proves
+    nothing, since a ticket comment can't show who wrote it. A claim the reader can't read (another host, another
     clone of the repository, a missing file), can't match, or whose question fails any check here
-    leaves the question pending; a failed "Eligibility" check also sends the highlight that
-    section names. Removing
+    leaves the question pending; a failed "Eligibility" check or a claim that loses under "One
+    settlement per original question" also sends the highlight that section names. Removing
     a worktree doesn't touch `head-decisions/` under the git common directory, and nobody deletes
     a file there by hand.
   - **A failed check fails closed:** the question stays pending on its way forward ("The way
@@ -1030,15 +1035,19 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     VERIFIED record` saying so), is never re-asked: send the Director a highlight naming it and
     the answer's message id, and it brings it to me. For `REFUSED`, fix the arguments and
     run again.
-  - **One settlement per original question.** The first `VERIFIED` claim settles it: of the
-    claims for the original key and for its re-ask, the one with the earliest `claimedAt` (equal
-    times settle neither). Before it posts anything for a re-ask's `VERIFIED`, the asker looks for
-    a claim file of the original key (`<VIL-N>--<session ID>--Q<the original k>.json` in the same
-    `head-decisions/` folder). A later,
+  - **One settlement per original question.** The first `VERIFIED` claim settles it. This is one
+    check, made by every path that would settle a receipt question before it posts or applies
+    anything: after `VERIFIED`, a `REPLAYED` recovery that would post a missing receipt comment,
+    and a later reader. Read every claim for the original key and for its re-ask in the same
+    `head-decisions/` folder: `<VIL-N>--<session ID>--Q<k>.json` for the original's Qk, and for
+    each other Qm of that session on the ticket whose Head record says `Re-sent: yes` and names
+    that Qk. The claim with the earliest `claimedAt` settles; equal times settle neither. Go on
+    only when the claim in hand is the one that settles. A later,
     different `VERIFIED` claim for the same original question (a re-ask's, or a late answer to the
-    first ask) settles nothing: post no receipt comment for it, and send the Director a highlight,
-    which brings it to me. A late answer to a question already settled another way changes
-    nothing already done.
+    first ask) settles nothing: post no receipt comment for it, apply nothing (a reader counts
+    nothing), and send the Director a highlight, which brings it to me (a Director relays it to
+    me; a closeout session lists the decision as open in its note). A late answer to a question
+    already settled another way changes nothing already done.
 - **Reuse a settled chat,** only when the `Head:` line has `chat reuse: on`, and only for a mail
   with a ticket (a closeout with no ticket always uses `--chat new`). It covers only the
   question and closeout mails to him; the merge handoff's `handoff` mail always uses
@@ -1147,8 +1156,10 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
     his advice into account, and record it as your call.
   - A reserved choice settles only through the approval the session verifies ("An approval
     travels in its own field").
-  - A Head-only choice, and anything else under "What no default decides", stays pending: only a
-    verified receipt settles a Head-only choice, and the session that asked it runs that check.
+  - A Head-only choice, and anything else under "What no default decides", stays pending until
+    the answer that bullet names comes: a verified receipt for a Head-only choice, and the session
+    that asked it runs that check; for a choice that can't be undone or a safety-boundary decline,
+    my own words, verified as "An approval travels in its own field" says, settle it too.
 
   If the session has ended or its worktree is held ("Holding it"), write his advice, with its
   `Approved by:` field, on the ticket as a comment instead. For an item from a closeout note's
@@ -1161,7 +1172,8 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   question), his answer with the check's outcome: advice, and the question still pending, unless
   the check printed `VERIFIED`, which settles it, so it is not sent. Take that advice into
   account only within your own authority; a Head-only choice stays pending whatever it says, since
-  only a verified receipt settles it. A timeout gives you no authority you lack. Reply
+  only a verified receipt settles it (or, for a choice that can't be undone or a safety-boundary
+  decline, my own verified words, "What no default decides"). A timeout gives you no authority you lack. Reply
   `Answer, VIL-N, Qk: <option>` only for a question you may decide under "Answer a worktree
   session's question": for its four kinds, any of its options, and otherwise only its
   recommended option when every condition of clear-cut holds; record it as your call. Anything

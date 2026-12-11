@@ -1313,11 +1313,12 @@ Director confirms", below). A closing record counts only when all of these hold:
   question's body, read from the `Body sent:` block of its Head record, whose sha256 must be the
   claim's `questionSha256` and which must pass that section's "Eligibility" check (every option's
   scope a Head-only kind; not one of the CEO's 1%, no reserved option and no `Approved by:`
-  field); and, for a receipt with `Re-asks:`, the re-ask's link to its original question and the
-  one settlement per original (the earliest claim wins). A claim
+  field); for a receipt with `Re-asks:`, the re-ask's link to its original question; and, for
+  every receipt, the one settlement per original (the earliest claim wins, "A later reader" and
+  "One settlement per original question"). A claim
   you can't read or match keeps the decision open, and so does a receipt for a choice outside the
   Head-only set, a failed eligibility check (list the decision as open, with the key, the check
-  that failed and the answer's message id) and a re-ask whose link doesn't verify. The
+  that failed and the answer's message id) a re-ask whose link doesn't verify and a claim that lost to an earlier one. The
   Head's advice (an answer with no verified receipt), a timeout, a send, an acknowledgement, an
   `Ask the Head` or a `Forwarded to the Head`, or a yes with no source or another author keeps it
   open.
@@ -2072,7 +2073,7 @@ answer" there), never a receipt: this session's mail goes under a hop key `Hk`, 
 check refuses. Take its option only for a decision this session's own rules already give it
 (`dv:manager-mode`, "'Ask David' becomes this"). Every other item stays open on its way forward,
 and an item under "What no default decides" settles only as that bullet says (a Head-only one, by
-a verified receipt that a closing record carries, as Step 3 says).
+a verified receipt that a closing record carries, as Step 3 says; a choice that can't be undone or a safety-boundary decline also by my own verified yes).
 
 **The losses.** When a standing yes of mine covers every listed loss (Step 2, "A standing yes
 for the losses"), its note not failed by Step 3's pairing check, there is no losses item: that yes is my answer, Step 4's gate lets it run, and a

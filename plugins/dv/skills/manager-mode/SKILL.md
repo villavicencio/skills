@@ -572,7 +572,9 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     may take its option only for a decision this skill already makes yours ("'Ask David' becomes
     this", below); being reversible doesn't make it yours. A Head-only `dv:groom`
     fork, and anything else under `dv:director-mode`'s "What no default decides", stays pending
-    unless a verified receipt settled it ("On `Ask the Head`", below).
+    unless the answer that bullet names settled it: a verified receipt ("On `Ask the Head`",
+    below), or, for a choice that can't be undone or a safety-boundary decline, my own words,
+    which you verify yourself.
     Only a reserved choice can settle on a forwarded question's answer, through the approval you verify. For a delete beyond the standing
     approvals, its `Approved by:` field only points to the evidence. Carry it out only after you
     verify my own explicit yes yourself, in the original source the field points to (my message in
@@ -618,15 +620,16 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     3. When a mail arrives whose body is a `Decision` line for the key, whatever its sender, run
        the check on it in this session (`dv:director-mode`, "Checking an answer") and act on its
        first line as that section says. `VERIFIED`
-       settles the question as the Head's decision once that section's "Eligibility" check holds
-       (a check that fails means no receipt comment, nothing applied and a highlight to the
-       Director): post the receipt comment (the one record of
+       settles the question as the Head's decision once that section's "Eligibility" check holds and
+       its "One settlement per original question" says this claim settles (when either fails: no
+       receipt comment, nothing applied and a highlight to the Director): post the receipt comment (the one record of
        it: no separate call-line comment), apply the choice
        (for a `dv:groom` fork, its open Decisions line becomes the answer, in groom's receipt
        form), and send the Director a highlight with the check's first line and the answer's
        message id. `REPLAYED` means an earlier claim settled it: use that claim, as that section says
        (when the claim is this session's and the ticket has no receipt comment for the key, post it
-       from the claim and then do what `VERIFIED` does, once).
+       from the claim and then do what `VERIFIED` does, once, but only after the same two
+       checks: a claim that lost to an earlier one posts and applies nothing).
        Anything else leaves the question pending on its way forward: the one re-ask,
        the three runs for `UNREADABLE` and the highlight for an answer from a chat that isn't the
        Head's are as that section says.
@@ -651,7 +654,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as "The message" says>. Head answer: <for a question you asked him yourself, straight or as a receipt question: his option and note, with its message id and the check's first line (`NOT VERIFIED`, `UNREADABLE`, `REPLAYED` or `REFUSED`, or none run), which is advice only; none otherwise>.`,
     and wait for it as for a question. The key is the question's original one, and the answer line
     is advice only: a question whose check printed `VERIFIED` and that passed "Eligibility"
-    (`dv:director-mode`, "A verified Head receipt") is settled as `the Head, verified
+    and whose claim settles (`dv:director-mode`, "A verified Head receipt") is settled as `the Head, verified
     receipt <key>, answer <message id>` and is not sent here. The Director may decide within its
     own authority, and a Head-only choice stays pending. Its `Answer` is the Director's own decision, which may follow
     the Head's advice; each Qk settles once, and any later reply on it changes nothing. A timeout
@@ -744,13 +747,14 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
        put my yes on the ticket as my own comment, and link that;
      - the Head, by a verified receipt: `the Head, verified receipt <key>, answer <message id>`,
        only for a decision in `dv:director-mode`'s Head-only set whose check printed `VERIFIED`
-       in the session that asked it and whose question passed "Eligibility" there; `<key>` is the
+       in the session that asked it, whose question passed "Eligibility" there and whose claim
+       settles under "One settlement per original question"; `<key>` is the
        receipt comment's own key (a wrong-form re-ask's, whose comment names the original after
        `Re-asks:`). Give the receipt comment's link. A later reader counts it
        only after reading the claim file and the question's body in its Head record as "A
        verified Head receipt" says ("A later reader": from a worktree of
        the repository whose git common directory holds the claim; the question's eligibility; a
-       re-ask's link to its original), and it never counts
+       re-ask's link to its original; one settlement per original), and it never counts
        through a `Confirmed` line;
      - `own call`, only for a decision of a kind this skill already makes yours ("'Ask David'
        becomes this");
@@ -784,7 +788,8 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   a reader counts one settled by the Director, `own call` or `way forward` only when it posted
   that record itself, one settled by a yes only once it has verified the yes in its source, and one
   settled by a receipt only once it has read the claim file and the question's body in its Head
-  record, and a re-ask's link to its original ("A verified Head receipt", "A later reader")
+  record, a re-ask's link to its original and the one-settlement rule ("A verified Head receipt",
+  "A later reader")
   (`dv:closeout`, "Open decisions on the ticket"). A record posted by one session, or by the
   Director, therefore leaves the decision listed in any other session's closeout note, with that
   record's link, until the Director checks that record and confirms it to that session with

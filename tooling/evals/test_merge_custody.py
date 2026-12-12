@@ -46,7 +46,8 @@ and then proves each check can fail:
                         approval for another repository, PR, head or Merger, an ask that recommends
                         either option, two owner answers, a later answer about the same transfer on
                         this item or any other that takes it back (one stamped before the answer
-                        too, and more items than the scan reads), a paired or saved-server Orca
+                        too, one landing on the approval's own item during the check, and more
+                        items than the scan reads), a paired or saved-server Orca
                         (ORCA_ENVIRONMENT, ORCA_PAIRING_CODE, ORCA_REMOTE_PAIRING), no runtime id,
                         a malformed request, a failed, hung or malformed read, a symlinked or taken
                         claim path, and any request for another repository (villavicencio/skills
@@ -62,11 +63,12 @@ and then proves each check can fail:
                         hand-written claim under a fresh HOME, another runtime, a bot's event, a
                         plain comment, a quote, an answer to another ask, another old key, PR, head
                         or Merger, another repository, a later decline or answer for another Merger
-                        on any item, a malformed record, a failed, hung or garbled read, a stale
-                        PR, a commit off the old head, with two parents, with file changes or not
-                        naming that Merger); never exit 0 (asserted at each call) and nothing
-                        written (a before and after listing of the checkout and the lab's home, the
-                        claim folder included).
+                        on any item (the approval's own item during the check included), a
+                        malformed record, a failed, hung or garbled read, a stale PR, a commit off
+                        the old head, with two parents, with file changes or not naming that
+                        Merger); never exit 0 (asserted at each call) and nothing written (a before
+                        and after listing of the checkout and the lab's home, the claim folder
+                        included).
   transfer-hold [--mutant NAME]
                         a transfer that stops after its custody push ("The transfer hold"): over
                         every stop point, with the Manager open or gone, with and without a Head,
@@ -114,8 +116,9 @@ merge mutation added; the verifier changed to accept anything, to skip the fixtu
 stale-head, the claim, the only-answer, the newest-answer, the environment or the other-items
 check, to take a reply that starts with the option, to compare the ask ignoring case, to allow a
 recommendation, to escape newlines alone, to leave ORCA_ENVIRONMENT or GH_HOST as it found them, to
-scan one list page, to stop at the first item last changed before the answer, or to take its claim
-folder from HOME; the record check changed to accept anything, to return 0, to write a claim, to
+scan one list page, to stop at the first item last changed before the answer, to ignore the last
+read of the approval's item, or to take its claim folder from HOME; the record check changed to
+accept anything, to return 0, to write a claim, to ignore the last read of the approval's item, to
 skip step 1's claim, the claim's runtime, the only-answer, the newest-answer, the other-items, the
 first-parent or the custody message check, to accept a merge commit or one that changes files, to
 take a message that only starts with the custody line, or to check the fixture on one key alone
@@ -686,6 +689,10 @@ if kind == "orca":
         res = {"item": it, "events": page}
         if len(evs) > size:
             res["nextCursor"] = page[-1]["id"]
+        late = state.get("on_show", {}).pop(a[3], None)
+        if late:  # events that land on the item right after this read (David answers again)
+            rec["events"].extend(late)
+            json.dump(state, open(os.environ["CUSTODY_STANDIN_STATE"], "w"))
         out(res)
     if a == ["bot", "list", "--json"]:
         out({"bots": state["bots"], "unreachable": []})
@@ -1547,7 +1554,8 @@ GENUINE_CALLS = [["orca", "status", "--environment", "local", "--json"],
                  ["orca", "bot", "list", "--json"],  # every bot, for later answers elsewhere
                  list_call(BOT_NAME), list_call(OTHER_BOT_NAME),
                  ["gh", "pr", "view", str(PR_N), "--repo", FIXTURE, "--json",
-                  "number,state,headRefOid"]]
+                  "number,state,headRefOid"],
+                 ["orca", "bot", "item", "show", str(ITEM_N), "--json"]]  # unchanged, last
 
 
 def other_item(lab: Lab, number: int, events: list, bot: str = BOT, name: str = BOT_NAME,
@@ -1625,7 +1633,8 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
              and rec.get("bot") == {"id": BOT, "name": BOT_NAME} and rec.get("ask") == ASK_ID
              and rec.get("manager") == f"orca_session_id:{MANAGER_UUID}"
              and rec.get("host") == host, json.dumps(rec))
-        note("genuine: it only reads, in this order: orca bot item show, orca bot list, gh pr view",
+        note("genuine: it only reads, in this order: orca status, the item, orca bot list twice, "
+             "each bot's item list, gh pr view, the item again",
              lab.calls() == GENUINE_CALLS, str(lab.calls()))
         p = lab.run()
         note("replay: the same request again is refused as replayed, one claim left",
@@ -1917,8 +1926,8 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
         shown = [c[4] for c in lab.calls() if c[1:4] == ["bot", "item", "show"]]
         pages = [c for c in lab.calls() if c[1:4] == ["bot", "item", "list"] and c[5] == BOT_NAME]
         note("elsewhere: the whole list is read (5 pages of one), and only the other items whose "
-             "last event is after the answer are read in full",
-             p.returncode == 0 and shown == [str(ITEM_N), "161"] and len(pages) == 5,
+             "last event is after the answer are read in full (then the approval's item again)",
+             p.returncode == 0 and shown == [str(ITEM_N), "161", str(ITEM_N)] and len(pages) == 5,
              f"{first_line(p.stdout)} shown {shown}, {len(pages)} list pages")
 
     def stepped_back(lab):  # the runtime's clock stepped back: later ids, earlier times
@@ -1929,6 +1938,10 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
     expect("elsewhere: a later decline on another item whose events are stamped before the "
            "answer (a clock stepped back)", says="answer: David answered again",
            setup=stepped_back)
+    late_own = [ask_event(eid="e3010"), answer_event(eid="e3011", answers="e3010", text=ASK_NO)]
+    expect("elsewhere: a later decline on the approval's own item, landing after the check read "
+           "it", says="answer: item 160 changed during the check",
+           setup=lambda lab: lab.state.update(on_show={str(ITEM_N): late_own}))
     expect("elsewhere: a later decline on another item, the list in another order",
            says="answer: David answered again",
            setup=lambda lab: (lab.state.update(list_ascending=True),
@@ -2109,7 +2122,8 @@ def lab_commit(parent=H0, message=None, sha=H1, parents=None, files=()) -> dict:
     return c
 
 
-RECORD_CALLS = GENUINE_CALLS + [["gh", "api", f"repos/{FIXTURE}/commits/{H1}"]]
+RECORD_CALLS = GENUINE_CALLS[:-1] + [["gh", "api", f"repos/{FIXTURE}/commits/{H1}"],
+                                     GENUINE_CALLS[-1]]
 
 
 def forge_claim(lab: Lab, rec: dict) -> None:
@@ -2187,8 +2201,9 @@ def record_cases(path: Path, note) -> None:
         note("record check: genuine: it says it claimed nothing",
              lines[-1:] == ["claimed: nothing (the record check only reads, and never exits 0)"],
              out)
-        note("record check: genuine: it only reads, in this order: orca bot item show, orca bot "
-             "list, gh pr view, gh api commits/<custody commit>", lab.calls() == RECORD_CALLS,
+        note("record check: genuine: it only reads, in this order: orca status, the item, orca bot "
+             "list twice, each bot's item list, gh pr view, gh api commits/<custody commit>, the "
+             "item again", lab.calls() == RECORD_CALLS,
              str(lab.calls()))
         code, out = call("record check: genuine, run again", lab, run_file(lab))
         note("record check: genuine, run again: still exit 6 (it consumes nothing)",
@@ -2390,6 +2405,10 @@ def record_cases(path: Path, note) -> None:
         name = "record check: claim: a hand-written claim in a fresh HOME doesn't verify"
         code, out = call(name, lab, run_file(lab, env={"HOME": str(home2)}))
         note(name, code == 5 and first_line(out).startswith("REFUSED: claim: no claim"), out)
+    expect("orca: a later decline on the approval's own item, landing after the check read it",
+           says="answer: item 160 changed during the check",
+           setup=lambda lab: lab.state.update(on_show={str(ITEM_N): [
+               ask_event(eid="e3010"), answer_event(eid="e3011", answers="e3010", text=ASK_NO)]}))
     expect("orca: a later decline on another item, after the custody push", says="answer:",
            setup=lambda lab: other_item(lab, 161, decline_elsewhere(3011)))
     expect("orca: a later decline on another bot's item, after the custody push",
@@ -2681,7 +2700,7 @@ STEP_LOCK = {
     "manager-mode: the transfer hold": "3900917e29e254a1",
     "director-mode: the record check": "9fbbe960b9cad599",
     "manager-mode: the record check": "5087893d29a4ff67",
-    "transfer_authority.py": "bab208b71a255055",
+    "transfer_authority.py": "aa3acabd0ee00d1e",
     "the model": "e20177bea006263c",
 }
 
@@ -3020,6 +3039,11 @@ def main(argv: list) -> int:
             ("takes its claim folder from HOME", "    return os.path.join(home, CLAIM_FOLDER[2:])",
              "    return os.path.expanduser(CLAIM_FOLDER)", False,
              "FAIL claim: a fresh HOME doesn't reset the claims"),
+            ("reads the approval's item last but ignores what it shows",
+             "    check_unchanged(item)  # the last read of the approval's item, right before the "
+             "claim", '    shared().orca("answer", ["bot", "item", "show", str(item["number"])])',
+             False,
+             "FAIL elsewhere: a later decline on the approval's own item"),
             ("reads one list page per bot", '            if cursor in (None, ""):',
              "            if True:", False,
              "FAIL elsewhere: a later decline on another item, the list two pages away"),
@@ -3056,6 +3080,11 @@ def main(argv: list) -> int:
             ("record check skips the custody message check",
              '    if not custody_message_names(commit.get("message"), r["old_key"], r["merger"]):',
              "    if False:", False, "FAIL record check: commit: its message names another Merger"),
+            ("record check reads the approval's item last but ignores what it shows",
+             "    check_unchanged(item)  # the last read of the approval's item, right before the "
+             "verdict", '    shared().orca("answer", ["bot", "item", "show", str(item["number"])])',
+             False,
+             "FAIL record check: orca: a later decline on the approval's own item"),
             ("record check accepts a merge commit", "    if len(parents) != 1:", "    if False:",
              False, "FAIL record check: commit: it is a merge commit with the old head first"),
             ("record check accepts a commit that changes files", '    if data.get("files") != []:',

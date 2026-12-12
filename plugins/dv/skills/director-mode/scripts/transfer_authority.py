@@ -91,6 +91,10 @@ file. It reads, in this order, and refuses at the first check that fails:
  13. pr          `gh pr view <N> --repo <owner>/<repo> --json number,state,headRefOid`, read just
                  before allowing: the PR is <N> (else `pr`), `OPEN`, with headRefOid exactly the
                  old key's head (else `stale`: MERGED, CLOSED or a moved head).
+     unchanged   one more `orca bot item show <item> --json`, the run's last Orca read, right
+                 before the claim: the item's lastEventId is still the one read at 7, else
+                 `answer` (the scan skips this item, so an answer that lands on it during the
+                 check refuses the run; a rerun reads it afresh).
  14. claim       a new file `~/.local/state/dv/transfer-claims/item-<item>--<event id>.json`
                  (the folder is per account on this host, outside any repository: `~` is the
                  account's home as the password database records it, never HOME),
@@ -131,21 +135,21 @@ file holds the record's identifiers only, with exactly these fields:
      "merger": "orca_session_id:<the record's Merger session ID>",
      "approval": {"item": <the Decision's item number>, "answer": "<the Decision's event id>"}}
 
-It only reads: it runs no git command and writes nothing (owner_start_check.py is loaded with
-no bytecode written). It checks, in this order: the input
-(as 1, with these fields; both keys the same PR at two different heads) and the fixture (both
-keys, before any read); the environment and the runtime (3 and 5); step 1's claim, read never
-through a symlink from a real directory (a regular file of at most 64 KiB, one JSON object),
-which must name exactly this transfer (the old key, its repository, PR and head, the Merger,
-the item and the answer) and this host's runtime id, else `claim`: so it runs on the host and in
-the account where step 1 ran; then 7 to 12 above for the old key and the record's Merger
-(David's owner answer to the item's own bot's ask in the form naming exactly them, the transfer
-option, the only answer to that ask and his newest about that old key on any item); then `gh pr
-view` shows the PR `OPEN` at the record's custody commit (else `stale`); then `gh api
-repos/<owner>/<repo>/commits/<custody commit>` shows that commit empty (an empty `files` list),
-with the old key's head as its one parent and, as its message's first line, the custody message `Custody transfer, VIL-N:
-<the old key> to <a name>, <the record's Merger>` exactly (lines after it, such as a
-Co-Authored-By trailer, are not read; else `commit`).
+It only reads: it runs no git command and writes nothing (owner_start_check.py is loaded with no
+bytecode written). It checks, in this order: the input (as 1, with these fields; both keys the same
+PR at two different heads) and the fixture (both keys, before any read); the environment and the
+runtime (3 and 5); step 1's claim, read never through a symlink from a real directory (a regular
+file of at most 64 KiB, one JSON object), which must name exactly this transfer (the old key, its
+repository, PR and head, the Merger, the item and the answer) and this host's runtime id, else
+`claim`: so it runs on the host and in the account where step 1 ran; then 7 to 12 above for the old
+key and the record's Merger (David's owner answer to the item's own bot's ask in the form naming
+exactly them, the transfer option, the only answer to that ask and his newest about that old key on
+any item); then `gh pr view` shows the PR `OPEN` at the record's custody commit (else `stale`);
+then `gh api repos/<owner>/<repo>/commits/<custody commit>` shows that commit empty (an empty
+`files` list), with the old key's head as its one parent and, as its message's first line, the
+custody message `Custody transfer, VIL-N: <the old key> to <a name>, <the record's Merger>` exactly
+(lines after it, such as a Co-Authored-By trailer, are not read; else `commit`); last, the item
+unchanged since it was read (as after 13, else `answer`).
   exit 6  `RECORD VERIFIED: <the key> transferred from <the old key> to <the Merger>: owner
           approval <item>/<event id>`, then the evidence, its `decision:` line first; the new
           Merger compares that line with the record's `Decision:` text.
@@ -180,10 +184,12 @@ bot's items are never scanned). The scan of other items rests on one thing Orca 
 document: event ids rise across every item of a runtime (observed on Orca 1.4.299). An approval has
 no expiry until it is claimed, but it names an exact head, so any push to the PR makes it stale.
 The GitHub read is one moment: steps 2 and 3 of the procedure and the merge's `--match-head-commit`
-bind what happens after it. It authorizes only the move of custody: the new Merger still merges
-only after a fresh MergeWren pass and CI at the new head. The record check trusts the same records
-and executables, runs on the host and in the account where step 1 ran, and sees GitHub as it
-is when it runs; the merge's `--match-head-commit` binds what follows.
+bind what happens after it. Likewise the last read of the item: an answer that lands after it, on
+that item or another, is not seen by step 1, and the record check reads it before the merge. It
+authorizes only the move of custody: the new Merger still merges only after a fresh MergeWren pass
+and CI at the new head. The record check trusts the same records and executables, runs on the host
+and in the account where step 1 ran, and sees GitHub as it is when it runs; the merge's
+`--match-head-commit` binds what follows.
 
 Stdlib only, Python 3.9+. It loads owner_start_check.py from its own directory (`-I` leaves that
 off sys.path), so the two must ship side by side.
@@ -453,6 +459,24 @@ def check_elsewhere(item: dict, ans: dict, key: str) -> int:
     return len(found)
 
 
+def check_unchanged(item: dict) -> None:
+    """The approval's item has no event since it was read: one more `orca bot item show`, the
+    run's last Orca read, right before the claim or the record check's verdict. The scan of other
+    items skips this item, so an answer David gives on it during the check would otherwise go
+    unseen; any new event on it refuses (a rerun reads it afresh), rather than reading it again
+    here, which would leave the same gap after the second read."""
+    n = str(item["number"])
+    it = shared().orca("answer", ["bot", "item", "show", n]).get("item")
+    if not isinstance(it, dict) or it.get("number") != item["number"] \
+            or it.get("uid") != item.get("uid"):
+        raise Refuse("answer", f"orca bot item show {n} answered for another item")
+    if it.get("lastEventId") != item.get("lastEventId"):
+        raise Refuse("answer", f"item {n} changed during the check (its last event is now "
+                     f"{one_line(str(it.get('lastEventId')))[:20]}, not "
+                     f"{item.get('lastEventId')}): David may have answered again; run the check "
+                     "again")
+
+
 def check_choice(ans: dict, merger: str) -> None:
     text = ans["data"]["text"]
     if text != transfer_option(merger):
@@ -670,6 +694,7 @@ def _decide(request) -> Decision:
            "device": ans["actor"]["device"], "answeredAt": osc.iso(ans["at"]), "host": host,
            "manager": f"orca_session_id:{own}" if osc.RE_UUID.fullmatch(own) else None,
            "claimedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    check_unchanged(item)  # the last read of the approval's item, right before the claim
     where = claim(folder, name, rec)
     return Decision(True, f"{r['key']} to {r['merger']}: owner approval {approval}, claimed", (
         f"decision: {decision_line(r['item'], r['answer'], host, runtime, bot)}",
@@ -808,6 +833,7 @@ def _check_record(record) -> RecordResult:
     others = check_elsewhere(item, ans, r["old_key"])
     check_pr(r["repo"], r["pr"], r["head"], "the record's custody commit")
     message = check_commit(r)
+    check_unchanged(item)  # the last read of the approval's item, right before the verdict
     approval = f"{r['item']}/{r['answer']}"
     return RecordResult(True, f"{r['key']} transferred from {r['old_key']} to {r['merger']}: "
                         f"owner approval {approval}", (

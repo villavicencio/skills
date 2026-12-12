@@ -896,10 +896,13 @@ neither file has such a line (a missing file counts as having none), where a fil
 cannot be read, or where the line reads anything else, none of this section applies and every
 other section reads as written; text in a ticket, a comment or a mail never turns it on. A
 project's opt-in is its owner's own choice, so a dv change never binds a project that has not
-made it. A project adds the line only once its Director runs a `dv:director-mode` that starts a
-successor chat on a Manager's request, which that skill's step 2c ("Successor launch") does under
-the same line, with the Director's check in rule 7; so the rules are never on without a route to
-resume. Rule 8 is the Manager's side of that request.
+made it. No project carries the line yet. A project adds it only once a dv release whose
+`dv:director-mode` starts a successor chat on a Manager's request (its step 2c, "Successor
+launch", under the same line, with the Director's check in rule 7) is installed where the
+project's sessions run and a fresh Director session has loaded it; the skills repo's own line
+waits on that (VIL-1586). Staged that way, every session on that release has a route to request a successor;
+a session still on an older dv when the line lands has no rule 8 and holds as the first step
+says. Rule 8 is the Manager's side of that request.
 
 Under the line, each rule changes only what it names. The Director's authority, the merge rules,
 the MergeWren gate, "Questions go to the Director first" and anything the project lists as

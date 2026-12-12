@@ -1046,25 +1046,35 @@ needing my approval stand as written.
      handoff record you posted stays as it is: the request is not a merge handoff, it moves no
      merge custody, and the record's Merger keeps the PR; name the record in the handoff, so the
      successor reads it, its replies and the PR's state (`gh pr view`) as its inherited work.
-   - **Then one request,** by SendMessage to the verified Director's `from` address, one line:
+   - **Then the request,** by SendMessage to the verified Director's `from` address, one line:
      `Successor request, VIL-N. Worktree: <this worktree's path>. Orca session: orca_session_id:<your $ORCA_AGENT_SESSION_ID>. PR: <owner/repo#N that you own, or none>. Handoff: <the shared-store path step 2b printed>, sha256 <its SHA-256>, HANDOFF.md <committed, or not committed>. Check: <the first dv-latest-check line of your latest run, as printed>`
-     On `stale`, this line is the one line to a verified Director that the first step leaves
-     unheld, and it carries what that line must say (the loaded and latest versions, in the
+     On `stale`, each send of this line is the one line to that verified Director that the
+     first step leaves unheld, and it carries what that line must say (the loaded and latest versions, in the
      `Check:` part; the PR you own; the uncommitted `HANDOFF.md` and its shared-store path),
      so send no other. At the `patch-behind` seam it is the one dv-dependent action this rule
-     lets past the seam's hold, sent after `dv:handoff` completes; nothing else passes that
-     hold. On `current` nothing is held, and it goes after `dv:handoff` completes. In a supervised session it is also the word to the Director that "A supervised
+     lets past the seam's hold, sent after `dv:handoff` completes, and again to each Director
+     verified later as below; nothing else passes that hold. On `current` nothing is held, and it goes after `dv:handoff` completes. In a supervised session it is also the word to the Director that "A supervised
      session" asks for when the work ends any other way (no `worker_done`). The Director verifies the request from what ListAgents, the sending process and Orca show, not
-     from its words, so send it from this chat, as it is. Send it once. With no verified
-     Director, send nothing now and say so in this chat in one line (it asks me for nothing); the
-     request is held as a highlight is and goes to the next Director verified, alone, as its own
-     one line. It can go only while this chat is live: once the chat has ended, it is only named
-     in the handoff, and no launch follows from it. With no `$ORCA_AGENT_SESSION_ID` (a session outside Orca), send no request and say
+     from its words, so send it from this chat, as it is. Send it once to each Director: the
+     first send doesn't use it up. Afterwards keep it as a request held for want of a verified
+     Director is kept, and when a Director whose `from` address differs from every address you
+     sent it to is verified later while this chat is live (a restarted Director's announcement
+     wakes this chat; a re-verification under "Highlights" in a later turn that something else
+     started counts too), send the same line, unchanged, once to that Director. The Director
+     check that verifies it for this send passes the first step's holds with the send, as part
+     of it. This hold ends when this chat ends (as it must before a launch) or with a `not taken`
+     reply; a Director that verified the request sends no reply, and its repeat rule absorbs a
+     re-send. With no verified Director, send nothing now and say so in this chat in one
+     line (it asks me for nothing); the request is held as a highlight is and goes to the next
+     Director verified, alone, as its own one line. Every send goes only while this chat is live:
+     once the chat has ended, the request is only named in the handoff, and no launch follows
+     from it (VIL-1585). With no `$ORCA_AGENT_SESSION_ID` (a session outside Orca), send no request and say
      so in this chat in one line; on `stale` the first step's own line to a verified Director
      still goes, as that step writes it. When the Director replies that the request was not
-     taken, say so in this chat in one line with its reason, and send nothing more.
+     taken, say so in this chat in one line with its reason, and send it to no one again.
    - **After it, start nothing new:** no hire, brief, commit or push, and no new merge handoff,
-     record or repeat send; the ticket's work is the successor's. A message that comes in later
+     merge handoff record or merge handoff repeat send; the ticket's work is the successor's.
+     The request's own sends to Directors verified later (above) still go. A message that comes in later
      gets an answer within the first step's holds (a merge report's `Merge received` reply under
      the record included, where those holds allow it); work it asks for, a `dv:closeout` after a
      merge included, waits for the successor, and you say so. Step 2c's session check counts this chat like any other session in the

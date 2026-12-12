@@ -2551,7 +2551,9 @@ VIL-N: Workflow rules are off.`, and step 2c above reads and runs as written. Wh
   holds apply to it, with no exception. While they hold every such action (`stale`, `not
   verified`), a request that arrives gets no check, no record and no reply; once the
   requester's chat has ended, that unverified request is only named in its handoff, and no
-  launch follows from it. A
+  launch follows from it. Your silence loses nothing only if another Director is verified while
+  that chat lives: the Manager sends the same request again to it (`dv:manager-mode`, rule 8),
+  and not again to you, even once your own hold clears. A
   request you verified before is recorded as owed (the `OWED successor request` line below):
   "The previous Director's written state" carries that line to a later Director, which runs 2c
   for it from that record once its own first step lets it act. Settle the line with a later one
@@ -2646,9 +2648,13 @@ VIL-N: Workflow rules are off.`, and step 2c above reads and runs as written. Wh
   request and the launch move no merge custody: they post no record, acknowledge nothing, and
   send and re-send no handoff. The record's Merger keeps the PR, and "Merge and clean up" runs
   for it as written, its acknowledgement and the merge report included. The requester makes no
-  repeat send after its request (`dv:manager-mode`, rule 8).
+  merge handoff repeat send after its request (`dv:manager-mode`, rule 8).
 - **One launch per request.** A request you have launched for, or a repeat of it, starts
-  nothing. Until a launch's first-step check (below) has found the successor's first line, no
+  nothing. A repeat is the same Orca session and the same handoff `sha256` as a request you
+  already hold, verified, recorded as an `OWED successor request` line (yours or one carried
+  forward to you), launched for, or answered: it is the same request, so it gets no second
+  record, launch or reply, and it doesn't restart this count. The Manager sends one to each
+  Director verified while its chat lives (`dv:manager-mode`, rule 8). Until a launch's first-step check (below) has found the successor's first line, no
   request and no ask launches another successor on this ticket while that launch's chat exists:
   only `orca agent show` on its Orca session answering with empty `result.places` or the error
   `agent_unknown`, the two answers "Release a supervised Manager chat" accepts, shows it gone;

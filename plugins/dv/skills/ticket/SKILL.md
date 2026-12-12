@@ -55,9 +55,7 @@ later dv-dependent action.
 
 ## Messages to David
 
-Follow [Writing to David](../director-mode/references/writing-to-david.md) for messages addressed to him, including
-any examples or reply formats below. Keep required fields in the records and agent
-handoffs that use them.
+Follow [Writing to David](../director-mode/references/writing-to-david.md) for messages addressed to him.
 
 ## Arguments
 

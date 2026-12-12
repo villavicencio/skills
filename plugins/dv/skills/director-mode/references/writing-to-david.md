@@ -5,3 +5,5 @@
 3. Leave out internal labels, codes, receipt IDs, rule numbers, and shorthand unless David used them first.
 4. Give only the facts that affect his decision. Put supporting detail in Linear.
 5. Ask one question at a time and write out the choices.
+
+Apply the rules to the prose around required status lines, acknowledgments, and handoff anchors. Keep their required text, fields, and placement.

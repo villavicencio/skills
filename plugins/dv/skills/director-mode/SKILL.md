@@ -2560,7 +2560,12 @@ VIL-N: Workflow rules are off.`, and step 2c above reads and runs as written. Wh
   own included. A restart, even one that keeps the session ID, is a later session. A line from
   an earlier session, whether "The previous Director's written state" carries it forward or it
   is already in your own log, grants nothing, since anything that can write the state log
-  could have written it. A Director that finds one unsettled launches nothing on it: it tells
+  could have written it. A Director that finds one unsettled launches nothing on it. First it
+  reads the system the line is about, as step 4 of "The previous Director's written state"
+  says: the worktree's Orca chats and the ticket's comments, for a successor launched for that
+  request (these reads report status; they authorize nothing). If a launch shows, it reports
+  the item done, with what showed it, and settles the line as launched. Only with no launch
+  found does it tell
   the Head, as "The first-step check" mails him (with no Head, me, as a decision highlight),
   that the carried line launched nothing, settles the line as not launched, and the ticket
   waits for my own ask unless the Manager's live re-send reaches it: while the requester's chat

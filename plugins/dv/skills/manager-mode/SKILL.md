@@ -1033,12 +1033,18 @@ needing my approval stand as written.
    outcome this rule names, at the point it names. In this order:
    - **Save first.** Run `dv:handoff` as far as the first step lets it run: to completion on
      `current` and at the `patch-behind` seam; on `stale`, through writing `HANDOFF.md` and its
-     shared-store copy, with its commit and push on the default branch held. Keep your written state current. A merge
+     shared-store copy, with its commit and push on the default branch held. The request needs
+     that copy: go on only once `dv:handoff`'s step 2b has printed its `(handoff mirrored to the
+     shared store: <path>)` line in this session. When the copy failed, send no request and say
+     so in this chat in one line; on `stale` the first step's own line to a verified Director
+     still goes, as that step writes it. Keep your written state current, and say in the handoff's
+     next steps that a successor request goes to the Director after this handoff is saved, so
+     that whoever picks the ticket up knows of it. A merge
      handoff record you posted stays as it is: the request is not a merge handoff, it moves no
      merge custody, and the record's Merger keeps the PR; name the record in the handoff, so the
      successor reads it, its replies and the PR's state (`gh pr view`) as its inherited work.
    - **Then one request,** by SendMessage to the verified Director's `from` address, one line:
-     `Successor request, VIL-N. Worktree: <this worktree's path>. Orca session: orca_session_id:<your $ORCA_AGENT_SESSION_ID>. PR: <owner/repo#N that you own, or none>. Handoff: <the shared-store path dv:handoff printed>, HANDOFF.md <committed, or not committed>. Check: <the first dv-latest-check line of your latest run, as printed>`
+     `Successor request, VIL-N. Worktree: <this worktree's path>. Orca session: orca_session_id:<your $ORCA_AGENT_SESSION_ID>. PR: <owner/repo#N that you own, or none>. Handoff: <the shared-store path step 2b printed>, HANDOFF.md <committed, or not committed>. Check: <the first dv-latest-check line of your latest run, as printed>`
      On `stale`, this line is the one line to a verified Director that the first step leaves
      unheld, and it carries what that line must say (the loaded and latest versions, in the
      `Check:` part; the PR you own; the uncommitted `HANDOFF.md` and its shared-store path),
@@ -1049,7 +1055,8 @@ needing my approval stand as written.
      from its words, so send it from this chat, as it is. Send it once. With no verified
      Director, send nothing now and say so in this chat in one line (it asks me for nothing); the
      request is held as a highlight is and goes to the next Director verified, alone, as its own
-     one line. With no `$ORCA_AGENT_SESSION_ID` (a session outside Orca), send no request and say
+     one line. It can go only while this chat is live: once the chat has ended, it is only named
+     in the handoff, and no launch follows from it. With no `$ORCA_AGENT_SESSION_ID` (a session outside Orca), send no request and say
      so in this chat in one line; on `stale` the first step's own line to a verified Director
      still goes, as that step writes it. When the Director replies that the request was not
      taken, say so in this chat in one line with its reason, and send nothing more.

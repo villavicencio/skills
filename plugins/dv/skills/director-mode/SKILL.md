@@ -2545,8 +2545,17 @@ VIL-N: Workflow rules are off.`, and step 2c above reads and runs as written. Wh
   step 2c as my ask does, and my own ask in this chat stays a trigger. Every check of 2c above
   runs for either, in its order; a request adds the sender checks and the install check below;
   and every stop that tells me still tells me. Just before a request's launch, in this order:
-  read the line again, run sender check 4, then the install check, then 2c's check 4. A request counts whatever outcome its `Check:`
-  part names: which outcomes may send one is the Manager's rule.
+  read the line again, run sender check 4, then the install check, then 2c's check 4. A request
+  counts whatever outcome its `Check:` part names: which outcomes may send one is the Manager's
+  rule. Every step of this part is a dv-dependent action of yours, so your own first step's
+  holds apply to it, with no exception. While they hold every such action (`stale`, `not
+  verified`), a request that arrives gets no check, no record and no reply; once the
+  requester's chat has ended, that unverified request is only named in its handoff, and no
+  launch follows from it. A
+  request you verified before is recorded as owed (the `OWED successor request` line below):
+  "The previous Director's written state" carries that line to a later Director, which runs 2c
+  for it from that record once its own first step lets it act. Settle the line with a later one
+  once you launch for the request or it starts nothing.
 - **The request's form.** One line by SendMessage, as `dv:manager-mode`'s "Workflow rules",
   rule 8, gives it: `Successor request, VIL-N. Worktree: <path>. Orca session: orca_session_id:<id>. PR: <owner/repo#N, or none>. Handoff: <shared-store path>, HANDOFF.md <committed, or not committed>. Check: <the first dv-latest-check line, as printed>`
   On `stale` it is also the Manager's one line to you that the first step leaves unheld. Its
@@ -2564,6 +2573,9 @@ VIL-N: Workflow rules are off.`, and step 2c above reads and runs as written. Wh
      line (`ps -ww -o command= -p <pid>`) carries exactly one `--session-id=<id>` or
      `--resume=<id>` value, as "The note's header, time and sender" reads it, and its working
      directory (`lsof -a -p <pid> -d cwd -Fn`) is the named worktree path or a path inside it.
+     Read its start time too, single-spaced, for sender check 4 and the wake below:
+     `LC_ALL=C TZ=UTC0 ps -o lstart= -p <pid> | awk '{ $(1) = $(1); print }'` (the fixed locale
+     and zone "Holding it" uses; the `awk` drops `ps`'s padding and double spaces).
   3. That process's `ORCA_AGENT_SESSION_ID`, read with `ps -E` as step 2 of "Release a
      supervised Manager chat" reads Orca's variables (this user's processes only, printing that
      one value and nothing else from the environment), is the Orca session the request names,
@@ -2572,24 +2584,33 @@ VIL-N: Workflow rules are off.`, and step 2c above reads and runs as written. Wh
      `worktreeId`, after its `::`, is the named worktree path, as step 3 of "Removing it with its
      chat still in it" reads it.
   4. The `VIL-N` it names is the ticket 2c's Orca read found linked to that worktree, and its
-     `Handoff:` path is a file in this repository's shared store (the `handoffs/` folder under
-     `git rev-parse --git-common-dir`, where `dv:handoff`'s step 2b writes it) whose frontmatter
-     `branch` is the worktree's current branch.
+     `Handoff:` path is this branch's own slot in this repository's shared store, the file
+     `dv:handoff`'s step 2b writes and `dv:pickup` reads (`handoffs/<the branch slug>.md` under
+     `git rev-parse --git-common-dir`, the slug built as step 2b builds it from the worktree's
+     current branch), whose frontmatter `branch` is that branch and `worktree` is the named
+     worktree path, and whose modification time (`os.stat`'s `st_mtime`, read with `python3 -I`)
+     is after the sender process's start time (parsed in the C locale as UTC), so this session
+     saved it.
 
   If any of them fails or can't run, launch nothing: tell me which sender check and what it gave,
   and reply to the sender in one line, `Successor request not taken, VIL-N: <the sender check and
-  what it gave>.` When all four hold, record the verified request in your written state: the
-  ticket, the worktree, the sender's name and `from` address, its pid, its Claude Code session id,
-  its Orca session id and the time. The launch can come in a later turn, after that chat has ended
-  and sender checks 1 to 3 can no longer run, so this record stands for them then; sender check 4
-  runs again just before the launch.
+  what it gave>.` When all four hold, record the verified request in your state log as one line:
+  `OWED successor request VIL-N: worktree <path>; sender <name>, <from address>; pid <pid> started <start time>; session <Claude Code session id>; Orca <Orca session id>; handoff <path>; verified <UTC time>`.
+  The launch can come in a later turn, after that chat has ended and sender checks 1 to 3 can no
+  longer run, so this record stands for them then; sender check 4 runs again just before the
+  launch.
 - **This machine's install,** on a request only (not on my ask), just before its launch: launch
   only when the first line of your own dv-latest-check run just before the launch ("First step"
   reruns it before each dv-dependent action) names one version as both `installed` and `latest
   release`. A line with `installed unknown`, without either field or with two different
-  versions holds the launch: keep the request held, tell me once, and at each later turn of
-  yours while it is held read your next run's line; once the two are level, run 2c again for the
-  request from its first Orca read, with the record standing for sender checks 1 to 3. A
+  versions holds the launch: the request is held (its `OWED successor request` line stays
+  unsettled); tell me once, and at each later turn of
+  yours while it is held read your next run's line, in the turn you update the install
+  included; once the two are level and your own first step lets you act, run 2c again for the
+  request from its first Orca read, with the record standing for sender checks 1 to 3. Updating
+  the install doesn't change the dv this session loaded: when the release leaves your own line
+  `stale`, your first step holds the launch, and the request waits in your written state for a
+  Director session that has loaded the release (the bullet "Two triggers"). A
   successor launched on an install that is behind loads the older dv and holds on its own first
   step. This check runs no update: the install becomes level only through the update you
   already make after a release (for the skills repo, the `Routine dv release: publish` line in
@@ -2598,12 +2619,20 @@ VIL-N: Workflow rules are off.`, and step 2c above reads and runs as written. Wh
   removal form exactly as written, both where the stand-in closeout (below) runs it before its
   review and where 2c runs it just before the launch, and counts the requester's chat like any
   other session in the worktree. While that chat is live, the first of these finds it: the
-  review is skipped and the launch stops there. Then keep the request in your written state as
-  held, tell me once (one message covers both), and send the requester nothing about the request
-  (a message to it starts it again). At each later turn of yours while it is held, see whether
-  ListAgents still lists the requester; once it doesn't, run 2c again for the request from its
-  first Orca read, with the record standing for sender checks 1 to 3. A chat ends only by Orca's
-  idle stop or a person, here never by you ("End a finished worktree session").
+  review is skipped and the launch stops there. Then the request is held: its `OWED successor
+  request` line stays unsettled. Tell me once (one message covers both), and send the requester nothing about the request
+  (a message to it starts it again). Arm a wake for the hold that sends nothing: one background
+  shell command, `for i in 1 2 3 4 5 6 7 8 9 10 11; do [ "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p <pid> | awk '{ $(1) = $(1); print }')" = "<its start time>" ] || break; sleep 600; done`,
+  with the recorded pid and single-spaced start time, run in the background with a timeout of
+  7200000 ms. It reads only `ps` and ends within 110 minutes, as soon as that process is gone,
+  has another start time or `ps` can't read it. If a wake ends at once while ListAgents still
+  lists the requester, its read is wrong: arm it no more, tell me, and look at each turn instead. When it ends, the harness brings you a turn:
+  if the process is gone, or `ps` couldn't read it, run 2c again for the request from its first
+  Orca read, with the record standing for sender checks 1 to 3 (its checks find any session
+  still there); if the process is still the requester's and the request is still held, arm the
+  wake again. At each other turn of yours, look too, by ListAgents and the same `ps` read. Stop
+  the wake by its task id once the request leaves the hold another way. A chat ends only by
+  Orca's idle stop or a person, here never by you ("End a finished worktree session").
 - **The stand-in closeout** runs as written for the requester's session once its chat has ended.
   A handoff is not a closeout note: the lookup finds none for that session, or one "The note's
   session check" doesn't let count, so the review still reads its transcripts for what the

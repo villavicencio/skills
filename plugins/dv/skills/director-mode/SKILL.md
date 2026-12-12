@@ -2615,7 +2615,11 @@ VIL-N: Workflow rules are off.`, and step 2c above reads and runs as written. Wh
   and reply to the sender in one line, `Successor request not taken, VIL-N: <the sender check and
   what it gave>.` A check that can't run, or an opt-in file that can't be read, gets that final
   reply on purpose: it fails closed, and the ticket waits for my own ask (a hold with a scheduled
-  recheck is VIL-1587). When all four hold, record the verified request in your state log as one line:
+  recheck is VIL-1587). A reply goes only while the requester's chat lives: after it has ended,
+  as it has by the checks just before a launch (the opt-in read included), a check that fails or
+  can't run gets no reply, since a message would restart that chat or go nowhere; nothing
+  launches, and you tell the Head instead, as "The first-step check" mails him (with no Head, me,
+  as a decision highlight), naming the request and the check. When all four hold, record the verified request in your state log as one line:
   `OWED successor request VIL-N: worktree <path>; sender <name>, <from address>; pid <pid> started <start time>; session <Claude Code session id>; Orca <Orca session id>; handoff <path> sha256 <its SHA-256>; verified <UTC time>`.
   The launch can come in a later turn of this session, after that chat has ended and sender
   checks 1 to 3 can no longer run: the output of those checks as this session ran them stands

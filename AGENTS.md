@@ -175,6 +175,12 @@ checkout.
   - `tooling/check_skill_placeholders.py` — no `$` followed by a digit in any SKILL.md: Claude Code replaces `$0`, `$1`, ... with the words typed after the skill command, code blocks included (VIL-517). Write awk's `$0` as `$(0)`, don't use shell `$1`, write prices as `USD 350`
   - Per-plugin skill-version-parity — skills in the same plugin must share a version
   - plugin.json ↔ skill version-parity — plugin manifest version must match skills'
+  - The eval-harness tests (`tooling/evals/test_*.py`) run as parallel `evals (<shard>)` jobs
+    (`tooling/eval_scope.py` names the shards), and the check named `validate` passes only when
+    the structure job and every shard passed (VIL-1591). They are skipped only for a generated
+    release: a release PR or release commit that is exactly `prepare`'s output on a base whose own
+    push run passed every shard (the conditions are in `tooling/eval_scope.py`). Release tags run
+    only `behavioral-evals`.
 
 ## Conventions
 - Head: Head of Skills, Orca address `bot:Head of Skills`, Linear handle `head-of-skills`, chat reuse: on. The Head opted in to settled-chat reuse on 2026-11-28 (VIL-1271, his comment 66a36902), so a follow-up question for a ticket goes to a settled chat that carried that ticket's earlier question, as `dv:director-mode` ("Reuse a settled chat") says. He runs this department for David, the CEO; `dv:director-mode`, `dv:manager-mode` and `dv:groom` (only in forks-only mode from a worktree session) route escalations to him as `dv:director-mode` ("The Head and the CEO's 1%") says, so that only a verified Head receipt, run by the session that asked, settles a Head-only question as his decision and every other answer of his is advice (`dv:director-mode`, "A verified Head receipt"), and `dv:closeout` gives each open item of its note to a Director its probe verified, or mails it to him when that fails, and counts an item delivered only once one of those reads back (`dv:closeout`, "With a Head").

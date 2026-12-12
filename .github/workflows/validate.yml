@@ -4,8 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
-    # Release tags (`<plugin>--vX.Y.Z`) also run the structure gate, and are the
-    # cadence at which the paid behavioral-evals job runs — see that job's `if:`.
+    # Release tags (`<plugin>--vX.Y.Z`) are the cadence at which the paid
+    # behavioral-evals job runs — see that job's `if:`. The other jobs skip them.
     tags: ["*--v*"]
   workflow_dispatch:
     inputs:
@@ -14,8 +14,46 @@ on:
         type: boolean
         default: false
 
+# On a release tag (a push of `<plugin>--vX.Y.Z`, or the run release.yml starts on the tag it
+# made) only behavioral-evals runs: the tag names a main commit that this workflow's push run
+# already passed before release.yml published it (VIL-1591).
 jobs:
-  validate:
+  # Plans the eval shards and decides whether this run may skip them: only for a generated
+  # release, proven by tooling/eval_scope.py (its docstring has the conditions), and on any
+  # doubt it runs them all.
+  scope:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the base commit's validate run and its jobs
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      evals: ${{ steps.scope.outputs.evals }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Plan the eval shards
+        id: plan
+        run: python3 tooling/eval_scope.py shards >> "$GITHUB_OUTPUT"
+
+      - name: Run every eval shard unless this is a proven generated release
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: python3 tooling/eval_scope.py decide >> "$GITHUB_OUTPUT"
+
+  structure:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -140,28 +178,79 @@ jobs:
           sys.exit(1 if failed else 0)
           PY
 
-      # Unit-tests the eval harness's own logic. Stdlib only — no install, no
-      # API key, no network — so unlike the paid behavioral job below these run
-      # on EVERY push and PR. They exist because check_assertions shipped an
-      # any-of/all-of semantics bug that survived undetected for precisely one
-      # reason: no CI path ever executed that function.
-      #
-      # Globbed so adding tooling/evals/test_*.py needs no workflow edit, the
-      # same way fixtures are picked up automatically.
+      # The rule that lets a generated release skip the eval shards (tooling/eval_scope.py).
+      - name: Unit-test the eval scope decision
+        run: python3 tooling/test_eval_scope.py
+
+  # Unit-tests the eval harness's own logic. Stdlib only — no install, no
+  # API key, no network — so unlike the paid behavioral job below these run
+  # on every push and PR, except a proven generated release (the scope job).
+  # They exist because check_assertions shipped an any-of/all-of semantics bug
+  # that survived undetected for precisely one reason: no CI path ever
+  # executed that function.
+  #
+  # Sharded so the slow files run side by side; tooling/eval_scope.py names
+  # the shards, and its `rest` shard globs tooling/evals/test_*.py, so adding
+  # a test file needs no workflow edit.
+  evals:
+    needs: scope
+    if: ${{ needs.scope.outputs.evals != 'skip' }}
+    name: evals (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.scope.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Unit-test eval harness logic
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           set -e
-          shopt -s nullglob
-          tests=(tooling/evals/test_*.py)
-          if [ ${#tests[@]} -eq 0 ]; then
-            echo "::error::No tooling/evals/test_*.py found — the harness unit tests have gone missing."
+          files=$(python3 tooling/eval_scope.py files "$SHARD")
+          if [ -z "$files" ]; then
+            echo "::error::No tooling/evals/test_*.py in shard ${SHARD} — the harness unit tests have gone missing."
             exit 1
           fi
-          for t in "${tests[@]}"; do
+          while IFS= read -r t; do
             echo "::group::${t}"
             python3 "${t}"
             echo "::endgroup::"
-          done
+          done <<< "$files"
+
+  # The check named `validate`: it passes only when the structure job and every
+  # eval shard passed, or when the scope job proved a generated release and the
+  # shards were skipped for that reason alone.
+  validate:
+    needs: [scope, structure, evals]
+    if: ${{ always() && !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require the structure checks and every eval shard
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          STRUCTURE: ${{ needs.structure.result }}
+          EVALS: ${{ needs.evals.result }}
+          EVAL_SCOPE: ${{ needs.scope.outputs.evals }}
+        run: |
+          rc=0
+          if [ "$SCOPE" != success ]; then echo "::error::scope job: $SCOPE"; rc=1; fi
+          if [ "$STRUCTURE" != success ]; then echo "::error::structure job: $STRUCTURE"; rc=1; fi
+          if [ "$EVALS" = success ]; then
+            echo "Every eval shard passed."
+          elif [ "$EVALS" = skipped ] && [ "$SCOPE" = success ] && [ "$EVAL_SCOPE" = skip ]; then
+            echo "Eval shards skipped: the scope job proved a generated release on a base that passed them."
+          else
+            echo "::error::eval shards: $EVALS"; rc=1
+          fi
+          exit $rc
 
   # This branch-only probe signs a fixture. Only release.yml on main can sign
   # a certificate that the production compatibility verifier will accept.
@@ -226,7 +315,7 @@ jobs:
   #      secret every real step skips and the job stays green, so forks and
   #      key-less runs are unaffected.
   #
-  # The `validate` job above remains the always-on hard gate on every push and PR.
+  # The `validate` job above remains the hard gate on every push and PR.
   behavioral-evals:
     if: >-
       startsWith(github.ref, 'refs/tags/') ||

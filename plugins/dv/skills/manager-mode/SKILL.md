@@ -1035,7 +1035,10 @@ needing my approval stand as written.
      `current` and at the `patch-behind` seam; on `stale`, through writing `HANDOFF.md` and its
      shared-store copy, with its commit and push on the default branch held. The request needs
      that copy: go on only once `dv:handoff`'s step 2b has printed its `(handoff mirrored to the
-     shared store: <path>)` line in this session. When the copy failed, send no request and say
+     shared store: <path>)` line in this session. Then read the SHA-256 of that copy and of
+     `HANDOFF.md`, each the first field (64 hex digits) of `shasum -a 256 <file>`; the request
+     carries it only when the two match. When the copy failed, or the two differ, send no
+     request and say
      so in this chat in one line; on `stale` the first step's own line to a verified Director
      still goes, as that step writes it. Keep your written state current, and say in the handoff's
      next steps that a successor request goes to the Director after this handoff is saved, so
@@ -1044,7 +1047,7 @@ needing my approval stand as written.
      merge custody, and the record's Merger keeps the PR; name the record in the handoff, so the
      successor reads it, its replies and the PR's state (`gh pr view`) as its inherited work.
    - **Then one request,** by SendMessage to the verified Director's `from` address, one line:
-     `Successor request, VIL-N. Worktree: <this worktree's path>. Orca session: orca_session_id:<your $ORCA_AGENT_SESSION_ID>. PR: <owner/repo#N that you own, or none>. Handoff: <the shared-store path step 2b printed>, HANDOFF.md <committed, or not committed>. Check: <the first dv-latest-check line of your latest run, as printed>`
+     `Successor request, VIL-N. Worktree: <this worktree's path>. Orca session: orca_session_id:<your $ORCA_AGENT_SESSION_ID>. PR: <owner/repo#N that you own, or none>. Handoff: <the shared-store path step 2b printed>, sha256 <its SHA-256>, HANDOFF.md <committed, or not committed>. Check: <the first dv-latest-check line of your latest run, as printed>`
      On `stale`, this line is the one line to a verified Director that the first step leaves
      unheld, and it carries what that line must say (the loaded and latest versions, in the
      `Check:` part; the PR you own; the uncommitted `HANDOFF.md` and its shared-store path),

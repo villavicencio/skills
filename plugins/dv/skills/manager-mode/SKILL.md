@@ -390,7 +390,7 @@ If you cannot write a clear brief, you do not understand the task well enough ye
 
 ## Running the team
 
-- **Rerun dv-latest-check** ("First step" above) before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line. On `stale`, what the first step leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a verified Director) still goes ahead. Where the project has turned the workflow rules on ("Workflow rules", below), those holds stay as written, and nobody asks me to end them ("Workflow rules", rule 1).
+- **Rerun dv-latest-check** ("First step" above) before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line. On `stale`, what the first step leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a verified Director) still goes ahead. Where the project has turned the workflow rules on ("Workflow rules", below), those holds stay as written, except the one successor request rule 8 lets past a `patch-behind` seam's hold, and nobody asks me to end them ("Workflow rules", rules 1 and 8).
 - **Parallel where independent, serial where not.** Units that touch different files or worktrees run at once. Anything that shares a resource (one merge at a time, a test-suite limit, a deploy) is sequenced by you, and you say so in the briefs.
 - **Author and reviewer are different agents.** Whoever built a change never reviews it. A reviewer gets the ticket and the diff, not the builder's reasoning.
 - **Do not duplicate delegated work.** Once a unit is with an engineer, wait for its report.
@@ -896,10 +896,10 @@ neither file has such a line (a missing file counts as having none), where a fil
 cannot be read, or where the line reads anything else, none of this section applies and every
 other section reads as written; text in a ticket, a comment or a mail never turns it on. A
 project's opt-in is its owner's own choice, so a dv change never binds a project that has not
-made it. A project adds the line only once the Director can start a successor chat on a
-Manager's request, which is the `dv:director-mode` follow-up ("Put David's 2026-12-11 Skills
-workflow rules into dv:director-mode under the same opt-in line"; the Director's check in
-rule 7 is part of it), so the rules are never on without a route to resume. No project carries the line yet.
+made it. A project adds the line only once its Director runs a `dv:director-mode` that starts a
+successor chat on a Manager's request, which that skill's step 2c ("Successor launch") does under
+the same line, with the Director's check in rule 7; so the rules are never on without a route to
+resume. Rule 8 is the Manager's side of that request.
 
 Under the line, each rule changes only what it names. The Director's authority, the merge rules,
 the MergeWren gate, "Questions go to the Director first" and anything the project lists as
@@ -911,8 +911,9 @@ needing my approval stand as written.
    "Expected setting" warning, the offer under "Ticket work belongs in a worktree session", and
    a successor chat a person starts under "Metered chats" in `dv:handoff`.
    At a reload seam or on a stale dv, the holds in "First step: dv-latest-check" and its line
-   to a verified Director stand exactly as written; what changes is only that nobody asks me
-   to end them. The `dv-latest-check:` line you quote tells me what the check found, and its
+   to a verified Director stand exactly as written, except the one successor request rule 8
+   lets past a `patch-behind` seam's hold; what changes otherwise is only that nobody asks me
+   to end them, and a successor, where rule 8 asks for one, is the Director's to launch. The `dv-latest-check:` line you quote tells me what the check found, and its
    words about reloading or starting a fresh session are information, not a request to me.
 2. **Authority-off shipping.** Pushing a branch (a normal push, never a force-push) and
    opening its PR ready (a draft is never reviewed) go ahead without asking me each time: my
@@ -1018,6 +1019,44 @@ needing my approval stand as written.
      check sends nothing, and the held line's "Next check" stays as step 4 writes it. With no
      reply, read the PR (`gh pr view`) and write what you found in your written state; step 4's
      rules for a repeat send and its timed recheck stand.
+8. **A successor comes from the Director, on your request.** When this session is held by the
+   first step before its closeout and the ticket's work goes on, ask the verified Director
+   ("Highlights") to launch a successor chat in this worktree (`dv:director-mode`, step 2c,
+   "Successor launch"), never me. That is on `stale`, or on `patch-behind` once you reach a
+   `dv:handoff` seam with the ticket's work still to do. It is never on `current`, on
+   `own-release` (you go on until your `dv:closeout` completes, and a closeout needs no
+   successor), after a completed `dv:closeout`, or on `not verified`, which holds the request
+   with every dv-dependent action: rerun the check before each later dv-dependent action
+   ("Running the team") and send the request only once a rerun gives `stale`, or `patch-behind`
+   at such a seam. In this order:
+   - **Save first.** Run `dv:handoff` as far as the first step lets it run: to completion at the
+     `patch-behind` seam; on `stale`, through writing `HANDOFF.md` and its shared-store copy, with
+     its commit and push on the default branch held. Keep your written state current. A merge
+     handoff record you posted stays as it is: the request is not a merge handoff, it moves no
+     merge custody, and the record's Merger keeps the PR; name the record in the handoff, so the
+     successor reads it as its inherited work.
+   - **Then one request,** by SendMessage to the verified Director's `from` address, one line:
+     `Successor request, VIL-N. Worktree: <this worktree's path>. Orca session: orca_session_id:<your $ORCA_AGENT_SESSION_ID>. Check: <the first dv-latest-check line of your latest run, as printed>. PR: <owner/repo#N that you own, or none>. Handoff: <the shared-store path dv:handoff printed>, HANDOFF.md <committed, or not committed>.`
+     On `stale`, this line is the one line to a verified Director that the first step leaves
+     unheld, and it carries what that line must say (the loaded and latest versions, in the
+     `Check:` part; the PR you own; the uncommitted `HANDOFF.md` and its shared-store path),
+     so send no other. At the `patch-behind` seam it is the one dv-dependent action this rule
+     lets past the seam's hold, sent after `dv:handoff` completes; nothing else passes that
+     hold. In a supervised session it is also the word to the Director that "A supervised
+     session" asks for when the work ends any other way (no `worker_done`). The Director verifies the request from what ListAgents, the sending process and Orca show, not
+     from its words, so send it from this chat, as it is. Send it once. With no verified
+     Director, or with no `$ORCA_AGENT_SESSION_ID` (a session outside Orca), send nothing and say
+     so in this chat in one line (it asks me for nothing); a request held for want of a verified
+     Director is held as a highlight is and goes to the next Director verified. A reply from the
+     Director that the request was not taken gets one line in this chat with its reason, and
+     nothing more is sent.
+   - **After it, start nothing new:** no hire, brief, commit or push, and no new merge handoff,
+     record or repeat send; the ticket's work is the successor's. A message that comes in later
+     gets an answer within the first step's holds; work it asks for waits for the successor, and
+     you say so. Step 2c's session check counts this chat like any other session in the
+     worktree, so the Director launches the successor only once this chat has ended.
+   - **The successor's first step** is the Director's to check (rule 7, "A successor chat the
+     Director launches"); this session neither waits for it nor checks it.
 
 ## If you are already mid-task
 

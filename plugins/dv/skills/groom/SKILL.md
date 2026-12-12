@@ -128,6 +128,16 @@ the ticket already records the same verdict; for a ticket pointed 13 it is my an
 instead (step 4). Each is a verdict, not a field left as it was. A routine call that settles a
 Decisions line marked open replaces that line, as step 6 says for an answer.
 
+**From a Skills worktree with direct owner delivery enabled.** Follow
+[Direct questions for David](../director-mode/references/direct-owner-questions.md) for the
+David-only fork to keep a 13-point ticket whole or create a new milestone. Include the current
+scope and points or the milestone's exact name and definition. In Decisions, record the explicit
+choice and its `Approved by:` field pointing to the authenticated original human-owner event.
+The fork stays open until the originating session verifies that event. Keep any separate Head-only
+fork on its existing receipt path. A material change to the proposal requires a new answer. These
+rules replace the Head relay and Head form below for these David-only questions, including the
+milestone rechecks and final Decisions lines.
+
 **From a worktree session: forks go to the Director first.** When this runs in a
 worktree session with `dv:manager-mode` on, send each fork to the Director that manager-mode
 verifies (its "Highlights") before asking me, as manager-mode's "Questions go to the Director

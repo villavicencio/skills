@@ -456,7 +456,7 @@ Until a Director is verified, no highlight is sent; the ones that come up while 
 
 ## Questions go to the Director first
 
-First check whether a written rule reserves the exact choice to David in the Skills project. If it does, follow
+If direct owner delivery is enabled in Skills and a written rule reserves the exact choice to David, follow
 [Direct questions for David](../director-mode/references/direct-owner-questions.md).
 The Director receives a record notice for this route. If the owner delivery or reply is
 unavailable, keep the choice pending and continue work that needs no answer. The rules below
@@ -506,8 +506,9 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   under the same Qk (an answer of his that isn't a verified receipt doesn't; a timeout alone
   never does). An ask to me that falls due while a question is open goes to me as plain text in this
   chat, standing on its own the same way ("Every ask to me stands on its own"), and my typed
-  reply answers it; open a card only once no question is open. A new CEO's 1% question in Skills follows the direct procedure above; with a Head in other projects it goes to him by mail through the Director. `dv:groom` and
-  `dv:director-mode` point here.
+  reply answers it; open a card only once no question is open. A new CEO's 1% question in Skills follows
+  the direct procedure above if enabled. Otherwise, with a Head, it goes to him by mail through
+  the Director. `dv:groom` and `dv:director-mode` point here.
 - **Wait up to 10 minutes** from the send, and keep other work moving. With a Head, the 10
   minutes end only the wait, not the question ("Mail before a card"). The answer comes in a later
   turn; if nothing else will bring a turn back before the 10 minutes are up, start a background

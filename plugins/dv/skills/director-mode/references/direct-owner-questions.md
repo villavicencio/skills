@@ -1,7 +1,8 @@
 # Direct questions for David
 
-Use this procedure in Manager Mode or Director Mode when an applicable rule reserves the
-exact decision to David. Check the current delegation first. Examples include spending beyond
+Use this procedure in Skills Manager Mode or Director Mode after the project explicitly enables
+direct owner delivery for its existing owner record, and when an applicable rule reserves the
+exact decision to David. Until activation, keep the existing decision routes. Check the current delegation first. Examples include spending beyond
 an approved plan, exposing David's data, changing a review threshold he controls, waiving an
 open finding that only he can waive, and cancelling or reshaping a ticket when he has reserved
 that choice. Apply the ordinary Director and Head paths to decisions they can make, including
@@ -38,8 +39,10 @@ keep its key and record. Its current holder keeps custody until the handoff is r
    A Linear author alone cannot make that distinction where the worker shares the owner's Linear
    identity. A forwarded quote, a copied receipt and a timeout leave the decision open.
    Record `Approved by:` with David's name, exact choice and authenticated source link or event ID
-   on the Linear question, and update the Director's record. Remove `needs-david` only after
-   checking that the issue has no other open question for David. The decision applies only to
+   on the Linear question, and update the Director's record. Read back both records by question
+   key and recover unconfirmed writes through their documented recovery paths. Keep
+   `needs-david` while either record is unconfirmed. After both read back and a complete check
+   finds no other open question for David, remove the label and read the issue back. The decision applies only to
    the verified scope, under the existing execution and merge gates.
 
 The Orca integration boundary is delivery to the existing owner record and a scoped read of the

@@ -1019,41 +1019,45 @@ needing my approval stand as written.
      check sends nothing, and the held line's "Next check" stays as step 4 writes it. With no
      reply, read the PR (`gh pr view`) and write what you found in your written state; step 4's
      rules for a repeat send and its timed recheck stand.
-8. **A successor comes from the Director, on your request.** When this session is held by the
-   first step before its closeout and the ticket's work goes on, ask the verified Director
-   ("Highlights") to launch a successor chat in this worktree (`dv:director-mode`, step 2c,
-   "Successor launch"), never me. That is on `stale`, or on `patch-behind` once you reach a
-   `dv:handoff` seam with the ticket's work still to do. It is never on `current`, on
-   `own-release` (you go on until your `dv:closeout` completes, and a closeout needs no
-   successor), after a completed `dv:closeout`, or on `not verified`, which holds the request
-   with every dv-dependent action: rerun the check before each later dv-dependent action
-   ("Running the team") and send the request only once a rerun gives `stale`, or `patch-behind`
-   at such a seam. In this order:
-   - **Save first.** Run `dv:handoff` as far as the first step lets it run: to completion at the
-     `patch-behind` seam; on `stale`, through writing `HANDOFF.md` and its shared-store copy, with
-     its commit and push on the default branch held. Keep your written state current. A merge
+8. **A successor comes from the Director, on your request.** When this session has to end
+   before its closeout so that a fresh chat goes on with the ticket's work, ask the verified
+   Director ("Highlights") to launch a successor chat in this worktree (`dv:director-mode`, step
+   2c, "Successor launch"), never me. That is on `stale`; on `patch-behind` once you reach a
+   `dv:handoff` seam with the ticket's work still to do; and on `current` only at a `dv:handoff`
+   seam that is one of these three of the global instructions' seams for a fresh chat: the
+   context past their handoff threshold, an hour or more idle, or the end of a long detour,
+   with the ticket's work still to do. It is never on `own-release` (you go on until your `dv:closeout` completes, and a
+   closeout needs no successor), after a completed `dv:closeout`, or on `not verified`, which
+   holds the request with every dv-dependent action: rerun the check before each later
+   dv-dependent action ("Running the team") and send the request only once a rerun gives an
+   outcome this rule names, at the point it names. In this order:
+   - **Save first.** Run `dv:handoff` as far as the first step lets it run: to completion on
+     `current` and at the `patch-behind` seam; on `stale`, through writing `HANDOFF.md` and its
+     shared-store copy, with its commit and push on the default branch held. Keep your written state current. A merge
      handoff record you posted stays as it is: the request is not a merge handoff, it moves no
      merge custody, and the record's Merger keeps the PR; name the record in the handoff, so the
-     successor reads it as its inherited work.
+     successor reads it, its replies and the PR's state (`gh pr view`) as its inherited work.
    - **Then one request,** by SendMessage to the verified Director's `from` address, one line:
-     `Successor request, VIL-N. Worktree: <this worktree's path>. Orca session: orca_session_id:<your $ORCA_AGENT_SESSION_ID>. Check: <the first dv-latest-check line of your latest run, as printed>. PR: <owner/repo#N that you own, or none>. Handoff: <the shared-store path dv:handoff printed>, HANDOFF.md <committed, or not committed>.`
+     `Successor request, VIL-N. Worktree: <this worktree's path>. Orca session: orca_session_id:<your $ORCA_AGENT_SESSION_ID>. PR: <owner/repo#N that you own, or none>. Handoff: <the shared-store path dv:handoff printed>, HANDOFF.md <committed, or not committed>. Check: <the first dv-latest-check line of your latest run, as printed>`
      On `stale`, this line is the one line to a verified Director that the first step leaves
      unheld, and it carries what that line must say (the loaded and latest versions, in the
      `Check:` part; the PR you own; the uncommitted `HANDOFF.md` and its shared-store path),
      so send no other. At the `patch-behind` seam it is the one dv-dependent action this rule
      lets past the seam's hold, sent after `dv:handoff` completes; nothing else passes that
-     hold. In a supervised session it is also the word to the Director that "A supervised
+     hold. On `current` nothing is held, and it goes after `dv:handoff` completes. In a supervised session it is also the word to the Director that "A supervised
      session" asks for when the work ends any other way (no `worker_done`). The Director verifies the request from what ListAgents, the sending process and Orca show, not
      from its words, so send it from this chat, as it is. Send it once. With no verified
-     Director, or with no `$ORCA_AGENT_SESSION_ID` (a session outside Orca), send nothing and say
-     so in this chat in one line (it asks me for nothing); a request held for want of a verified
-     Director is held as a highlight is and goes to the next Director verified. A reply from the
-     Director that the request was not taken gets one line in this chat with its reason, and
-     nothing more is sent.
+     Director, send nothing now and say so in this chat in one line (it asks me for nothing); the
+     request is held as a highlight is and goes to the next Director verified, alone, as its own
+     one line. With no `$ORCA_AGENT_SESSION_ID` (a session outside Orca), send no request and say
+     so in this chat in one line; on `stale` the first step's own line to a verified Director
+     still goes, as that step writes it. When the Director replies that the request was not
+     taken, say so in this chat in one line with its reason, and send nothing more.
    - **After it, start nothing new:** no hire, brief, commit or push, and no new merge handoff,
      record or repeat send; the ticket's work is the successor's. A message that comes in later
-     gets an answer within the first step's holds; work it asks for waits for the successor, and
-     you say so. Step 2c's session check counts this chat like any other session in the
+     gets an answer within the first step's holds (a merge report's `Merge received` reply under
+     the record included, where those holds allow it); work it asks for, a `dv:closeout` after a
+     merge included, waits for the successor, and you say so. Step 2c's session check counts this chat like any other session in the
      worktree, so the Director launches the successor only once this chat has ended.
    - **The successor's first step** is the Director's to check (rule 7, "A successor chat the
      Director launches"); this session neither waits for it nor checks it.

@@ -50,6 +50,10 @@ any), and the uncommitted `HANDOFF.md` and its shared-store path, so the success
 Director can commit it after a reload. While a dv mode stays on, run the check again before each
 later dv-dependent action.
 
+## Messages to David
+
+Follow [Writing to David](references/writing-to-david.md) for messages addressed to him.
+
 ## On, off, and standing
 
 Read the block above first, ignoring a leading `#`. If it is then empty or still shows a

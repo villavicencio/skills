@@ -56,6 +56,11 @@ any), and the uncommitted `HANDOFF.md` and its shared-store path, so the success
 Director can commit it after a reload. While a dv mode stays on, run the check again before each
 later dv-dependent action.
 
+## Messages to David
+
+Follow [Writing to David](../director-mode/references/writing-to-david.md) for messages addressed to him.
+Keep the exact first-reply acknowledgment required by “Metered chats: picking up a saved handoff,” including its record and chat IDs.
+
 ## Steps
 
 ### Step 1 — Read the handoff

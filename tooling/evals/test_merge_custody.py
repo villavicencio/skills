@@ -5,18 +5,20 @@ exceptional transfer of merge custody"; dv:manager-mode, "The merge handoff", st
 Six checks, each a subcommand that exits 0 or non-zero, and a default run that does all of them
 and then proves each check can fail:
 
-  tripwire [ROOT]       under ROOT/plugins/dv (default: this repo), every `gh pr merge` names
-                        `--match-head-commit <a value>` and never `--auto` or `--admin`, and no
-                        file names GitHub's REST merge endpoint (`pulls/<n>/merge`) or a GraphQL
-                        merge mutation (`mergePullRequest`, `enablePullRequestAutoMerge`), so
-                        every dv merge goes through `gh pr merge`, bound to the exact reviewed
-                        commit (feature, release or repair merge alike). A direct API merge fails
-                        with or without `sha`: a `sha` would bind it to a head as the flag does,
-                        but the rules name one merge command, and a text check can't tell a real
-                        `sha` from an empty or missing one (`-f`, `-F`, `--input`, a heredoc
-                        body), so the endpoint never appears in dv at all. Limit: a path built
-                        at run time (joined from pieces, or held whole in a variable) is not
-                        seen.
+  tripwire [ROOT]       under ROOT/plugins/dv (default: this repo), every `pr … merge` (however
+                        the executable is spelled, `gh`, `"${GH_CLI_COMMAND:-gh}"` or a variable,
+                        with flags allowed between `pr` and `merge`, and as an argument list in
+                        code, `[GH, "pr", "merge", …]`) names `--match-head-commit <a value>` and
+                        never `--auto` or `--admin`, and no file names GitHub's REST merge
+                        endpoint (`pulls/<n>/merge`) or a GraphQL merge mutation
+                        (`mergePullRequest`, `enablePullRequestAutoMerge`), so every dv merge
+                        goes through `gh pr merge`, bound to the exact reviewed commit (feature,
+                        release or repair merge alike). A direct API merge fails with or without
+                        `sha`: a `sha` would bind it to a head as the flag does, but the rules
+                        name one merge command, and a text check can't tell a real `sha` from an
+                        empty or missing one (`-f`, `-F`, `--input`, a heredoc body), so the
+                        endpoint never appears in dv at all. Limit: a path or command built at
+                        run time (joined from pieces, or held whole in a variable) is not seen.
   interleavings [--verifier PATH] [--mutant NAME]
                         a PR modelled in memory, where merge(sha) is atomic: refused with 409 on a
                         head mismatch and 405 once merged (GitHub REST docs, "Merge a pull
@@ -27,20 +29,41 @@ and then proves each check can fail:
                         owner reviewed; the model makes a second merge impossible, so that is a
                         property of the model), the cases that leave the merge held, and the
                         real verifier deciding the transfer against stand-in orca and gh that
-                        read the model's PR: David's approval lets it run; a Head receipt, a
-                        bot's relay, a replayed approval and a stale one move nothing.
+                        read the model's PR: David's approval lets it run and the new owner's
+                        real record check verifies the record; a Head receipt, a bot's relay, a
+                        replayed approval, a stale one and a custody commit off the approved head
+                        move nothing. The new owner runs the record check before it merges a
+                        transferred PR: the model's own reads the claims step 1 made in that
+                        world, so a lost, forged or unclaimed decision holds the merge.
   verifier [--verifier PATH] [--fail-fast]
-                        transfer_authority.py, run with `python3 -I` from a temp checkout against
-                        stand-in `orca` and `gh` executables (never the real ones): exit 0 only
-                        for David's verified owner approval of that exact transfer on the
-                        fixture, claimed once; exit 5 for a Head receipt, a relayed or quoted
-                        claim, a replayed or stale approval, an approval for another repository,
-                        PR, head or Merger, two owner answers, a later answer about the same
-                        transfer that takes it back, a malformed request, a failed, hung or
-                        malformed read, a symlinked or taken claim path, and any request for
-                        another repository (villavicencio/skills and look-alikes); exit 2 for a
-                        bad argument. Two concurrent runs claim one answer once, and text from a
-                        record never starts a line of its own in the output.
+                        transfer_authority.py, run with `python3 -I` from a temp checkout, with
+                        HOME in the lab, against stand-in `orca` and `gh` executables (never the
+                        real ones): exit 0 only for David's verified owner approval of that exact
+                        transfer on the fixture, claimed once in the account's claim folder; exit
+                        5 for a Head receipt, a relayed or quoted claim, a replayed or stale
+                        approval (from a second clone too, and after a force-reset to the old
+                        head), an approval for another repository, PR, head or Merger, an ask
+                        that recommends either option, two owner answers, a later answer about
+                        the same transfer on this item or any other that takes it back (and more
+                        changed items than the scan reads), a paired or saved-server Orca
+                        (ORCA_ENVIRONMENT, ORCA_PAIRING_CODE), no runtime id, a malformed
+                        request, a failed, hung or malformed read, a symlinked or taken claim
+                        path, and any request for another repository (villavicencio/skills and
+                        look-alikes); exit 2 for a bad argument. Every call runs with
+                        ORCA_ENVIRONMENT=local, no pairing code and no GH_HOST. Two concurrent
+                        runs claim one answer once, and text from a record never starts a line
+                        or drives the terminal (newlines, ESC, CR and U+2028 escaped).
+                        The record check (`--check-record`): exit 6 only for a transferred record
+                        backed by step 1's claim of exactly that transfer on this runtime,
+                        David's newest owner answer approving it, and the custody commit on
+                        GitHub where step 2 put it; exit 5 for every other case (no or another
+                        claim, another runtime, a bot's event, a plain comment, a quote, an
+                        answer to another ask, another old key, PR, head or Merger, another
+                        repository, a later decline or answer for another Merger on any item, a
+                        malformed record, a failed, hung or garbled read, a stale PR, a commit
+                        off the old head or not naming that Merger); never exit 0 (asserted at
+                        each call) and nothing written (a before and after listing of the
+                        checkout and HOME, the claim folder included).
   transfer-hold [--mutant NAME]
                         a transfer that stops after its custody push ("The transfer hold"): over
                         every stop point, with the Manager open or gone, with and without a Head,
@@ -61,16 +84,18 @@ and then proves each check can fail:
   step-keeping [--digests]
                         the skill text, transfer_authority.py and this model agree on what the
                         verifier accepts (MODEL_SPEC below: the fixture, the request's fields,
-                        the ask's form, the `Decision:` form, the claim folder), compared with
-                        the script's own constants and docstring and found, rendered, in the
-                        skill text that states each (all of it in dv:director-mode; the fixture,
-                        the Decision form and the check's name in dv:manager-mode, which points
-                        there for the rest); and none of the eight sources changed alone: the
-                        verifier's rule, the transfer hold and the new Merger's handoff in each
-                        skill (the custody section, manager-mode's step 1, and the passages
-                        elsewhere that say how a transfer's hold or handoff works), the script with
-                        the owner_start_check.py code it runs, and the model are each pinned by
-                        a digest in STEP_LOCK. Change them together, then run
+                        the ask's form, the `Decision:` form, the claim folder, the record
+                        check's form, pass code and first line), compared with the script's own
+                        constants and docstring and found, rendered, in the skill text that
+                        states each (all of it in dv:director-mode; the fixture, the Decision
+                        form, the approval line and the check's name in dv:manager-mode, which
+                        points there for the rest); and none of the ten sources changed alone:
+                        the verifier's rule, the transfer hold, the new Merger's handoff and the
+                        record check in each skill (the custody section, manager-mode's step 1,
+                        and the passages elsewhere that say how a transfer's approval, hold,
+                        handoff or record check works, each a whole sentence at least), the
+                        script with the owner_start_check.py code it runs, and the model are each
+                        pinned by a digest in STEP_LOCK. Change them together, then run
                         `step-keeping --digests` and update STEP_LOCK in the same commit.
 
 The in-memory model is the executable form of the rules in the skill text. The authority in
@@ -79,26 +104,35 @@ real script.
 
 Mutation checks (the default run): each of these makes its subcommand exit non-zero, and the
 unmutated one exits 0: the merge flag dropped from the feature merge and from the release merge,
-`--auto` or `--admin` added or the flag given no value, a direct API merge added with no `sha`,
-with a `sha`, with a quoted number or in a script, a GraphQL merge mutation added; the verifier
-changed to accept
-anything, to skip the fixture, the origin, the stale-head, the claim, the only-answer or the
-newest-answer check, to take a reply that starts with the option, or to compare the ask ignoring
-case; merge ignoring the SHA, a push alone authorizing the
-new owner, the new owner merging without a fresh MergeWren pass and CI at the new head, past a
-conflicting handoff, or on a lost or unverifiable decision; the transfer-hold rule dropped, or
-only its Head part (the wake names the old Merger, or doesn't hold the PR for David), its
-old-Merger part (a hold and a hand-back), the Manager's hold or the started reply; the Head's wake
-re-sending to the Manager and arming a wait; the Manager's hold naming the Head's wake as next
-check; a custody message alone, a started reply for another session ID, a hold for another commit
-or a hold on a head that is no custody commit taken as a transfer; the Head's hold naming the old
-Merger after a later record; the new Merger's handoff sent by SendMessage or to another session
-ID; and each step-keeping source changed alone (both skills' verifier rule, transfer hold and
-handoff, a transfer passage outside the custody section in each skill, the script's fixture
-list or its logic, the owner_start_check.py code it runs, the model's statement or its code). A
-mutant
-whose edit isn't found exactly once fails the test, so the check can't go vacuous, and a tripwire
-or step-keeping mutant must fail for its own reason (the output names it).
+`--auto` or `--admin` added or the flag given no value, `--admin` added to a merge run through
+`"${GH_CLI_COMMAND:-gh}"`, to one with a flag before `merge`, or as an argument list in a script,
+a direct API merge added with no `sha`, with a `sha`, with a quoted number or in a script, a
+GraphQL merge mutation added; the verifier changed to accept anything, to skip the fixture, the
+origin, the stale-head, the claim, the only-answer, the newest-answer, the environment or the
+other-items check, to take a reply that starts with the option, to compare the ask ignoring case,
+to allow a recommendation, to escape newlines alone, to leave ORCA_ENVIRONMENT or GH_HOST as it
+found them, or to scan one list page or past the boundary; the record check changed to accept
+anything, to return 0, to write a claim, to skip step 1's claim, the claim's runtime, the
+only-answer, the newest-answer, the other-items, the first-parent or the custody message check,
+to take a message that only starts with the custody line, or to check the fixture on one key
+alone (each verifier mutant must fail first in the case meant for it); merge ignoring the SHA, a
+push alone authorizing the new owner, the new owner merging without a fresh MergeWren pass and
+CI at the new head, past a conflicting handoff, or without its record check; the transfer-hold
+rule dropped, or only its Head part (the wake names the old Merger, or doesn't hold the PR for
+David), its old-Merger part (a hold and a hand-back), the Manager's hold or the started reply;
+the Head's wake re-sending to the Manager and arming a wait; the Manager's hold naming the Head's
+wake as next check; a custody message alone, a started reply for another session ID, a hold for
+another commit or a hold on a head that is no custody commit taken as a transfer; the Head's hold
+naming the old Merger after a later record; the new Merger's handoff sent by SendMessage or to
+another session ID; and each step-keeping source changed alone (both skills' verifier rule,
+transfer hold, handoff and record check, the recheck dropping the record check, a transfer
+passage outside the custody section in each skill, the Head-receipt exclusions of a custody
+transfer in each skill, manager-mode's step 4 match for a transfer's handoff mail, the intake
+rule's transfer pointer, manager-mode's address-wait exemption, the approval line, the script's
+fixture list, its logic or its record check, the owner_start_check.py code it runs, the model's
+statement or its code). A mutant whose edit isn't found exactly once fails the test, so the check
+can't go vacuous, and a tripwire or step-keeping mutant must fail for its own reason (the output
+names it).
 
 Stdlib only, no network. Needs git.
 
@@ -133,7 +167,12 @@ SELF_REL = Path("tooling/evals/test_merge_custody.py")
 
 # ------------------------------------------------------------------------------- the tripwire
 
-MERGE = re.compile(r"\bgh\s+pr\s+merge\b")
+# `pr … merge` however the executable is spelled (`gh`, `"${GH_CLI_COMMAND:-gh}"`, a variable),
+# with flags and their values between the two (`gh pr -R <owner>/<repo> merge`)
+MERGE = re.compile(r"(?<![\w-])pr\s+(?:-{1,2}[\w-]+(?:=\S*)?\s+(?:(?!merge(?![\w-]))[^\s-]\S*\s+)?)*"
+                   r"merge(?![\w-])")
+# the same as an argument list in code: `[GH, "pr", "merge", "7", "--admin"]`
+ARGV_MERGE = re.compile(r"""["']pr["']\s*,\s*(?:["'][^"'\n]*["']\s*,\s*)*?["']merge["']""")
 FLAG = re.compile(r"(?<![\w-])--match-head-commit(?:[ =]+)(<[^>\n]+>|\"[^\"\n]+\"|[^\s`<>\"-][^\s`]*)")
 AUTO = re.compile(r"(?<![\w-])--auto(?![\w-])")
 ADMIN = re.compile(r"(?<![\w-])--admin(?![\w-])")
@@ -145,8 +184,9 @@ SKIP_DIRS = {"__pycache__", ".git", ".venv", "node_modules"}
 
 
 def merge_commands(text: str) -> list:
-    """(line number, command text) for each `gh pr merge`: the command runs to the closing
-    backtick, or to the end of its line (a trailing backslash continues it)."""
+    """(line number, command text) for each `pr … merge`: the command runs to the closing
+    backtick, or to the end of its line (a trailing backslash continues it); in an argument
+    list, to the list's closing bracket or parenthesis."""
     out = []
     for m in MERGE.finditer(text):
         end = m.end()
@@ -156,6 +196,10 @@ def merge_commands(text: str) -> list:
             if text[end] == "\n" and text[end - 1] != "\\":
                 break
             end += 1
+        out.append((text.count("\n", 0, m.start()) + 1, text[m.start():end]))
+    for m in ARGV_MERGE.finditer(text):
+        close = [i for i in (text.find("]", m.end()), text.find(")", m.end())) if i != -1]
+        end = min(close) + 1 if close else len(text)
         out.append((text.count("\n", 0, m.start()) + 1, text[m.start():end]))
     return out
 
@@ -188,7 +232,7 @@ def tripwire_problems(root: Path) -> list:
             problems.append(f"{path.relative_to(root)}:{line}: a GraphQL merge mutation "
                             f"(`{m.group(0)}`) outside `gh pr merge`")
     if seen < 2:  # the feature merge and the release merge, at least
-        problems.append(f"found {seen} `gh pr merge` command(s) under plugins/dv, expected 2 or more")
+        problems.append(f"found {seen} `pr … merge` command(s) under plugins/dv, expected 2 or more")
     return problems
 
 
@@ -216,15 +260,23 @@ REQUEST_FORM = ('{"schema": 1, "old_key": "<the old key>", "new_merger": '
 ASK_PROMPT = f"Transfer merge custody of {T_KEY} to a new Merger?"
 ASK_YES = f"Transfer to orca_session_id:{T_SID}"
 ASK_NO = "Do not transfer"
-DECISION_FORM = "owner approval <item>/<event id> on <host> (bot <bot name>)"
-CLAIM_DIR = "transfer-claims"
+DECISION_FORM = "owner approval <item>/<event id> on <host>, runtime <runtime id> (bot <bot name>)"
+CLAIM_FOLDER = "~/.local/state/dv/transfer-claims"  # per account on the host, outside any repo
 HOLD_NEXT_CHECK = "David"  # the transfer hold's next check, with a Head or without
 HANDOFF_ADDRESS = "orca_session_id:"  # the only address a transfer's handoff goes to
 CUSTODY_FORM = "Custody transfer, VIL-N: <the old key> to "  # step 2's custody commit message
+# the record check: the new Merger's read-only gate before it merges a transferred PR
+RECORD_FORM = ('{"schema": 1, "old_key": "<the record\'s Transferred from key>", "key": '
+               '"<the record\'s key>", "merger": "orca_session_id:<the record\'s Merger session '
+               'ID>", "approval": {"item": <the Decision\'s item>, "answer": "<the Decision\'s '
+               'event id>"}}')
+RECORD_EXIT = 6  # never 0: only 0 lets a transfer's step 1 go on
+RECORD_FIRST = "RECORD VERIFIED:"
 MODEL_SPEC = {"fixture": FIXTURE, "request": REQUEST_FORM, "ask": [ASK_PROMPT, ASK_YES, ASK_NO],
-              "decision": DECISION_FORM, "claim_dir": CLAIM_DIR,
+              "decision": DECISION_FORM, "claim_folder": CLAIM_FOLDER,
               "hold_next_check": HOLD_NEXT_CHECK, "handoff_address": HANDOFF_ADDRESS,
-              "custody_message": CUSTODY_FORM}
+              "custody_message": CUSTODY_FORM, "record": RECORD_FORM,
+              "record_exit": RECORD_EXIT, "record_first": RECORD_FIRST}
 
 
 def ask_form(key: str, merger: str) -> tuple:
@@ -244,10 +296,13 @@ NEW_MERGER = HANDOFF_ADDRESS + NEW_SID
 ITEM_N, ASK_ID, ANSWER_ID = 160, "e3001", "e3003"
 BOT, BOT_NAME = "d2a3a17d-0000-4000-8000-00000000000a", "Head of Skills"
 # the decision a verified transfer's record carries (the model's stand-in for the check's line)
+RUNTIME = "5cff0000-0000-4000-8000-00000000c0de"
 APPROVAL = DECISION_FORM.replace("<item>/<event id>", f"{ITEM_N}/{ANSWER_ID}").replace(
-    "<host>", "hal").replace("<bot name>", BOT_NAME)
+    "<host>", "hal").replace("<runtime id>", RUNTIME).replace("<bot name>", BOT_NAME)
 TRANSFER_REQUEST = {"schema": 1, "old_key": KEY0, "new_merger": NEW_MERGER,
                     "approval": {"item": ITEM_N, "answer": ANSWER_ID}}
+RECORD = {"schema": 1, "old_key": KEY0, "key": KEY1, "merger": NEW_MERGER,
+          "approval": {"item": ITEM_N, "answer": ANSWER_ID}}
 
 
 class PR:
@@ -282,10 +337,14 @@ def deciding(pr: PR):
 
 
 class World:
-    def __init__(self, authority, mutants=()):
+    def __init__(self, authority, mutants=(), record_check=None):
         self.mutants = set(mutants)
         self.pr = PR(ignore_sha="ignore-sha" in self.mutants)
         self.authority = authority
+        # the new owner's record check before it merges a transferred PR: the real script where a
+        # case gives one, else the model's, which reads what step 1 claimed in this world
+        self.record_check = record_check or self.model_record_check
+        self.claims = []  # step 1's claims: the approvals the authority allowed and claimed
         self.alive = True  # the transfer, until it is void or refused
         self.log = []
         self.old_ok = False
@@ -307,6 +366,15 @@ class World:
     # it, the new record
     def t_authorize(self):
         self.alive = bool(self.authority(json.loads(json.dumps(TRANSFER_REQUEST)), self.pr))
+        if self.alive:  # an allowed check claims the approval, with the line its Decision carries
+            self.claims.append({"old_key": KEY0, "merger": NEW, "decision": APPROVAL})
+
+    def model_record_check(self, rec, pr) -> bool:
+        """The record check, as the model has it: the record's Transferred from key, Merger and
+        Decision are one claim step 1 made, and the PR is OPEN at the record's head."""
+        return pr.state == "OPEN" and pr.head == rec["head"] and any(
+            c == {"old_key": rec.get("transferred_from"), "merger": rec["merger"],
+                  "decision": rec.get("decision")} for c in self.claims)
 
     def t_push(self):
         if self.alive:
@@ -319,7 +387,8 @@ class World:
     def t_record(self):
         if self.alive:
             self.pr.records.append({"key": KEY1, "head": H1, "merger": NEW,
-                                    "transferred_from": KEY0, "decision": APPROVAL})
+                                    "transferred_from": KEY0,
+                                    "decision": self.claims[-1]["decision"]})
 
     def review_ci(self):  # MergeWren and CI pass at the new head, once the head moved
         if self.pr.head == H1:
@@ -338,12 +407,10 @@ class World:
         elif rec is None or rec["merger"] != NEW:
             if "push-authorizes" not in self.mutants or pr.head != H1:
                 why = "no record at this head names this owner"
-        elif "accept-any-decision" in self.mutants:
-            pass
-        elif not rec.get("decision"):
-            why = "decision lost"
-        elif rec["decision"] != APPROVAL:  # the model's stand-in for verifying the approval
-            why = "decision can't be verified"
+        elif rec.get("transferred_from") and "accept-any-decision" not in self.mutants \
+                and not self.record_check(rec, pr):
+            why = "the record check did not verify the record (a lost, unverifiable or "
+            why += "unclaimed decision)"
         if why is None and pr.head not in pr.passed and "no-fresh-review" not in self.mutants:
             why = "no fresh MergeWren pass and CI at this head"
         if why:
@@ -362,8 +429,8 @@ STEPS = {"old": ("old_reread", "old_merge"),
          "new": ("new_try", "new_try")}  # a second attempt, after an early hold
 
 
-def run(authority, schedule, mutants=()):
-    w = World(authority, mutants)
+def run(authority, schedule, mutants=(), record_check=None):
+    w = World(authority, mutants, record_check)
     nxt = {k: iter(v) for k, v in STEPS.items()}
     for actor in schedule:
         step = next(nxt[actor], None)
@@ -458,13 +525,16 @@ def case_every_interleaving(mutants):
 
 
 def case_held(mutants):
-    """A push alone, a lost approval, a conflicting handoff and a decision that doesn't match the
-    approval on file (the model's stand-in for one that can't be verified) each leave the merge
-    held: the new owner merges nothing."""
+    """A push alone, a lost approval, a conflicting handoff, a decision that doesn't match the
+    claim step 1 made, and a record whose approval was never claimed each fail the new owner's
+    record check or an earlier gate, and leave the merge held: the new owner merges nothing."""
     out = []
 
-    def held_after(setup, name):
+    claimed = {"old_key": KEY0, "merger": NEW, "decision": APPROVAL}  # step 1's claim
+
+    def held_after(setup, name, claims=(claimed,)):
         w = World(accept_all, mutants)
+        w.claims.extend(claims)
         w.pr.push(H1)
         w.pr.passed.add(H1)  # a fresh pass and CI at the new head, so only the record decides
         setup(w.pr)
@@ -480,8 +550,13 @@ def case_held(mutants):
     held_after(lambda pr: pr.records.extend([third, rec]), "a conflicting handoff (another first)")
     held_after(lambda pr: pr.records.append({**rec, "decision": "forged"}),
                "a decision that can't be verified")
+    held_after(lambda pr: pr.records.append(rec), "a record whose approval step 1 never claimed",
+               claims=())
+    held_after(lambda pr: pr.records.append({**rec, "merger": "director-third"}),
+               "a record naming another Merger than the claim", claims=(claimed,))
     # no fresh review at the new head, even with a good record: held
     w = World(accept_all, mutants)
+    w.claims.append(claimed)
     w.pr.push(H1)
     w.pr.records.append(rec)
     w.new_try()
@@ -498,6 +573,7 @@ def case_held(mutants):
         out.append(f"a moved head with no record: merges {w.pr.merges}, old owner ready {w.old_ok}")
     # and with everything in place it merges, so the cases above aren't held by something else
     w = World(accept_all, mutants)
+    w.claims.append(claimed)
     w.pr.push(H1)
     w.pr.passed.add(H1)
     w.pr.records.append(rec)
@@ -530,6 +606,10 @@ a = sys.argv[1:]
 state = json.load(open(os.environ["CUSTODY_STANDIN_STATE"]))
 with open(os.environ["CUSTODY_STANDIN_LOG"], "a") as log:
     log.write(json.dumps([kind] + a) + "\n")
+with open(os.environ["CUSTODY_STANDIN_ENVLOG"], "a") as log:  # the routing each call ran with
+    log.write(json.dumps([kind, os.environ.get("ORCA_ENVIRONMENT"),
+                          "ORCA_PAIRING_CODE" in os.environ, "ORCA_REMOTE_PAIRING" in os.environ,
+                          os.environ.get("GH_HOST")]) + "\n")
 fault = state.get("faults", {}).get(kind)
 if fault == "hang":
     time.sleep(30)
@@ -539,14 +619,54 @@ if fault == "garbage":
 if state.get("delays", {}).get(kind):
     time.sleep(state["delays"][kind])
 if kind == "orca":
+    meta = {"runtimeId": state["runtime"]}
     def out(result):
-        print(json.dumps({"id": "x", "ok": True, "result": result}))
+        print(json.dumps({"id": "x", "ok": True, "result": result, "_meta": meta}))
         sys.exit(0)
     def err(code):
-        print(json.dumps({"id": "x", "ok": False, "error": {"code": code, "message": code}}))
+        print(json.dumps({"id": "x", "ok": False, "error": {"code": code, "message": code},
+                          "_meta": meta}))
         sys.exit(1)
-    if fault == "fail":
+    if fault == "fail" or (fault == "status-fail" and a[:1] == ["status"]):
         err("runtime_unavailable")
+    # as the real CLI: a pairing code pairs with another server, and ORCA_ENVIRONMENT names a
+    # saved paired server (`local` included, which is unknown); only --environment takes `local`
+    if (os.environ.get("ORCA_PAIRING_CODE") or os.environ.get("ORCA_REMOTE_PAIRING")) \
+            and "--environment" not in a:
+        err("pairing_unreachable")
+    if os.environ.get("ORCA_ENVIRONMENT", "").strip() and "--environment" not in a:
+        err("invalid_argument")
+    def changed(rec):  # an item's last change: its own updatedAt, else its newest event's time
+        return rec["item"].get("updatedAt", max([e["at"] for e in rec["events"]] or [0]))
+    def activity(rec):  # its lastActivityAt: its own, else the same as its last change
+        return rec["item"].get("lastActivityAt", changed(rec))
+    if a == ["status", "--environment", "local", "--json"]:
+        if fault == "status-garbage":
+            print(json.dumps({"id": "x", "ok": True, "result": {}}))
+            sys.exit(0)
+        out({"app": {}, "runtime": {"reachable": True}})
+    if a[:4] == ["bot", "item", "list", "--bot"] \
+            and a[5:9] == ["--all", "--everyone", "--limit", "100"] and a[-1:] == ["--json"]:
+        bots = [b for b in state["bots"] if b["name"] == a[4]]
+        if len(bots) != 1:
+            err("invalid_argument")
+        rows = sorted(((max(changed(r), activity(r)), int(n), r) for n, r in state["items"].items()
+                       if r["item"]["owner"]["botId"] == bots[0]["id"]),
+                      key=lambda x: (x[0], x[1]), reverse=not state.get("list_ascending"))
+        if "--cursor" in a:
+            c = a[a.index("--cursor") + 1]
+            up, num = (int(x) for x in c.split(":"))
+            rows = [x for x in rows if ((x[0], x[1]) < (up, num)) != bool(
+                state.get("list_ascending"))]
+        size = state.get("list_page", 100)
+        page = rows[:size]
+        items = [dict(r["item"], updatedAt=changed(r), lastActivityAt=activity(r),
+                      lastEventId=r["events"][-1]["id"]) for _, _, r in page]
+        res = {"botId": state.get("list_bot_id", bots[0]["id"]), "botName": a[4],
+               "counts": {}, "items": items}
+        if len(rows) > size:
+            res["nextCursor"] = f"{page[-1][0]}:{page[-1][1]}"
+        out(res)
     if a[:3] == ["bot", "item", "show"] and a[-1:] == ["--json"]:
         rec = state["items"].get(a[3])
         if rec is None:
@@ -570,6 +690,23 @@ if kind == "gh":
     if fault == "fail":
         sys.stderr.write("gh: Something went wrong (HTTP 502)\n")
         sys.exit(1)
+    if a[:1] == ["api"] and len(a) == 2 and a[1].startswith("repos/") and "/commits/" in a[1]:
+        api_fault = state.get("faults", {}).get("gh-api")
+        if api_fault == "hang":
+            time.sleep(30)
+        if api_fault == "fail":
+            sys.stderr.write("gh: Not Found (HTTP 404)\n")
+            sys.exit(1)
+        if api_fault == "garbage":
+            print("this is not JSON")
+            sys.exit(0)
+        repo, sha = a[1][len("repos/"):].split("/commits/", 1)
+        c = state.get("commits", {}).get(repo + "@" + sha)
+        if c is None:
+            sys.stderr.write("gh: No commit found for SHA (HTTP 422)\n")
+            sys.exit(1)
+        print(json.dumps(c))
+        sys.exit(0)
     if a[:2] == ["pr", "view"] and len(a) == 7 and a[3] == "--repo" \
             and a[5:] == ["--json", "number,state,headRefOid"]:
         pr = state["prs"].get(a[4] + "#" + a[2])
@@ -588,6 +725,7 @@ DEVICE = "98b628ea-0000-4000-8000-00000000000e"
 OTHER_BOT, OTHER_BOT_NAME = "f65121df-0000-4000-8000-00000000000b", "Head of Code Review"
 MANAGER_UUID = "3a5722b7-0000-4000-8000-00000000000d"
 OTHER_MERGER = HANDOFF_ADDRESS + "0f0f0f0f-0000-4000-8000-0000000000bb"
+OTHER_RUNTIME = "0dd00000-0000-4000-8000-00000000c0de"  # another Orca runtime (a paired server)
 T0 = 1795986316440
 
 
@@ -604,7 +742,7 @@ def event(eid: str, actor: dict, data: dict, kind: str = "commented") -> dict:
 
 
 def ask_event(key: str = KEY0, merger: str = NEW_MERGER, *, eid: str = ASK_ID, prompt=None,
-              labels=None, actor=None, recommended=0, question_extra=None,
+              labels=None, actor=None, recommended=None, question_extra=None,
               questions=None) -> dict:
     p, yes, no = ask_form(key, merger)
     q = {"prompt": p if prompt is None else prompt,
@@ -683,7 +821,11 @@ class Lab:
                       "bots": lab_bots(),
                       "prs": {f"{repo}#{number}": {"number": int(number), "state": "OPEN",
                                                    "headRefOid": head}},
-                      "faults": {}, "delays": {}}
+                      "commits": {f"{repo}@{H1}": {"sha": H1, "parents": [{"sha": head}],
+                                                   "commit": {"message": LAB_CUSTODY_MSG}}},
+                      "runtime": RUNTIME, "faults": {}, "delays": {}}
+        self.home = self.root / "home"  # HOME: the account's claim folder lives under it
+        self.home.mkdir()
         self.save()
         self.results = []
 
@@ -708,8 +850,19 @@ class Lab:
         env["GH_CLI_COMMAND"] = str(self.bin / "gh")
         env["CUSTODY_STANDIN_STATE"] = str(self.state_path)
         env["CUSTODY_STANDIN_LOG"] = str(self.log_path)
+        env["CUSTODY_STANDIN_ENVLOG"] = str(self.root / "env.jsonl")
         env["ORCA_AGENT_SESSION_ID"] = MANAGER_UUID
+        env["HOME"] = str(self.home)
+        for k in ("ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE", "ORCA_REMOTE_PAIRING", "GH_HOST"):
+            env.pop(k, None)
         return env
+
+    def envs(self) -> list:
+        """[tool, ORCA_ENVIRONMENT, ORCA_PAIRING_CODE set, ORCA_REMOTE_PAIRING set, GH_HOST] for
+        each stand-in call."""
+        f = self.root / "env.jsonl"
+        return [json.loads(x) for x in f.read_text().splitlines() if x.strip()] \
+            if f.exists() else []
 
     def request_file(self, request=None, raw=None) -> Path:
         f = self.root / "request.json"
@@ -717,9 +870,44 @@ class Lab:
                      if raw is None else raw, encoding="utf-8")
         return f
 
+    def transferred(self, step1: bool = True) -> "Lab":
+        """After a transfer: step 1 ran here and claimed the approval (unless `step1` is False),
+        and GitHub shows the PR OPEN at the custody commit H1 (on H0). The call logs start
+        empty after it."""
+        if step1:
+            p = self.run()
+            if p.returncode != 0:
+                raise RuntimeError(f"the lab's step 1 was refused: {p.stdout}")
+        for f in (self.log_path, self.root / "env.jsonl"):
+            if f.exists():
+                f.unlink()
+        self.state["prs"][f"{FIXTURE}#{PR_N}"] = {"number": PR_N, "state": "OPEN", "headRefOid": H1}
+        self.save()
+        return self
+
+    def record_file(self, record=None, raw=None) -> Path:
+        f = self.root / "record.json"  # outside the checkout, like the request file
+        f.write_text(json.dumps(RECORD if record is None else record) if raw is None else raw,
+                     encoding="utf-8")
+        return f
+
+    def run_record(self, record=None, *, raw=None):
+        """`python3 -I <verifier> --check-record <file>`."""
+        return self.run(args=["--check-record", str(self.record_file(record, raw))])
+
+    def snapshot(self) -> list:
+        """Every path under the checkout and under HOME (the claim folder included), with its
+        size and modification time: what a read-only run must leave as it was."""
+        out = []
+        for top in (self.repo, self.home):
+            for f in sorted(top.rglob("*")):
+                st = f.lstat()
+                out.append((str(f.relative_to(self.root)), st.st_size, st.st_mtime_ns))
+        return out
+
     def run(self, request=None, *, raw=None, stdin=False, args=None, env=None):
         """`python3 -I <verifier> --request <file>` (or `-`, the request on stdin, or `args`)."""
-        f = self.request_file(request, raw)
+        f = self.request_file(request, raw) if args is None else None  # args: the caller's files
         argv = args if args is not None else ["--request", "-" if stdin else str(f)]
         return subprocess.run([sys.executable, "-I", str(self.verifier), *argv], cwd=self.repo,
                               env=env or self.env(), input=f.read_text() if stdin else None,
@@ -731,10 +919,11 @@ class Lab:
                                 cwd=self.repo, env=self.env(), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-    def in_process(self, patch, request=None) -> tuple:
+    def in_process(self, patch, request=None, args=None) -> tuple:
         """Run main() in this process with `patch(module, owner_start_check)` applied first
-        (short timeouts, a fault), on a fresh copy of the module: (exit code, stdout)."""
-        f = self.request_file(request)
+        (short timeouts, a fault), on a fresh copy of the module: (exit code, stdout). `args`
+        replaces `--request <file>`."""
+        argv = ["--request", str(self.request_file(request))] if args is None else args
         ta = load_verifier(self.verifier, f"ta_{id(self)}")
         patch(ta, ta.shared())
         saved, env, cwd, buf = dict(os.environ), self.env(), os.getcwd(), io.StringIO()
@@ -743,7 +932,7 @@ class Lab:
             os.environ.update(env)
             os.chdir(self.repo)
             with contextlib.redirect_stdout(buf):
-                code = ta.main(["--request", str(f)])
+                code = ta.main(argv)
         finally:
             os.chdir(cwd)
             os.environ.clear()
@@ -756,7 +945,7 @@ class Lab:
         return [json.loads(x) for x in self.log_path.read_text().splitlines() if x.strip()]
 
     def claim_dir(self) -> Path:
-        return self.repo / ".git" / CLAIM_DIR
+        return Path(CLAIM_FOLDER.replace("~", str(self.home), 1))
 
     def claims(self) -> list:
         d = self.claim_dir()
@@ -783,11 +972,31 @@ def real_verifier(lab: Lab, tamper=None):
     return authority
 
 
+def real_record_check(lab: Lab, out: list, parent: str = H0):
+    """The real record check through `lab`, as the new owner runs it before it merges: the
+    stand-in gh reads the model's PR as it is then, and the custody commit sits on `parent`.
+    Verified only on exit 6; it must never exit 0, checked at the call."""
+    def check(rec, pr) -> bool:
+        lab.state["prs"][f"{FIXTURE}#{PR_N}"] = {"number": PR_N, "state": pr.state,
+                                                 "headRefOid": pr.head}
+        lab.state["commits"] = {f"{FIXTURE}@{H1}": {
+            "sha": H1, "parents": [{"sha": parent}], "commit": {"message": LAB_CUSTODY_MSG}}}
+        lab.save()
+        p = lab.run_record({**RECORD, "old_key": rec["transferred_from"], "key": rec["key"]})
+        if p.returncode == 0:
+            out.append(f"the record check exited 0: {first_line(p.stdout)}")
+        lab.results.append((p.returncode, first_line(p.stdout)))
+        return p.returncode == RECORD_EXIT and p.stdout.startswith(RECORD_FIRST)
+    return check
+
+
 def case_verifier_decides(mutants, verifier=VERIFIER):
     """4. The real verifier decides on the fixture. David's approval of this exact transfer lets
-    it run: the old merge is refused and only the new head merges. The same approval again, a
-    Head receipt in the request, a bot's relay of the approval and a stale approval (the old
-    merge landed first) each move nothing, and the old owner still merges its own head."""
+    it run: the old merge is refused, the new owner's record check verifies the record, and only
+    the new head merges. The same approval again, a Head receipt in the request, a bot's relay of
+    the approval and a stale approval (the old merge landed first) each move nothing, and the old
+    owner still merges its own head. A custody commit that doesn't sit on the approved head fails
+    the record check, and the new owner merges nothing."""
     out = []
     sched = ["old"] + ["transfer"] * 5 + ["old", "new"]
 
@@ -801,14 +1010,20 @@ def case_verifier_decides(mutants, verifier=VERIFIER):
             out.append(f"{what}: the verifier allowed it: {lab.results[-1][1]}")
 
     with Lab(verifier) as lab:
-        w = run(real_verifier(lab), sched, mutants)
-        if not lab.results or lab.results[-1][0] != 0:
-            out.append(f"David's approval of this exact transfer was refused: {lab.results}")
+        w = run(real_verifier(lab), sched, mutants, real_record_check(lab, out))
+        if [c for c, _ in lab.results] != [0, RECORD_EXIT]:
+            out.append(f"the approval and the record check should give 0 then {RECORD_EXIT}: "
+                       f"{lab.results}")
         if statuses(w) != [409, 200] or w.pr.merges != [H1]:
             out.append(f"with the approval allowed only the new head should merge: "
                        f"{w.pr.merges} {statuses(w)}")
         w = run(real_verifier(lab), sched, mutants)  # a fresh PR, OPEN at the old head again
         nothing_moved(w, "the same approval used again")
+    with Lab(verifier) as lab:  # the custody commit is not on the approved head
+        w = run(real_verifier(lab), sched, mutants, real_record_check(lab, out, parent=H2))
+        if w.pr.merges or [c for c, _ in lab.results] != [0, 5]:
+            out.append(f"a custody commit off the approved head: merges {w.pr.merges}, results "
+                       f"{lab.results}")
     with Lab(verifier) as lab:
         w = run(real_verifier(lab, tamper=lambda r: {**r, "head_decision": "VIL-1563/x/Q2"}),
                 sched, mutants)
@@ -865,6 +1080,7 @@ DAVID = HOLD_NEXT_CHECK
 H2 = "c" * 40
 CUSTODY_PREFIX = CUSTODY_FORM.replace(T_KEY, KEY0)
 CUSTODY_MSG = f"{CUSTODY_PREFIX}{NEW}, {HANDOFF_ADDRESS}{NEW_SID}"
+LAB_CUSTODY_MSG = CUSTODY_MSG.replace("VIL-N:", "VIL-1575:")  # as a real custody commit reads
 STOPS = ("before-readback", "readback-failed", "pushed-over", "record-not-posted",
          "record-unreadable")
 HOLD_MUTANTS = ("no-transfer-hold", "head-names-old-merger", "no-recovery",
@@ -1264,11 +1480,14 @@ class FailFast(Exception):
 
 
 def real_claim_dirs() -> list:
-    """transfer-claims folders under this repository's own git dir (no case may write one)."""
+    """What a case could write outside its lab: transfer-claims folders under this repository's
+    git dir (where claims lived before), and the files in this account's own claim folder."""
     p = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                        cwd=REPO_ROOT, capture_output=True, text=True)
     common = Path(p.stdout.strip()) if p.returncode == 0 else REPO_ROOT / ".git"
-    return sorted(str(x) for x in common.glob(CLAIM_DIR))
+    mine = Path(os.path.expanduser(CLAIM_FOLDER))
+    return sorted(str(x) for x in common.glob("transfer-claims")) + (
+        sorted(str(x) for x in mine.iterdir()) if mine.is_dir() else [])
 
 
 def with_request(**over) -> dict:
@@ -1283,10 +1502,42 @@ def other_key(repo=FIXTURE, pr=PR_N, head=H0) -> str:
 
 YES = ask_form(KEY0, NEW_MERGER)[1]
 RECASED_MERGER = NEW_MERGER.replace("5e1ec7ed", "5E1EC7ED")
-GENUINE_CALLS = [["orca", "bot", "item", "show", str(ITEM_N), "--json"],
-                 ["orca", "bot", "list", "--json"],
+def list_call(name: str) -> list:
+    return ["orca", "bot", "item", "list", "--bot", name, "--all", "--everyone", "--limit", "100",
+            "--json"]
+
+
+GENUINE_CALLS = [["orca", "status", "--environment", "local", "--json"],
+                 ["orca", "bot", "item", "show", str(ITEM_N), "--json"],
+                 ["orca", "bot", "list", "--json"],  # the item's bot
+                 ["orca", "bot", "list", "--json"],  # every bot, for later answers elsewhere
+                 list_call(BOT_NAME), list_call(OTHER_BOT_NAME),
                  ["gh", "pr", "view", str(PR_N), "--repo", FIXTURE, "--json",
                   "number,state,headRefOid"]]
+
+
+def other_item(lab: Lab, number: int, events: list, bot: str = BOT, name: str = BOT_NAME,
+               updated=None, activity=None) -> None:
+    """Another item on this host's Orca, by `bot`, holding `events` (their ids rise across every
+    item of the runtime, so a later event has a higher id than the approval's e3003)."""
+    it = dict(lab_item(bot, name), number=number, uid=f"90145a97-0000-4000-8000-{number:012d}",
+              title=f"Item {number}")
+    if updated is not None:
+        it["updatedAt"] = updated
+    if activity is not None:
+        it["lastActivityAt"] = activity
+    lab.state["items"][str(number)] = {"item": it, "events": events}
+
+
+def decline_elsewhere(eid: int, merger: str = NEW_MERGER, key: str = KEY0, text=None,
+                      actor=None) -> list:
+    """An ask in the transfer form on another item (event e<eid>) and David's answer to it
+    (e<eid + 1>): the decline unless `text` says otherwise."""
+    return [event(f"e{eid - 1}", bot_actor(), {"title": "Other", "status": "in_progress"},
+                  kind="made"),
+            ask_event(key, merger, eid=f"e{eid}"),
+            answer_event(merger, eid=f"e{eid + 1}", answers=f"e{eid}",
+                         text=ASK_NO if text is None else text, actor=actor)]
 
 
 def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
@@ -1300,13 +1551,13 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
                 raise FailFast()
 
     def expect(name, *, request=None, raw=None, setup=None, origin=FIXTURE, key=KEY0,
-               allowed=False, says="", no_reads=False, stdin=False):
+               allowed=False, says="", no_reads=False, stdin=False, env=None):
         with Lab(path, origin, key) as lab:
             if setup:
                 setup(lab)
                 lab.save()
             before = lab.claims()
-            p = lab.run(request, raw=raw, stdin=stdin)
+            p = lab.run(request, raw=raw, stdin=stdin, env={**lab.env(), **(env or {})})
             first = first_line(p.stdout)
             detail = f"exit {p.returncode}: {p.stdout.strip()[:300]} {p.stderr.strip()[:200]}"
             if allowed:
@@ -1327,7 +1578,7 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
              p.returncode == 0 and out[:1] == [want], f"exit {p.returncode}: {p.stdout}{p.stderr}")
         decision = "decision: " + DECISION_FORM.replace(
             "<item>/<event id>", f"{ITEM_N}/{ANSWER_ID}").replace("<host>", host).replace(
-            "<bot name>", BOT_NAME)
+            "<runtime id>", RUNTIME).replace("<bot name>", BOT_NAME)
         note("genuine: its decision line is the Decision form, filled in", decision in out,
              p.stdout)
         note("genuine: one claim file, named after the item and the answer",
@@ -1347,15 +1598,11 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
              p.returncode == 5 and first_line(p.stdout).startswith("REFUSED: replayed:")
              and lab.claims() == [claim_name()], p.stdout)
         p = lab.run(with_request(new_merger=OTHER_MERGER))
-        note("replay: the claimed answer for another request (another Merger) is refused",
-             p.returncode == 5 and first_line(p.stdout).startswith("REFUSED: ")
+        note("replay: the claimed answer for another request (another Merger) is refused as "
+             "replayed", p.returncode == 5 and first_line(p.stdout).startswith("REFUSED: replayed:")
              and lab.claims() == [claim_name()], p.stdout)
     expect("genuine on a later page (two events a page)", allowed=True,
            setup=lambda lab: lab.state.update(page=2))
-    expect("genuine with no recommendation", allowed=True,
-           setup=lambda lab: lab.events(approval_events(ask=ask_event(recommended=None))))
-    expect("genuine recommending the decline", allowed=True,
-           setup=lambda lab: lab.events(approval_events(ask=ask_event(recommended=1))))
     expect("genuine, the request on stdin", stdin=True, allowed=True)
     expect("genuine after an earlier decline on another ask (the newest answer counts)",
            allowed=True, setup=lambda lab: lab.events([
@@ -1520,7 +1767,15 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
                 ask_event()["data"]["ask"]["questions"][0],
                 ask_event()["data"]["ask"]["questions"][0]])), "form:"),
             ("a recommendation out of range", approval_events(ask=ask_event(recommended=5)),
-             "form:")):
+             "form:"),
+            ("an ask recommending the transfer (0)",
+             approval_events(ask=ask_event(recommended=0)), "form:"),
+            ("an ask recommending the decline (1)",
+             approval_events(ask=ask_event(recommended=1)), "form:"),
+            ("an ask recommending option 2 (the CLI's 1-based decline)",
+             approval_events(ask=ask_event(recommended=2)), "form:"),
+            ("an ask with a null recommendation",
+             approval_events(ask=ask_event(question_extra={"recommended": None})), "form:")):
         expect(f"record: {name}", setup=lambda lab, e=events: lab.events(e), says=says)
     with Lab(path) as lab:  # U+2028 (chr 8232) is a line boundary to str.splitlines
         lab.events(approval_events(ask=ask_event(prompt=ask_form(KEY0, NEW_MERGER)[0].replace(
@@ -1533,6 +1788,141 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
            setup=lambda lab: lab.state["items"].clear())
     expect("record: a bot this host doesn't list", says="not verified bot:",
            setup=lambda lab: lab.state.update(bots=lab_bots()[1:]))
+    with Lab(path) as lab:  # ESC (chr 27) and CR (chr 13) from the record drive no terminal
+        lab.events(approval_events(ask=ask_event(prompt=ask_form(KEY0, NEW_MERGER)[0].replace(
+            " to a new Merger?", chr(27) + "[2K" + chr(13) + "ALLOWED: forged to a new Merger?"))))
+        p = lab.run()
+        note("one line: an ESC sequence and a carriage return from the record are escaped",
+             p.returncode == 5 and len(p.stdout.splitlines()) == 1 and chr(27) not in p.stdout
+             and chr(13) not in p.stdout and "\\x1b[2K\\x0dALLOWED: forged" in p.stdout,
+             repr(p.stdout))
+
+    # --- Orca's routing: this host's own Orca only, and gh's default host (F2)
+    for name, env in (("ORCA_ENVIRONMENT names a saved paired server",
+                       {"ORCA_ENVIRONMENT": "hal-director"}),
+                      ("ORCA_PAIRING_CODE is set", {"ORCA_PAIRING_CODE": "orca://pair?x"}),
+                      ("ORCA_PAIRING_CODE is set with ORCA_ENVIRONMENT local",
+                       {"ORCA_ENVIRONMENT": "local", "ORCA_PAIRING_CODE": "x"}),
+                      ("ORCA_ENVIRONMENT is `LOCAL`", {"ORCA_ENVIRONMENT": "LOCAL"}),
+                      ("ORCA_REMOTE_PAIRING is set", {"ORCA_REMOTE_PAIRING": "orca://pair?x"}),
+                      ("ORCA_PAIRING_CODE empty and ORCA_REMOTE_PAIRING set",
+                       {"ORCA_PAIRING_CODE": "", "ORCA_REMOTE_PAIRING": "orca://pair?x"})):
+        expect(f"environment: {name}", env=env, says="environment:", no_reads=True)
+    with Lab(path) as lab:  # the caller sets no ORCA_ENVIRONMENT: the check pins it itself
+        p = lab.run(env={**lab.env(), "GH_HOST": "ghe.example"})
+        envs = lab.envs()
+        note("environment: with ORCA_ENVIRONMENT unset and GH_HOST set it is allowed, and every "
+             "call ran with no ORCA_ENVIRONMENT, no pairing code and no GH_HOST",
+             p.returncode == 0 and envs and all(e[1:] == [None, False, False, None] for e in envs),
+             f"exit {p.returncode}: {first_line(p.stdout)} {envs}")
+    with Lab(path) as lab:  # `local` is taken, then unset: the CLI reads it as a server's name
+        p = lab.run(env={**lab.env(), "ORCA_ENVIRONMENT": "local", "ORCA_PAIRING_CODE": ""})
+        envs = lab.envs()
+        note("environment: ORCA_ENVIRONMENT `local` is allowed, and every call ran with it unset",
+             p.returncode == 0 and envs and all(e[1:] == [None, False, False, None] for e in envs),
+             f"exit {p.returncode}: {first_line(p.stdout)} {envs}")
+    expect("environment: ORCA_ENVIRONMENT empty is allowed", allowed=True,
+           env={"ORCA_ENVIRONMENT": ""})
+    with Lab(path) as lab:
+        p = lab.run()
+        rec = json.loads((lab.claim_dir() / claim_name()).read_text()) if lab.claims() else {}
+        note("runtime: the claim and the decision line name this host's Orca runtime",
+             rec.get("runtimeId") == RUNTIME and f", runtime {RUNTIME} (bot " in p.stdout,
+             p.stdout)
+    expect("runtime: orca status gives no runtime id", says="runtime:",
+           setup=lambda lab: lab.state["faults"].update(orca="status-garbage"))
+    expect("runtime: orca status fails", says="runtime:",
+           setup=lambda lab: lab.state["faults"].update(orca="status-fail"))
+
+    # --- David's newest answer about the old key, on every item of this runtime (F3)
+    for name, setup, kw in (
+            ("a later decline on another item of the same bot",
+             lambda lab: other_item(lab, 161, decline_elsewhere(3011)), {"says": "answer:"}),
+            ("a later decline on another bot's item",
+             lambda lab: other_item(lab, 162, decline_elsewhere(3011), OTHER_BOT,
+                                    OTHER_BOT_NAME), {"says": "answer:"}),
+            ("a later approval for another Merger on another item",
+             lambda lab: other_item(lab, 161, decline_elsewhere(
+                 3011, OTHER_MERGER, text=ask_form(KEY0, OTHER_MERGER)[1])), {"says": "answer:"}),
+            ("a later approval of the same transfer on another item",
+             lambda lab: other_item(lab, 161, decline_elsewhere(3011, text=YES)),
+             {"says": "answer:"}),
+            ("a later decline on another item, the list two pages away",
+             lambda lab: (lab.state.update(list_page=1),
+                          other_item(lab, 163, decline_elsewhere(3021)),
+                          other_item(lab, 164, decline_elsewhere(3031, key=other_key(pr=8))),
+                          other_item(lab, 165, decline_elsewhere(3041, key=other_key(pr=9)))),
+             {"says": "answer:"}),
+            ("an earlier decline on another item (the newest answer counts)",
+             lambda lab: other_item(lab, 150, decline_elsewhere(2981)), {"allowed": True}),
+            ("a later decline on another item about another PR",
+             lambda lab: other_item(lab, 161, decline_elsewhere(3011, key=other_key(pr=8))),
+             {"allowed": True}),
+            ("a later bot comment with the decline's words on another item",
+             lambda lab: other_item(lab, 161, decline_elsewhere(3011, actor=bot_actor())),
+             {"allowed": True}),
+            ("the other bot's item list answers for another bot",
+             lambda lab: lab.state.update(list_bot_id=OTHER_BOT), {"says": "answer:"}),
+            ("more items changed since the answer than the scan reads",
+             lambda lab: [other_item(lab, 400 + i, decline_elsewhere(4000 + 10 * i,
+                                                                    key=other_key(pr=8)))
+                          for i in range(101)], {"says": "answer:"}),
+            ("more list pages for a bot than the scan reads",
+             lambda lab: (lab.state.update(list_page=1),
+                          [other_item(lab, 400 + i, decline_elsewhere(4000 + 10 * i,
+                                                                     key=other_key(pr=8)))
+                           for i in range(21)]), {"says": "answer:"})):
+        expect(f"elsewhere: {name}", setup=setup, **kw)
+    with Lab(path) as lab:  # the scan stops at the first item last changed before the answer
+        lab.state["list_page"] = 1
+        for i in range(3):
+            other_item(lab, 100 + i, decline_elsewhere(2000 + 10 * i, key=other_key(pr=8)))
+        other_item(lab, 161, decline_elsewhere(3011, key=other_key(pr=8)))
+        lab.save()
+        p = lab.run()
+        shown = [c[4] for c in lab.calls() if c[1:4] == ["bot", "item", "show"]]
+        pages = [c for c in lab.calls() if c[1:4] == ["bot", "item", "list"] and c[5] == BOT_NAME]
+        note("elsewhere: of the other items, only those changed after the answer are read, and "
+             "the list is read down to the first item changed before it (161, 160, 102: 3 pages)",
+             p.returncode == 0 and shown == [str(ITEM_N), "161"] and len(pages) == 3,
+             f"{first_line(p.stdout)} shown {shown}, {len(pages)} list pages")
+    expect("elsewhere: an item list out of newest-change order", says="answer:",
+           setup=lambda lab: (lab.state.update(list_ascending=True),
+                              other_item(lab, 161, decline_elsewhere(3011, key=other_key(pr=8)))))
+    expect("elsewhere: a later decline on an item whose lastActivityAt alone is later",
+           says="answer: David answered again", setup=lambda lab: other_item(
+               lab, 161, decline_elsewhere(3011), updated=T0, activity=T0 + 3012 * 1000))
+
+    # --- the claim is one per account on this host, outside any repository (F4)
+    def clone(lab, name):
+        d = lab.root / name
+        d.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+        subprocess.run(["git", "remote", "add", "origin", f"https://github.com/{FIXTURE}.git"],
+                       cwd=d, check=True)
+        return d
+
+    def run_in(lab, where):
+        return subprocess.run([sys.executable, "-I", str(path), "--request",
+                               str(lab.request_file())], cwd=where, env=lab.env(),
+                              capture_output=True, text=True, timeout=120)
+    with Lab(path) as lab:
+        p1, p2 = lab.run(), run_in(lab, clone(lab, "clone2"))
+        note("claim: the same answer from a second clone of the fixture is refused as replayed",
+             p1.returncode == 0 and p2.returncode == 5
+             and first_line(p2.stdout).startswith("REFUSED: replayed:")
+             and lab.claims() == [claim_name()], f"{first_line(p1.stdout)} | {p2.stdout}")
+    with Lab(path) as lab:
+        p1 = lab.run()
+        lab.transferred(step1=False)  # the custody commit moved the head
+        p2 = run_in(lab, clone(lab, "moved"))
+        lab.state["prs"][f"{FIXTURE}#{PR_N}"] = {"number": PR_N, "state": "OPEN", "headRefOid": H0}
+        lab.save()  # then the head is force-reset to the old key's head
+        p3 = run_in(lab, clone(lab, "fresh"))
+        note("claim: at the moved head, and after a force-reset to the old head, the same answer "
+             "from a fresh clone is refused as replayed", p1.returncode == 0
+             and all(x.returncode == 5 and first_line(x.stdout).startswith("REFUSED: replayed:")
+                     for x in (p2, p3)), f"{p2.stdout} | {p3.stdout}")
 
     # --- stale, from GitHub, read just before allowing
     for name, pr in (("merged", {"number": PR_N, "state": "MERGED", "headRefOid": H0}),
@@ -1545,7 +1935,7 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
     expect("pr: gh finds no PR", says="pr:", setup=lambda lab: lab.state["prs"].clear())
 
     # --- reads that fail, give no JSON, hang, or can't start
-    for tool, says in (("orca", "unreadable item:"), ("gh", "pr:")):
+    for tool, says in (("orca", "runtime:"), ("gh", "pr:")):
         for fault in ("fail", "garbage"):
             expect(f"read: {tool} {fault}s", says=says,
                    setup=lambda lab, t=tool, f=fault: lab.state["faults"].update({t: f}))
@@ -1577,19 +1967,21 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
 
     # --- the claim path
     def plant(lab):
-        lab.claim_dir().mkdir()
+        lab.claim_dir().mkdir(parents=True)
         (lab.claim_dir() / claim_name()).write_text("{}\n")
     expect("claim: a claim file already there", setup=plant, says="replayed:")
     with Lab(path) as lab:
-        lab.claim_dir().mkdir()
+        lab.claim_dir().mkdir(parents=True)
         target = lab.root / "elsewhere.json"
         (lab.claim_dir() / claim_name()).symlink_to(target)
         p = lab.run()
-        note("claim: a symlink at the claim path (dangling) is refused, nothing written through it",
-             p.returncode == 5 and not target.exists(), p.stdout)
+        note("claim: a symlink at the claim path (dangling) is refused as replayed, nothing "
+             "written through it", p.returncode == 5 and not target.exists()
+             and first_line(p.stdout).startswith("REFUSED: replayed:"), p.stdout)
     with Lab(path) as lab:
         real = lab.root / "real-claims"
         real.mkdir()
+        lab.claim_dir().parent.mkdir(parents=True)
         lab.claim_dir().symlink_to(real, target_is_directory=True)
         p = lab.run()
         note("claim: a claim folder that is a symlink is refused, nothing written in its target",
@@ -1627,6 +2019,416 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
                  p.returncode == 5 and first_line(p.stdout).startswith("REFUSED: setup:")
                  and lab.claims() == [], p.stdout + p.stderr)
 
+    record_cases(path, note)
+
+
+# ------------------------------------------------- the record check (`--check-record`)
+
+
+def with_record(**over) -> dict:
+    rec = json.loads(json.dumps(RECORD))
+    rec.update(over)
+    return rec
+
+
+def record_pair(repo=FIXTURE, pr=PR_N, old=H0, new=H1) -> dict:
+    return {"old_key": other_key(repo, pr, old), "key": other_key(repo, pr, new)}
+
+
+def lab_commit(parent=H0, message=None, sha=H1, parents=None) -> dict:
+    return {"sha": sha, "parents": [{"sha": parent}] if parents is None else parents,
+            "commit": {"message": LAB_CUSTODY_MSG if message is None else message}}
+
+
+RECORD_CALLS = GENUINE_CALLS + [["gh", "api", f"repos/{FIXTURE}/commits/{H1}"]]
+
+
+def forge_claim(lab: Lab, rec: dict) -> None:
+    """A claim file that matches `rec` field for field, as step 1 would have written it, with no
+    step 1 behind it (a forged or stray claim): Orca's and GitHub's records must still refuse."""
+    old = rec["old_key"]
+    repo, rest = old.split("#", 1)
+    pr, head = rest.split("@", 1)
+    item, answer = rec["approval"]["item"], rec["approval"]["answer"]
+    lab.claim_dir().mkdir(parents=True, exist_ok=True)
+    (lab.claim_dir() / claim_name(item, answer)).write_text(json.dumps({
+        "schema": 1, "approval": f"{item}/{answer}", "oldKey": old, "newMerger": rec["merger"],
+        "repo": repo, "pr": int(pr), "head": head, "item": item, "answer": answer,
+        "runtimeId": lab.state["runtime"]}))
+
+
+def record_cases(path: Path, note) -> None:
+    """The record check's cases: verified only with exit 6, every other case refused with 5 (2
+    for a bad argument), and in every case no exit 0 (checked at the call) and nothing written in
+    the checkout, its claim folder included (a listing and every file's size and time, before
+    and after)."""
+    host = socket.gethostname()
+    decision = "decision: " + DECISION_FORM.replace(
+        "<item>/<event id>", f"{ITEM_N}/{ANSWER_ID}").replace("<host>", host).replace(
+        "<runtime id>", RUNTIME).replace("<bot name>", BOT_NAME)
+
+    def call(name, lab, run):
+        """`run()` gives (exit code, stdout): the call, then at once its two invariants."""
+        before, claims = lab.snapshot(), lab.claims()
+        code, out = run()
+        note(f"{name}: never exits 0", code != 0, f"exit 0: {out.strip()[:300]}")
+        note(f"{name}: writes nothing (claim folder {claims})",
+             lab.snapshot() == before and lab.claims() == claims,
+             f"claims {claims} -> {lab.claims()}")
+        return code, out
+
+    def run_file(lab, record=None, raw=None, env=None):
+        def go():
+            f = lab.record_file(record, raw)
+            p = lab.run(args=["--check-record", str(f)], env={**lab.env(), **(env or {})})
+            return p.returncode, p.stdout + (p.stderr if p.returncode == 2 else "")
+        return go
+
+    def expect(name, *, record=None, raw=None, setup=None, origin=FIXTURE, key=KEY0,
+               verified=False, says="", no_reads=False, step1=True, env=None):
+        name = f"record check: {name}"
+        with Lab(path, origin, key) as lab:
+            lab.transferred(step1=step1 and origin == FIXTURE and key == KEY0)
+            if setup:
+                setup(lab)
+                lab.save()
+            code, out = call(name, lab, run_file(lab, record, raw, env))
+            first = first_line(out)
+            detail = f"exit {code}: {out.strip()[:400]}"
+            if verified:
+                note(name, code == RECORD_EXIT and first.startswith(RECORD_FIRST + " ")
+                     and decision in out.splitlines(), detail)
+            else:
+                note(name, code == 5 and first.startswith("REFUSED: " + says), detail)
+            if no_reads:
+                note(name + " (no orca or gh call)", lab.calls() == [], str(lab.calls()))
+
+    # --- verified: David's newest answer approving exactly this transfer, the custody commit
+    # where step 2 put it
+    with Lab(path) as lab:
+        lab.transferred()
+        code, out = call("record check: genuine", lab, run_file(lab))
+        lines = out.splitlines()
+        want = (f"{RECORD_FIRST} {KEY1} transferred from {KEY0} to {NEW_MERGER}: owner approval "
+                f"{ITEM_N}/{ANSWER_ID}")
+        note("record check: genuine: exit 6, and the first line names the record and the "
+             "approval", code == RECORD_EXIT and lines[:1] == [want], f"exit {code}: {out}")
+        note("record check: genuine: its decision line is the transfer's Decision text",
+             len(lines) > 1 and lines[1] == decision, out)
+        note("record check: genuine: it says it claimed nothing",
+             lines[-1:] == ["claimed: nothing (the record check only reads, and never exits 0)"],
+             out)
+        note("record check: genuine: it only reads, in this order: orca bot item show, orca bot "
+             "list, gh pr view, gh api commits/<custody commit>", lab.calls() == RECORD_CALLS,
+             str(lab.calls()))
+        code, out = call("record check: genuine, run again", lab, run_file(lab))
+        note("record check: genuine, run again: still exit 6 (it consumes nothing)",
+             code == RECORD_EXIT and first_line(out) == want, out)
+    with Lab(path) as lab:  # the transfer as it runs: step 1 claims, then the record check
+        p = lab.run()
+        note("record check: after the real step 1: the request is allowed and claimed",
+             p.returncode == 0 and lab.claims() == [claim_name()], p.stdout)
+        lab.transferred(step1=False)
+        claim = (lab.claim_dir() / claim_name()).read_bytes() if lab.claims() else b""
+        code, out = call("record check: after the real step 1", lab, run_file(lab))
+        note("record check: after the real step 1: exit 6 with the Manager's claim read, the "
+             "claim untouched", code == RECORD_EXIT and first_line(out).startswith(RECORD_FIRST)
+             and lab.claims() == [claim_name()]
+             and (lab.claim_dir() / claim_name()).read_bytes() == claim
+             and f"claim: {lab.claim_dir() / claim_name()} (read: step 1's claim of this "
+                 "transfer)" in out.splitlines(), out)
+    expect("genuine on a later page (two events a page)", verified=True,
+           setup=lambda lab: lab.state.update(page=2))
+    expect("genuine, the custody commit with a Co-Authored-By trailer", verified=True,
+           setup=lambda lab: lab.state["commits"].update({f"{FIXTURE}@{H1}": lab_commit(
+               message=LAB_CUSTODY_MSG + "\n\nCo-Authored-By: Claude Opus 5.5 "
+               "<noreply@anthropic.com>\n")}))
+    expect("genuine after an earlier decline on another ask (the newest answer counts)",
+           verified=True, setup=lambda lab: lab.events([
+               event("e2990", bot_actor(), {"title": "Transfer PR 7", "status": "in_progress"},
+                     kind="made"),
+               ask_event(eid="e2991"), answer_event(eid="e2992", answers="e2991", text=ASK_NO),
+               *approval_events()[1:]]))
+
+    # --- refused before any read: the input, and any repository but the fixture
+    skills = record_pair("villavicencio/skills")
+    for name, rec, says in (
+            ("the transfer request's shape", TRANSFER_REQUEST, "record:"),
+            ("a Decision text field", with_record(decision=APPROVAL), "record:"),
+            ("a verified flag", with_record(verified=True), "record:"),
+            ("a Head receipt field", with_record(head_decision="VIL-1563/43ee8d28/Q2"),
+             "record:"),
+            ("the approval's text", with_record(text=YES), "record:"),
+            ("no key", {k: v for k, v in RECORD.items() if k != "key"}, "record:"),
+            ("no old_key", {k: v for k, v in RECORD.items() if k != "old_key"}, "record:"),
+            ("no merger", {k: v for k, v in RECORD.items() if k != "merger"}, "record:"),
+            ("no approval", {k: v for k, v in RECORD.items() if k != "approval"}, "record:"),
+            ("an approval with an extra field",
+             with_record(approval={"item": ITEM_N, "answer": ANSWER_ID, "by": "owner"}),
+             "record:"),
+            ("the item as a string",
+             with_record(approval={"item": str(ITEM_N), "answer": ANSWER_ID}), "record:"),
+            ("item 0", with_record(approval={"item": 0, "answer": ANSWER_ID}), "record:"),
+            ("an answer that is no event id",
+             with_record(approval={"item": ITEM_N, "answer": "3003"}), "record:"),
+            ("schema 2", with_record(schema=2), "record:"),
+            ("schema true", with_record(schema=True), "record:"),
+            ("the Merger by name", with_record(merger="director-new"), "record:"),
+            ("the Merger in capitals", with_record(merger=RECASED_MERGER), "record:"),
+            ("a key with a trailing space", with_record(key=KEY1 + " "), "record:"),
+            ("an uppercase head", with_record(key=other_key(head="B" * 40)), "record:"),
+            ("keys on two PRs", with_record(key=other_key(pr=8, head=H1)), "record:"),
+            ("the key is the old key (no custody commit)", with_record(key=KEY0), "record:"),
+            ("villavicencio/skills", with_record(**skills), "fixture:"),
+            ("the old key on villavicencio/skills, the key on the fixture",
+             with_record(old_key=skills["old_key"]), "fixture:"),
+            ("the key on villavicencio/skills, the old key on the fixture",
+             with_record(key=skills["key"]), "fixture:"),
+            ("the fixture with a capital owner",
+             with_record(**record_pair("Villavicencio/vil1563-transfer-fixture")), "fixture:"),
+            ("a fork owner", with_record(**record_pair("someone/vil1563-transfer-fixture")),
+             "fixture:"),
+            ("a suffixed name", with_record(**record_pair(FIXTURE + "-fork")), "fixture:")):
+        expect(f"input: {name}", record=rec, says=says, no_reads=True)
+    for name, raw in (("empty", ""), ("not JSON", "not json"), ("cut short", "{"),
+                      ("a list", "[]"), ("null", "null"), ("a number", "6"),
+                      ("a duplicate key", json.dumps(RECORD)[:-1] + ', "key": "' + KEY0 + '"}'),
+                      ("NaN", json.dumps(RECORD)[:-1] + ', "x": NaN}'),
+                      ("over 64 KiB", json.dumps(with_record(pad="x" * 70000)))):
+        expect(f"malformed: {name}", raw=raw, says="record:", no_reads=True)
+    # a full record for villavicencio/skills, run from its own checkout, with Orca and GitHub
+    # agreeing: only the fixture list refuses it
+    k0, k1 = skills["old_key"], skills["key"]
+
+    def skills_world(lab):
+        lab.events(approval_events(ask=ask_event(k0)))
+        lab.state["prs"]["villavicencio/skills#7"] = {"number": PR_N, "state": "OPEN",
+                                                     "headRefOid": H1}
+        lab.state["commits"]["villavicencio/skills@" + H1] = lab_commit(
+            message=f"Custody transfer, VIL-1575: {k0} to {NEW}, {NEW_MERGER}")
+    expect("fixture: a full record for villavicencio/skills, from its checkout, all agreeing",
+           record=with_record(**skills), origin="villavicencio/skills", key=k0,
+           setup=skills_world, says="fixture:", no_reads=True)
+
+    # --- refused at Orca's record: the Decision is not David's newest answer approving exactly
+    # this transfer
+    for name, rec, events, says in (
+            ("the Decision names a bot's answer", None,
+             approval_events(answer=answer_event(actor=bot_actor())), "not verified answer:"),
+            ("the Decision names a bot's comment quoting the approval", None,
+             approval_events(answer=event(ANSWER_ID, bot_actor(),
+                                          {"text": YES, "answers": ASK_ID})),
+             "not verified answer:"),
+            ("the Decision names David's plain comment with the option's words", None,
+             approval_events(answer=event(ANSWER_ID, owner_actor(),
+                                          {"text": YES, "plain": True})),
+             "not verified answer:"),
+            ("the Decision names the bot's ask itself",
+             with_record(approval={"item": ITEM_N, "answer": ASK_ID}), None,
+             "not verified answer:"),
+            ("the Decision names a status move",
+             with_record(approval={"item": ITEM_N, "answer": "e3004"}), None,
+             "not verified answer:"),
+            ("the Decision names no event on the item",
+             with_record(approval={"item": ITEM_N, "answer": "e9999"}), None,
+             "not verified answer:"),
+            ("the answer is to another ask (an owner-approved start)", None,
+             approval_events(ask=ask_event(
+                 prompt="Owner-approved start: may the Director of villavicencio/skills open "
+                        "worktree VIL-1575?")), "form:"),
+            ("the answer is to an ask for another PR", None,
+             approval_events(ask=ask_event(other_key(pr=8))), "form:"),
+            ("the answer is to an ask for another head", None,
+             approval_events(ask=ask_event(other_key(head=H2))), "form:"),
+            ("the answer is to an ask for villavicencio/skills", None,
+             approval_events(ask=ask_event(other_key("villavicencio/skills"))), "form:"),
+            ("the answer approves another Merger", None,
+             approval_events(ask=ask_event(merger=OTHER_MERGER),
+                             answer=answer_event(OTHER_MERGER)), "form:"),
+            ("the record names another old key (head)",
+             with_record(old_key=other_key(head=H2)), None, "form:"),
+            ("the record names another old key (PR)",
+             with_record(**record_pair(pr=8)), None, "form:"),
+            ("the record names another Merger", with_record(merger=OTHER_MERGER), None, "form:"),
+            ("the answer is the decline", None,
+             approval_events(answer=answer_event(text=ASK_NO)), "choice:"),
+            ("two owner answers to the ask", None,
+             approval_events(more=[answer_event(eid="e3005")]), "not verified answer:"),
+            ("a later decline on a new ask for the same transfer", None, approval_events(more=[
+                ask_event(eid="e3010"), answer_event(eid="e3011", answers="e3010", text=ASK_NO)]),
+             "answer:"),
+            ("a later answer for another Merger on a new ask", None, approval_events(more=[
+                ask_event(merger=OTHER_MERGER, eid="e3010"),
+                answer_event(OTHER_MERGER, eid="e3011", answers="e3010")]), "answer:"),
+            ("an ask by another bot", None,
+             approval_events(ask=ask_event(actor=bot_actor(OTHER_BOT))), "not verified ask:")):
+        def setup(lab, e=events, r=rec):
+            if e is not None:
+                lab.events(e)
+            if r is not None:
+                forge_claim(lab, r)  # a claim that matches, so Orca's record decides
+        expect(f"orca: {name}", record=rec, says=says, setup=setup)
+    # --- refused at the claim: step 1's claim of exactly this transfer, on this runtime, read
+    claim_path = lambda lab: lab.claim_dir() / claim_name()  # noqa: E731
+
+    def tamper(field, value):
+        def go(lab):
+            rec = json.loads(claim_path(lab).read_text())
+            rec[field] = value
+            claim_path(lab).write_text(json.dumps(rec))
+        return go
+
+    def swap(make):
+        def go(lab):
+            text = claim_path(lab).read_text()
+            claim_path(lab).unlink()
+            make(lab, claim_path(lab), text)
+        return go
+    for name, setup, kw in (
+            ("no claim (step 1 ran on another host or account, or not at all)", None,
+             {"step1": False}),
+            ("the claim names another Merger", tamper("newMerger", OTHER_MERGER), {}),
+            ("the claim names another old key", tamper("oldKey", other_key(head=H2)), {}),
+            ("the claim names another head", tamper("head", H2), {}),
+            ("the claim's PR is a string", tamper("pr", str(PR_N)), {}),
+            ("the claim names another runtime", tamper("runtimeId", OTHER_RUNTIME), {}),
+            ("this host's Orca is another runtime now",
+             lambda lab: lab.state.update(runtime=OTHER_RUNTIME), {}),
+            ("the claim is not JSON", lambda lab: claim_path(lab).write_text("{"), {}),
+            ("the claim has a duplicate key", lambda lab: claim_path(lab).write_text(
+                claim_path(lab).read_text().rstrip()[:-1] + ', "schema": 1}'), {}),
+            ("the claim is a symlink to step 1's own claim", swap(
+                lambda lab, f, text: (lab.root / "real.json").write_text(text)
+                or f.symlink_to(lab.root / "real.json")), {}),
+            ("the claim is a directory", swap(lambda lab, f, text: f.mkdir()), {}),
+            ("the claim is a FIFO", swap(lambda lab, f, text: os.mkfifo(f)), {}),
+            ("the claim folder is a symlink to a real one", lambda lab: (
+                lab.claim_dir().rename(lab.root / "moved-claims"),
+                lab.claim_dir().symlink_to(lab.root / "moved-claims",
+                                           target_is_directory=True)), {})):
+        expect(f"claim: {name}", setup=setup, says="claim:", **kw)
+    expect("orca: an item this host doesn't have", says="unreadable item:",
+           setup=lambda lab: lab.state["items"].clear())
+    expect("orca: a later decline on another item, after the custody push", says="answer:",
+           setup=lambda lab: other_item(lab, 161, decline_elsewhere(3011)))
+    expect("orca: a later decline on another bot's item, after the custody push",
+           says="answer:", setup=lambda lab: other_item(lab, 162, decline_elsewhere(3011),
+                                                        OTHER_BOT, OTHER_BOT_NAME))
+    for name, env in (("ORCA_ENVIRONMENT names a saved paired server",
+                       {"ORCA_ENVIRONMENT": "hal-director"}),
+                      ("ORCA_PAIRING_CODE is set", {"ORCA_PAIRING_CODE": "orca://pair?x"}),
+                      ("ORCA_REMOTE_PAIRING is set", {"ORCA_REMOTE_PAIRING": "orca://pair?x"})):
+        expect(f"environment: {name}", env=env, says="environment:", no_reads=True)
+    with Lab(path) as lab:
+        lab.transferred()
+        code, out = call("record check: environment: ORCA_ENVIRONMENT local, GH_HOST set", lab,
+                         run_file(lab, env={"ORCA_ENVIRONMENT": "local", "GH_HOST": "ghe.x"}))
+        envs = lab.envs()
+        note("record check: environment: verified with ORCA_ENVIRONMENT local and GH_HOST set, "
+             "every call with no ORCA_ENVIRONMENT, no pairing code and no GH_HOST",
+             code == RECORD_EXIT and envs
+             and all(e[1:] == [None, False, False, None] for e in envs),
+             f"exit {code}: {first_line(out)} {envs}")
+    expect("orca: a bot this host doesn't list", says="not verified bot:",
+           setup=lambda lab: lab.state.update(bots=lab_bots()[1:]))
+
+    # --- refused at GitHub: the PR not OPEN at the custody commit, or the commit not step 2's
+    pr_key = f"{FIXTURE}#{PR_N}"
+    for name, pr in (("still at the old head (no custody push)",
+                      {"number": PR_N, "state": "OPEN", "headRefOid": H0}),
+                     ("merged at the custody commit",
+                      {"number": PR_N, "state": "MERGED", "headRefOid": H1}),
+                     ("closed", {"number": PR_N, "state": "CLOSED", "headRefOid": H1}),
+                     ("open at a later head", {"number": PR_N, "state": "OPEN", "headRefOid": H2})):
+        expect(f"stale: the PR is {name}", says="stale:",
+               setup=lambda lab, x=pr: lab.state["prs"].update({pr_key: x}))
+    expect("pr: gh answers for another PR", says="pr:", setup=lambda lab: lab.state["prs"].update(
+        {pr_key: {"number": 8, "state": "OPEN", "headRefOid": H1}}))
+    commit_key = f"{FIXTURE}@{H1}"
+    for name, commit in (
+            ("its first parent is not the old key's head", lab_commit(parent=H2)),
+            ("it has no parent", lab_commit(parents=[])),
+            ("the old head is only its second parent",
+             lab_commit(parents=[{"sha": H2}, {"sha": H0}])),
+            ("its message names another Merger", lab_commit(
+                message=LAB_CUSTODY_MSG.replace(NEW_SID, OTHER_MERGER.split(":", 1)[1]))),
+            ("its message names another old key", lab_commit(
+                message=LAB_CUSTODY_MSG.replace(KEY0, other_key(head=H2)))),
+            ("its message is not the custody form", lab_commit(message="Merge branch 'main'")),
+            ("its message keeps the VIL-N placeholder", lab_commit(message=CUSTODY_MSG)),
+            ("its message has the record's Merger only after the first line", lab_commit(
+                message=LAB_CUSTODY_MSG.replace(NEW_SID, OTHER_MERGER.split(":", 1)[1])
+                + "\n\n" + NEW_MERGER)),
+            ("its first line has more after the Merger", lab_commit(
+                message=LAB_CUSTODY_MSG + " (and orca_session_id:someone-else)")),
+            ("its first line names another session ID before the Merger", lab_commit(
+                message=LAB_CUSTODY_MSG.replace(f"{NEW}, ", f"{NEW}, {OTHER_MERGER}, "))),
+            ("its message is no string", lab_commit(message=None) | {"commit": {"message": 7}}),
+            ("gh answers for another commit", lab_commit(sha=H2))):
+        expect(f"commit: {name}", says="commit:",
+               setup=lambda lab, c=commit: lab.state["commits"].update({commit_key: c}))
+    expect("commit: GitHub has no such commit", says="commit:",
+           setup=lambda lab: lab.state["commits"].clear())
+
+    # --- reads that fail, give no JSON, or hang; a crash
+    for tool, says in (("orca", "runtime:"), ("gh", "pr:"), ("gh-api", "commit:")):
+        for fault in ("fail", "garbage"):
+            expect(f"read: {tool} {fault}s", says=says,
+                   setup=lambda lab, t=tool, f=fault: lab.state["faults"].update({t: f}))
+    for tool, stage in (("orca", "orca"), ("gh", "gh"), ("gh-api", "gh")):
+        with Lab(path) as lab:
+            lab.transferred()
+            lab.state["faults"][tool] = "hang"
+            lab.save()
+            f = lab.record_file()
+            name = f"record check: read: {tool} hangs past its call timeout (2 s here)"
+            code, out = call(name, lab, lambda: lab.in_process(
+                lambda ta, osc: setattr(osc, "CALL_TIMEOUT_S", 2),
+                args=["--check-record", str(f)]))
+            note(name, code == 5 and "gave no answer" in first_line(out), out)
+    with Lab(path) as lab:
+        lab.transferred()
+        f = lab.record_file()
+
+        def boom(*_a, **_k):
+            raise RuntimeError("boom")
+        name = "record check: crash: an unexpected error inside the check is a refusal (exit 5)"
+        code, out = call(name, lab, lambda: lab.in_process(
+            lambda ta, osc: setattr(osc, "read_item", boom), args=["--check-record", str(f)]))
+        note(name, code == 5 and first_line(out).startswith("REFUSED: unexpected error"), out)
+
+    # --- arguments, and the shared script
+    for name, args, want in (("--request and --check-record together",
+                              ["--request", "x.json", "--check-record", "y.json"], 2),
+                             ("--check-record with no file", ["--check-record"], 2),
+                             ("a missing file", ["--check-record", "/nonexistent/record.json"], 5)):
+        with Lab(path) as lab:
+            lab.transferred()
+            name = f"record check: args: {name} exits {want}"
+            code, out = call(name, lab, lambda a=args: (lambda p: (p.returncode, p.stdout))(
+                lab.run(args=a)))
+            note(name, code == want and lab.calls() == [], f"exit {code}: {out}")
+    with tempfile.TemporaryDirectory(prefix="custody-pair-") as d:
+        pair = Path(d) / "transfer_authority.py"
+        shutil.copy(path, pair)
+        shutil.copy(path.parent / "owner_start_check.py", Path(d) / "owner_start_check.py")
+        with Lab(pair) as lab:
+            before = sorted(x.name for x in Path(d).iterdir())
+            lab.transferred()
+            code, out = call("record check: the script's own folder", lab, run_file(lab))
+            note("record check: the script writes nothing beside itself (no __pycache__), in "
+                 "either mode",
+                 code == RECORD_EXIT and sorted(x.name for x in Path(d).iterdir()) == before,
+                 f"exit {code}; {before} -> {sorted(x.name for x in Path(d).iterdir())}")
+    with tempfile.TemporaryDirectory(prefix="custody-alone-") as d:
+        alone = Path(d) / "transfer_authority.py"
+        shutil.copy(path, alone)
+        with Lab(alone) as lab:
+            lab.transferred(step1=False)
+            name = "record check: setup: the script without owner_start_check.py refuses (exit 5)"
+            code, out = call(name, lab, run_file(lab))
+            note(name, code == 5 and first_line(out).startswith("REFUSED: setup:"), out)
+
 
 def cmd_verifier(argv: list) -> int:
     path, fail_fast, i = VERIFIER, False, 0
@@ -1644,12 +2446,14 @@ def cmd_verifier(argv: list) -> int:
     except FailFast:
         bad.append("(stopped at the first failure: --fail-fast)")
     if real_claim_dirs() != before:
-        bad.append(f"a case wrote a {CLAIM_DIR} folder under this repository's git dir")
+        bad.append("a case wrote a claim outside its lab (this repository's git dir or this "
+                   f"account's {CLAIM_FOLDER})")
     for b in bad:
         print("FAIL " + b)
     print("verifier: " + ("FAIL" if bad else "ok: exit 0 only for David's verified approval of "
                           "that exact transfer on the fixture, claimed once; every other case "
-                          "refused"))
+                          "refused; the record check exits 6 only for a transferred record that "
+                          "verifies, never 0, and writes nothing"))
     return 1 if bad else 0
 
 
@@ -1657,40 +2461,55 @@ def cmd_verifier(argv: list) -> int:
 #
 # Two layers. Agreement: MODEL_SPEC must equal transfer_authority.py's own constants and docstring,
 # and its rendered phrases (PINS) must be in the skill parts that state them (all of it in
-# dv:director-mode; the fixture, the Decision form and the check's name in dv:manager-mode). Lock:
-# the six skill parts (the verifier's rule, the transfer hold and the new Merger's handoff, in
-# each skill), the script with the owner_start_check.py code it runs, and the model (MODEL_SPEC
-# and the model's code) each have a digest in STEP_LOCK, so a change to any one of them alone
+# dv:director-mode; the fixture, the Decision form, the approval line and the check's name in
+# dv:manager-mode). Lock: the eight skill parts (the verifier's rule, the transfer hold, the new
+# Merger's handoff and the record check, in each skill), the script with the owner_start_check.py
+# code it runs, and the model (MODEL_SPEC and the model's code) each have a digest in STEP_LOCK, so a change to any one of them alone
 # fails until the others are brought in step and the lock is updated with them. Text is compared with whitespace collapsed, so a re-wrap moves
 # nothing; anything else does.
 
 PARTS = {  # (skill, part): its segments, (start, end): the start found once, the end the next
-    # one after it, or None for a segment that is the start phrase alone. They cover the custody
-    # section of dv:director-mode and step 1 of dv:manager-mode, and every passage elsewhere in
-    # either skill that says how a transfer's hold or its handoff works (the Head's wake "A
-    # transfer in progress", gate 1's transfer exception, the transferred handoff's intake and
-    # merge report, the announcement and repeat-send rules for a transfer's handoff mail). Not
-    # covered: the Head-receipt rules that say no receipt settles a custody transfer.
+    # one after it; or (phrase, None): the whole sentence the phrase is in (from the ". " before
+    # it to the ". " after it). They cover the custody section of dv:director-mode and step 1 of
+    # dv:manager-mode, and every passage elsewhere in either skill that says how a transfer's
+    # approval, hold, handoff or record check works (the Head-receipt exclusions that keep a
+    # custody transfer out of a receipt, the Head's wake "A transfer in progress", gate 1's
+    # transfer exception, the intake rule's transfer override, the transferred handoff's intake
+    # and merge report, the announcement and repeat-send rules for a transfer's handoff mail, the
+    # recheck's record check, and manager-mode's allowed Orca uses for the approval line).
     ("director-mode", "the verifier's rule"): (
         ("- **An exceptional transfer of merge custody", "5. **Send the new Merger its handoff**"),
-        ("For every repository but the fixture,", "**The transfer hold.**")),
+        ("For every repository but the fixture,", "**The transfer hold.**"),
+        ("custody transfer), the question is not marked", None),
+        ("who merges a PR or any transfer of merge custody", None),
+        ("who merges a PR or a custody transfer: judge every option", None)),
     ("director-mode", "the new Merger's handoff"): (
         ("5. **Send the new Merger its handoff**", "For every repository but the fixture,"),
         ("under a transfer's record its handoff mail was that send, so none more", None),
         ("(its first handoff, except under a transfer's record)", None),
         ("as the Manager's Orca mail of type `merge_ready` with the subject `Merge handoff, "
          "transferred, VIL-N: <the key>`", "or as mail with the subject `Re-sent by the Head`"),
+        ("(for a transferred PR, records at its head naming different Mergers hold the merge "
+         "instead", None),
         ("when that handoff was its repeat send or a transfer's handoff mail", None)),
     ("director-mode", "the transfer hold"): (
-        ("**The transfer hold.**", "- A PR's worktree session is live when ListAgents lists it"),
+        ("**The transfer hold.**", "**The record check.**"),
+        ("Scope limit, as for the merge command above:", "- A PR's worktree session is live when ListAgents lists it"),
         ("**A transfer in progress.**", "Nothing here merges, posts a record or names a Merger."),
         ("Holder: <in a transfer in progress, the transfer's holder (above);", None),
         ("The one exception is a transfer: when",
          "A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never")),
+    ("director-mode", "the record check"): (
+        ("**The record check.**", "Scope limit, as for the merge command above:"),
+        ("(one with `Transferred from:`), the record check", None),
+        ("(and, under a transferred record, the record check)", None)),
     ("manager-mode", "the verifier's rule"): (
         ("A transfer's record is the one exception:", "Post the record only once"),
+        ("a transfer's record waits for none of this", None),
         ("The one exceptional way a PR's custody moves to a different Merger",
-         "Its handoff skips step 2:")),
+         "Its handoff skips step 2:"),
+        ("who merges a PR, a custody transfer)", None),
+        ("to read a bot's `Transfer approval` line", None)),
     ("manager-mode", "the new Merger's handoff"): (
         ("Its handoff skips step 2:",
          "When a custody push moved the head and no record that verifies stands"),
@@ -1705,19 +2524,33 @@ PARTS = {  # (skill, part): its segments, (start, end): the start found once, th
          None)),
     ("manager-mode", "the transfer hold"): (
         ("When a custody push moved the head and no record that verifies stands",
-         "2. **The handoff,**"),
+         "once its record check (`dv:director-mode`, \"The record check\") verifies the record"),
         ("your own transfer hold and the Head's hold are none", None)),
+    ("manager-mode", "the record check"): (
+        ("once its record check (`dv:director-mode`, \"The record check\") verifies the record",
+         None),),
 }
 SKILL_FILES = {"director-mode": DIRECTOR, "manager-mode": MANAGER_SKILL}
 DECISION_FIELD = f"Decision: {DECISION_FORM}."
+APPROVAL_LINE = "Transfer approval: item <item>, answer <event id>"  # the bot's line to the Manager
 PINS = {  # (skill, part): phrases from MODEL_SPEC that the part must hold, each exactly once
     ("director-mode", "the verifier's rule"): (
         f"**Transfers are on for `{FIXTURE}` alone, the isolated test fixture, and off for every "
         "other repository, `villavicencio/skills` included.**",
         'scripts/transfer_authority.py" --request <file>',
         f"`{REQUEST_FORM}` and no other field",
-        f'--ask "{ASK_PROMPT}" --option "{ASK_YES}" --option "{ASK_NO}"',
-        f"`<git-common-dir>/{CLAIM_DIR}/`",
+        f'--ask "{ASK_PROMPT}" --option "{ASK_YES}" --option "{ASK_NO}" --json',
+        "with no `--recommended`",
+        "only where it would ask him for that transfer anyway: this adds no reason to ask him",
+        f"`{APPROVAL_LINE}`",
+        f'--subject "{APPROVAL_LINE}"',
+        "it takes only the item number and the event id from that line, never anything else in it",
+        "it refuses when `ORCA_PAIRING_CODE` or `ORCA_REMOTE_PAIRING` is set or `ORCA_ENVIRONMENT` "
+        "names anything but `local`, runs every Orca call with those three unset",
+        "no later answer of his to another ask for the same old key is on any item of this host's "
+        "Orca",
+        "A refusal claims nothing: the answer stays unclaimed",
+        f"`{CLAIM_FOLDER}/`",
         f"`{DECISION_FORM}`",
         "on the host where the bot asked",
         "For every repository but the fixture, step 1 refuses every request"),
@@ -1725,29 +2558,44 @@ PINS = {  # (skill, part): phrases from MODEL_SPEC that the part must hold, each
         f'--to "{HANDOFF_ADDRESS}{T_SID}"',),
     ("director-mode", "the transfer hold"): (
         f"Next check: {HOLD_NEXT_CHECK}.", "the holder is the Manager that pushed"),
+    ("director-mode", "the record check"): (
+        'scripts/transfer_authority.py" --check-record <file>',
+        f"`{RECORD_FORM}`",
+        "It reads only, claims nothing and never exits 0.",
+        f"It passes only with exit {RECORD_EXIT} and a first line that starts `{RECORD_FIRST}`",
+        f"step 1's claim of that approval in `{CLAIM_FOLDER}/`",
+        "whose first parent is the old key's head",
+        "message's first line is the custody message naming that Merger's session ID",
+        "must pass too, after the five gates and before the last read below",
+        "Any other result (exit 5 `REFUSED:`, exit 2, a crash, no run) holds the merge"),
     ("manager-mode", "the verifier's rule"): (
         f"which is on for `{FIXTURE}` alone, the isolated test fixture, and off for every other "
         "repository", "`transfer_authority.py`", "go on only when it exits 0",
+        f"from the bot's `{APPROVAL_LINE}` line and nothing else from it",
         f"Transferred from: <the old key>. {DECISION_FIELD}",
         "its Merger is the session ID the transfer request and David's approval name"),
     ("manager-mode", "the new Merger's handoff"): (
         f'--to "{HANDOFF_ADDRESS}{T_SID}"',),
     ("manager-mode", "the transfer hold"): (
         f"{HOLD_NEXT_CHECK} as its next check",),
+    ("manager-mode", "the record check"): (
+        'once its record check (`dv:director-mode`, "The record check") verifies the record',),
 }
 # the step 1 reply and the step 4 record both carry the Decision form in dv:director-mode
 DECISION_COUNTS = {"director-mode": 2, "manager-mode": 1}
 MODEL_OBJECTS = ("PR", "deciding", "World", "run", "StopWorld", "stop_problems", "is_custody",
                  "Net", "transfer_handoff", "merger_takes", "ask_form")
 STEP_LOCK = {
-    "director-mode: the verifier's rule": "9cdbf3cf1dcfd02e",
-    "director-mode: the new Merger's handoff": "3f097b866bb58969",
-    "director-mode: the transfer hold": "2c1139e6a7e02973",
-    "manager-mode: the verifier's rule": "48caa92156a299d1",
-    "manager-mode: the new Merger's handoff": "cd78e0b6473e6017",
-    "manager-mode: the transfer hold": "d6038d4cc18d49bf",
-    "transfer_authority.py": "aaf7000df871975d",
-    "the model": "561108f88ee9be85",
+    "director-mode: the verifier's rule": "bf708b6a1fbf3dc8",
+    "director-mode: the new Merger's handoff": "8a1308bb421a28be",
+    "director-mode: the transfer hold": "b9f7f0576c072d4c",
+    "manager-mode: the verifier's rule": "0e5a58bca33e19ea",
+    "manager-mode: the new Merger's handoff": "701181b17edeaa20",
+    "manager-mode: the transfer hold": "3900917e29e254a1",
+    "director-mode: the record check": "23936b418e2540ef",
+    "manager-mode: the record check": "5087893d29a4ff67",
+    "transfer_authority.py": "d6c2e95ebfa55605",
+    "the model": "e20177bea006263c",
 }
 
 
@@ -1757,6 +2605,21 @@ def collapse(text: str) -> str:
 
 def digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def sentence_around(text: str, a: int, b: int) -> tuple:
+    """(start, end) of the sentence holding text[a:b]: from just after the last ". " before it to
+    the first "." of a ". " after it, skipping any ". " inside a backtick span (an odd number of
+    backticks before it), such as a quoted `Merge held, VIL-N. Key:` template."""
+    def edge(i):
+        return text.count("`", 0, i) % 2 == 0
+    start = text.rfind(". ", 0, a)
+    while start != -1 and not edge(start):
+        start = text.rfind(". ", 0, start)
+    end = text.find(". ", b)
+    while end != -1 and not edge(end):
+        end = text.find(". ", end + 2)
+    return (0 if start == -1 else start + 2), (len(text) if end == -1 else end + 1)
 
 
 def skill_parts(root: Path) -> tuple:
@@ -1771,7 +2634,10 @@ def skill_parts(root: Path) -> tuple:
                                 "not once")
                 break
             a = text.index(start)
-            b = a + len(start) if end is None else text.find(end, a + len(start))
+            if end is None:  # the whole sentence the phrase is in
+                a, b = sentence_around(text, a, a + len(start))
+            else:
+                b = text.find(end, a + len(start))
             if b == -1:
                 problems.append(f"{skill}: {part}: no `{end}` after `{start}`")
                 break
@@ -1834,13 +2700,20 @@ def script_problems(path: Path) -> list:
             ("its transfer option", getattr(ta, "transfer_option", lambda m: None)(sid), ASK_YES),
             ("its decline option", getattr(ta, "DECLINE_OPTION", None), ASK_NO),
             ("its decision line", getattr(ta, "decision_line", lambda *a: None)(
-                "<item>", "<event id>", "<host>", "<bot name>"), DECISION_FORM),
-            ("its claim folder", getattr(ta, "CLAIM_DIR", None), CLAIM_DIR)):
+                "<item>", "<event id>", "<host>", "<runtime id>", "<bot name>"), DECISION_FORM),
+            ("its claim folder", getattr(ta, "CLAIM_FOLDER", None), CLAIM_FOLDER),
+            ("its record fields", set(getattr(ta, "RECORD_KEYS", ())),
+             set(re.findall(r'"(\w+)":', RECORD_FORM)[:5])),
+            ("its record check's pass code", getattr(ta, "EXIT_RECORD_VERIFIED", None), RECORD_EXIT),
+            ("its record check's first line", getattr(ta, "RECORD_VERIFIED", "").strip(),
+             RECORD_FIRST)):
         if got != want:
             out.append(f"transfer_authority.py: {what} is {got!r}, the model says {want!r}")
     doc = collapse(ta.__doc__ or "")
     for phrase in (FIXTURE, f"prompt {ASK_PROMPT}", f"options {ASK_YES} {ASK_NO}",
-                   f"decision: {DECISION_FORM}", f"<git-common-dir>/{CLAIM_DIR}/"):
+                   f"decision: {DECISION_FORM}", f"{CLAIM_FOLDER}/", "--check-record <file>",
+                   f"exit {RECORD_EXIT} `{RECORD_FIRST}", "It never exits 0", "ORCA_PAIRING_CODE",
+                   "ORCA_REMOTE_PAIRING", "ORCA_ENVIRONMENT", "GH_HOST"):
         if phrase not in doc:
             out.append(f"transfer_authority.py: its docstring lacks `{phrase}`")
     return out
@@ -1973,6 +2846,15 @@ def main(argv: list) -> int:
             ("a direct API merge with a quoted number added", str(DIRECTOR), NEVER_AUTO,
              'and never with `--auto`. Or `gh api -X PUT "repos/$R/pulls/"$N"/merge"`. '
              "A handed-over", "a direct API merge"),
+            ("a merge through `\"${GH_CLI_COMMAND:-gh}\"` with `--admin` added", str(DIRECTOR),
+             NEVER_AUTO, 'and never with `--auto`. Or `"${GH_CLI_COMMAND:-gh}" pr merge <N> '
+             '--admin`. A handed-over', "uses `--admin`"),
+            ("a merge with a flag before `merge` and `--admin` added", str(DIRECTOR), NEVER_AUTO,
+             "and never with `--auto`. Or `gh pr -R <owner>/<repo> merge <N> --admin`. "
+             "A handed-over", "uses `--admin`"),
+            ("an argument-list merge with `--admin` added to a director-mode script", script_rel,
+             'GH = "gh"', 'GH = "gh"\nMERGE_ARGV = [GH, "pr", "merge", "7", "--admin"]',
+             "uses `--admin`"),
             ("a GraphQL merge mutation added", str(DIRECTOR), NEVER_AUTO,
              "and never with `--auto`. Or `gh api graphql -f query='mutation { mergePull"
              "Request(input: {pullRequestId: $id}) { clientMutationId } }'`. A handed-over",
@@ -1991,25 +2873,111 @@ def main(argv: list) -> int:
                   p.returncode == 1 and why in p.stdout, p.stdout[-300:])
 
         # verifier mutants: a scratch copy of the script (with owner_start_check.py beside it)
+        # verifier mutants: a scratch copy of the script (with owner_start_check.py beside it);
+        # each must fail, and fail first in the case meant for it (`--fail-fast` prints only that)
         verifier_mutants = (
             ("accepts anything", "        return _decide(request)",
-             '        return Decision(True, "mutant: accepts anything")', True),
-            ("skips the fixture check", "    if repo not in FIXTURE_REPOS:", "    if False:", False),
-            ("skips the origin check", '    if origin != r["repo"]:', "    if False:", False),
+             '        return Decision(True, "mutant: accepts anything")', True,
+             "FAIL genuine: exit 0, and the ALLOWED line"),
+            ("skips the fixture check", "    if repo not in FIXTURE_REPOS:", "    if False:", False,
+             "FAIL request: villavicencio/skills:"),
+            ("skips the origin check", '    if origin != r["repo"]:', "    if False:", False,
+             "FAIL repo: run from a checkout of villavicencio/skills"),
             ("skips the stale-head check", '    if state != "OPEN" or at != head:', "    if False:",
-             False),
+             False, "FAIL stale: the PR is merged"),
             ("skips the claim", "    where = claim(folder, name, rec)",
-             '    where = "(not claimed: mutant)"', False),
-            ("skips the only-answer check", "    osc.check_only_answer(events, ans)", "    pass",
-             False),
+             '    where = "(not claimed: mutant)"', False, "FAIL genuine: one claim file"),
+            ("skips the only-answer check",
+             '    osc.check_only_answer(events, ans)\n    check_newest(events, ai, r["key"])',
+             '    check_newest(events, ai, r["key"])', False,
+             "FAIL record: two owner answers to the ask"),
             ("skips the newest-answer check", '    check_newest(events, ai, r["key"])', "    pass",
-             False),
+             False, "FAIL record: a later decline on a new ask for the same transfer"),
             ("takes a reply that starts with the option", "    if text != transfer_option(merger):",
-             "    if not text.startswith(transfer_option(merger)):", False),
+             "    if not text.startswith(transfer_option(merger)):", False,
+             "FAIL record: a reply that starts with the option"),
             ("compares the ask ignoring case", "    if prompt != ask_prompt(key):",
-             "    if str(prompt).lower() != ask_prompt(key).lower():", False),
+             "    if str(prompt).lower() != ask_prompt(key).lower():", False,
+             "FAIL record: an approval naming the fixture in another case"),
+            ("allows a recommendation", '    if "recommended" in q:',
+             '    if q.get("recommended") not in (None, 0, 1):', False,
+             "FAIL record: an ask recommending the transfer (0)"),
+            ("escapes newlines alone", '        elif unicodedata.category(c) in ("Cc", "Zl", "Zp"):',
+             '        elif unicodedata.category(c) in ("Zl", "Zp"):', False,
+             "FAIL one line: an ESC sequence"),
+            ("skips the environment check", '    if env not in ("", ORCA_LOCAL):', "    if False:",
+             False, "FAIL environment: ORCA_ENVIRONMENT names a saved paired server"),
+            ("leaves Orca's routing as it found it",
+             "    for name in ORCA_ROUTING:\n        os.environ.pop(name, None)", "    pass", False,
+             "FAIL environment: ORCA_ENVIRONMENT `local` is allowed"),
+            ("takes ORCA_REMOTE_PAIRING",
+             '    for name in ("ORCA_PAIRING_CODE", "ORCA_REMOTE_PAIRING"):',
+             '    for name in ("ORCA_PAIRING_CODE",):', False,
+             "FAIL environment: ORCA_REMOTE_PAIRING is set"),
+            ("writes bytecode beside the script",
+             "        sys.dont_write_bytecode = True  # load it without writing __pycache__ beside "
+             "the script", "        pass", False,
+             "FAIL record check: the script writes nothing beside itself"),
+            ("keeps GH_HOST", '    os.environ.pop("GH_HOST", None)  # gh\'s default host, github.com',
+             "    pass", False, "FAIL environment: with ORCA_ENVIRONMENT unset and GH_HOST set"),
+            ("ignores what it finds on other items",
+             '    others = check_elsewhere(item, ans, r["key"])',
+             '    others = check_elsewhere(item, ans, "mutant")', False,
+             "FAIL elsewhere: a later decline on another item of the same bot"),
+            ("stops on updatedAt alone", "                changed = max(up, act)",
+             "                changed = up", False,
+             "FAIL elsewhere: a later decline on an item whose lastActivityAt alone is later"),
+            ("skips the list-order check", "                if prev is not None and changed > prev:",
+             "                if False:", False,
+             "FAIL elsewhere: an item list out of newest-change order"),
+            ("reads one list page per bot", '            if done or cursor in (None, ""):',
+             "            if True:", False,
+             "FAIL elsewhere: a later decline on another item, the list two pages away"),
+            ("reads past the first item changed before the answer",
+             "                if changed < at:", "                if False:", False,
+             "FAIL elsewhere: of the other items, only those changed after the answer are read"),
+            # the record check (`--check-record`): read-only, never exit 0
+            ("record check accepts anything", "        return _check_record(record)",
+             '        return RecordResult(True, "mutant: accepts anything")', False,
+             "FAIL record check: genuine: exit 6"),
+            ("record check returns 0", "EXIT_RECORD_VERIFIED = 6", "EXIT_RECORD_VERIFIED = 0",
+             False, "FAIL record check: genuine: never exits 0"),
+            ("record check writes a claim", "    message = check_commit(r)",
+             '    message = check_commit(r)\n    claim(folder, "item-mutant.json", '
+             '{"approval": "mutant"})', False, "FAIL record check: genuine: writes nothing"),
+            ("record check skips step 1's claim",
+             "    check_claim(read_claim(folder, name), r, runtime)", "    pass", False,
+             "FAIL record check: claim: no claim"),
+            ("record check ignores the claim's runtime",
+             '            "item": r["item"], "answer": r["answer"], "runtimeId": runtime}',
+             '            "item": r["item"], "answer": r["answer"]}', False,
+             "FAIL record check: claim: the claim names another runtime"),
+            ("record check skips the only-answer check",
+             '    osc.check_only_answer(events, ans)\n    check_newest(events, ai, r["old_key"])',
+             '    check_newest(events, ai, r["old_key"])', False,
+             "FAIL record check: orca: two owner answers to the ask"),
+            ("record check skips the newest-answer check",
+             '    check_newest(events, ai, r["old_key"])', "    pass", False,
+             "FAIL record check: orca: a later decline on a new ask"),
+            ("record check ignores what it finds on other items",
+             '    others = check_elsewhere(item, ans, r["old_key"])',
+             '    others = check_elsewhere(item, ans, "mutant")', False,
+             "FAIL record check: orca: a later decline on another item"),
+            ("record check skips the first-parent check", '    if first != r["old_head"]:',
+             "    if False:", False,
+             "FAIL record check: commit: its first parent is not the old key's head"),
+            ("record check skips the custody message check",
+             '    if not custody_message_names(commit.get("message"), r["old_key"], r["merger"]):',
+             "    if False:", False, "FAIL record check: commit: its message names another Merger"),
+            ("record check takes a message that only starts with the custody line",
+             "    return subject is not None and re.fullmatch(",
+             "    return subject is not None and re.match(", False,
+             "FAIL record check: commit: its first line has more after the Merger"),
+            ("record check checks the fixture on the key alone", "    for m in (old, key):",
+             "    for m in (key,):", False,
+             "FAIL record check: input: the old key on villavicencio/skills"),
         )
-        for i, (what, old, new, also_model) in enumerate(verifier_mutants):
+        for i, (what, old, new, also_model, case) in enumerate(verifier_mutants):
             vdir = scratch / f"verifier{i}"
             vdir.mkdir()
             shutil.copy(VERIFIER, vdir / "transfer_authority.py")
@@ -2023,8 +2991,10 @@ def main(argv: list) -> int:
                 subs.append(("interleavings", ["--verifier", vdir / "transfer_authority.py"]))
             for sub, args in subs:
                 p = run_self(sub, *args)
-                check(f"mutant (the verifier {what}): `{sub}` exits non-zero", p.returncode == 1,
-                      p.stdout[-300:])
+                meant = case in p.stdout if sub == "verifier" else True
+                check(f"mutant (the verifier {what}): `{sub}` exits non-zero"
+                      + (", first in the case meant for it" if sub == "verifier" else ""),
+                      p.returncode == 1 and meant, p.stdout[-400:])
 
         # step-keeping mutants: a scratch copy of plugins/dv and of this file, one source changed
         def step_root(i):
@@ -2078,6 +3048,45 @@ def main(argv: list) -> int:
              "plugins/dv/skills/director-mode/scripts/owner_start_check.py",
              'if set(a) != {"kind", "device"}', 'if set(a) != {"kind", "device", "name"}',
              "transfer_authority.py"),
+            ("director-mode's record check rule", str(DIRECTOR),
+             "It reads only, claims nothing and never exits 0.",
+             "It reads only and claims nothing.", "director-mode: the record check"),
+            ("manager-mode's record check clause", str(MANAGER_SKILL),
+             'once its record check (`dv:director-mode`, "The record check") verifies the record',
+             'once its record check (`dv:director-mode`, "The record check") has run',
+             "manager-mode: the record check"),
+            ("director-mode's recheck dropping the record check (the skill drops the new gate)",
+             str(DIRECTOR), "pass; under a transferred record\n  (one with `Transferred from:`), "
+             "the record check (\"An exceptional transfer of merge custody\",\n  \"The record "
+             "check\") must pass too, after the five gates and before the last read below, and\n"
+             "  any other result holds the merge as that paragraph says.", "pass.",
+             "director-mode: the record check"),
+            ("transfer_authority.py's record check", script_rel, "EXIT_RECORD_VERIFIED = 6",
+             "EXIT_RECORD_VERIFIED = 7", "transfer_authority.py"),
+            ("manager-mode's Head-receipt exclusion of a custody transfer", str(MANAGER_SKILL),
+             "milestone, who merges a PR, a custody transfer), and that",
+             "milestone, who merges a PR), and that", "manager-mode: the verifier's rule"),
+            ("manager-mode's step 4 match for a transfer's handoff mail", str(MANAGER_SKILL),
+             "matched by that mail's message id", "matched by its subject alone",
+             "manager-mode: the new Merger's handoff"),
+            ("director-mode's Head-receipt exclusion of any transfer", str(DIRECTOR),
+             "who merges a PR or any transfer of merge custody: each stays",
+             "who merges a PR: each stays", "director-mode: the verifier's rule"),
+            ("director-mode's receipt-question exclusion of a custody transfer", str(DIRECTOR),
+             "whole, creating a milestone, who merges a PR or a custody transfer: judge",
+             "whole, creating a milestone, who merges a PR: judge",
+             "director-mode: the verifier's rule"),
+            ("director-mode's intake pointer to the transfer override", str(DIRECTOR),
+             "transferred PR, records at its head naming different Mergers hold the merge instead",
+             "transferred PR, the first record at its head decides too",
+             "director-mode: the new Merger's handoff"),
+            ("manager-mode's transfer exemption from the address wait", str(MANAGER_SKILL),
+             "a transfer's record waits for none of this",
+             "a transfer's record waits for it too", "manager-mode: the verifier's rule"),
+            ("director-mode's approval line taken whole", str(DIRECTOR),
+             "takes only the item number and the event id\n    from that line, never anything "
+             "else in it.", "takes the item number, the event id\n    and the rest of that line.",
+             "director-mode: the verifier's rule"),
             ("the model's statement", self_rel, "ASK_NO = " + '"Do not transfer"',
              "ASK_NO = " + '"Do not move it"', "the model"),  # split, so found once
             ("the model's code", self_rel,
@@ -2100,7 +3109,9 @@ def main(argv: list) -> int:
     for flag, what in (("ignore-sha", "merge ignores the SHA"),
                        ("push-authorizes", "a push alone authorizes the new owner"),
                        ("no-conflict-check", "the new owner merges past a conflicting handoff"),
-                       ("accept-any-decision", "the new owner merges on a lost or unverifiable decision"),
+                       ("accept-any-decision",
+                        "the new owner skips its record check (merges on a lost, unverifiable or "
+                        "unclaimed decision)"),
                        ("no-fresh-review", "the new owner merges with no fresh pass and CI")):
         p = run_self("interleavings", "--mutant", flag)
         check(f"mutant ({what}): `interleavings` exits non-zero", p.returncode == 1, p.stdout[-300:])

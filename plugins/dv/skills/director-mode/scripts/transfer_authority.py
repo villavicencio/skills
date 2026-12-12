@@ -11,6 +11,7 @@ applicable on GitHub. No Head receipt (a VERIFIED result of head_decision_check.
 claim or quoted text authorizes a transfer.
 
     python3 -I transfer_authority.py --request <file>        (`-` reads the request from stdin)
+    python3 -I transfer_authority.py --check-record <file>   (the new Merger's record check)
 
 Run it from a checkout of the PR's repository (the PR's Manager's worktree), on the host where
 the bot asked, with a tool timeout of 10 minutes. The request is one JSON object of identifiers
@@ -26,94 +27,160 @@ steps 3 and 4 bind the new head. Every value the decision rests on comes from Or
 own records, and every identifier the request gives must match David's approval exactly.
 
 Every orca call runs `"${ORCA_CLI_COMMAND:-orca}"` (the one executable ORCA_CLI_COMMAND names, or
-`orca` from PATH when it is unset or empty) and the gh call runs `"${GH_CLI_COMMAND:-gh}"` the
+`orca` from PATH when it is unset or empty) and every gh call runs `"${GH_CLI_COMMAND:-gh}"` the
 same way. It sends nothing and changes nothing in Orca or on GitHub; its one write is the claim
 file. It reads, in this order, and refuses at the first check that fails:
 
-  1. request   the file (at most 64 KiB) is one JSON object with exactly the fields above (no
-               duplicate key, no NaN): schema 1; old_key a PR key; new_merger an
-               `orca_session_id:` address; approval exactly {item, answer}, item a number from
-               1 to 999999999 and answer an event id. Any other field (a Head receipt, a
-               `head_decision`, an approval's text, an `Approved by:` claim) is refused.
-  2. fixture   the old key's repository is in FIXTURE_REPOS, compared exactly, case included
-               (GitHub ignores case in names; this check does not, so the fixture written in
-               another case, a fork owner, a suffix or a trailing character are refused). No
-               read is made for any other repository.
-  3. repo      git: this checkout's top level, its common dir, and `origin`, which must be the
-               old key's repository exactly (so the claim lands in a clone of that repository).
-  4. replayed  no claim file for this item and answer exists yet (see 12).
-  5. item      `orca bot item show <item> --json` and its further pages, read and checked as
-               owner_start_check.py reads them (one item, rising event ids, ending at its
-               lastEventId; at most 100 pages).
-  6. bot       `orca bot list --json` lists the item's bot on this host by its id and name.
-  7. answer    the event is a comment whose actor is exactly {kind: owner, device: <id>} (a bot's
-               event, a bot's comment that quotes or relays an approval, and David's plain
-               comment all fail) and whose data answer an ask, with no field the check doesn't
-               read.
-  8. ask       the event it answers is an earlier comment on the same item by the item's own bot,
-               an ask of context and questions.
-  9. form      the ask has one question, exactly
-                   prompt   Transfer merge custody of <the old key> to a new Merger?
-                   options  Transfer to orca_session_id:<the new Merger's session ID>
-                            Do not transfer
-               in that order, with no detail on either option and no `multi`, where <the old
-               key> is the request's old_key and the session ID the request's new_merger,
-               character for character. An ask for another repository, PR, head or Merger, or
-               in other words, authorizes nothing.
- 10. choice    the answer's text is the transfer option exactly (the decline, and David's own
-               words, a reply that only starts with the option included, fail).
-     answer    no other owner event on the item answers the same ask (two answers are
-               ambiguous), and no later owner event on the item answers another ask whose
-               question names this same old key (`Transfer merge custody of <the old key> ...`,
-               for any Merger, whatever he chose): David's newest answer about the transfer is
-               the one that counts, so a later decline or a later answer for another Merger
-               takes this approval back. A change of mind goes on a new ask: a second answer to
-               the same ask is ambiguous, whatever its order.
- 11. pr        `gh pr view <N> --repo <owner>/<repo> --json number,state,headRefOid`, read just
-               before allowing: the PR is <N> (else `pr`), `OPEN`, with headRefOid exactly the
-               old key's head (else `stale`: MERGED, CLOSED or a moved head).
- 12. claim     a new file `<git-common-dir>/transfer-claims/item-<item>--<event id>.json`,
-               created only if absent (exclusive create, never through a symlink, in a folder
-               that is a real directory), so an answer is claimed at most once across the
-               checkouts (the clone and its worktrees) that share this common dir, for this
-               transfer or any other.
+  1. request     the file (at most 64 KiB) is one JSON object with exactly the fields above (no
+                 duplicate key, no NaN): schema 1; old_key a PR key; new_merger an
+                 `orca_session_id:` address; approval exactly {item, answer}, item a number from
+                 1 to 999999999 and answer an event id. Any other field (a Head receipt, a
+                 `head_decision`, an approval's text, an `Approved by:` claim) is refused.
+  2. fixture     the old key's repository is in FIXTURE_REPOS, compared exactly, case included
+                 (GitHub ignores case in names; this check does not, so the fixture written in
+                 another case, a fork owner, a suffix or a trailing character are refused). No
+                 read is made for any other repository.
+  3. environment this host's own Orca only: ORCA_PAIRING_CODE or ORCA_REMOTE_PAIRING set, or
+                 ORCA_ENVIRONMENT anything but unset, empty or `local`, is refused before any
+                 call; then every call of the run (its own and owner_start_check.py's, which
+                 inherit this process's environment) runs with all three unset, which the Orca
+                 CLI takes as this host's own Orca (it reads ORCA_ENVIRONMENT=local as a saved
+                 server named `local`, and fails), and gh with no GH_HOST, so it reads
+                 github.com.
+  4. repo        git: this checkout's top level and `origin`, which must be the old key's
+                 repository exactly (the check runs from a checkout of the PR's repository).
+  5. runtime     `orca status --environment local --json` gives this host's Orca runtime id
+                 (its `_meta.runtimeId`), recorded in the claim and the decision line.
+  6. replayed    no claim file for this item and answer exists yet (see 14).
+  7. item        `orca bot item show <item> --json` and its further pages, read and checked as
+                 owner_start_check.py reads them (one item, rising event ids, ending at its
+                 lastEventId; at most 100 pages).
+  8. bot         `orca bot list --json` lists the item's bot on this host by its id and name.
+  9. answer      the event is a comment whose actor is exactly {kind: owner, device: <id>} (a
+                 bot's event, a bot's comment that quotes or relays an approval, and David's plain
+                 comment all fail) and whose data answer an ask, with no field the check doesn't
+                 read.
+ 10. ask         the event it answers is an earlier comment on the same item by the item's own
+                 bot, an ask of context and questions.
+ 11. form        the ask has one question, exactly
+                     prompt   Transfer merge custody of <the old key> to a new Merger?
+                     options  Transfer to orca_session_id:<the new Merger's session ID>
+                              Do not transfer
+                 in that order, with no detail on either option, no `multi` and no `recommended`
+                 (a transfer ask recommends neither), where <the old key> is the request's old_key
+                 and the session ID the request's new_merger, character for character. An ask for
+                 another repository, PR, head or Merger, or in other words, authorizes nothing.
+ 12. choice      the answer's text is the transfer option exactly (the decline, and David's own
+                 words, a reply that only starts with the option included, fail).
+     answer      no other owner event on the item answers the same ask (two answers are
+                 ambiguous), and no later owner event on any item of this host's Orca answers
+                 another ask whose question names this same old key (`Transfer merge custody of
+                 <the old key> ...`, for any Merger, whatever he chose): David's newest answer
+                 about the transfer is the one that counts, so a later decline or a later answer
+                 for another Merger, on this item or another, takes this approval back. A change
+                 of mind goes on a new ask: a second answer to the same ask is ambiguous, whatever
+                 its order. Other items are read through `orca bot list --json` and, for each bot,
+                 `orca bot item list --bot <name> --all --everyone --limit 100 --json` (newest
+                 change first, paged by its cursor; a list out of that order is refused) down to
+                 the first item last changed before the answer (the later of its updatedAt and
+                 lastActivityAt); of those, each item whose lastEventId is above the answer's is
+                 read in full with
+                 `orca bot item show`, and an owner answer there counts as later when its event id
+                 is above the answer's or its time is not before it. More than SCAN_LIST_PAGES
+                 pages for one bot, or more than SCAN_ITEMS such items, is refused: his newest
+                 answer can't be established in the run.
+ 13. pr          `gh pr view <N> --repo <owner>/<repo> --json number,state,headRefOid`, read just
+                 before allowing: the PR is <N> (else `pr`), `OPEN`, with headRefOid exactly the
+                 old key's head (else `stale`: MERGED, CLOSED or a moved head).
+ 14. claim       a new file `~/.local/state/dv/transfer-claims/item-<item>--<event id>.json`
+                 (the folder is per account on this host, outside any repository: HOME names it),
+                 created only if absent (exclusive create, never through a symlink, in a folder
+                 that is a real directory), so an answer is claimed at most once across every
+                 checkout of the account, for this transfer or any other. It records the
+                 transfer, the approval, the bot, the device, the host, the Orca runtime id and
+                 the Manager.
 
 Outcomes, on the first line of stdout:
   exit 0  `ALLOWED: <the old key> to orca_session_id:<id>: owner approval <item>/<event id>,
-          claimed`, then lines naming the evidence. Its `decision:` line,
-          `decision: owner approval <item>/<event id> on <host> (bot <bot name>)`, is what the
-          transfer's `Custody transfer started` reply and record carry as `Decision:`.
+          claimed`, then lines naming the evidence. Its `decision:` line, `decision: owner
+          approval <item>/<event id> on <host>, runtime <runtime id> (bot <bot name>)`, is what
+          the transfer's `Custody transfer started` reply and record carry as `Decision:`.
   exit 5  `REFUSED: <check>: <why>`: every refusal, an unreadable, malformed or replayed request,
           any request for another repository, a stale approval, and a read that fails, gives no
-          JSON or times out. <check> names the step: `request`, `fixture`, `repo` (origin is
-          not the key's repository), `replayed`, `form`, `choice`, `answer` (a later answer
-          about the same transfer), `pr`, `stale`, `claim`, or `setup` when owner_start_check.py
-          is missing. What owner_start_check.py's code reports comes as `unreadable <check>` or
-          `not verified <check>`: its git reads (`repo`), the item, the bot, the answer and the
-          ask, two answers to one ask (`answer`), and any call that doesn't fit the budget (the
-          step it was for, `pr` included). A crash prints
-          `REFUSED: unexpected error (<its type>)` and exits 5 too.
+          JSON or times out. <check> names the step: `request`, `fixture`, `environment`, `repo`
+          (origin is not the key's repository), `runtime`, `replayed`, `form`, `choice`,
+          `answer` (a later answer about the same transfer, or one that can't be ruled out),
+          `pr`, `stale`, `claim`, or `setup` when owner_start_check.py is missing. What
+          owner_start_check.py's code reports comes as `unreadable <check>` or `not verified
+          <check>`: its git reads (`repo`), the item, the bot, the answer and the ask, two
+          answers to one ask (`answer`), and any call that doesn't fit the budget (the step it
+          was for, `pr` included). A crash prints `REFUSED: unexpected error (<its type>)` and
+          exits 5 too.
   exit 2  a bad argument (argparse's usage text, on stderr, `-h` included); also a refusal.
-Anything but exit 0 is a refusal, and a refusal moves nothing.
+Anything but exit 0 is a refusal, and a refusal moves nothing. A refusal claims nothing: the
+answer stays unclaimed, and a later run may use it while it still applies. An allowed run's
+claim stands whatever happens next.
+
+The record check, `--check-record <file>` (in place of --request), is for a transferred
+record's new Merger, just before it merges the PR (dv:director-mode, "The record check"). The
+file holds the record's identifiers only, with exactly these fields:
+
+    {"schema": 1,
+     "old_key": "<the record's Transferred from: key>",
+     "key": "<the record's key: the same PR at the custody commit>",
+     "merger": "orca_session_id:<the record's Merger session ID>",
+     "approval": {"item": <the Decision's item number>, "answer": "<the Decision's event id>"}}
+
+It only reads: it runs no git command and writes nothing (owner_start_check.py is loaded with
+no bytecode written). It checks, in this order: the input
+(as 1, with these fields; both keys the same PR at two different heads) and the fixture (both
+keys, before any read); the environment and the runtime (3 and 5); step 1's claim, read never
+through a symlink from a real directory (a regular file of at most 64 KiB, one JSON object),
+which must name exactly this transfer (the old key, its repository, PR and head, the Merger,
+the item and the answer) and this host's runtime id, else `claim`: so it runs on the host and in
+the account where step 1 ran; then 7 to 12 above for the old key and the record's Merger
+(David's owner answer to the item's own bot's ask in the form naming exactly them, the transfer
+option, the only answer to that ask and his newest about that old key on any item); then `gh pr
+view` shows the PR `OPEN` at the record's custody commit (else `stale`); then `gh api
+repos/<owner>/<repo>/commits/<custody commit>` shows that commit with the old key's head as its
+first parent and, as its message's first line, the custody message `Custody transfer, VIL-N:
+<the old key> to <a name>, <the record's Merger>` exactly (lines after it, such as a
+Co-Authored-By trailer, are not read; else `commit`).
+  exit 6  `RECORD VERIFIED: <the key> transferred from <the old key> to <the Merger>: owner
+          approval <item>/<event id>`, then the evidence, its `decision:` line first; the new
+          Merger compares that line with the record's `Decision:` text.
+  exit 5  `REFUSED: <check>: <why>` (`record`, `fixture`, `environment`, `runtime`, `claim`,
+          `commit` and the names above), and a crash. Exit 2 for a bad argument (--request and
+          --check-record together included).
+It never exits 0: a transfer's step 1 goes on only on exit 0, so nothing reads a record check
+as an authority to transfer; and no other director-mode script uses 6.
 
 Every git, orca and gh call starts only while its 60 s fit in the run's 540 s, so a run ends with
-its first line inside a 10-minute tool timeout; a call that doesn't fit is refused.
+its first line inside a 10-minute tool timeout; a call that doesn't fit is refused. Text from a
+request or a record is printed on its own line only after every newline and other control
+character in it is escaped (`\\n`, `\\x1b`, `\\u2028`), so it can't start a line or drive the
+terminal.
 
 Limits: the check reads Orca's record, so it trusts Orca's `owner` actor to mean an answer made in
 David's app; a process in the same account that writes Orca's own store could forge one, and so
-could whoever controls the executables ORCA_CLI_COMMAND, GH_CLI_COMMAND or PATH name. It stops a
-forged or relayed claim, a quote, a bot's own words and a Head receipt, not that. Item numbers
-are per computer: the item, its bot and the claim are read on this host only, so run it where
-the bot asked. The claim lives in this clone's common dir: another clone of the fixture has its
-own claims, and there a second use of the answer for the same exact transfer is stopped only by
-GitHub once the custody commit has moved the head (the old key then reads stale). It doesn't read
-the ask's context or any plain comment, so a plain comment that takes an approval back is not seen
-(a second answer to the ask, and a later answer to another ask for the same old key, are); nor is
-an answer on another item. An approval has no expiry until it is claimed, but it names an
-exact head, so any push to the PR makes it stale. The GitHub read is one moment: steps 2 and 3 of
-the procedure and the merge's `--match-head-commit` bind what happens after it. It authorizes
-only the move of custody: the new Merger still merges only after a fresh MergeWren pass and CI at
-the new head, and this check does not verify a transfer's record later.
+could whoever controls the executables ORCA_CLI_COMMAND, GH_CLI_COMMAND or PATH name, or HOME
+(which names the claim folder). It stops a forged or relayed claim, a quote, a bot's own words, a
+Head receipt and a paired or saved-server Orca (ORCA_ENVIRONMENT, ORCA_PAIRING_CODE,
+ORCA_REMOTE_PAIRING), not that. Item numbers are per computer: the item, its bot, the runtime and
+the claim are read on this host only, so run it where the bot asked. The claim folder is per account: a run in another account
+on this host keeps its own claims, so there only the moved head stops a second use of the answer,
+and only while the head stays moved (a force-reset to the old head would not stop it). It
+doesn't read the ask's context or any plain comment, so a plain comment that takes an approval
+back is not seen (a second answer to the ask, and a later answer to another ask for the same old
+key on any item, are). The scan of other items rests on two things Orca shows but does not
+document: every new event moves its item's updatedAt and lastActivityAt (the list's order), and
+event ids rise across every item of a runtime (observed on Orca 1.4.299). An approval has no expiry until it is
+claimed, but it names an exact head, so any push to the PR makes it stale. The GitHub read is one
+moment: steps 2 and 3 of the procedure and the merge's `--match-head-commit` bind what happens
+after it. It authorizes only the move of custody: the new Merger still merges only after a fresh
+MergeWren pass and CI at the new head. The record check trusts the same records, executables and
+HOME, runs on the host and in the account where step 1 ran, and sees GitHub as it is when it
+runs; the merge's `--match-head-commit` binds what follows.
 
 Stdlib only, Python 3.9+. It loads owner_start_check.py from its own directory (`-I` leaves that
 off sys.path), so the two must ship side by side.
@@ -128,12 +195,17 @@ import json
 import os
 import re
 import socket
+import stat
 import subprocess
 import sys
 import time
+import unicodedata
 from typing import NamedTuple
 
 EXIT_ALLOWED, EXIT_USAGE, EXIT_REFUSED = 0, 2, 5
+# the record check's pass: its own code, which no caller reads as allowed (a transfer's step 1
+# goes on only on 0) and no other director-mode script uses (they use 0 to 5)
+EXIT_RECORD_VERIFIED = 6
 
 # The one place transfers are turned on: the isolated fixture, compared exactly. Adding a
 # repository here is its own ticket and needs David's own separate approval.
@@ -144,7 +216,21 @@ REQUEST_MAX_BYTES = 64 * 1024
 REQUEST_KEYS = frozenset(("schema", "old_key", "new_merger", "approval"))
 APPROVAL_KEYS = frozenset(("item", "answer"))
 ITEM_MAX = 999_999_999
-CLAIM_DIR = "transfer-claims"
+# one folder per account on this host, outside any repository, so every clone and worktree of
+# the fixture in the account shares its claims (HOME names the account's home)
+CLAIM_FOLDER = "~/.local/state/dv/transfer-claims"
+CLAIM_MAX_BYTES = 64 * 1024
+# Orca's routing: every orca call goes to this host's own Orca, never a paired server. The CLI
+# reads ORCA_PAIRING_CODE (else ORCA_REMOTE_PAIRING) as a pairing code and ORCA_ENVIRONMENT as the
+# name of a saved paired server, where `local` is unknown; only the --environment flag takes
+# `local`. So the check runs every call with all three unset, which is this host's own Orca.
+ORCA_LOCAL = "local"
+ORCA_ROUTING = ("ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE", "ORCA_REMOTE_PAIRING")
+# the scan for a later answer on another item: items changed since the answer, newest first
+SCAN_LIST_PAGES = 20       # list pages per bot (100 items a page)
+SCAN_ITEMS = 100           # other items read in full, across every bot
+RECORD_KEYS = frozenset(("schema", "old_key", "key", "merger", "approval"))
+RECORD_VERIFIED = "RECORD VERIFIED: "
 
 RE_SLUG = r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}"
 RE_KEY = re.compile(r"(?P<repo>" + RE_SLUG + r"/" + RE_SLUG + r")#(?P<pr>[1-9][0-9]{0,6})"
@@ -165,8 +251,8 @@ def transfer_option(new_merger: str) -> str:
     return f"Transfer to {new_merger}"
 
 
-def decision_line(item, answer, host, bot) -> str:
-    return f"owner approval {item}/{answer} on {host} (bot {bot})"
+def decision_line(item, answer, host, runtime, bot) -> str:
+    return f"owner approval {item}/{answer} on {host}, runtime {runtime} (bot {bot})"
 
 
 class Decision(NamedTuple):
@@ -193,6 +279,7 @@ def shared():
         if spec is None or spec.loader is None or not os.path.isfile(path):
             raise Refuse("setup", "owner_start_check.py is not next to this script")
         mod = importlib.util.module_from_spec(spec)
+        sys.dont_write_bytecode = True  # load it without writing __pycache__ beside the script
         spec.loader.exec_module(mod)
         _OSC = mod
     return _OSC
@@ -241,7 +328,7 @@ def check_fixture(repo: str) -> None:
                      "moves")
 
 
-# ------------------------------------------------------------------------------ 9. 10. form
+# ------------------------------------------------------------------------------ 11. 12. form
 
 
 def check_form(ask_event: dict, key: str, merger: str) -> None:
@@ -270,9 +357,9 @@ def check_form(ask_event: dict, key: str, merger: str) -> None:
                      f"request's {merger}" if m and m.group("merger") != merger else
                      f"the options are not `{want[0]}` and `{want[1]}`, in that order, with no "
                      "detail")
-    rec = q.get("recommended")
-    if rec is not None and not (is_int(rec) and 0 <= rec < 2):
-        raise Refuse("form", f"the question recommends option {rec!r}")
+    if "recommended" in q:
+        raise Refuse("form", f"the question recommends option {q['recommended']!r}; a transfer "
+                     "ask recommends neither")
 
 
 def asks_about(event, key: str) -> bool:
@@ -300,6 +387,78 @@ def check_newest(events: list, ai: int, key: str) -> None:
                          "and his newest answer is the one that counts")
 
 
+def check_elsewhere(item: dict, ans: dict, key: str) -> int:
+    """No owner answer on any other item of this host's Orca, later than `ans`, answers an ask for
+    the same old key; the number of other items read. Bounded: each bot's items are listed newest
+    change first (`orca bot item list --all --everyone`), and the list is read only down to the
+    first item last changed before the answer (the later of its updatedAt and lastActivityAt),
+    since a later event changes its item; a list out of that order refuses. Of those, only items
+    whose last event id is above the answer's are read in full (event ids rise across every item
+    of a runtime). More than SCAN_LIST_PAGES pages for a bot, or SCAN_ITEMS items to read, can't
+    be checked in the run and refuses."""
+    osc = shared()
+    at, num = ans["at"], osc.event_number(ans["id"])
+    bots = osc.orca("answer", ["bot", "list"]).get("bots")
+    if not isinstance(bots, list):
+        raise Refuse("answer", "orca bot list listed no bots field")
+    found = []
+    for b in bots:
+        bid, name = (b.get("id"), b.get("name")) if isinstance(b, dict) else (None, None)
+        if not isinstance(bid, str) or not bid or not isinstance(name, str) \
+                or not osc.RE_BOT_NAME.fullmatch(name):
+            raise Refuse("answer", "orca bot list lists a bot with no id or name a list can take")
+        cursor, prev = None, None
+        for _ in range(SCAN_LIST_PAGES):
+            res = osc.orca("answer", ["bot", "item", "list", "--bot", name, "--all", "--everyone",
+                                      "--limit", "100"] + (["--cursor", cursor] if cursor else []))
+            rows = res.get("items")
+            if res.get("botId") != bid or not isinstance(rows, list):
+                raise Refuse("answer", f"orca bot item list --bot {name!r} answered for another "
+                             "bot, or gave no items")
+            done = False
+            for it in rows:
+                n, up, act = (it.get("number"), it.get("updatedAt"), it.get("lastActivityAt")) \
+                    if isinstance(it, dict) else (None, None, None)
+                last = osc.event_number(it.get("lastEventId")) if isinstance(it, dict) else None
+                if not is_int(n) or not is_int(up) or not is_int(act) or last is None:
+                    raise Refuse("answer", f"bot {name}'s item list has an item with no number, "
+                                 "change times or last event id")
+                changed = max(up, act)
+                if prev is not None and changed > prev:
+                    raise Refuse("answer", f"bot {name}'s item list is not newest change first "
+                                 f"(item {n}); his newest answer can't be established")
+                prev = changed
+                if changed < at:
+                    done = True
+                    break
+                if n != item["number"] and last > num and n not in found:
+                    found.append(n)
+            cursor = res.get("nextCursor")
+            if done or cursor in (None, ""):
+                break
+            if not isinstance(cursor, str):
+                raise Refuse("answer", f"bot {name}'s item list names no readable next page")
+        else:
+            raise Refuse("answer", f"bot {name} has more than {SCAN_LIST_PAGES * 100} items "
+                         "changed since the answer; his newest answer can't be established")
+    if len(found) > SCAN_ITEMS:
+        raise Refuse("answer", f"{len(found)} other items changed after the answer, more than "
+                     f"{SCAN_ITEMS}; his newest answer can't be established")
+    for n in found:
+        _, events = osc.read_item(str(n))
+        asks = {e.get("id"): e for e in events}
+        for e in events:
+            actor, data = e.get("actor"), e.get("data")
+            target = data.get("answers") if isinstance(data, dict) else None
+            later = (osc.event_number(e.get("id")) or 0) > num or (is_int(e.get("at"))
+                                                                   and e["at"] >= at)
+            if isinstance(actor, dict) and actor.get("kind") == "owner" and later \
+                    and isinstance(target, str) and asks_about(asks.get(target), key):
+                raise Refuse("answer", f"David answered again about {key} later, on item {n} "
+                             f"({e.get('id')}), and his newest answer is the one that counts")
+    return len(found)
+
+
 def check_choice(ans: dict, merger: str) -> None:
     text = ans["data"]["text"]
     if text != transfer_option(merger):
@@ -308,33 +467,84 @@ def check_choice(ans: dict, merger: str) -> None:
         raise Refuse("choice", f"the answer is {what}, not exactly `{transfer_option(merger)}`")
 
 
-# ------------------------------------------------------------------------------ 11. pr
+# ------------------------------------------------------------------------------ 3. environment
+
+
+def pin_environment() -> None:
+    """Refuse a paired or saved-server Orca routing, then pin every call this run makes (its own
+    and owner_start_check.py's, which inherit this process's environment) to this host's own
+    Orca, by unsetting ORCA_ROUTING, and gh to github.com, by unsetting GH_HOST."""
+    for name in ("ORCA_PAIRING_CODE", "ORCA_REMOTE_PAIRING"):
+        if os.environ.get(name, ""):
+            raise Refuse("environment", f"{name} is set: the check reads this host's own Orca "
+                         "only, never a paired server")
+    env = os.environ.get("ORCA_ENVIRONMENT", "")
+    if env not in ("", ORCA_LOCAL):
+        raise Refuse("environment", f"ORCA_ENVIRONMENT names {one_line(env)[:80]!r}: the check "
+                     "reads this host's own Orca only (unset, empty or `local`)")
+    for name in ORCA_ROUTING:
+        os.environ.pop(name, None)
+    os.environ.pop("GH_HOST", None)  # gh's default host, github.com
+
+
+def read_runtime() -> str:
+    """This host's own Orca runtime id, from `orca status --environment local --json`."""
+    osc = shared()
+    name = "orca status --environment local"
+    osc.fits("runtime", name, osc.CALL_TIMEOUT_S)
+    exe = osc.orca_exe()
+    try:
+        code, out = osc.run([exe, "status", "--environment", ORCA_LOCAL, "--json"])
+    except FileNotFoundError:
+        raise Refuse("runtime", f"the Orca CLI {exe!r} was not found")
+    except subprocess.TimeoutExpired:
+        raise Refuse("runtime", f"{name} gave no answer in {osc.CALL_TIMEOUT_S} s")
+    except OSError as e:
+        raise Refuse("runtime", f"{name} could not start: {e}")
+    try:
+        reply = json.loads(out)
+    except (ValueError, RecursionError):
+        raise Refuse("runtime", f"{name} exited {code} with no JSON")
+    meta = reply.get("_meta") if isinstance(reply, dict) else None
+    runtime = meta.get("runtimeId") if isinstance(meta, dict) else None
+    if code != 0 or reply.get("ok") is not True or not isinstance(runtime, str) \
+            or not osc.RE_UUID.fullmatch(runtime):
+        raise Refuse("runtime", f"{name} gave no runtime id (exit {code})")
+    return runtime
+
+
+# ------------------------------------------------------------------------------ 13. pr
 
 
 def gh_exe() -> str:
     return os.environ.get("GH_CLI_COMMAND") or GH
 
 
-def check_pr(repo: str, pr: int, head: str) -> None:
+def gh_json(check: str, name: str, args: list):
+    """One read-only gh call; its JSON, or Refuse(check)."""
     osc = shared()
-    name = f"gh pr view {pr}"
-    osc.fits("pr", name, osc.CALL_TIMEOUT_S)
+    osc.fits(check, name, osc.CALL_TIMEOUT_S)
     exe = gh_exe()
     try:
-        code, out = osc.run([exe, "pr", "view", str(pr), "--repo", repo,
-                             "--json", "number,state,headRefOid"])
+        code, out = osc.run([exe] + list(args))
     except FileNotFoundError:
-        raise Refuse("pr", f"the gh CLI {exe!r} was not found")
+        raise Refuse(check, f"the gh CLI {exe!r} was not found")
     except subprocess.TimeoutExpired:
-        raise Refuse("pr", f"{name} gave no answer in {osc.CALL_TIMEOUT_S} s")
+        raise Refuse(check, f"{name} gave no answer in {osc.CALL_TIMEOUT_S} s")
     except OSError as e:
-        raise Refuse("pr", f"{name} could not start: {e}")
+        raise Refuse(check, f"{name} could not start: {e}")
     if code != 0:
-        raise Refuse("pr", f"{name} exited {code}")
+        raise Refuse(check, f"{name} exited {code}")
     try:
-        data = json.loads(out)
+        return json.loads(out)
     except (ValueError, RecursionError):
-        raise Refuse("pr", f"{name} gave no JSON")
+        raise Refuse(check, f"{name} gave no JSON")
+
+
+def check_pr(repo: str, pr: int, head: str, what: str = "the old key's head") -> None:
+    name = f"gh pr view {pr}"
+    data = gh_json("pr", name, ["pr", "view", str(pr), "--repo", repo,
+                                "--json", "number,state,headRefOid"])
     if not isinstance(data, dict) or not is_int(data.get("number")) or data["number"] != pr:
         raise Refuse("pr", f"{name} answered for another PR or gave no PR")
     state, at = data.get("state"), data.get("headRefOid")
@@ -343,16 +553,24 @@ def check_pr(repo: str, pr: int, head: str) -> None:
             else "an unreadable state"
         at = at if isinstance(at, str) and re.fullmatch(r"[0-9a-f]{40}", at) \
             else "an unreadable head"
-        raise Refuse("stale", f"the PR reads {state} at {at}, not OPEN at the old key's head "
-                     f"{head}")
+        raise Refuse("stale", f"the PR reads {state} at {at}, not OPEN at {what} {head}")
 
 
-# ------------------------------------------------------------------------------ 12. claim
+# ------------------------------------------------------------------------------ 14. claim
+
+
+def claim_folder() -> str:
+    return os.path.expanduser(CLAIM_FOLDER)
+
+
+def claim_name(item, answer) -> str:
+    return f"item-{item}--{answer}.json"
 
 
 def claim(folder: str, name: str, rec: dict) -> str:
     path = os.path.join(folder, name)
     try:
+        os.makedirs(os.path.dirname(folder), 0o700, exist_ok=True)
         try:
             os.mkdir(folder, 0o700)
         except FileExistsError:
@@ -377,23 +595,56 @@ def claim(folder: str, name: str, rec: dict) -> str:
     return path
 
 
+def read_claim(folder: str, name: str) -> dict:
+    """The claim file, read only (never through a symlink, in a folder that is a real
+    directory, a regular file of at most CLAIM_MAX_BYTES), or Refuse(claim)."""
+    path = os.path.join(folder, name)
+    try:
+        dfd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+        finally:
+            os.close(dfd)
+    except FileNotFoundError:
+        raise Refuse("claim", f"no claim {path}: step 1 claims the approval in this folder on "
+                     "the host and account where it ran, so run the record check there")
+    except OSError as e:
+        raise Refuse("claim", f"{path} can't be read as a file in a real directory: {e}")
+    try:
+        with os.fdopen(fd, "rb") as fh:
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                raise Refuse("claim", f"{path} is not a regular file")
+            raw = fh.read(CLAIM_MAX_BYTES + 1)
+        if len(raw) > CLAIM_MAX_BYTES:
+            raise Refuse("claim", f"{path} is larger than a claim")
+        rec = json.loads(raw.decode("utf-8"), object_pairs_hook=_no_duplicates,
+                         parse_constant=_no_constant)
+    except Refuse:
+        raise
+    except Exception:  # noqa: BLE001 - unreadable or malformed
+        raise Refuse("claim", f"{path} is not one readable JSON object")
+    if not isinstance(rec, dict):
+        raise Refuse("claim", f"{path} is not one readable JSON object")
+    return rec
+
+
 # ------------------------------------------------------------------------------ decide
 
 
 def _decide(request) -> Decision:
     r = check_request(request)
     check_fixture(r["repo"])
+    pin_environment()
     osc = shared()
     osc.START = time.monotonic()  # one budget for every git, orca and gh call of this run
     osc.git(["rev-parse", "--show-toplevel"])
-    common = osc.git(["rev-parse", "--path-format=absolute", "--git-common-dir"])
     origin = osc.canonical_repo(osc.git(["remote", "get-url", "origin"]))
     if origin != r["repo"]:
         raise Refuse("repo", f"this checkout's origin is {origin or 'not a GitHub repository'}, "
                      f"not {r['repo']}; run the check from a checkout of the PR's repository")
+    runtime = read_runtime()
     approval = f"{r['item']}/{r['answer']}"
-    folder = os.path.join(common, CLAIM_DIR)
-    name = f"item-{r['item']}--{r['answer']}.json"
+    folder, name = claim_folder(), claim_name(r["item"], r["answer"])
     if os.path.lexists(os.path.join(folder, name)):
         raise Refuse("replayed", f"approval {approval} was claimed before; claim file "
                      f"{os.path.join(folder, name)}")
@@ -405,21 +656,23 @@ def _decide(request) -> Decision:
     check_choice(ans, r["merger"])
     osc.check_only_answer(events, ans)
     check_newest(events, ai, r["key"])
+    others = check_elsewhere(item, ans, r["key"])
     check_pr(r["repo"], r["pr"], r["head"])
     host = socket.gethostname()
     own = os.environ.get("ORCA_AGENT_SESSION_ID", "").strip().lower()
     rec = {"schema": 1, "approval": approval, "oldKey": r["key"], "newMerger": r["merger"],
            "repo": r["repo"], "pr": r["pr"], "head": r["head"], "item": r["item"],
            "itemUid": item.get("uid"), "answer": r["answer"], "ask": ask["id"],
-           "bot": {"id": item["owner"]["botId"], "name": bot},
+           "bot": {"id": item["owner"]["botId"], "name": bot}, "runtimeId": runtime,
            "device": ans["actor"]["device"], "answeredAt": osc.iso(ans["at"]), "host": host,
            "manager": f"orca_session_id:{own}" if osc.RE_UUID.fullmatch(own) else None,
            "claimedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     where = claim(folder, name, rec)
     return Decision(True, f"{r['key']} to {r['merger']}: owner approval {approval}, claimed", (
-        f"decision: {decision_line(r['item'], r['answer'], host, bot)}",
+        f"decision: {decision_line(r['item'], r['answer'], host, runtime, bot)}",
         f"repo: {r['repo']} (origin)",
-        f"item: {r['item']} ({item.get('uid')}), bot {bot}, {len(events)} events read",
+        f"item: {r['item']} ({item.get('uid')}), bot {bot}, {len(events)} events read; "
+        f"{others} other items changed since the answer read",
         f"answer: {r['answer']} by the owner (device {ans['actor']['device']}) at "
         f"{osc.iso(ans['at'])}: {json.dumps(transfer_option(r['merger']))}",
         f"ask: {ask['id']} by {bot} (chat {ask['actor']['chatId']}) at {osc.iso(ask['at'])}",
@@ -438,6 +691,141 @@ def decide(request) -> Decision:
         if _OSC is not None and isinstance(e, _OSC.Stop):
             return Decision(False, f"{e.word.lower()} {e.detail}")
         return Decision(False, f"unexpected error ({type(e).__name__})")
+
+
+# ------------------------------------------------------------------------------ record check
+
+
+class RecordResult(NamedTuple):
+    verified: bool
+    reason: str
+    lines: tuple = ()
+
+
+def check_record_input(rec) -> dict:
+    if not isinstance(rec, dict):
+        raise Refuse("record", "not one readable JSON object of identifiers")
+    extra, missing = sorted(set(rec) - RECORD_KEYS), sorted(RECORD_KEYS - set(rec))
+    if extra:
+        raise Refuse("record", "fields a record check never takes: " + json.dumps(extra)[:200])
+    if missing:
+        raise Refuse("record", "missing " + ", ".join(missing))
+    if not is_int(rec["schema"]) or rec["schema"] != 1:
+        raise Refuse("record", "schema is not 1")
+    old, key = (RE_KEY.fullmatch(k) if isinstance(k, str) else None
+                for k in (rec["old_key"], rec["key"]))
+    if old is None or key is None:
+        raise Refuse("record", "old_key or key is not <owner>/<repo>#<N>@<40 lowercase hex>")
+    merger, appr = rec["merger"], rec["approval"]
+    if not isinstance(merger, str) or not RE_MERGER.fullmatch(merger):
+        raise Refuse("record", "merger is not orca_session_id:<a lowercase session ID>")
+    if not isinstance(appr, dict) or set(appr) != APPROVAL_KEYS or not is_int(appr["item"]) \
+            or not 1 <= appr["item"] <= ITEM_MAX or not isinstance(appr["answer"], str) \
+            or not RE_EVENT.fullmatch(appr["answer"]):
+        raise Refuse("record", "approval is not {item: <an Orca item number>, answer: <an event "
+                     "id>}")
+    for m in (old, key):
+        check_fixture(m.group("repo"))
+    if (old.group("repo"), old.group("pr")) != (key.group("repo"), key.group("pr")):
+        raise Refuse("record", "the record's key and its Transferred from key name different PRs")
+    if old.group("head") == key.group("head"):
+        raise Refuse("record", "the record's key is the old key: no custody commit moved the head")
+    return {"old_key": rec["old_key"], "key": rec["key"], "repo": key.group("repo"),
+            "pr": int(key.group("pr")), "old_head": old.group("head"), "head": key.group("head"),
+            "merger": merger, "item": appr["item"], "answer": appr["answer"]}
+
+
+def custody_subject(msg) -> str | None:
+    """A commit message's first line (git's own line break, \\n, alone ends it), or None."""
+    return msg.split("\n", 1)[0] if isinstance(msg, str) else None
+
+
+def custody_message_names(msg, old_key: str, merger: str) -> bool:
+    """Whether `msg`'s first line is step 2's custody message for this old key and this new
+    Merger, exactly (lines after it, such as a Co-Authored-By trailer, are not read)."""
+    subject = custody_subject(msg)
+    return subject is not None and re.fullmatch(
+        r"Custody transfer, VIL-[1-9][0-9]{0,6}: " + re.escape(old_key) + r" to [^\n,]+, "
+        + re.escape(merger), subject) is not None
+
+
+def check_commit(r: dict) -> str:
+    """GitHub's record of the custody commit: its first parent is the old key's head, and its
+    message is the custody message naming this new Merger. The message, for the evidence."""
+    name = f"gh api repos/{r['repo']}/commits/{r['head'][:12]}"
+    data = gh_json("commit", name, ["api", f"repos/{r['repo']}/commits/{r['head']}"])
+    commit = data.get("commit") if isinstance(data, dict) else None
+    parents = data.get("parents") if isinstance(data, dict) else None
+    if not isinstance(commit, dict) or not isinstance(parents, list) or data.get("sha") != r["head"]:
+        raise Refuse("commit", f"{name} gave no commit, or another one")
+    first = parents[0].get("sha") if parents and isinstance(parents[0], dict) else None
+    if first != r["old_head"]:
+        raise Refuse("commit", f"the custody commit's first parent is {first!r}, not the old "
+                     f"key's head {r['old_head']}")
+    if not custody_message_names(commit.get("message"), r["old_key"], r["merger"]):
+        raise Refuse("commit", "the custody commit's first line is not `Custody transfer, VIL-N: "
+                     f"{r['old_key']} to <name>, {r['merger']}`")
+    return custody_subject(commit["message"])
+
+
+def check_claim(rec: dict, r: dict, runtime: str) -> None:
+    """The claim step 1 wrote names exactly this transfer, on this runtime."""
+    want = {"schema": 1, "approval": f"{r['item']}/{r['answer']}", "oldKey": r["old_key"],
+            "newMerger": r["merger"], "repo": r["repo"], "pr": r["pr"], "head": r["old_head"],
+            "item": r["item"], "answer": r["answer"], "runtimeId": runtime}
+    for k, v in want.items():
+        if rec.get(k) != v or (k in ("schema", "pr", "item") and not is_int(rec.get(k))):
+            raise Refuse("claim", f"the claim's {k} is {json.dumps(rec.get(k))[:120]}, not "
+                         f"{json.dumps(v)}: it is not step 1's claim of this transfer on this "
+                         "runtime")
+
+
+def _check_record(record) -> RecordResult:
+    r = check_record_input(record)
+    pin_environment()
+    osc = shared()
+    osc.START = time.monotonic()  # one budget for every orca and gh call of this run
+    runtime = read_runtime()
+    folder, name = claim_folder(), claim_name(r["item"], r["answer"])
+    check_claim(read_claim(folder, name), r, runtime)
+    item, events = osc.read_item(str(r["item"]))
+    bot = osc.check_bot(item)
+    ai, ans = osc.check_answer(events, r["answer"])
+    _, ask = osc.check_ask(events, item, ai, ans)
+    check_form(ask, r["old_key"], r["merger"])
+    check_choice(ans, r["merger"])
+    osc.check_only_answer(events, ans)
+    check_newest(events, ai, r["old_key"])
+    others = check_elsewhere(item, ans, r["old_key"])
+    check_pr(r["repo"], r["pr"], r["head"], "the record's custody commit")
+    message = check_commit(r)
+    approval = f"{r['item']}/{r['answer']}"
+    return RecordResult(True, f"{r['key']} transferred from {r['old_key']} to {r['merger']}: "
+                        f"owner approval {approval}", (
+        f"decision: {decision_line(r['item'], r['answer'], socket.gethostname(), runtime, bot)}",
+        f"claim: {os.path.join(folder, name)} (read: step 1's claim of this transfer)",
+        f"item: {r['item']} ({item.get('uid')}), bot {bot}, {len(events)} events read; "
+        f"{others} other items changed since the answer read",
+        f"answer: {r['answer']} by the owner (device {ans['actor']['device']}) at "
+        f"{osc.iso(ans['at'])}: {json.dumps(transfer_option(r['merger']))}",
+        f"ask: {ask['id']} by {bot} (chat {ask['actor']['chatId']}) at {osc.iso(ask['at'])}",
+        f"pr: {r['repo']}#{r['pr']} OPEN at {r['head']}",
+        f"commit: {r['head']} on {r['old_head']}: {json.dumps(message)}",
+        "claimed: nothing (the record check only reads, and never exits 0)"))
+
+
+def check_record(record) -> RecordResult:
+    """Re-check, read-only, a transferred record's approval for its new Merger: verified only
+    for David's own newest answer approving exactly this transfer, with the custody commit on
+    GitHub where step 2 put it. Never claims; refuses everything else, a failed read included."""
+    try:
+        return _check_record(record)
+    except Refuse as e:
+        return RecordResult(False, f"{e.check}: {e.why}")
+    except Exception as e:  # noqa: BLE001 - every failure is a refusal
+        if _OSC is not None and isinstance(e, _OSC.Stop):
+            return RecordResult(False, f"{e.word.lower()} {e.detail}")
+        return RecordResult(False, f"unexpected error ({type(e).__name__})")
 
 
 # ------------------------------------------------------------------------------ main
@@ -471,21 +859,36 @@ def read_request(where: str):
         return None
 
 
-# every line boundary str.splitlines knows: \n \v \f \r, 0x1c-0x1e, NEL, U+2028, U+2029
-LINE_BREAKS = frozenset(map(chr, (10, 11, 12, 13, 28, 29, 30, 133, 8232, 8233)))
-
-
 def one_line(text: str) -> str:
-    """Text from a record or a request never starts a line of its own: each line boundary in it
-    is printed as `\\n`."""
-    return "".join("\\n" if c in LINE_BREAKS else c for c in text)
+    """Text from a record or a request never starts a line of its own or drives the terminal:
+    a newline is printed as `\\n`, and every other control character (Unicode category Cc, such
+    as ESC, CR and NEL) and line or paragraph separator (U+2028, U+2029) as its `\\xNN` or
+    `\\uNNNN` escape."""
+    out = []
+    for c in text:
+        if c == "\n":
+            out.append("\\n")
+        elif unicodedata.category(c) in ("Cc", "Zl", "Zp"):
+            out.append(f"\\x{ord(c):02x}" if ord(c) < 256 else f"\\u{ord(c):04x}")
+        else:
+            out.append(c)
+    return "".join(out)
 
 
 def main(argv: list) -> int:
     ap = argparse.ArgumentParser(prog="transfer_authority.py",
                                  description=__doc__.split("\n\n")[0], add_help=False)
-    ap.add_argument("--request", required=True, help="a JSON file, or - for stdin")
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--request", help="a transfer request: a JSON file, or - for stdin")
+    mode.add_argument("--check-record", help="a transferred record's identifiers, for its new "
+                      "Merger (read-only; never exits 0)")
     args = ap.parse_args(argv)
+    if args.check_record is not None:
+        res = check_record(read_request(args.check_record))
+        for line in ((RECORD_VERIFIED if res.verified else "REFUSED: ") + res.reason, *res.lines):
+            print(one_line(line))
+        sys.stdout.flush()
+        return EXIT_RECORD_VERIFIED if res.verified else EXIT_REFUSED
     d = decide(read_request(args.request))
     for line in (("ALLOWED: " if d.allowed else "REFUSED: ") + d.reason, *d.lines):
         print(one_line(line))

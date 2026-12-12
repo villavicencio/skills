@@ -132,28 +132,29 @@ There is also a discipline point about claims. The docstring asserting "importab
 
 ### Structural gate vs behavioral gate, side by side
 
-Both live in `.github/workflows/validate.yml`. The always-on `validate` job runs `agentskills validate` per skill, two version-parity checks, and this step:
+Both live in `.github/workflows/validate.yml`. The `structure` job runs `agentskills validate` per skill and two version-parity checks. The eval-harness tests run as parallel `evals (<shard>)` jobs, each with this step:
 
 ```yaml
 - name: Unit-test eval harness logic
+  env:
+    SHARD: ${{ matrix.shard }}
   run: |
     set -e
-    shopt -s nullglob
-    tests=(tooling/evals/test_*.py)
-    if [ ${#tests[@]} -eq 0 ]; then
-      echo "::error::No tooling/evals/test_*.py found — the harness unit tests have gone missing."
+    files=$(python3 tooling/eval_scope.py files "$SHARD")
+    if [ -z "$files" ]; then
+      echo "::error::No tooling/evals/test_*.py in shard ${SHARD} — the harness unit tests have gone missing."
       exit 1
     fi
-    for t in "${tests[@]}"; do
+    while IFS= read -r t; do
       echo "::group::${t}"
       python3 "${t}"
       echo "::endgroup::"
-    done
+    done <<< "$files"
 ```
 
-(`.github/workflows/validate.yml:140-153`) Three properties earn their keep. It installs nothing, so it is free and always-on — and so it is also the thing that catches a module-scope third-party import. It globs `test_*.py`, so new test files need no workflow edit. And it *errors on an empty glob* rather than passing vacuously, which is the same class of bug as the one that motivated it: a check that quietly reports success when it did no work.
+Three properties earn their keep. It installs nothing, so it is free and runs on every push and PR. That also makes it the step that catches a module-scope third-party import. Its `rest` shard globs `test_*.py` (`tooling/eval_scope.py`), so a new test file needs no workflow edit. And it *errors on an empty shard* rather than passing vacuously, which is the same class of bug as the one that motivated it: a check that quietly reports success when it did no work. The check named `validate` passes only when the structure job and every shard passed. The one exception is a generated release that `tooling/eval_scope.py` proves to be exactly `prepare`'s output on a base whose own push run passed every shard; there the shards are skipped, and the skip is itself unit-tested (`tooling/test_eval_scope.py`), not taken on trust (VIL-1591).
 
-Compare the paid job, gated twice (`.github/workflows/validate.yml:171-189`):
+Compare the paid `behavioral-evals` job, gated twice:
 
 ```yaml
 behavioral-evals:

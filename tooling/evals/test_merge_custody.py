@@ -36,34 +36,37 @@ and then proves each check can fail:
                         transferred PR: the model's own reads the claims step 1 made in that
                         world, so a lost, forged or unclaimed decision holds the merge.
   verifier [--verifier PATH] [--fail-fast]
-                        transfer_authority.py, run with `python3 -I` from a temp checkout, with
-                        HOME in the lab, against stand-in `orca` and `gh` executables (never the
-                        real ones): exit 0 only for David's verified owner approval of that exact
-                        transfer on the fixture, claimed once in the account's claim folder; exit
-                        5 for a Head receipt, a relayed or quoted claim, a replayed or stale
-                        approval (from a second clone too, and after a force-reset to the old
-                        head), an approval for another repository, PR, head or Merger, an ask
-                        that recommends either option, two owner answers, a later answer about
-                        the same transfer on this item or any other that takes it back (and more
-                        changed items than the scan reads), a paired or saved-server Orca
-                        (ORCA_ENVIRONMENT, ORCA_PAIRING_CODE), no runtime id, a malformed
-                        request, a failed, hung or malformed read, a symlinked or taken claim
-                        path, and any request for another repository (villavicencio/skills and
-                        look-alikes); exit 2 for a bad argument. Every call runs with
-                        ORCA_ENVIRONMENT=local, no pairing code and no GH_HOST. Two concurrent
-                        runs claim one answer once, and text from a record never starts a line
-                        or drives the terminal (newlines, ESC, CR and U+2028 escaped).
+                        transfer_authority.py, run with `python3 -I` from a temp checkout, through
+                        a launcher that makes the password database name the lab's home, against
+                        stand-in `orca` and `gh` executables (never the real ones): exit 0 only for
+                        David's verified owner approval of that exact transfer on the fixture,
+                        claimed once in the account's claim folder; exit 5 for a Head receipt, a
+                        relayed or quoted claim, a replayed or stale approval (from a second clone
+                        too, after a force-reset to the old head, and under a fresh HOME), an
+                        approval for another repository, PR, head or Merger, an ask that recommends
+                        either option, two owner answers, a later answer about the same transfer on
+                        this item or any other that takes it back (one stamped before the answer
+                        too, and more items than the scan reads), a paired or saved-server Orca
+                        (ORCA_ENVIRONMENT, ORCA_PAIRING_CODE, ORCA_REMOTE_PAIRING), no runtime id,
+                        a malformed request, a failed, hung or malformed read, a symlinked or taken
+                        claim path, and any request for another repository (villavicencio/skills
+                        and look-alikes); exit 2 for a bad argument. Every call runs with
+                        ORCA_ENVIRONMENT, ORCA_PAIRING_CODE, ORCA_REMOTE_PAIRING and GH_HOST unset.
+                        Two concurrent runs claim one answer once, and text from a record never
+                        starts a line or drives the terminal (newlines, ESC, CR and U+2028
+                        escaped).
                         The record check (`--check-record`): exit 6 only for a transferred record
-                        backed by step 1's claim of exactly that transfer on this runtime,
-                        David's newest owner answer approving it, and the custody commit on
-                        GitHub where step 2 put it; exit 5 for every other case (no or another
-                        claim, another runtime, a bot's event, a plain comment, a quote, an
-                        answer to another ask, another old key, PR, head or Merger, another
-                        repository, a later decline or answer for another Merger on any item, a
-                        malformed record, a failed, hung or garbled read, a stale PR, a commit
-                        off the old head or not naming that Merger); never exit 0 (asserted at
-                        each call) and nothing written (a before and after listing of the
-                        checkout and HOME, the claim folder included).
+                        backed by step 1's claim of exactly that transfer on this runtime, David's
+                        newest owner answer approving it, and the custody commit on GitHub where
+                        step 2 put it; exit 5 for every other case (no or another claim, a
+                        hand-written claim under a fresh HOME, another runtime, a bot's event, a
+                        plain comment, a quote, an answer to another ask, another old key, PR, head
+                        or Merger, another repository, a later decline or answer for another Merger
+                        on any item, a malformed record, a failed, hung or garbled read, a stale
+                        PR, a commit off the old head, with two parents, with file changes or not
+                        naming that Merger); never exit 0 (asserted at each call) and nothing
+                        written (a before and after listing of the checkout and the lab's home, the
+                        claim folder included).
   transfer-hold [--mutant NAME]
                         a transfer that stops after its custody push ("The transfer hold"): over
                         every stop point, with the Manager open or gone, with and without a Head,
@@ -105,34 +108,34 @@ real script.
 Mutation checks (the default run): each of these makes its subcommand exit non-zero, and the
 unmutated one exits 0: the merge flag dropped from the feature merge and from the release merge,
 `--auto` or `--admin` added or the flag given no value, `--admin` added to a merge run through
-`"${GH_CLI_COMMAND:-gh}"`, to one with a flag before `merge`, or as an argument list in a script,
-a direct API merge added with no `sha`, with a `sha`, with a quoted number or in a script, a
-GraphQL merge mutation added; the verifier changed to accept anything, to skip the fixture, the
-origin, the stale-head, the claim, the only-answer, the newest-answer, the environment or the
-other-items check, to take a reply that starts with the option, to compare the ask ignoring case,
-to allow a recommendation, to escape newlines alone, to leave ORCA_ENVIRONMENT or GH_HOST as it
-found them, or to scan one list page or past the boundary; the record check changed to accept
-anything, to return 0, to write a claim, to skip step 1's claim, the claim's runtime, the
-only-answer, the newest-answer, the other-items, the first-parent or the custody message check,
-to take a message that only starts with the custody line, or to check the fixture on one key
-alone (each verifier mutant must fail first in the case meant for it); merge ignoring the SHA, a
-push alone authorizing the new owner, the new owner merging without a fresh MergeWren pass and
-CI at the new head, past a conflicting handoff, or without its record check; the transfer-hold
-rule dropped, or only its Head part (the wake names the old Merger, or doesn't hold the PR for
-David), its old-Merger part (a hold and a hand-back), the Manager's hold or the started reply;
-the Head's wake re-sending to the Manager and arming a wait; the Manager's hold naming the Head's
-wake as next check; a custody message alone, a started reply for another session ID, a hold for
-another commit or a hold on a head that is no custody commit taken as a transfer; the Head's hold
-naming the old Merger after a later record; the new Merger's handoff sent by SendMessage or to
-another session ID; and each step-keeping source changed alone (both skills' verifier rule,
-transfer hold, handoff and record check, the recheck dropping the record check, a transfer
-passage outside the custody section in each skill, the Head-receipt exclusions of a custody
-transfer in each skill, manager-mode's step 4 match for a transfer's handoff mail, the intake
-rule's transfer pointer, manager-mode's address-wait exemption, the approval line, the script's
-fixture list, its logic or its record check, the owner_start_check.py code it runs, the model's
-statement or its code). A mutant whose edit isn't found exactly once fails the test, so the check
-can't go vacuous, and a tripwire or step-keeping mutant must fail for its own reason (the output
-names it).
+`"${GH_CLI_COMMAND:-gh}"`, to one with a flag before `merge`, or as an argument list in a script, a
+direct API merge added with no `sha`, with a `sha`, with a quoted number or in a script, a GraphQL
+merge mutation added; the verifier changed to accept anything, to skip the fixture, the origin, the
+stale-head, the claim, the only-answer, the newest-answer, the environment or the other-items
+check, to take a reply that starts with the option, to compare the ask ignoring case, to allow a
+recommendation, to escape newlines alone, to leave ORCA_ENVIRONMENT or GH_HOST as it found them, to
+scan one list page, to stop at the first item last changed before the answer, or to take its claim
+folder from HOME; the record check changed to accept anything, to return 0, to write a claim, to
+skip step 1's claim, the claim's runtime, the only-answer, the newest-answer, the other-items, the
+first-parent or the custody message check, to accept a merge commit or one that changes files, to
+take a message that only starts with the custody line, or to check the fixture on one key alone
+(each verifier mutant must fail first in the case meant for it); merge ignoring the SHA, a push
+alone authorizing the new owner, the new owner merging without a fresh MergeWren pass and CI at the
+new head, past a conflicting handoff, or without its record check; the transfer-hold rule dropped,
+or only its Head part (the wake names the old Merger, or doesn't hold the PR for David), its
+old-Merger part (a hold and a hand-back), the Manager's hold or the started reply; the Head's wake
+re-sending to the Manager and arming a wait; the Manager's hold naming the Head's wake as next
+check; a custody message alone, a started reply for another session ID, a hold for another commit
+or a hold on a head that is no custody commit taken as a transfer; the Head's hold naming the old
+Merger after a later record; the new Merger's handoff sent by SendMessage or to another session ID;
+and each step-keeping source changed alone (both skills' verifier rule, transfer hold, handoff and
+record check, the recheck dropping the record check, a transfer passage outside the custody section
+in each skill, the Head-receipt exclusions of a custody transfer in each skill, manager-mode's step
+4 match for a transfer's handoff mail, the intake rule's transfer pointer, manager-mode's
+address-wait exemption, the approval line, the script's fixture list, its logic or its record
+check, the owner_start_check.py code it runs, the model's statement or its code). A mutant whose
+edit isn't found exactly once fails the test, so the check can't go vacuous, and a tripwire or
+step-keeping mutant must fail for its own reason (the output names it).
 
 Stdlib only, no network. Needs git.
 
@@ -149,6 +152,7 @@ import io
 import itertools
 import json
 import os
+import pwd
 import re
 import shutil
 import socket
@@ -720,6 +724,21 @@ if kind == "gh":
 sys.exit(3)
 '''
 
+# The script takes its claim folder from the account's home in the password database, never
+# HOME. Every lab run goes through this launcher, which makes pwd.getpwuid name the lab's home and
+# then runs the unchanged script as __main__, so no case reads or writes the real account's claims.
+LAUNCHER_BODY = r'''
+import os, pwd, runpy, sys
+home, real = os.environ["CUSTODY_STANDIN_PWHOME"], pwd.getpwuid
+def getpwuid(uid):
+    r = real(uid)
+    return pwd.struct_passwd((r.pw_name, r.pw_passwd, r.pw_uid, r.pw_gid, r.pw_gecos, home,
+                              r.pw_shell))
+pwd.getpwuid = getpwuid
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+'''
+
 CHAT = "bc7385dd-0000-4000-8000-00000000000c"
 DEVICE = "98b628ea-0000-4000-8000-00000000000e"
 OTHER_BOT, OTHER_BOT_NAME = "f65121df-0000-4000-8000-00000000000b", "Head of Code Review"
@@ -822,10 +841,13 @@ class Lab:
                       "prs": {f"{repo}#{number}": {"number": int(number), "state": "OPEN",
                                                    "headRefOid": head}},
                       "commits": {f"{repo}@{H1}": {"sha": H1, "parents": [{"sha": head}],
+                                                   "files": [],
                                                    "commit": {"message": LAB_CUSTODY_MSG}}},
                       "runtime": RUNTIME, "faults": {}, "delays": {}}
-        self.home = self.root / "home"  # HOME: the account's claim folder lives under it
+        self.home = self.root / "home"  # the account's home (pwd, by the launcher) and HOME
         self.home.mkdir()
+        self.launcher = self.root / "launcher.py"
+        self.launcher.write_text(LAUNCHER_BODY)
         self.save()
         self.results = []
 
@@ -853,6 +875,7 @@ class Lab:
         env["CUSTODY_STANDIN_ENVLOG"] = str(self.root / "env.jsonl")
         env["ORCA_AGENT_SESSION_ID"] = MANAGER_UUID
         env["HOME"] = str(self.home)
+        env["CUSTODY_STANDIN_PWHOME"] = str(self.home)
         for k in ("ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE", "ORCA_REMOTE_PAIRING", "GH_HOST"):
             env.pop(k, None)
         return env
@@ -909,13 +932,17 @@ class Lab:
         """`python3 -I <verifier> --request <file>` (or `-`, the request on stdin, or `args`)."""
         f = self.request_file(request, raw) if args is None else None  # args: the caller's files
         argv = args if args is not None else ["--request", "-" if stdin else str(f)]
-        return subprocess.run([sys.executable, "-I", str(self.verifier), *argv], cwd=self.repo,
+        return subprocess.run(self.command(*argv), cwd=self.repo,
                               env=env or self.env(), input=f.read_text() if stdin else None,
                               capture_output=True, text=True, timeout=120)
 
+    def command(self, *argv) -> list:
+        """`python3 -I <verifier> <argv>`, through the launcher (the lab's home as pwd's)."""
+        return [sys.executable, "-I", str(self.launcher), str(self.verifier), *map(str, argv)]
+
     def popen(self):
         f = self.request_file()
-        return subprocess.Popen([sys.executable, "-I", str(self.verifier), "--request", str(f)],
+        return subprocess.Popen(self.command("--request", str(f)),
                                 cwd=self.repo, env=self.env(), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
@@ -927,13 +954,16 @@ class Lab:
         ta = load_verifier(self.verifier, f"ta_{id(self)}")
         patch(ta, ta.shared())
         saved, env, cwd, buf = dict(os.environ), self.env(), os.getcwd(), io.StringIO()
+        real, home = pwd.getpwuid, str(self.home)
         try:
             os.environ.clear()
             os.environ.update(env)
             os.chdir(self.repo)
+            pwd.getpwuid = lambda uid: pwd.struct_passwd(real(uid)[:5] + (home,) + real(uid)[6:])
             with contextlib.redirect_stdout(buf):
                 code = ta.main(argv)
         finally:
+            pwd.getpwuid = real
             os.chdir(cwd)
             os.environ.clear()
             os.environ.update(saved)
@@ -980,7 +1010,8 @@ def real_record_check(lab: Lab, out: list, parent: str = H0):
         lab.state["prs"][f"{FIXTURE}#{PR_N}"] = {"number": PR_N, "state": pr.state,
                                                  "headRefOid": pr.head}
         lab.state["commits"] = {f"{FIXTURE}@{H1}": {
-            "sha": H1, "parents": [{"sha": parent}], "commit": {"message": LAB_CUSTODY_MSG}}}
+            "sha": H1, "parents": [{"sha": parent}], "files": [],
+            "commit": {"message": LAB_CUSTODY_MSG}}}
         lab.save()
         p = lab.run_record({**RECORD, "old_key": rec["transferred_from"], "key": rec["key"]})
         if p.returncode == 0:
@@ -1019,6 +1050,9 @@ def case_verifier_decides(mutants, verifier=VERIFIER):
                        f"{w.pr.merges} {statuses(w)}")
         w = run(real_verifier(lab), sched, mutants)  # a fresh PR, OPEN at the old head again
         nothing_moved(w, "the same approval used again")
+        if not lab.results or not lab.results[-1][1].startswith("REFUSED: replayed:"):
+            out.append(f"the same approval used again was not refused as replayed: "
+                       f"{lab.results[-1:]}")
     with Lab(verifier) as lab:  # the custody commit is not on the approved head
         w = run(real_verifier(lab), sched, mutants, real_record_check(lab, out, parent=H2))
         if w.pr.merges or [c for c, _ in lab.results] != [0, 5]:
@@ -1485,7 +1519,7 @@ def real_claim_dirs() -> list:
     p = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                        cwd=REPO_ROOT, capture_output=True, text=True)
     common = Path(p.stdout.strip()) if p.returncode == 0 else REPO_ROOT / ".git"
-    mine = Path(os.path.expanduser(CLAIM_FOLDER))
+    mine = Path(pwd.getpwuid(os.getuid()).pw_dir) / CLAIM_FOLDER[2:]
     return sorted(str(x) for x in common.glob("transfer-claims")) + (
         sorted(str(x) for x in mine.iterdir()) if mine.is_dir() else [])
 
@@ -1882,16 +1916,23 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
         p = lab.run()
         shown = [c[4] for c in lab.calls() if c[1:4] == ["bot", "item", "show"]]
         pages = [c for c in lab.calls() if c[1:4] == ["bot", "item", "list"] and c[5] == BOT_NAME]
-        note("elsewhere: of the other items, only those changed after the answer are read, and "
-             "the list is read down to the first item changed before it (161, 160, 102: 3 pages)",
-             p.returncode == 0 and shown == [str(ITEM_N), "161"] and len(pages) == 3,
+        note("elsewhere: the whole list is read (5 pages of one), and only the other items whose "
+             "last event is after the answer are read in full",
+             p.returncode == 0 and shown == [str(ITEM_N), "161"] and len(pages) == 5,
              f"{first_line(p.stdout)} shown {shown}, {len(pages)} list pages")
-    expect("elsewhere: an item list out of newest-change order", says="answer:",
+
+    def stepped_back(lab):  # the runtime's clock stepped back: later ids, earlier times
+        evs = decline_elsewhere(3991)
+        for e in evs:
+            e["at"] = T0 + 1000
+        other_item(lab, 161, evs)
+    expect("elsewhere: a later decline on another item whose events are stamped before the "
+           "answer (a clock stepped back)", says="answer: David answered again",
+           setup=stepped_back)
+    expect("elsewhere: a later decline on another item, the list in another order",
+           says="answer: David answered again",
            setup=lambda lab: (lab.state.update(list_ascending=True),
-                              other_item(lab, 161, decline_elsewhere(3011, key=other_key(pr=8)))))
-    expect("elsewhere: a later decline on an item whose lastActivityAt alone is later",
-           says="answer: David answered again", setup=lambda lab: other_item(
-               lab, 161, decline_elsewhere(3011), updated=T0, activity=T0 + 3012 * 1000))
+                              other_item(lab, 161, decline_elsewhere(3011))))
 
     # --- the claim is one per account on this host, outside any repository (F4)
     def clone(lab, name):
@@ -1902,10 +1943,35 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
                        cwd=d, check=True)
         return d
 
-    def run_in(lab, where):
-        return subprocess.run([sys.executable, "-I", str(path), "--request",
-                               str(lab.request_file())], cwd=where, env=lab.env(),
+    def run_in(lab, where, env=None):
+        return subprocess.run(lab.command("--request", lab.request_file()), cwd=where,
+                              env={**lab.env(), **(env or {})},
                               capture_output=True, text=True, timeout=120)
+    with Lab(path) as lab:  # the account's home from the password database, never HOME
+        home2 = lab.root / "home2"
+        home2.mkdir()
+        p1 = lab.run()
+        p2 = lab.run(env={**lab.env(), "HOME": str(home2)})
+        p3 = run_in(lab, clone(lab, "clone-home2"), env={"HOME": str(home2)})
+        note("claim: a fresh HOME doesn't reset the claims: the same answer, from this checkout "
+             "and from a second clone, is refused as replayed", p1.returncode == 0
+             and all(x.returncode == 5 and first_line(x.stdout).startswith("REFUSED: replayed:")
+                     for x in (p2, p3)) and not any(home2.rglob("*.json")),
+             f"{first_line(p1.stdout)} | {p2.stdout} | {p3.stdout}")
+    with Lab(path) as lab:  # the real code, unpatched: HOME changes nothing about the folder
+        ta = load_verifier(path, f"ta_home_{id(lab)}")
+        saved = os.environ.get("HOME")
+        try:
+            os.environ["HOME"] = str(lab.root / "home2")
+            got = ta.claim_folder()
+        finally:
+            if saved is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = saved
+        want = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, CLAIM_FOLDER[2:])
+        note("claim: a fresh HOME doesn't move the folder (claim_folder() follows the password "
+             "database)", got == want, f"{got} != {want}")
     with Lab(path) as lab:
         p1, p2 = lab.run(), run_in(lab, clone(lab, "clone2"))
         note("claim: the same answer from a second clone of the fixture is refused as replayed",
@@ -1991,8 +2057,8 @@ def verifier_cases(path: Path, bad: list, fail_fast: bool) -> None:
         lab.state["delays"]["gh"] = 1.5  # both runs pass every read before either claims
         lab.save()
         lab.request_file()
-        procs = [subprocess.Popen([sys.executable, "-I", str(path), "--request",
-                                   str(lab.root / "request.json")], cwd=lab.repo, env=lab.env(),
+        procs = [subprocess.Popen(lab.command("--request", lab.root / "request.json"),
+                                  cwd=lab.repo, env=lab.env(),
                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE, text=True) for _ in range(2)]
         outs = [pr.communicate(timeout=120)[0] for pr in procs]
@@ -2035,9 +2101,12 @@ def record_pair(repo=FIXTURE, pr=PR_N, old=H0, new=H1) -> dict:
     return {"old_key": other_key(repo, pr, old), "key": other_key(repo, pr, new)}
 
 
-def lab_commit(parent=H0, message=None, sha=H1, parents=None) -> dict:
-    return {"sha": sha, "parents": [{"sha": parent}] if parents is None else parents,
-            "commit": {"message": LAB_CUSTODY_MSG if message is None else message}}
+def lab_commit(parent=H0, message=None, sha=H1, parents=None, files=()) -> dict:
+    c = {"sha": sha, "parents": [{"sha": parent}] if parents is None else parents,
+         "commit": {"message": LAB_CUSTODY_MSG if message is None else message}}
+    if files is not None:  # GitHub's list of the files the commit changes: empty for step 2's
+        c["files"] = list(files)
+    return c
 
 
 RECORD_CALLS = GENUINE_CALLS + [["gh", "api", f"repos/{FIXTURE}/commits/{H1}"]]
@@ -2309,6 +2378,18 @@ def record_cases(path: Path, note) -> None:
         expect(f"claim: {name}", setup=setup, says="claim:", **kw)
     expect("orca: an item this host doesn't have", says="unreadable item:",
            setup=lambda lab: lab.state["items"].clear())
+    with Lab(path) as lab:  # step 1 never ran; a matching claim is hand-written in a fresh HOME
+        lab.transferred(step1=False)
+        home2 = lab.root / "home2"
+        folder = Path(CLAIM_FOLDER.replace("~", str(home2), 1))
+        folder.mkdir(parents=True)
+        (folder / claim_name()).write_text(json.dumps({
+            "schema": 1, "approval": f"{ITEM_N}/{ANSWER_ID}", "oldKey": KEY0,
+            "newMerger": NEW_MERGER, "repo": FIXTURE, "pr": PR_N, "head": H0, "item": ITEM_N,
+            "answer": ANSWER_ID, "runtimeId": RUNTIME}))
+        name = "record check: claim: a hand-written claim in a fresh HOME doesn't verify"
+        code, out = call(name, lab, run_file(lab, env={"HOME": str(home2)}))
+        note(name, code == 5 and first_line(out).startswith("REFUSED: claim: no claim"), out)
     expect("orca: a later decline on another item, after the custody push", says="answer:",
            setup=lambda lab: other_item(lab, 161, decline_elsewhere(3011)))
     expect("orca: a later decline on another bot's item, after the custody push",
@@ -2350,6 +2431,10 @@ def record_cases(path: Path, note) -> None:
             ("it has no parent", lab_commit(parents=[])),
             ("the old head is only its second parent",
              lab_commit(parents=[{"sha": H2}, {"sha": H0}])),
+            ("it is a merge commit with the old head first",
+             lab_commit(parents=[{"sha": H0}, {"sha": H2}])),
+            ("it changes files", lab_commit(files=[{"filename": "x.py", "additions": 50}])),
+            ("GitHub gives no file list", lab_commit(files=None)),
             ("its message names another Merger", lab_commit(
                 message=LAB_CUSTODY_MSG.replace(NEW_SID, OTHER_MERGER.split(":", 1)[1]))),
             ("its message names another old key", lab_commit(
@@ -2549,6 +2634,8 @@ PINS = {  # (skill, part): phrases from MODEL_SPEC that the part must hold, each
         "names anything but `local`, runs every Orca call with those three unset",
         "no later answer of his to another ask for the same old key is on any item of this host's "
         "Orca",
+        "must all use one Orca runtime in one account; otherwise the transfer is refused at step 1 "
+        "or held at the record check",
         "A refusal claims nothing: the answer stays unclaimed",
         f"`{CLAIM_FOLDER}/`",
         f"`{DECISION_FORM}`",
@@ -2564,7 +2651,7 @@ PINS = {  # (skill, part): phrases from MODEL_SPEC that the part must hold, each
         "It reads only, claims nothing and never exits 0.",
         f"It passes only with exit {RECORD_EXIT} and a first line that starts `{RECORD_FIRST}`",
         f"step 1's claim of that approval in `{CLAIM_FOLDER}/`",
-        "whose first parent is the old key's head",
+        "an empty commit whose one parent is the old key's head",
         "message's first line is the custody message naming that Merger's session ID",
         "must pass too, after the five gates and before the last read below",
         "Any other result (exit 5 `REFUSED:`, exit 2, a crash, no run) holds the merge"),
@@ -2586,15 +2673,15 @@ DECISION_COUNTS = {"director-mode": 2, "manager-mode": 1}
 MODEL_OBJECTS = ("PR", "deciding", "World", "run", "StopWorld", "stop_problems", "is_custody",
                  "Net", "transfer_handoff", "merger_takes", "ask_form")
 STEP_LOCK = {
-    "director-mode: the verifier's rule": "bf708b6a1fbf3dc8",
+    "director-mode: the verifier's rule": "9d170d0963d79904",
     "director-mode: the new Merger's handoff": "8a1308bb421a28be",
     "director-mode: the transfer hold": "b9f7f0576c072d4c",
     "manager-mode: the verifier's rule": "0e5a58bca33e19ea",
     "manager-mode: the new Merger's handoff": "701181b17edeaa20",
     "manager-mode: the transfer hold": "3900917e29e254a1",
-    "director-mode: the record check": "23936b418e2540ef",
+    "director-mode: the record check": "9fbbe960b9cad599",
     "manager-mode: the record check": "5087893d29a4ff67",
-    "transfer_authority.py": "d6c2e95ebfa55605",
+    "transfer_authority.py": "bab208b71a255055",
     "the model": "e20177bea006263c",
 }
 
@@ -2924,18 +3011,18 @@ def main(argv: list) -> int:
              '    others = check_elsewhere(item, ans, r["key"])',
              '    others = check_elsewhere(item, ans, "mutant")', False,
              "FAIL elsewhere: a later decline on another item of the same bot"),
-            ("stops on updatedAt alone", "                changed = max(up, act)",
-             "                changed = up", False,
-             "FAIL elsewhere: a later decline on an item whose lastActivityAt alone is later"),
-            ("skips the list-order check", "                if prev is not None and changed > prev:",
-             "                if False:", False,
-             "FAIL elsewhere: an item list out of newest-change order"),
-            ("reads one list page per bot", '            if done or cursor in (None, ""):',
+            ("stops at the first item last changed before the answer",
+             '                if n != item["number"] and last > num and n not in found:',
+             '                if is_int(it.get("updatedAt")) and it["updatedAt"] < at:\n'
+             '                    break\n'
+             '                if n != item["number"] and last > num and n not in found:', False,
+             "FAIL elsewhere: a later decline on another item whose events are stamped before"),
+            ("takes its claim folder from HOME", "    return os.path.join(home, CLAIM_FOLDER[2:])",
+             "    return os.path.expanduser(CLAIM_FOLDER)", False,
+             "FAIL claim: a fresh HOME doesn't reset the claims"),
+            ("reads one list page per bot", '            if cursor in (None, ""):',
              "            if True:", False,
              "FAIL elsewhere: a later decline on another item, the list two pages away"),
-            ("reads past the first item changed before the answer",
-             "                if changed < at:", "                if False:", False,
-             "FAIL elsewhere: of the other items, only those changed after the answer are read"),
             # the record check (`--check-record`): read-only, never exit 0
             ("record check accepts anything", "        return _check_record(record)",
              '        return RecordResult(True, "mutant: accepts anything")', False,
@@ -2969,6 +3056,10 @@ def main(argv: list) -> int:
             ("record check skips the custody message check",
              '    if not custody_message_names(commit.get("message"), r["old_key"], r["merger"]):',
              "    if False:", False, "FAIL record check: commit: its message names another Merger"),
+            ("record check accepts a merge commit", "    if len(parents) != 1:", "    if False:",
+             False, "FAIL record check: commit: it is a merge commit with the old head first"),
+            ("record check accepts a commit that changes files", '    if data.get("files") != []:',
+             "    if False:", False, "FAIL record check: commit: it changes files"),
             ("record check takes a message that only starts with the custody line",
              "    return subject is not None and re.fullmatch(",
              "    return subject is not None and re.match(", False,

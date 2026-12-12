@@ -4676,7 +4676,9 @@ does.
   this host's own Orca only: it refuses when `ORCA_PAIRING_CODE` or `ORCA_REMOTE_PAIRING` is set or
   `ORCA_ENVIRONMENT` names anything but `local`, runs every Orca call with those three unset
   (which is this host's own Orca), and runs `gh` with no `GH_HOST`, so GitHub is github.com. The
-  request file holds identifiers only, exactly
+  asking bot, the PR's Manager running step 1 and the new Merger running the record check (below)
+  must all use one Orca runtime in one account; otherwise the transfer is refused at step 1 or held
+  at the record check. The request file holds identifiers only, exactly
   `{"schema": 1, "old_key": "<the old key>", "new_merger": "orca_session_id:<the new Merger's session ID>", "approval": {"item": <the item number>, "answer": "<the answer's event id>"}}`
   and no other field. It names no new head: the check runs before the custody commit exists,
   and steps 3 and 4 bind the new head. The check exits 0, with a first line that starts
@@ -4727,9 +4729,10 @@ does.
     no other answer of his to that ask is on the item, and no later answer of his to another ask
     for the same old key is on any item of this host's Orca (his newest answer about the transfer
     counts, so a later decline takes the approval back, and a change of mind goes on a new ask;
-    the check reads every bot's items changed since his answer, and refuses when there are more
-    than it can read in the run); and GitHub shows the PR `OPEN` with `headRefOid` exactly the old
-    key's head, read just before it allows.
+    the check reads every listed bot's items and, in full, each one with an event after his
+    answer, and refuses when there are more than it can read in the run; the items of a bot this
+    host no longer lists are not read); and GitHub shows the PR `OPEN` with `headRefOid` exactly
+    the old key's head, read just before it allows.
   - **The claim, and what a refusal leaves.** Only then does it claim the answer, once, in
     `~/.local/state/dv/transfer-claims/`, one file per item and answer, a folder per account on
     this host outside any repository, so a second use from any checkout in that account, for this
@@ -4843,8 +4846,8 @@ does.
   merge); Orca's record showing David's owner answer to the item's own bot's ask in the form
   above, naming exactly that old key and that Merger, the transfer option, the only answer to
   that ask and his newest about that old key on any item of this host's Orca; and GitHub showing
-  the PR `OPEN` at the record's key's commit, whose first parent is the old key's head and whose
-  message's first line is the custody message naming that Merger's session ID. Any other result (exit 5 `REFUSED:`, exit 2, a
+  the PR `OPEN` at the record's key's commit, an empty commit whose one parent is the old key's
+  head and whose message's first line is the custody message naming that Merger's session ID. Any other result (exit 5 `REFUSED:`, exit 2, a
   crash, no run) holds the merge: the new Merger posts `Merge held` under the record with itself
   as holder, the record check's result as reason and David as next check, and the PR stays the
   record's Merger's.

@@ -182,6 +182,11 @@ jobs:
       - name: Unit-test the eval scope decision
         run: python3 tooling/test_eval_scope.py
 
+      # The OpenCode usage report's synthetic-fixture tests (VIL-1366); stdlib only, no network.
+      # `time` prints the step's elapsed seconds in the log (VIL-1580).
+      - name: Unit-test the OpenCode usage report
+        run: time python3 tooling/test_opencode_usage_report.py
+
   # Unit-tests the eval harness's own logic. Stdlib only — no install, no
   # API key, no network — so unlike the paid behavioral job below these run
   # on every push and PR, except a proven generated release (the scope job).

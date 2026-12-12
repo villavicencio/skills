@@ -1071,7 +1071,7 @@ needing my approval stand as written.
      names (`not verified` holds it, as it holds a first request). The Director
      check that verifies it for this send passes the first step's holds with the send, as part
      of it. This hold ends when this chat ends (as it must before a launch) or with a `not taken`
-     reply (a Director whose check can't run sends none and holds the request); a Director that verified the request sends no reply, and its repeat rule absorbs a
+     reply; a Director that verified the request sends no reply, and its repeat rule absorbs a
      re-send. With no verified Director, send nothing now and say so in this chat in one
      line (it asks me for nothing); the request is held as a highlight is and goes to the next
      Director verified, alone, as its own one line. Every send goes only while this chat is live:

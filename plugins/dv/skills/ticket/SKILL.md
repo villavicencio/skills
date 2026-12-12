@@ -433,6 +433,11 @@ groom from this skill.
 
 ## Rules
 
+- **Feasibility before a Lead starts.** If you file the ticket for an upcoming start,
+  run the [start check](../director-mode/references/ticket-start-feasibility.md) and
+  post one comment on the filed ticket. If the check fails, set the ticket to Blocked
+  with the reason and what would unblock it. The start still requires its own approval.
+
 - This skill is for Linear. Do not open GitHub issues.
 - Nothing is created or edited in Linear without my confirmation, except a spin-off, a
   closeout item (a "NOTICED, NOT FILED" item or a stand-in closeout finding) or a Director's

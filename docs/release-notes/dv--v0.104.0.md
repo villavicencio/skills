@@ -1,4 +1,5 @@
-bump: minor
+# dv — v0.104.0
+
 Minor release. Merge-custody transfers are now on for the isolated test fixture,
 `villavicencio/vil1563-transfer-fixture`, and stay off for every other repository,
 `villavicencio/skills` included. On the fixture, `transfer_authority.py` allows a transfer only
@@ -135,3 +136,5 @@ Not changed: transfers for any repository but the fixture (still refused, and tu
 its own change with David's own separate approval), the custody steps other than their
 `Decision:` fields, the transfer hold, the new Merger's handoff route, `owner_start_check.py`,
 and every version number. The live rehearsal on the fixture is VIL-1576.
+
+Numbering: 0.104.0 is the next minor after 0.103.0, the higher of main's plugin.json version and the highest dv release or tag.

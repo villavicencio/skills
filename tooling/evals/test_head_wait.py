@@ -3687,7 +3687,7 @@ REPEAT_CMD = ('orca orchestration send --to "orca_session_id:<the record\'s Merg
               '--body-file "<a file outside the repo>" --json')
 REPEAT_RULE = ("Never make a repeat send by SendMessage, to a `from` address or uds socket, or "
                "to a ListAgents name")
-REPEAT_WORD = re.compile(r"\b(again|repeat|re-?hand|re-?sen[dt]|retr(?:y|ied|ies)|once more)",
+REPEAT_WORD = re.compile(r"\b(again\b|repeat|re-?hand|re-?sen[dt]|retr(?:y|ied|ies)|once more)",
                          re.IGNORECASE)
 NEGATION = re.compile(r"\b(never|nothing|no)\b", re.IGNORECASE)
 NON_DURABLE = re.compile(r"SendMessage|FROM_ADDR|\bfrom[- ]address|\buds\b|ListAgents (name|lists)")
@@ -3762,6 +3762,25 @@ def repeat_sends_checks(flat: dict) -> None:
     left = [f"{name}: {g}" for g in gone for name, text in flat.items() if g in text]
     check("merge handoff (Q3 round 3): no re-send to the verified Director's `from` address is "
           "left in either skill", not left, str(left))
+
+    # VIL-1564: the repeat words are matched by their stems, but "again" only as a whole word, so
+    # "against" is no repeat. A synthetic section, so the check does not depend on the skill text.
+    def synth(sentence: str) -> str:
+        return f"{SECTION[0]} {sentence} {SECTION[1]}"
+    against = synth("The Director checks the record against the PR head before the merge.")
+    unnamed = synth("The Manager sends the handoff again.")
+    named = synth("The Manager sends the handoff again with `orca_session_id:abc`.")
+    check("repeat guard (VIL-1564): a merge-handoff sentence saying \"against\" is not a repeat "
+          "send", not repeat_send_problems(against), str(repeat_send_problems(against)))
+    check("repeat guard (VIL-1564): a real repeat send naming no repeat send still fails",
+          bool(repeat_send_problems(unnamed)), str(repeat_send_problems(unnamed)))
+    check("repeat guard (VIL-1564): a repeat send naming orca_session_id: passes",
+          not repeat_send_problems(named), str(repeat_send_problems(named)))
+    stems = ("send it again", "re-send it", "it was resent", "retry the send", "it was retried",
+             "re-hand it", "send it once more", "a repeat send")
+    missed = [t for t in stems if not REPEAT_WORD.search(t)]
+    check("repeat guard (VIL-1564): again, re-send, resent, retry, retried, re-hand, once more "
+          "and repeat still read as repeat words", not missed, str(missed))
 
 
 # VIL-1555: a Manager's copy of a merge handoff record goes to the Head's bot as a new chat, and

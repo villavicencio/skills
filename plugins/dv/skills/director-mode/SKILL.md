@@ -4693,15 +4693,15 @@ does.
   character for character; its text is the transfer option exactly (the decline, and David's
   own words, even ones that start with the option, are not); no other answer of his to that ask
   is on the item, and no later answer of his there to another ask for the same old key (his
-  newest answer about the transfer counts, so a later decline takes the approval back); and
-  GitHub shows the PR `OPEN` with `headRefOid` exactly the old key's head, read just before it
-  allows. Only then does it claim the answer, once, in `<git-common-dir>/transfer-claims/`, one
-  file per item and answer, so a second use from a checkout that shares that git directory, for
-  this transfer or any other, is refused (another clone has its own claims, and there the moved
-  head refuses it once the custody commit is pushed). Its `decision:` line names the approval
-  it claimed in a form a later reader can look up on that host,
-  `owner approval <item>/<event id> on <host> (bot <bot name>)`,
-  and that is what the transfer's `Decision:` fields below carry.
+  newest answer about the transfer counts, so a later decline takes the approval back, and a
+  change of mind goes on a new ask); and GitHub shows the PR `OPEN` with `headRefOid` exactly
+  the old key's head, read just before it allows. Only then does it claim the answer, once, in
+  `<git-common-dir>/transfer-claims/`, one file per item and answer, so a second use from a
+  checkout that shares that git directory, for this transfer or any other, is refused (another
+  clone has its own claims, and there the moved head refuses it once the custody commit is
+  pushed). Its `decision:` line names the approval it claimed in a form a later reader can look
+  up on that host, `owner approval <item>/<event id> on <host> (bot <bot name>)`, and that is
+  what the transfer's `Decision:` fields below carry.
 
   When one is allowed, the PR's live Manager, which owns its branch and posts its records, does
   these in order, and each step waits for the one before (a PR with no live session has no

@@ -67,7 +67,8 @@ and then proves each check can fail:
                         the Decision form and the check's name in dv:manager-mode, which points
                         there for the rest); and none of the eight sources changed alone: the
                         verifier's rule, the transfer hold and the new Merger's handoff in each
-                        skill (between them, the whole transfer text of both), the script with
+                        skill (the custody section, manager-mode's step 1, and the passages
+                        elsewhere that say how a transfer's hold or handoff works), the script with
                         the owner_start_check.py code it runs, and the model are each pinned by
                         a digest in STEP_LOCK. Change them together, then run
                         `step-keeping --digests` and update STEP_LOCK in the same commit.
@@ -79,7 +80,8 @@ real script.
 Mutation checks (the default run): each of these makes its subcommand exit non-zero, and the
 unmutated one exits 0: the merge flag dropped from the feature merge and from the release merge,
 `--auto` or `--admin` added or the flag given no value, a direct API merge added with no `sha`,
-with a `sha`, or in a script, a GraphQL merge mutation added; the verifier changed to accept
+with a `sha`, with a quoted number or in a script, a GraphQL merge mutation added; the verifier
+changed to accept
 anything, to skip the fixture, the origin, the stale-head, the claim, the only-answer or the
 newest-answer check, to take a reply that starts with the option, or to compare the ask ignoring
 case; merge ignoring the SHA, a push alone authorizing the
@@ -92,8 +94,9 @@ check; a custody message alone, a started reply for another session ID, a hold f
 or a hold on a head that is no custody commit taken as a transfer; the Head's hold naming the old
 Merger after a later record; the new Merger's handoff sent by SendMessage or to another session
 ID; and each step-keeping source changed alone (both skills' verifier rule, transfer hold and
-handoff, the script's fixture list or its logic, the owner_start_check.py code it runs, the
-model's statement or its code). A mutant
+handoff, a transfer passage outside the custody section in each skill, the script's fixture
+list or its logic, the owner_start_check.py code it runs, the model's statement or its code). A
+mutant
 whose edit isn't found exactly once fails the test, so the check can't go vacuous, and a tripwire
 or step-keeping mutant must fail for its own reason (the output names it).
 
@@ -1652,33 +1655,58 @@ def cmd_verifier(argv: list) -> int:
 
 # ------------------------------------------------- step-keeping: skill text, script and model
 #
-# Two layers. Agreement: MODEL_SPEC, rendered, must be in both skills' text where each states the
-# verifier's rule, and must equal transfer_authority.py's own constants and docstring. Lock: the
-# six skill parts (the verifier's rule, the transfer hold and the new Merger's handoff, in each
-# skill), the script and the model (MODEL_SPEC and the model's code) each have a digest in
-# STEP_LOCK, so a change to any one of them alone fails until the others are brought in step and
-# the lock is updated with them. Text is compared with whitespace collapsed, so a re-wrap moves
+# Two layers. Agreement: MODEL_SPEC must equal transfer_authority.py's own constants and docstring,
+# and its rendered phrases (PINS) must be in the skill parts that state them (all of it in
+# dv:director-mode; the fixture, the Decision form and the check's name in dv:manager-mode). Lock:
+# the six skill parts (the verifier's rule, the transfer hold and the new Merger's handoff, in
+# each skill), the script with the owner_start_check.py code it runs, and the model (MODEL_SPEC
+# and the model's code) each have a digest in STEP_LOCK, so a change to any one of them alone
+# fails until the others are brought in step and the lock is updated with them. Text is compared with whitespace collapsed, so a re-wrap moves
 # nothing; anything else does.
 
 PARTS = {  # (skill, part): its segments, (start, end): the start found once, the end the next
-    # one after it. Together they cover the whole transfer text of both skills.
+    # one after it, or None for a segment that is the start phrase alone. They cover the custody
+    # section of dv:director-mode and step 1 of dv:manager-mode, and every passage elsewhere in
+    # either skill that says how a transfer's hold or its handoff works (the Head's wake "A
+    # transfer in progress", gate 1's transfer exception, the transferred handoff's intake and
+    # merge report, the announcement and repeat-send rules for a transfer's handoff mail). Not
+    # covered: the Head-receipt rules that say no receipt settles a custody transfer.
     ("director-mode", "the verifier's rule"): (
         ("- **An exceptional transfer of merge custody", "5. **Send the new Merger its handoff**"),
         ("For every repository but the fixture,", "**The transfer hold.**")),
     ("director-mode", "the new Merger's handoff"): (
-        ("5. **Send the new Merger its handoff**", "For every repository but the fixture,"),),
+        ("5. **Send the new Merger its handoff**", "For every repository but the fixture,"),
+        ("under a transfer's record its handoff mail was that send, so none more", None),
+        ("(its first handoff, except under a transfer's record)", None),
+        ("as the Manager's Orca mail of type `merge_ready` with the subject `Merge handoff, "
+         "transferred, VIL-N: <the key>`", "or as mail with the subject `Re-sent by the Head`"),
+        ("when that handoff was its repeat send or a transfer's handoff mail", None)),
     ("director-mode", "the transfer hold"): (
-        ("**The transfer hold.**", "- A PR's worktree session is live when ListAgents lists it"),),
+        ("**The transfer hold.**", "- A PR's worktree session is live when ListAgents lists it"),
+        ("**A transfer in progress.**", "Nothing here merges, posts a record or names a Merger."),
+        ("Holder: <in a transfer in progress, the transfer's holder (above);", None),
+        ("The one exception is a transfer: when",
+         "A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never")),
     ("manager-mode", "the verifier's rule"): (
         ("A transfer's record is the one exception:", "Post the record only once"),
         ("The one exceptional way a PR's custody moves to a different Merger",
          "Its handoff skips step 2:")),
     ("manager-mode", "the new Merger's handoff"): (
         ("Its handoff skips step 2:",
-         "When a custody push moved the head and no record that verifies stands"),),
+         "When a custody push moved the head and no record that verifies stands"),
+        ("A transfer's record names its new Merger by the session ID the transfer request and "
+         "David's approval name instead", None),
+        ("under a transfer's record its handoff mail of step 1 was that one", None),
+        ("(a transfer's record gets none: step 1)", None),
+        ("or a transfer's handoff mail (step 1)", None),
+        ("under a transfer's record, its handoff mail of step 1 is that send, so make no other",
+         None),
+        ("and a transfer's handoff mail to `orca_session_id:` and the record's Merger session ID",
+         None)),
     ("manager-mode", "the transfer hold"): (
         ("When a custody push moved the head and no record that verifies stands",
-         "2. **The handoff,**"),),
+         "2. **The handoff,**"),
+        ("your own transfer hold and the Head's hold are none", None)),
 }
 SKILL_FILES = {"director-mode": DIRECTOR, "manager-mode": MANAGER_SKILL}
 DECISION_FIELD = f"Decision: {DECISION_FORM}."
@@ -1712,13 +1740,13 @@ DECISION_COUNTS = {"director-mode": 2, "manager-mode": 1}
 MODEL_OBJECTS = ("PR", "deciding", "World", "run", "StopWorld", "stop_problems", "is_custody",
                  "Net", "transfer_handoff", "merger_takes", "ask_form")
 STEP_LOCK = {
-    "director-mode: the verifier's rule": "cb1d4d7b71b37673",
-    "director-mode: the new Merger's handoff": "c476f794e51596df",
-    "director-mode: the transfer hold": "5ad5035a68ab835a",
+    "director-mode: the verifier's rule": "9cdbf3cf1dcfd02e",
+    "director-mode: the new Merger's handoff": "3f097b866bb58969",
+    "director-mode: the transfer hold": "2c1139e6a7e02973",
     "manager-mode: the verifier's rule": "48caa92156a299d1",
-    "manager-mode: the new Merger's handoff": "e7d44fc9d9c7f562",
-    "manager-mode: the transfer hold": "c03721eadcffdf71",
-    "transfer_authority.py": "adcff5a5a88fc3e6",
+    "manager-mode: the new Merger's handoff": "cd78e0b6473e6017",
+    "manager-mode: the transfer hold": "d6038d4cc18d49bf",
+    "transfer_authority.py": "aaf7000df871975d",
     "the model": "561108f88ee9be85",
 }
 
@@ -1739,13 +1767,13 @@ def skill_parts(root: Path) -> tuple:
         text, found = texts[skill], []
         for start, end in segments:
             if text.count(start) != 1:
-                problems.append(f"{skill}: `{start}` is there {text.count(start)} times, not "
-                                f"once, so {part} can't be found")
+                problems.append(f"{skill}: {part}: `{start}` is there {text.count(start)} times, "
+                                "not once")
                 break
             a = text.index(start)
-            b = text.find(end, a + len(start))
+            b = a + len(start) if end is None else text.find(end, a + len(start))
             if b == -1:
-                problems.append(f"{skill}: {part} has no end (`{end}` after `{start}`)")
+                problems.append(f"{skill}: {part}: no `{end}` after `{start}`")
                 break
             found.append(text[a:b])
         else:
@@ -1770,22 +1798,23 @@ def load_verifier(path: Path, name: str = "transfer_authority_step"):
 
 
 SHARED_CODE = ("read_item", "check_bot", "check_answer", "check_ask", "check_only_answer", "orca",
-               "orca_exe", "run", "fits", "git", "canonical_repo", "event_number", "find", "iso")
+               "orca_exe", "run", "fits", "git", "canonical_repo", "event_number", "find", "iso",
+               "is_int", "Stop")
 SHARED_VALUES = ("EVENT_KEYS", "ANSWER_DATA_KEYS", "ASK_DATA_KEYS", "QUESTION_KEYS",
-                 "CALL_TIMEOUT_S", "RUN_BUDGET_S", "MAX_PAGES", "UUID", "RE_BOT_NAME", "RE_EVENT")
+                 "CALL_TIMEOUT_S", "RUN_BUDGET_S", "MAX_PAGES", "UUID", "RE_UUID", "RE_BOT_NAME",
+                 "RE_EVENT", "RE_SLUG", "ORCA")
 
 
 def shared_source(path: Path) -> str:
     """The owner_start_check.py code and values transfer_authority.py runs (not its VERSION,
-    which each release rewrites), as one text."""
-    try:
-        osc = load_verifier(path, "transfer_authority_shared").shared()
-        values = {n: sorted(v) if isinstance(v, frozenset) else getattr(v, "pattern", v)
-                  for n, v in ((n, getattr(osc, n)) for n in SHARED_VALUES)}
-        return json.dumps(values, sort_keys=True) + "".join(
-            inspect.getsource(getattr(osc, n)) for n in SHARED_CODE)
-    except Exception as e:  # noqa: BLE001 - shows as a changed digest
-        return f"unreadable: {type(e).__name__}"
+    which each release rewrites), as one text. Raises when it can't be read, so a failure never
+    stands in for the text."""
+    osc = load_verifier(path, "transfer_authority_shared").shared()
+    sys.modules[osc.__name__] = osc  # inspect finds a class through its module
+    values = {n: sorted(v) if isinstance(v, frozenset) else getattr(v, "pattern", v)
+              for n, v in ((n, getattr(osc, n)) for n in SHARED_VALUES)}
+    return json.dumps(values, sort_keys=True) + "".join(
+        inspect.getsource(getattr(osc, n)) for n in SHARED_CODE)
 
 
 def script_problems(path: Path) -> list:
@@ -1836,8 +1865,12 @@ def step_problems(root: Path) -> tuple:
     script = root / VERIFIER_REL
     problems += script_problems(script)
     now = {f"{s}: {p}": digest(t) for (s, p), t in parts.items()}
-    now["transfer_authority.py"] = digest(script.read_bytes().decode("utf-8", "replace")
-                                          + shared_source(script))
+    try:
+        now["transfer_authority.py"] = digest(script.read_bytes().decode("utf-8", "replace")
+                                              + shared_source(script))
+    except Exception as e:  # noqa: BLE001
+        problems.append(f"transfer_authority.py: the owner_start_check.py code it runs can't be "
+                        f"read: {type(e).__name__}: {e}")
     now["the model"] = model_digest()
     for name, want in STEP_LOCK.items():
         if name not in now:
@@ -2022,6 +2055,12 @@ def main(argv: list) -> int:
              "with the custody commit in its reason and David as its next check",
              "with the custody commit in its reason and the Head as its next check",
              "manager-mode: the transfer hold"),
+            ("director-mode's Head wake for a transfer (outside the custody section)",
+             str(DIRECTOR), "Send nothing and arm no further wait for the transfer",
+             "Send one re-send and arm a wait for the transfer", "director-mode: the transfer hold"),
+            ("manager-mode's step 2 rule for a transfer's record (outside step 1)",
+             str(MANAGER_SKILL), "(a transfer's record gets none: step 1)",
+             "(a transfer's record gets one too)", "manager-mode: the new Merger's handoff"),
             ("director-mode's handoff", str(DIRECTOR),
              "is never retried. With a Head, the Manager mails him",
              "is retried once. With a Head, the Manager mails him",

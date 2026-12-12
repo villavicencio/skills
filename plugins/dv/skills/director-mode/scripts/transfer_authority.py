@@ -67,7 +67,8 @@ file. It reads, in this order, and refuses at the first check that fails:
                question names this same old key (`Transfer merge custody of <the old key> ...`,
                for any Merger, whatever he chose): David's newest answer about the transfer is
                the one that counts, so a later decline or a later answer for another Merger
-               takes this approval back.
+               takes this approval back. A change of mind goes on a new ask: a second answer to
+               the same ask is ambiguous, whatever its order.
  11. pr        `gh pr view <N> --repo <owner>/<repo> --json number,state,headRefOid`, read just
                before allowing: the PR is <N> (else `pr`), `OPEN`, with headRefOid exactly the
                old key's head (else `stale`: MERGED, CLOSED or a moved head).
@@ -84,10 +85,13 @@ Outcomes, on the first line of stdout:
           transfer's `Custody transfer started` reply and record carry as `Decision:`.
   exit 5  `REFUSED: <check>: <why>`: every refusal, an unreadable, malformed or replayed request,
           any request for another repository, a stale approval, and a read that fails, gives no
-          JSON or times out. <check> is the step's name above (`request`, `fixture`, `replayed`,
-          `form`, `choice`, `pr`, `stale`, `claim`, or `setup` when owner_start_check.py is
-          missing); the steps owner_start_check.py's code runs (repo, item, bot, answer, ask)
-          print it as `unreadable <check>` or `not verified <check>`. A crash prints
+          JSON or times out. <check> names the step: `request`, `fixture`, `repo` (origin is
+          not the key's repository), `replayed`, `form`, `choice`, `answer` (a later answer
+          about the same transfer), `pr`, `stale`, `claim`, or `setup` when owner_start_check.py
+          is missing. What owner_start_check.py's code reports comes as `unreadable <check>` or
+          `not verified <check>`: its git reads (`repo`), the item, the bot, the answer and the
+          ask, two answers to one ask (`answer`), and any call that doesn't fit the budget (the
+          step it was for, `pr` included). A crash prints
           `REFUSED: unexpected error (<its type>)` and exits 5 too.
   exit 2  a bad argument (argparse's usage text, on stderr, `-h` included); also a refusal.
 Anything but exit 0 is a refusal, and a refusal moves nothing.

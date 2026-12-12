@@ -55,6 +55,12 @@ any), and the uncommitted `HANDOFF.md` and its shared-store path, so the success
 Director can commit it after a reload. While a dv mode stays on, run the check again before each
 later dv-dependent action.
 
+## Messages to David
+
+Follow [Writing to David](../director-mode/references/writing-to-david.md) for messages addressed to him, including
+any examples or reply formats below. Keep required fields in the records and agent
+handoffs that use them.
+
 ## Arguments
 
 Read the block above first. If it is empty or still shows a placeholder, take the argument from my

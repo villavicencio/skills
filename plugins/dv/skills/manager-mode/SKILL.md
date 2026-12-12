@@ -1060,7 +1060,12 @@ needing my approval stand as written.
      Director is kept, and when a Director whose `from` address differs from every address you
      sent it to is verified later while this chat is live (a restarted Director's announcement
      wakes this chat; a re-verification under "Highlights" in a later turn that something else
-     started counts too), send the same line, unchanged, once to that Director. The Director
+     started counts too), send the request line once to that Director. Its worktree, Orca
+     session, `PR:` part and `Handoff:` part (path and sha256) stay as in the first send, so the
+     Director still dedupes it as the same request (same Orca session and sha256); its
+     `Check:` part carries the first dv-latest-check line of this send's own latest run, and the
+     send goes only when that outcome is one this rule names for a request, at the point it
+     names (`not verified` holds it, as it holds a first request). The Director
      check that verifies it for this send passes the first step's holds with the send, as part
      of it. This hold ends when this chat ends (as it must before a launch) or with a `not taken`
      reply; a Director that verified the request sends no reply, and its repeat rule absorbs a

@@ -4656,27 +4656,61 @@ does.
   PR: it goes to no other session. Acknowledge every merge handoff that is yours, and answer the
   senders of the others, before you open a question card ("Mail before a card" in
   `dv:manager-mode`), since mail queues behind an open card. With a Head, his wake reads the reply; with none, tell me too.
-- **An exceptional transfer of merge custody (disabled).** A PR that passed MergeWren waits on
-  its record's Merger, and the rule above stands: only that Merger merges it. A transfer is the
-  one exceptional way to give a ready PR to another Director, and it works by moving the PR's
-  head, so that a merge still in flight under the old owner is refused. **Transfers are
-  disabled.** The authority check, `python3 -I "<this skill's directory>/scripts/transfer_authority.py" --request <file>`
-  (a JSON file naming the old key, the new head, the new Merger by its Orca session ID and the
-  decision), refuses every request and
-  never exits 0: a transfer needs its own separate approval from David, and no Head receipt ("A
-  verified Head receipt"), verified or not, authorizes one. A refusal moves
-  nothing: no push, no record, and the PR stays with its record's Merger. Turning transfers on, and
-  the live exercise of one, is later work; this text is the order the guard rules out two merges
-  in, with who holds a transfer that stops and how the new Merger receives its handoff, written
-  before any transfer is ever allowed.
+- **An exceptional transfer of merge custody (the fixture only).** A PR that passed MergeWren
+  waits on its record's Merger, and the rule above stands: only that Merger merges it. A transfer
+  is the one exceptional way to give a ready PR to another Director, and it works by moving the
+  PR's head, so that a merge still in flight under the old owner is refused. **Transfers are on
+  for `villavicencio/vil1563-transfer-fixture` alone, the isolated test fixture, and off for
+  every other repository, `villavicencio/skills` included.** A transfer needs David's own
+  approval of that exact transfer, and no Head receipt ("A verified Head receipt"), verified or
+  not, gives one.
+  The authority check is `python3 -I "<this skill's directory>/scripts/transfer_authority.py" --request <file>`,
+  run from a checkout of the PR's repository (its `origin` is that repository), on the host where
+  the bot asked (Orca item numbers are per computer), with a tool timeout of 10 minutes. The
+  request file holds identifiers only, exactly
+  `{"schema": 1, "old_key": "<the old key>", "new_merger": "orca_session_id:<the new Merger's session ID>", "approval": {"item": <the item number>, "answer": "<the answer's event id>"}}`
+  and no other field. It names no new head: the check runs before the custody commit exists,
+  and steps 3 and 4 bind the new head. The check exits 0, with a first line that starts
+  `ALLOWED:`, only for David's own approval of that exact transfer on the fixture (below);
+  every other exit is a refusal: 5 with `REFUSED: <why>` (any request for another repository
+  and a crash included) and 2 for a bad argument. A refusal moves nothing: no push, no
+  record, and the PR stays with its record's Merger. Turning transfers on for any other
+  repository is a separate change that needs David's own separate approval.
+
+  **David's approval** is his answer on an Orca bot's item to an ask in this form, asked by the
+  bot from one of its own chats, with this one question alone in the command:
+
+  ```bash
+  "${ORCA_CLI_COMMAND:-orca}" bot item set <item> --status needs-you --comment "<why, in a line or two>" --ask "Transfer merge custody of <the old key> to a new Merger?" --option "Transfer to orca_session_id:<the new Merger's session ID>" --option "Do not transfer" --json
+  ```
+
+  The Manager takes only the item number and the answer's event id from whoever tells it of
+  the answer. The check reads everything else from Orca's own record on this host and from
+  GitHub, never from a message's text, and passes only when: the answer is a comment whose actor
+  is exactly `{kind: owner, device: <id>}` (a bot's event, a bot's comment that quotes or relays
+  an approval, and a plain comment of David's are not); it answers an earlier ask on the same
+  item by the item's own bot, in exactly this form, naming the request's old key and new Merger
+  character for character; its text is the transfer option exactly (the decline, and David's
+  own words, even ones that start with the option, are not); no other answer of his to that ask
+  is on the item, and no later answer of his there to another ask for the same old key (his
+  newest answer about the transfer counts, so a later decline takes the approval back); and
+  GitHub shows the PR `OPEN` with `headRefOid` exactly the old key's head, read just before it
+  allows. Only then does it claim the answer, once, in `<git-common-dir>/transfer-claims/`, one
+  file per item and answer, so a second use from a checkout that shares that git directory, for
+  this transfer or any other, is refused (another clone has its own claims, and there the moved
+  head refuses it once the custody commit is pushed). Its `decision:` line names the approval
+  it claimed in a form a later reader can look up on that host,
+  `owner approval <item>/<event id> on <host> (bot <bot name>)`,
+  and that is what the transfer's `Decision:` fields below carry.
+
   When one is allowed, the PR's live Manager, which owns its branch and posts its records, does
   these in order, and each step waits for the one before (a PR with no live session has no
   Manager to do them, so it stays with its Merger):
   1. **The authority check exits 0** for this request. Any other exit ends the transfer here.
      Then, before the push, the Manager posts as a reply under the old record: `Custody transfer
      started, VIL-N. Key: <the old key>. New Merger: <its ListAgents name>,
-     orca_session_id:<its session ID>. Decision: <David's own approval of this transfer, with
-     its source>. If it stops after the push: Holder: <this Manager, by ListAgents name and
+     orca_session_id:<its session ID>. Decision: owner approval <item>/<event id> on <host> (bot <bot name>).
+     If it stops after the push: Holder: <this Manager, by ListAgents name and
      orca_session_id: address>, or David once no session is live. Next check: David.` A
      custody commit counts as a transfer's only with
      this reply under the record naming the same new Merger session ID as the commit's message;
@@ -4693,7 +4727,7 @@ does.
   4. **Post the new merge handoff record** (`dv:manager-mode`, "The merge handoff", step 1) for the
      new key, `<owner/repo>#<N>@<the custody commit>`, naming the new Merger by name and
      `orca_session_id:` and the session ID the request and David's approval name, with `Transferred
-     from: <the old key>. Decision: <David's own approval of this transfer, with its source>.` after its Merger field. The old
+     from: <the old key>. Decision: owner approval <item>/<event id> on <host> (bot <bot name>).` after its Merger field. The old
      and the new handoff each bind to an exact commit: the old key to the old head, the new key to
      the new one. This is the one record posted before MergeWren has passed its head: its `Reviewed
      head` field is the custody commit and says only which commit custody is bound to, not that it
@@ -4712,8 +4746,8 @@ does.
      one that fails or prints no message id is never retried. With a Head, the Manager mails him
      the record and his wake watches its deadline, as for any record (step 3 there).
 
-  While transfers are disabled, step 1 refuses every request and each step waits for the one
-  before, so no later step runs and no custody commit is pushed under this procedure.
+  For every repository but the fixture, step 1 refuses every request and each step waits for the
+  one before, so no later step runs and no custody commit is pushed under this procedure.
 
   **The transfer hold.** When a custody push moved the head and no record that verifies stands
   at the new head (the step 3 read failed or showed another `OPEN` head, or the step 4 record

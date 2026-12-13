@@ -1647,9 +1647,11 @@ reflects any blocker the sweep moved to Done. At each one:
 
 I often ask from the Orca mobile app, which can't create a ticket-linked worktree. The command is
 exactly `open worktree VIL-N`, with one ticket id. It opens that ticket's worktree and starts its
-session on a kickoff prompt, and does nothing else, except that it posts the pilot comments
-step 2 asks for (its setting, and on the fallback, when one is needed, a `none` comment). Opening
-the session is not hiring: the worktree session's own manager does the ticket's work.
+session on a kickoff prompt after the launch checks pass. It records the feasibility check
+in Linear and can move the ticket to Blocked only on the failed-feasibility path in step 1.
+It also posts the pilot comments step 2 asks for (its setting, and on the fallback, when one
+is needed, a `none` comment). Opening the session is not hiring: the worktree session's own
+manager does the ticket's work.
 
 Any other wording ("start VIL-N", "kick off VIL-N", "go on N", "create a worktree for the billing
 fix") is not this command. Ask one line, such as "Do you mean `open worktree VIL-N`?", and create
@@ -1997,7 +1999,9 @@ a no or no answer stops the command.
   [start check](references/ticket-start-feasibility.md). Use a filer's check if it still
   matches the ticket and the available access. Confirm the comment is on the ticket
   before creating anything. If work cannot proceed, record the reason and what would
-  unblock it in that comment, set the ticket to Blocked and stop.
+  unblock it in that comment. This command authorizes moving only that ticket to Blocked
+  after confirming the failure comment is on it. Stop without launching on a failed
+  check regardless of whether the comment or state change succeeds.
 
 **2. Create.** Start the session as a supervised Orca worker (2a) only when Orca shows, before
 anything is created, that `worker-start` can be asked for a chat: its chat is then yours to release
@@ -2615,7 +2619,8 @@ I get a highlight ("A request from the Head"). For an owner-approved start, the 
 place ("An owner-approved start").
 
 **Never,** with this command: write code, groom the ticket yourself, change the ticket's state
-(the worktree session does that), or open a worktree for more than the one ticket named.
+outside step 1's failed-feasibility exception (the worktree session owns its other state
+changes), or open a worktree for more than the one ticket named.
 
 ### Take closeout notes
 

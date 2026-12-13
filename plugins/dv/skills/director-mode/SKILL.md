@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.107.0"
+  version: "0.108.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -722,6 +722,9 @@ reflects any blocker the sweep moved to Done. At each one:
   bot's item ("Open a worktree on request").
 
 ### Open a worktree on request: "open worktree VIL-N"
+
+When briefing a supervised Skills Ticket Lead, include
+[One fix round for a Skills Ticket Lead](references/skills-lead-review.md).
 
 I often ask from the Orca mobile app, which can't create a ticket-linked worktree. The command is
 exactly `open worktree VIL-N`, with one ticket id. It opens that ticket's worktree and starts its
@@ -1677,6 +1680,10 @@ You are the worktree session for VIL-N: https://linear.app/<workspace>/issue/VIL
   merge it.
 - After the Director reports the PR merged, run dv:closeout.
 ```
+
+For a supervised Skills Ticket Lead in step 2a, insert the
+[brief line for both start routes](references/skills-lead-review.md#brief-line-for-both-start-routes)
+verbatim immediately before the supervised line below. Use it only for this role and repository.
 
 For a supervised start (2a), end the prompt with this line too. Orca puts its own worker preamble
 before the prompt, which asks for `worker_done` when the task is finished, no helpers and no

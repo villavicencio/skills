@@ -65,6 +65,12 @@ Do not announce yourself, take questions or highlights, act on owed work, or run
 the sweep. Resume this section only after `read_successor` verifies the original
 kickoff digests and returns `active` with your verified Orca identity as owner.
 
+**Planned rotation due.** A handoff from verified Skills Home saying a planned Director rotation
+is due (once a day or after a dv release, per
+[unattended coordinator restarts](references/coordinator-restarts.md)) asks you to checkpoint
+at your next quiescent seam per the planned handoff guide and reply with the frozen digest.
+Finish or hand off owed merges first. It grants nothing else.
+
 Read the block above first, ignoring a leading `#`. If it is then empty or still shows a
 placeholder, take the argument from my message that invoked this skill. "I" and "me" in this skill mean the user.
 

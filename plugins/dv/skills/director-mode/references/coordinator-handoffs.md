@@ -18,23 +18,24 @@ must be updated after a handoff or it continues targeting the previous chat.
 
 The current Orca supports these routes:
 
-- **Skills and Code Review Home.** `orca bot new-chat --help` documents a Home
-  replacement from that bot's Home Chat once its owner asks. Verify that request
-  before using the manual route. `orchestration send --chat new` and a new
-  automation conversation open side chats. They cannot take over Home routing.
-  An unattended Home replacement needs a supported external replacement
-  operation and separate approval with the owning department. Until then keep
-  Home replacement outside this workflow and use each Home’s existing state
-  procedure. Both Homes can use the field list below for their notes, without
-  initializing or freezing the Director ledger. Code Review owns its Home,
-  queue, state destination and schedules.
+- **Skills and Code Review Home.** A Head replaces its own Home Chat with
+  `orca bot new-chat`, run from that Home Chat, per
+  [unattended coordinator restarts](coordinator-restarts.md). David's
+  2026-12-13 direction is the owner's request. `orchestration send --chat new`
+  and a new automation conversation open side chats. They cannot take over Home
+  routing. Both Homes can use the field list below for their state notes,
+  without initializing or freezing the Director ledger. Code Review owns its
+  Home, queue, state destination and schedules.
 - **Skills Director.** Use the existing planned Director handoff and launch
   authority when it applies. This procedure supplies the state and acknowledgement
   around that route. It makes no change to the Director's release-reload route
   or recovery from an unresponsive Director. An incumbent that cannot write
   and fence its own work is outside this procedure.
-- **Scheduled or post-release wakes** never act as an owner request. Keep live
-  triggers disabled until there is a verified route for the target role.
+- **Scheduled or post-release wakes** never act as an owner request. The daily
+  and post-release Director rotation runs from Skills Home's own schedule, per
+  [unattended coordinator restarts](coordinator-restarts.md), "Director
+  rotation". A wake only says a rotation is due; this guide's checks still
+  decide every step.
 
 ## Checkpoint and fence
 

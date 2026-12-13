@@ -2564,9 +2564,14 @@ EOF
   `result.launch.outcome.kind`; `orca agent launch --help` names `outcome.kind` and
   `receipt.detail` but not where the reply nests them, so read them where the reply puts them.
   Any other `kind` means the session may be a terminal: tell me, as 2b does, and don't stop it.
-- If the command fails, report its error. After a lost reply, run the whole block again in one
-  shell call from the same directory, with `--retry-launch <operationId>` from the error added to
-  the launch line; never retry as a fresh launch.
+- If the command fails, report its error. After a lost reply, repeat 2c's checks above for the
+  current ticket state, ownership and absence of a session, then rerun step 1's feasibility
+  check against current scope and access and confirm its Linear comment immediately before retry.
+  Apply the same stop and reporting rules as on the initial attempt if any check fails or
+  cannot run, a session may already exist, or the Linear comment cannot be confirmed. Only
+  after those checks pass, run the whole launch block again in one shell call from the same
+  directory, with `--retry-launch <operationId>` from the error added to the launch line;
+  never retry as a fresh launch.
 
 **3. The kickoff prompt.** Write it with the ticket's real id and workspace filled in, in this
 shape. It holds no text from the ticket. Leave out the bracketed grooming line (brackets included)

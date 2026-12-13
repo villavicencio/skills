@@ -54,6 +54,19 @@ class CoordinatorHandoffTest(unittest.TestCase):
     def test_handoff_holds_duplicate_and_delayed_events(self):
         frozen = self.freeze()
         pending = self.call("reserve", expected=frozen["digest"], launcher=self.launcher)
+        prelaunch = self.call("read")
+        self.assertEqual(prelaunch, pending)
+        self.assertEqual(prelaunch["state"]["launcher"], self.launcher)
+        self.assertEqual(prelaunch["state"]["owner"], self.old)
+        self.assertEqual(prelaunch["state"]["phase"], "pending")
+        self.assertNotEqual(prelaunch["digest"], frozen["digest"])
+        self.assertEqual(prelaunch["snapshot_digest"], frozen["snapshot_digest"])
+        kickoff = {
+            "reservation_digest": prelaunch["digest"],
+            "snapshot_digest": prelaunch["snapshot_digest"],
+            "candidate": self.new,
+        }
+        self.call("read_successor", **kickoff, fails=True)
         self.call("reserve", expected=frozen["digest"], launcher=self.launcher, fails=True)
         self.call("reserve", expected=pending["digest"], launcher=self.launcher, fails=True)
         self.call("rollback", expected=pending["digest"], owner=self.old, fails=True)
@@ -65,6 +78,16 @@ class CoordinatorHandoffTest(unittest.TestCase):
                               candidate=self.new, receipt="launch-1")
         self.call("record", expected=pending["digest"], launcher=self.launcher,
                   candidate=self.new, receipt="launch-1", fails=True)
+        self.assertEqual(candidate, self.call("read_successor", **kickoff))
+        self.assertEqual(candidate["state"]["phase"], "candidate")
+        self.assertNotEqual(candidate["digest"], kickoff["reservation_digest"])
+        self.assertEqual(candidate["state"]["reservation_digest"], kickoff["reservation_digest"])
+        self.call("read_successor", **dict(kickoff, reservation_digest=candidate["digest"]),
+                  fails=True)
+        self.call("read_successor", **dict(kickoff, snapshot_digest="wrong"), fails=True)
+        self.call("read_successor", **dict(kickoff, candidate=self.old), fails=True)
+        self.call("read_successor", snapshot_digest=kickoff["snapshot_digest"],
+                  candidate=self.new, fails=True)
         accept = {
             "expected": candidate["digest"], "launcher": self.launcher,
             "candidate": self.new, "snapshot_digest": candidate["snapshot_digest"],
@@ -76,6 +99,10 @@ class CoordinatorHandoffTest(unittest.TestCase):
         self.call("accept", **dict(accept, snapshot_digest="outdated"), fails=True)
         new_active = self.call("accept", **accept)
         self.call("accept", **accept, fails=True)
+        self.assertEqual(new_active, self.call("read_successor", **kickoff))
+        self.assertNotEqual(new_active["digest"], candidate["digest"])
+        self.call("read_successor", **dict(kickoff, reservation_digest=new_active["digest"]),
+                  fails=True)
         self.call("freeze", expected=new_active["digest"], owner=self.old,
                   snapshot=self.snapshot, trigger="delayed", fails=True)
         self.assertEqual(new_active, self.call("read"))

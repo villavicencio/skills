@@ -86,29 +86,66 @@ locks and atomic rename. Keep the sibling lock file in place.
    records new receipts in the existing inbox or item, outside the snapshot.
    Read that source again before accepting custody. If either chat could
    still act before the checkpoint is checked, hold the launch.
-3. The authorized launcher records `reserve` with its `launcher` identity
-   before sending a launch. Only the process that successfully wrote this
-   reservation may issue the initial operation, once. A replayed wake sees
-   `pending` and reconciles. Use Orca's supported request or launch operation
-   ID for recovery. For `agent launch`, repeat the exact command with
+3. The authorized launcher writes `reserve` with its verified `launcher`
+   identity. Before any launch, read back the exact file with `read`. Verify
+   phase `pending`, the incumbent, launcher, route and trigger against the
+   reservation, and exact equality of the write and read-back `digest` and
+   `snapshot_digest`. Hold if any input is missing, unreadable or different.
+   Prepare the protected initial kickoff as part of the launch operation.
+   Include the literal marker `Planned Skills Director successor`, the exact
+   checkpoint path on the owning host, the verified pending record's
+   `digest` as `reservation_digest`, and its `snapshot_digest`. Tell the
+   successor to keep Director Mode off until its own accepted record is
+   verified. Inspect the prepared launch input for all four values and the
+   startup hold before issuing it. If the route cannot include that kickoff
+   in the initial launch, hold. Do not launch and send the kickoff afterward.
+
+   Fill in this protected kickoff and pass it as the initial launch prompt:
+
+   ```text
+   Planned Skills Director successor
+   Checkpoint path: <absolute path on the owning host>
+   reservation_digest: <verified pending record digest>
+   snapshot_digest: <verified pending snapshot digest>
+   Verify loaded dv, then follow the planned handoff gate before entering Director Mode.
+   Keep Director Mode off until read_successor returns active with your verified Orca identity as owner.
+   ```
+
+   Only the process that successfully wrote this reservation may issue the
+   initial operation, once. A replayed wake sees `pending` and reconciles.
+   Recover the original launch with Orca's operation ID. For `agent launch`,
+   repeat the exact command, including its original kickoff, with
    `--retry-launch` when Orca supplies the ID. If the ID is missing or the
    result could have landed, inspect the original operation and exact route.
    A missing receipt or silence cannot authorize a second initial launch.
 
-4. Verify the candidate through Orca on the owning host and use `record`
-   with `launcher`, `candidate` and a `receipt` tied to that launch. Include
-   the checkpoint path and digest in the protected kickoff instructions. Tell
-   the successor to use the planned handoff gate before Director Mode startup.
-   The successor loads the appropriate skill and verifies its loaded dv,
-   then reads the checkpoint. It acknowledges its exact chat identity and
-   snapshot digest by the existing trusted route. Check the acknowledgement
-   against the live chat and reconcile new receipts from the original
-   sources. Both chats remain fenced until the launcher writes `accept`
-   with `launcher`, `candidate`, the successor's `snapshot_digest` and
-   the verified booleans `old_owner_fenced`, `exclusive_owner_verified`,
-   `loaded_version_current` and `sources_reconciled`. The successor reads
-   the resulting active owner before it announces itself, takes questions or
-   highlights, acts on owed items, or runs the startup sweep.
+4. Verify the candidate through Orca on the owning host. The launcher uses
+   `record` with `expected` equal to the verified `reservation_digest`,
+   its `launcher` identity, `candidate` and a `receipt` tied to that launch.
+   The candidate record carries that reservation digest and the same
+   snapshot digest. Its own record `digest` is different.
+
+   The successor checks its loaded dv and verifies its own chat identity
+   through Orca. Run `read_successor` on the kickoff's checkpoint path with
+   `candidate` set to that identity and both `reservation_digest` and
+   `snapshot_digest` copied exactly from the initial kickoff. The command
+   holds pending, mismatched and unreadable records. If it returns phase
+   `candidate`, read the snapshot and acknowledge the exact chat identity,
+   the returned candidate record `digest`, and the verified snapshot digest
+   through the existing trusted route. This is acknowledgement only.
+
+   The launcher checks that acknowledgement against Orca and a fresh read
+   of the same candidate record and reconciles new receipts from the
+   original sources. Use `accept` with `expected` equal to the acknowledged
+   candidate record digest, `launcher`, `candidate`, the acknowledged
+   `snapshot_digest`, and verified booleans `old_owner_fenced`,
+   `exclusive_owner_verified`, `loaded_version_current` and
+   `sources_reconciled`. The successor runs `read_successor` again with
+   the original kickoff digests and proceeds only when the result is
+   `active` and `owner` is its verified identity. The active record has its
+   own new digest. Missing or inconsistent kickoff inputs, a pending or
+   candidate record, or an unverifiable active record keep Director Mode off,
+   including announcement, routing, owed work and the startup sweep.
 5. Preserve every existing PR owner. For a PR waiting on the outgoing Merger,
    use the record's existing disposition and custody rules. A successor
    waiting on a prior session's same-head record may report the hold and

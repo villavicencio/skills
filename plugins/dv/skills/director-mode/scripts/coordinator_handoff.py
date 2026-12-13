@@ -33,11 +33,29 @@ def digest(state):
     return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
 
+def read_successor(state, request):
+    require(state is not None and state["phase"] in {"candidate", "active"},
+            "wait for the launcher to record the successor")
+    require(request["reservation_digest"] == state.get("reservation_digest")
+            and isinstance(state.get("reservation_digest"), str),
+            "kickoff reservation does not match the recorded launch")
+    require(request["snapshot_digest"] == digest(state["snapshot"]),
+            "kickoff snapshot does not match the checkpoint")
+    candidate = identity(request["candidate"])
+    require(candidate == state["candidate"], "this chat is not the recorded successor")
+    require(state["phase"] != "active" or state["owner"] == candidate,
+            "active owner is not the recorded successor")
+    return state
+
+
 def transition(state, request):
     action = request["action"]
     if action == "read":
         require(state is not None, "no coordinator state")
         return state
+
+    if action == "read_successor":
+        return read_successor(state, request)
 
     if action == "initialize":
         require(state is None, "state already exists")
@@ -81,7 +99,8 @@ def transition(state, request):
                 "candidate is outside the reserved route or is the old owner")
         require(isinstance(request["receipt"], str) and request["receipt"].strip(),
                 "missing launch receipt")
-        return dict(state, phase="candidate", candidate=candidate, receipt=request["receipt"])
+        return dict(state, phase="candidate", candidate=candidate, receipt=request["receipt"],
+                    reservation_digest=digest(state))
 
     require(action == "accept", "unknown action")
     require(phase == "candidate" and request["candidate"] == state["candidate"],
@@ -100,7 +119,7 @@ def run(path, request):
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = json.loads(path.read_text()) if path.exists() else None
         result = transition(state, request)
-        if request["action"] != "read":
+        if request["action"] not in {"read", "read_successor"}:
             result = dict(result, revision=1 if state is None else state["revision"] + 1)
             with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as output:
                 try:

@@ -11,47 +11,72 @@ back the Director log in the main checkout's git common directory. Keep every un
 `OWED` line, including unfinished release and cleanup work. Record each pending PR's deciding
 record, reviewed head and named Merger. Leave the log and `HANDOFF.md` in place.
 
+Finish or reconcile any in-flight Director operation. When no work is in flight, retire
+from Director work by appending this line to your own log, once, and reading it back:
+
+```text
+Director retired for release reload: orca_session_id:<your session ID>.
+```
+
+This line is permanent for this chat. Leave it in place and do no further Director work,
+including after a queued message or a restart of the provider in the same Orca chat.
+The marker retires authority to act as Director. It makes no claim about process exit.
+
 Send one Orca handoff to Skills Home asking for a fresh Director chat. Give the repository,
-host, main checkout, your exact Orca session, loaded and target dv versions and state log path.
-Record the attempt before sending and the receipt afterward. Use Orca's original request
-recovery if delivery is uncertain. Keep the reload hold and issue no starts or merges while
-waiting. Never send yourself a clear or restart command.
+host, main checkout, your exact Orca session, loaded and target dv versions and state log
+path. Ask Skills Home to read back the retirement line before proceeding. Record the
+attempt before sending and the receipt afterward. Use Orca's original request recovery
+if delivery is uncertain. The retirement stays in effect during recovery. Never send
+yourself a clear or restart command.
 
 ## Check a silent Director
 
-In Skills Home, check at 15 minutes after a merge handoff starts waiting without a response
-from its Director. Use the existing merge wait and its recorded handoff time. At an earlier
-wake, retain the 15-minute check if the PR still waits without a response. Read GitHub, the
-deciding Linear record and Orca activity for the exact Director session. Confirm the PR still
-waits for that Director at the recorded reviewed head. If it has responded, follow its
-response and the existing merge wait. If a read is incomplete, record the missing proof and
-keep the wait. If the Director is still silent, check eligibility for replacement below.
-Skills Home runs this check and an eligible replacement under David's standing instruction.
+In Skills Home, use the existing merge wait to check 15 minutes of silence while a PR waits
+on its Director. Count from the recorded handoff time or the Director's latest response
+about that handoff, whichever is later. At an earlier wake, retain the check at that deadline
+if the PR still waits. Read GitHub, the deciding Linear record and Orca activity for the
+exact Director session. Confirm the PR still waits for that Director at the recorded
+reviewed head. Follow any response that changes the wait. If a read is incomplete, record
+the missing proof and keep the wait. At 15 minutes of silence, check eligibility for
+replacement below. Skills Home runs this check and an eligible replacement under David's
+standing instruction.
 
 ## Verify ownership and start once
 
 1. Verify the incumbent, repository, host and main checkout against live Orca records. For
-   a silence check, use the incumbent named in the deciding record. Verify the installed
+   a request, match the actual Orca sender to that incumbent. For a silence check, use
+   the incumbent named in the deciding record. Verify the installed
    release on that host and read the saved state and handoff under the skill's existing rules.
    Keep the replacement held if the required state cannot be read. Leave the saved files intact.
 2. Reconcile the Skills Home item and Orca launch records for the outgoing session and
    checkout. A release request and a silence check for that session use the same
    replacement record. Reuse the receipt for a verified successor. Recover an uncertain
    attempt from the original request and receipt, keeping its reservation until resolved.
-3. Verify positive evidence that the incumbent has ended and cannot resume Director work
-   and that no other Director or pending launch owns the checkout. Use the existing host,
-   chat and process ownership checks. Silence, a done turn, a queued request or a missing
-   listing alone leaves ownership unresolved. If proof is missing, changed or ambiguous,
-   record the hold and retain the existing wait. For a planned reload, use any existing,
-   authorized Orca retirement route and verify its result before proceeding. If none applies,
-   leave the request pending and say what evidence is needed to continue.
+3. Verify that the incumbent cannot resume Director work and that no other Director or
+   pending launch owns the checkout. Use the existing host, chat and process ownership
+   checks. For a planned reload, read the retirement line directly from the incumbent's
+   own state log and match it to the authenticated request. Read the incumbent's loaded-version
+   check from that Orca chat, confirm the loaded release carries this retirement rule,
+   and verify the incumbent has finished or reconciled its in-flight work. That verified
+   retirement makes the chat ineligible for Director work
+   even if Orca can still wake it. For a silent incumbent without verified retirement, require
+   independently verified closure of the exact Orca chat and exit of its agent and wrappers.
+   An already authorized operator can close that exact tab in Orca and verify both facts.
+   This procedure grants no new permission to close an ordinary chat. Silence, a done turn,
+   a queued request, a missing listing or process exit alone leaves ownership unresolved.
+   Whenever retirement or closure is uncertain, read the authoritative records again and
+   hold without launching until the same operation is resolved.
 4. Record one pending replacement on the Skills Home item. Immediately recheck exclusive
    custody, then use the existing Orca launch route with the Director agent and setting
-   to start one fresh chat in the canonical main checkout. Give the chat the reservation
-   and outgoing log path in its brief. Read back the resulting chat, host, checkout and
-   session ID. Before announcing itself or acting as Director, the successor verifies
-   it is the one chat launched under that reservation, checks exclusive ownership and
-   runs `dv-latest-check` using its client-provided loaded skill path.
+   to start one fresh chat in the canonical main checkout. Use `orca agent launch` with
+   the exact checkout and `--surface chat --json`. Give the chat the reservation and outgoing
+   log path in its brief. Require `result.outcome.kind` to be a chat. If it is not, record
+   `result.receipt.detail` and reconcile that launch before taking another action. A lost
+   response uses the original operation ID with `--retry-launch` from the same host and
+   directory. Read back the resulting chat, host, checkout and session ID. In the successor, first run
+   `dv-latest-check` using its client-provided loaded skill path. Once it reports current,
+   verify the successor is the one chat launched under that reservation and check exclusive
+   ownership before announcing or acting as Director.
    Keep the replacement pending until those checks pass and the loaded release is current.
 5. Have the verified successor reconcile the named log with the newest state under “The
    previous Director's written state,” carry forward unsettled work and record the result

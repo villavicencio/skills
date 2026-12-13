@@ -50,6 +50,15 @@ any), and the uncommitted `HANDOFF.md` and its shared-store path, so the success
 Director can commit it after a reload. While a dv mode stays on, run the check again before each
 later dv-dependent action.
 
+## Skills release reloads
+
+In the canonical Skills main checkout, before every Director action and on every wake,
+use your exact Orca session ID to check your own state log for the retirement line in
+[Replace the Skills Director](references/skills-director-restart.md). If it is there or
+you cannot verify your session ID or read an existing log, hold Director work. A retired chat can finish delivery
+of its replacement request and report the hold. A wake or an announcement never restores
+its authority.
+
 In Skills, when a release requires a fresh Director, follow
 [Replace the Skills Director](references/skills-director-restart.md). Saving state and asking
 Skills Home for that replacement are allowed during a verified release reload hold. Never
@@ -219,6 +228,7 @@ in this session: a merge, a closeout, ending a session, a hire, a Linear write. 
 reload, hold that action and tell me the check's first line. On `stale`, what the first step
 leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a
 verified Director) still goes ahead.
+In Skills, also apply the retirement check under “Skills release reloads” on every rerun.
 
 For a routine Skills feature PR at the merge seam, the compatibility procedure under
 "Merge and clean up, from the main checkout" may clear a verified-version reload hold at its
@@ -1387,8 +1397,8 @@ authority, and changes nothing in Orca.
     held` reply names the Manager as holder), or merged with the Manager no longer open in Orca
     or with no Orca address (`none`).
 
-  In Skills Home, also run the [15-minute Director check](references/skills-director-restart.md#check-a-silent-director)
-  if the PR still waits on its Director. Keep the existing wait and merge custody rules.
+  In Skills, route the [15-minute Director check](references/skills-director-restart.md#check-a-silent-director)
+  to Skills Home if the PR still waits on its Director. Keep the existing wait and merge custody rules.
 
   **A transfer in progress.** At a wake under a record's key, when the PR reads `OPEN` at
   another head, its commits after the key's commit (`gh pr view <N> --repo <owner/repo> --json

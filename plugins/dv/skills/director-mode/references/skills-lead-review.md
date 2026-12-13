@@ -9,8 +9,8 @@ Read the completed MergeWren review and open findings for the current pull reque
 head. If it reports a high finding, start the fix in the same turn under David's
 standing approval. Batch the high findings and any critical fixes allowed by the
 existing critical-finding rules. Keep those rules for critical findings and any
-independent hold. Put medium and low findings together in one linked follow-up and
-record the disposition in the pull request and on the affected threads.
+independent hold. Put medium and low findings together in one linked follow-up.
+Apply the finding-disposition rules below to those findings too.
 
 Keep the fix to the findings. Record the original reviewed head and the findings it
 addresses. Run the affected checks and push the single fix batch as soon as the
@@ -34,11 +34,17 @@ verify whether the next already-approved ticket may start. The Lead makes no
 second fix push and starts no successor. A critical finding or independent blocker
 takes precedence over this high-only disposition.
 
-When no critical or high finding remains, verify MergeWren says mergeable at the
-current head, required CI passed at that head and the unresolved-thread check is
-empty. Record the head and evidence on the ticket, keep it In Review, and hand that
-exact head to the incumbent Skills Director through the existing merge handoff.
-The Director rechecks those gates before merging.
+Add any new medium and low findings to the same follow-up. Before handoff, verify
+that each finding from either review is fixed or declined under the existing
+Director merge rules. Record each disposition on its thread and record declines
+in the pull request body. A follow-up link alone leaves a finding open. If a
+finding needs another fix push or an approval the Lead lacks, hold the handoff.
+
+When no finding remains open, verify the current head passes the existing
+MergeWren verdict gate, required CI passed at that head and the unresolved-thread
+check is empty. Record the head and evidence on the ticket, keep it In Review, and
+hand that exact head to the incumbent Skills Director through the existing merge
+handoff. The Director rechecks those gates before merging.
 
 Verify the procedure with disposable cases for a first high, a remaining high,
 mixed severities, a critical or independent hold, and stale or missing review and

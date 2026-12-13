@@ -56,6 +56,15 @@ Follow [Writing to David](references/writing-to-david.md) for messages addressed
 
 ## On, off, and standing
 
+**Planned Skills Director successor.** After the loaded-version check, apply the
+[planned handoff gate](references/coordinator-handoffs.md) when the initial kickoff
+carries the `Planned Skills Director successor` marker or otherwise identifies a
+planned handoff. Missing or mismatched kickoff inputs hold startup. While awaiting
+acceptance, read and acknowledge the checkpoint only. Keep Director Mode off.
+Do not announce yourself, take questions or highlights, act on owed work, or run
+the sweep. Resume this section only after `read_successor` verifies the original
+kickoff digests and returns `active` with your verified Orca identity as owner.
+
 Read the block above first, ignoring a leading `#`. If it is then empty or still shows a
 placeholder, take the argument from my message that invoked this skill. "I" and "me" in this skill mean the user.
 

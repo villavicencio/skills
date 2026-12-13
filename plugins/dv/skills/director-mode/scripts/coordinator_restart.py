@@ -30,16 +30,19 @@ One ledger per role (a Head's Home Chat, or the Skills Director). Commands:
            `--bot` the command first asks Orca which chat is that bot's open Home Chat and
            refuses unless it is exactly `--session`; with `--handoff-ledger` it requires the
            Director checkpoint to be active with `--session` as owner. A role with dv releases
-           passes `--loaded`, the dv the successor loaded: it must be at least the attempt's
-           `requires`, and a newer one must be a published stable release. Repeating it with
+           passes `--loaded`, the dv the successor loaded: it must be the newest published
+           stable release now (the current-release check; the attempt's `requires` is the
+           floor it began with, and a release published since `begin` raises the bar), and an
+           unreadable release list holds. Repeating it with
            the same successor checks the same things again (the attempt is the last one, the
            successor is the recorded owner, Orca or the checkpoint still shows it) and returns
            the same record; any other successor is refused.
   recover  A Head's successor that cannot resume because it loaded a dv older than the
-           attempt's `requires` (a stale successor) takes the role over under a fresh attempt
-           once the install has caught up, so it can replace itself once more. It must be
-           the one open Home Chat (`--bot`), `--loaded` must be below `requires`, the
-           install must equal the newest published release, and the role must not be held
+           newest published release (a stale successor, whether or not it meets the attempt's
+           `requires`) takes the role over under a fresh attempt once the install has caught
+           up, so it can replace itself once more. It must be the one open Home Chat
+           (`--bot`), `--loaded` must be below the newest published release, the
+           install must equal that release, and the role must not be held
            for a Director rotation. The old outgoing chat is already replaced; the stale chat
            becomes the owner and the attempt's outgoing, and the old attempt ID stops
            resuming. Prints the new attempt. Not for the Director (its planned handoff has
@@ -356,16 +359,17 @@ def command(ledger, args, moment):
     verify_successor(args, successor)
     trigger = pending["trigger"]
     loaded = loaded_release(args, "the successor loaded")
-    required = pending.get("requires") or trigger.get("release")
-    if required and loaded:
-        need, have = dv.parse_version(required), dv.parse_version(loaded)
-        require(have >= need, f"successor loaded dv {loaded}, the restart needs {required} or "
-                f"later; once the install has it, the stale successor runs recover")
-        if have > need:
-            # A release newer than the restart's own may have been published and installed since
-            # begin. It finishes the attempt only if it is a real published stable release.
-            require(have in published_releases(args),
-                    f"successor loaded dv {loaded}, which is not a published stable dv release")
+    if args.release_source == "dv":
+        # The current-release check stays in force: a release published since begin raises the
+        # bar, and a successor that loaded an older one (even one that met the original
+        # `requires`) does no Head work until it recovers or a current successor resumes.
+        required = pending.get("requires") or trigger.get("release")
+        newest, have = max(published_releases(args)), dv.parse_version(loaded)
+        require(have <= newest,
+                f"successor loaded dv {loaded}, which is not a published stable dv release")
+        require(have == newest and (not required or have >= dv.parse_version(required)),
+                f"successor loaded dv {loaded}, but the current release is {dv.fmt(newest)}; "
+                "once the install has it, the stale successor runs recover")
     new = dict(ledger, owner=successor, attempt=None, last={
         "pt_date": trigger.get("daily") or last["pt_date"],
         "release": max([last["release"], loaded], key=dv.parse_version)
@@ -396,9 +400,9 @@ def recover(ledger, args, moment, pending, successor):
     verify_successor(args, successor)
     loaded = loaded_release(args, "this chat loaded")
     published = published_release(args)
-    required = pending.get("requires") or pending["trigger"].get("release") or published
-    require(dv.parse_version(loaded) < dv.parse_version(required),
-            f"this chat loaded dv {loaded}, which meets the restart's {required}: resume it")
+    require(dv.parse_version(loaded) < dv.parse_version(published),
+            f"this chat loaded dv {loaded}, which is not behind the current {published}: "
+            "resume it, or hold if it is ahead of the published list")
     installed = installed_release(args)
     require(installed == published, install_hold(published, installed))
     trigger = pending["trigger"]

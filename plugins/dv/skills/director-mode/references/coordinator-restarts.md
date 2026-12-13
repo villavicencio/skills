@@ -66,17 +66,21 @@ ledger aside while no attempt is pending, and run `init` again.
   the recorded owner.
 - `resume` checks Orca's chat list (a Head names `--bot`) or the Director checkpoint named at
   `init`, and refuses any chat that is not the one verified successor. A role with dv releases
-  also passes the dv its successor loaded (`--loaded`): at least the attempt's `requires`. A
-  newer one counts when it is a published stable release, since a release may have been
-  published and installed after `begin`. Running it again for the same attempt checks all of it
+  also passes the dv its successor loaded (`--loaded`), which must be the newest published
+  stable release when `resume` runs: the attempt's `requires` is only the floor, and a release
+  published since `begin` raises the bar. A successor that loaded the newer current release
+  resumes the original attempt; one still on the older release, or a list that cannot be read,
+  is held. Running it again for the same attempt checks all of it
   again (the attempt is the last one, the chat is the recorded owner, Orca or the checkpoint
   still shows it) before returning the same record. A different successor is refused.
-- `recover` is for a Head's successor that loaded a dv older than `requires`, so `resume` is
-  refused. It runs once the install is the newest published release: the stale chat, which
+- `recover` is for a Head's successor that loaded a dv older than the newest published
+  release, whether or not it met `requires`, so `resume` is refused. It runs once the install
+  is the newest published release: the stale chat, which
   Orca shows as the one open Home Chat, becomes the recorded owner under a new attempt (same
   trigger, itself as outgoing) and replaces itself once more. The old attempt ID stops
-  resuming. It is refused for a chat that already meets `requires`, while the install lags,
-  and during a Director rotation. The Director's recovery stays with its planned handoff.
+  resuming, and the stale chat does no Head work: only a current successor's `resume` gives
+  Head work back. It is refused for a chat that is already current, while the install lags, and
+  during a Director rotation. The Director's recovery stays with its planned handoff.
 - `adopt` takes the replacement's own `--loaded` dv and records it with today's PT date as the
   role's baseline, so a replacement made by hand is not restarted again for a date or release
   it already covers.
@@ -151,15 +155,18 @@ This runs in the Head's Home Chat when the check says due.
 The handover note or the wake starts it. Whichever comes first does the steps; the other finds
 the attempt already resumed and goes on with normal work.
 
-1. Read the dv this chat loaded: the `loaded` version `dv_latest_check.py` prints for the copy
-   this chat loaded. Compare it with the attempt's `requires` from `status`.
-2. If it is at least `requires`: `resume --attempt <attempt> --session <this chat> --bot
-   "<Head>" --loaded <version>`. On a refusal, do no Head work: report the reason on the role's
-   item and wait for the next check. If it is below `requires` this chat is stale and does no
-   Head work. When `dv_latest_check.py` shows the install is the newest published release,
-   run `recover --attempt <attempt> --session <this chat> --bot "<Head>" --loaded <version>`,
-   then do "Head restart run" steps 2 to 5 as the outgoing chat, with the attempt `recover`
-   printed. Until the install catches up, wait for the next check: nothing replaces this chat.
+1. Check the loaded dv with `dv_latest_check.py` against the copy this chat loaded. Hold on
+   anything but `current`, as before: a release published during the handoff makes a chat
+   that loaded the older one stale, even when it met the attempt's `requires`.
+2. On `current`: `resume --attempt <attempt> --session <this chat> --bot "<Head>" --loaded
+   <version>` (`resume` rechecks that the version is the newest published release). On a
+   refusal, do no Head work: report the reason on the role's item and wait for the next check.
+   On anything else this chat does no Head work. When the install is the newest published
+   release (`dv_latest_check.py` names the installed version), run `recover --attempt
+   <attempt> --session <this chat> --bot "<Head>" --loaded <version>`, then do "Head restart
+   run" steps 2 to 5 as the outgoing chat, with the attempt `recover` printed; a current
+   successor's `resume` is what gives Head work back. Until the install catches up, wait for
+   the next check: nothing replaces this chat.
 3. Remove the wake if `orca automations list` still shows it.
 4. Read the state file and recheck it against Orca, Linear and GitHub. For each pending message
    the outgoing chat recorded, and each sender Orca told of a dropped request, write to the

@@ -57,7 +57,8 @@ class CoordinatorRestartTest(unittest.TestCase):
 
     def resume(self, attempt, now, session=NEW, loaded="0.108.0", code=0, verify=("--bot", "H"),
                published=None):
-        extra = ("--published", published) if published else ()
+        # Resume reads the published list, so a fixture always names it; by default the loaded dv is current.
+        extra = ("--published", published or loaded)
         return self.run_cli("resume", "--attempt", attempt, "--session", session,
                             "--loaded", loaded, "--now", now, *verify, *extra, code=code)
 
@@ -276,8 +277,8 @@ class CoordinatorRestartTest(unittest.TestCase):
     def test_a_newer_stable_release_finishes_the_attempt_and_an_unverified_one_does_not(self):
         attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
         # 0.110.0 was published and installed after begin; the successor loaded it.
-        self.resume(attempt["id"], DAY2, loaded="0.110.0", published="0.109.0", code=1)
-        self.resume(attempt["id"], DAY2, loaded="0.110.0", code=1)  # not published: unverified
+        unverified = self.resume(attempt["id"], DAY2, loaded="0.110.0", published="0.109.0", code=1)
+        self.assertIn("not a published stable", unverified)
         self.resume(attempt["id"], DAY2, loaded="0.108.0", published="0.110.0", code=1)
         self.assertIsNotNone(self.state()["attempt"])
         done = self.resume(attempt["id"], DAY2, loaded="0.110.0", published="0.110.0")
@@ -287,6 +288,63 @@ class CoordinatorRestartTest(unittest.TestCase):
         # The loaded 0.110.0 is the baseline: nothing is due for it again.
         self.assertEqual(self.due("2026-12-14T20:00:00-08:00", "0.110.0", "0.110.0", code=3)
                          ["reason"], "not due")
+
+    def test_successor_that_met_the_original_requires_but_is_behind_current_is_stale(self):
+        # Pending release X=0.109.0; Y=0.110.0 was published during the handoff; the successor
+        # still loaded X. The current-release check holds it, whatever the original requires.
+        attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        before = self.state()
+        refusal = self.resume(attempt["id"], DAY2, loaded="0.109.0", published="0.110.0", code=1)
+        self.assertIn("current release is 0.110.0", refusal)
+        self.assertIn("recover", refusal)
+        self.assertEqual(self.state(), before)
+        # Y published but not installed yet: it cannot recover either, so nothing changes.
+        self.recover(attempt["id"], DAY2, loaded="0.109.0", published="0.110.0",
+                     installed="0.109.0", code=1)
+        self.assertEqual(self.state(), before)
+        # A chat that is already current is told to resume, never to recover.
+        self.recover(attempt["id"], DAY2, loaded="0.110.0", published="0.110.0",
+                     installed="0.110.0", code=1)
+        # Once Y is installed, the same verified Home chat recovers under one fresh attempt.
+        self.home(NEW)
+        again = self.recover(attempt["id"], DAY2, loaded="0.109.0", published="0.110.0",
+                             installed="0.110.0")
+        self.assertEqual((again["requires"], again["outgoing"], again["recovers"]),
+                         ("0.110.0", NEW, attempt["id"]))
+        state = self.state()
+        self.assertEqual((state["owner"], state["last"], state["attempt"]["id"]),
+                         (NEW, before["last"], again["id"]))
+        # The old attempt cannot resume for anyone; the stale chat is still not a successor.
+        self.resume(attempt["id"], DAY2, loaded="0.110.0", published="0.110.0", code=1)
+        self.resume(again["id"], DAY2, loaded="0.110.0", published="0.110.0", code=1)
+        # A successor that actually loaded the current release Y finishes the recovered attempt.
+        self.home(THIRD)
+        done = self.resume(again["id"], DAY2, session=THIRD, loaded="0.110.0",
+                           published="0.110.0")
+        self.assertEqual((done["owner"], done["last"]["release"], done["attempt"]),
+                         (THIRD, "0.110.0", None))
+
+    def test_successor_that_loaded_the_newer_current_release_resumes_the_original_attempt(self):
+        attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        done = self.resume(attempt["id"], DAY2, loaded="0.110.0", published="0.110.0")
+        self.assertEqual((done["owner"], done["last"]["release"], done["last"]["attempt"]),
+                         (NEW, "0.110.0", attempt["id"]))
+
+    def test_resume_holds_when_the_published_list_cannot_be_read(self):
+        attempt = self.begin(DAY2)
+        gh = self.dir / "bin" / "gh"
+        gh.parent.mkdir()
+        gh.write_text("#!/bin/sh\necho 'rate limited' >&2\nexit 1\n")
+        gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+        env = dict(os.environ, COORDINATOR_RESTART_ORCA=str(self.orca),
+                   PATH=f"{gh.parent}:{os.environ['PATH']}")  # a gh that always fails first
+        result = subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.ledger), "resume",
+                                 "--attempt", attempt["id"], "--session", NEW, "--loaded",
+                                 "0.108.0", "--now", DAY2, "--bot", "H"], text=True,
+                                capture_output=True, timeout=10, env=env)
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        self.assertIn("published release unreadable", result.stderr)
+        self.assertIsNotNone(self.state()["attempt"])
 
     def test_daily_only_attempt_needs_the_install_it_began_with(self):
         attempt = self.begin(DAY2)

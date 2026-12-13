@@ -12,7 +12,8 @@ import unittest
 
 SCRIPT = (Path(__file__).resolve().parents[2] /
           "plugins/dv/skills/director-mode/scripts/coordinator_restart.py")
-OLD, NEW, OTHER = (f"orca_session_id:{n}" for n in ("old-home", "new-home", "other"))
+OLD, NEW, OTHER, THIRD = (f"orca_session_id:{n}"
+                          for n in ("old-home", "new-home", "other", "third-home"))
 DAY1 = "2026-12-13T09:00:00-08:00"
 DAY1_EARLY = "2026-12-13T03:00:00-08:00"
 DAY2 = "2026-12-14T06:00:00-08:00"
@@ -54,9 +55,20 @@ class CoordinatorRestartTest(unittest.TestCase):
         return self.run_cli("begin", "--session", session, "--now", now, "--published",
                             published, "--installed", installed, code=code)
 
-    def resume(self, attempt, now, session=NEW, loaded="0.108.0", code=0, verify=("--bot", "H")):
+    def resume(self, attempt, now, session=NEW, loaded="0.108.0", code=0, verify=("--bot", "H"),
+               published=None):
+        extra = ("--published", published) if published else ()
         return self.run_cli("resume", "--attempt", attempt, "--session", session,
-                            "--loaded", loaded, "--now", now, *verify, code=code)
+                            "--loaded", loaded, "--now", now, *verify, *extra, code=code)
+
+    def recover(self, attempt, now, session=NEW, loaded="0.108.0", published="0.109.0",
+                installed="0.109.0", code=0, verify=("--bot", "H")):
+        return self.run_cli("recover", "--attempt", attempt, "--session", session,
+                            "--loaded", loaded, "--now", now, "--published", published,
+                            "--installed", installed, *verify, code=code)
+
+    def state(self):
+        return json.loads(self.ledger.read_text())
 
     def test_init_is_a_baseline_and_not_due_the_same_day(self):
         self.assertFalse(self.due(DAY1, code=3)["due"])
@@ -192,12 +204,200 @@ class CoordinatorRestartTest(unittest.TestCase):
         self.assertEqual(self.due(DAY2)["trigger"], {"daily": "2026-12-14", "release": None})
 
     def test_adopt_a_manual_replacement_and_refuse_while_pending(self):
-        adopted = self.run_cli("adopt", "--session", NEW, "--bot", "H", "--now", DAY1)
+        self.run_cli("adopt", "--session", NEW, "--bot", "H", "--now", DAY1, code=1)  # no --loaded
+        adopted = self.run_cli("adopt", "--session", NEW, "--bot", "H", "--now", DAY1,
+                               "--loaded", "0.108.0")
         self.assertEqual(adopted["owner"], NEW)
         self.begin(DAY2, session=OLD, code=1)
         attempt = self.begin(DAY2, session=NEW)
         self.run_cli("adopt", "--session", NEW, "--bot", "H", "--now", DAY2, code=1)
         self.assertEqual(attempt["outgoing"], NEW)
+
+    def test_adopt_records_the_replacements_own_baseline(self):
+        # The old owner's baseline is a day and a release behind; the manual replacement loaded
+        # 0.109.0 this morning, so adopting it must not restart it for either.
+        self.assertTrue(self.due(DAY2, "0.109.0", "0.109.0")["due"])
+        adopted = self.run_cli("adopt", "--session", NEW, "--bot", "H", "--now", DAY2,
+                               "--loaded", "0.109.0")
+        self.assertEqual(adopted["owner"], NEW)
+        self.assertEqual({k: adopted["last"][k] for k in ("pt_date", "release", "session")},
+                         {"pt_date": "2026-12-14", "release": "0.109.0", "session": NEW})
+        self.assertEqual(self.due(DAY2, "0.109.0", "0.109.0", code=3)["reason"], "not due")
+        self.assertEqual(self.due("2026-12-14T20:00:00-08:00", "0.109.0", "0.109.0", code=3)
+                         ["reason"], "not due")
+        # A replacement that loaded an older dv is behind its own baseline and restarts for it.
+        self.ledger.unlink()
+        self.init("head-of-skills")
+        self.run_cli("adopt", "--session", NEW, "--bot", "H", "--now", DAY2, "--loaded", "0.108.0")
+        self.assertEqual(self.due(DAY2, "0.109.0", "0.109.0")["trigger"],
+                         {"daily": None, "release": "0.109.0"})
+        # A role without dv releases needs no dv to adopt and keeps its placeholder release.
+        self.ledger = self.dir / "review.json"
+        self.run_cli("init", "--role", "head-of-code-review", "--session", OLD, "--now", DAY1,
+                     "--release-source", "none")
+        adopted = self.run_cli("adopt", "--session", NEW, "--bot", "H", "--now", DAY2)
+        self.assertEqual((adopted["last"]["release"], adopted["last"]["pt_date"]),
+                         ("0.0.0", "2026-12-14"))
+
+    def test_install_lag_holds_every_trigger_until_the_install_catches_up(self):
+        # Daily time and a new release arrive together while the install is still behind.
+        lag = self.due(DAY2, "0.109.0", "0.108.0", code=3)
+        self.assertIn("waiting for the install", lag["reason"])
+        self.begin(DAY2, published="0.109.0", installed="0.108.0", code=1)
+        self.assertIsNone(self.state()["attempt"])
+        # A daily trigger alone is held the same way when the install is behind the published dv.
+        self.assertIn("waiting for the install", self.due(DAY2, "0.108.0", "0.107.0", code=3)["reason"])
+        # An install ahead of the published list cannot be verified either.
+        self.assertIn("ahead", self.due(DAY2, "0.108.0", "0.109.0", code=3)["reason"])
+        # Once it catches up, one restart covers both and the successor must load that release.
+        both = self.due(DAY2, "0.109.0", "0.109.0")
+        self.assertEqual(both["requires"], "0.109.0")
+        attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        self.assertEqual((attempt["requires"], attempt["trigger"]),
+                         ("0.109.0", {"daily": "2026-12-14", "release": "0.109.0"}))
+        self.assertEqual(self.begin(DAY2, published="0.109.0", installed="0.109.0"), attempt)
+        self.begin(DAY2, session=OTHER, published="0.109.0", installed="0.109.0", code=1)
+        self.assertEqual(self.resume(attempt["id"], DAY2, loaded="0.109.0")["owner"], NEW)
+        self.assertEqual(self.state()["owner"], NEW)
+
+    def test_release_source_none_ignores_the_install(self):
+        self.ledger = self.dir / "review.json"
+        self.run_cli("init", "--role", "head-of-code-review", "--session", OLD, "--now", DAY1,
+                     "--release-source", "none")
+        attempt = self.run_cli("begin", "--session", OLD, "--now", DAY2, "--published", "9.0.0",
+                               "--installed", "0.1.0")
+        self.assertEqual((attempt["requires"], attempt["trigger"]),
+                         (None, {"daily": "2026-12-14", "release": None}))
+        self.run_cli("recover", "--attempt", attempt["id"], "--session", NEW, "--loaded", "0.1.0",
+                     "--bot", "H", "--now", DAY2, "--published", "9.0.0", "--installed", "9.0.0",
+                     code=1)
+        self.assertEqual(self.resume(attempt["id"], DAY2, loaded="0.1.0")["owner"], NEW)
+
+    def test_a_newer_stable_release_finishes_the_attempt_and_an_unverified_one_does_not(self):
+        attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        # 0.110.0 was published and installed after begin; the successor loaded it.
+        self.resume(attempt["id"], DAY2, loaded="0.110.0", published="0.109.0", code=1)
+        self.resume(attempt["id"], DAY2, loaded="0.110.0", code=1)  # not published: unverified
+        self.resume(attempt["id"], DAY2, loaded="0.108.0", published="0.110.0", code=1)
+        self.assertIsNotNone(self.state()["attempt"])
+        done = self.resume(attempt["id"], DAY2, loaded="0.110.0", published="0.110.0")
+        self.assertEqual((done["owner"], done["last"]["release"], done["last"]["pt_date"]),
+                         (NEW, "0.110.0", "2026-12-14"))
+        self.assertIsNone(done["attempt"])
+        # The loaded 0.110.0 is the baseline: nothing is due for it again.
+        self.assertEqual(self.due("2026-12-14T20:00:00-08:00", "0.110.0", "0.110.0", code=3)
+                         ["reason"], "not due")
+
+    def test_daily_only_attempt_needs_the_install_it_began_with(self):
+        attempt = self.begin(DAY2)
+        self.assertEqual((attempt["requires"], attempt["trigger"]["release"]), ("0.108.0", None))
+        self.resume(attempt["id"], DAY2, loaded="0.107.0", code=1)
+        self.assertEqual(self.resume(attempt["id"], DAY2, loaded="0.108.0")["owner"], NEW)
+
+    def test_pending_stale_successor_recovers_without_a_second_owner(self):
+        attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        before = self.state()
+        # The new Home Chat loaded 0.108.0: it cannot resume, and no one else owns the role.
+        refusal = self.resume(attempt["id"], DAY2, loaded="0.108.0", published="0.109.0", code=1)
+        self.assertIn("recover", refusal)
+        self.assertEqual(self.state(), before)
+        # Recover is held while the install is behind, for a chat that is not the one Home Chat,
+        # for a chat that loaded enough to resume, and for the outgoing chat.
+        self.recover(attempt["id"], DAY2, installed="0.108.0", code=1)
+        self.home(OTHER)
+        self.recover(attempt["id"], DAY2, code=1)
+        self.home(NEW)
+        self.recover(attempt["id"], DAY2, loaded="0.109.0", code=1)
+        self.recover(attempt["id"], DAY2, session=OLD, code=1)
+        self.recover("wrong", DAY2, code=1)
+        self.assertEqual(self.state(), before)
+        # Once the install matches, the stale chat becomes the one owner under a fresh attempt.
+        again = self.recover(attempt["id"], "2026-12-14T07:00:00-08:00")
+        self.assertNotEqual(again["id"], attempt["id"])
+        self.assertEqual((again["recovers"], again["outgoing"], again["by"], again["wake"],
+                          again["requires"], again["trigger"]),
+                         (attempt["id"], NEW, NEW, None, "0.109.0", attempt["trigger"]))
+        state = self.state()
+        self.assertEqual((state["owner"], state["last"]), (NEW, before["last"]))
+        # The old attempt's receipt can no longer complete, for the stale chat or any other.
+        self.resume(attempt["id"], DAY2, loaded="0.109.0", code=1)
+        self.begin("2026-12-14T07:00:00-08:00", session=OLD, published="0.109.0",
+                   installed="0.109.0", code=1)
+        # The stale chat replaced itself; the successor loaded 0.109.0 and resumes the new attempt.
+        self.home(THIRD)
+        self.resume(again["id"], DAY2, session=NEW, loaded="0.109.0", code=1)
+        done = self.resume(again["id"], DAY2, session=THIRD, loaded="0.109.0")
+        self.assertEqual((done["owner"], done["last"]["session"], done["last"]["attempt"]),
+                         (THIRD, THIRD, again["id"]))
+        self.assertEqual(done["last"]["pt_date"], "2026-12-14")
+        self.assertEqual(done["last"]["release"], "0.109.0")
+        self.assertIsNone(done["attempt"])
+
+    def test_recovered_attempt_that_never_replaces_the_chat_aborts_to_that_chat(self):
+        attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        again = self.recover(attempt["id"], DAY2)
+        aborted = self.run_cli("abort", "--attempt", again["id"], "--by", NEW, "--reason",
+                               "stale Home Chat still open", "--now", DAY2)
+        self.assertEqual((aborted["owner"], aborted["attempt"]), (NEW, None))
+
+    def test_recover_waits_for_a_director_rotation_and_never_serves_the_director(self):
+        director = self.dir / "director.json"
+        checkpoint = self.dir / "checkpoint.json"
+        checkpoint.write_text(json.dumps({"phase": "frozen", "owner": {"session": OLD}}))
+        self.ledger = director
+        self.init("skills-director", "--handoff-ledger", str(checkpoint))
+        self.run_cli("begin", "--session", OLD, "--by", OTHER, "--now", DAY2, "--published",
+                     "0.108.0", "--installed", "0.108.0")
+        self.ledger = self.dir / "head.json"
+        self.init("head-of-skills", "--hold-while-director", str(director), session=OLD)
+        # The Director's rotation is open: Skills Home cannot even begin, so nothing to recover.
+        self.begin(DAY2, published="0.109.0", installed="0.109.0", code=1)
+        # A pending Home attempt made before that rotation still cannot recover during it.
+        self.ledger.unlink()
+        self.init("head-of-skills", session=OLD)
+        attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        state = self.state()
+        state["config"]["hold_while_director"] = str(director)
+        self.ledger.write_text(json.dumps(state))
+        self.recover(attempt["id"], DAY2, code=1)
+        # The Director itself is refused: its planned handoff owns recovery.
+        self.ledger = director
+        pending = self.state()["attempt"]
+        self.run_cli("recover", "--attempt", pending["id"], "--session", NEW, "--loaded", "0.107.0",
+                     "--now", DAY2, "--published", "0.108.0", "--installed", "0.108.0", code=1)
+
+    def test_repeated_resume_proves_the_current_owner_each_time(self):
+        attempt = self.begin(DAY2)
+        done = self.resume(attempt["id"], DAY2)
+        self.assertEqual(self.resume(attempt["id"], DAY2), done)
+        before = self.state()
+        # Orca now shows another chat as the one Home Chat: the receipt no longer proves anything.
+        self.home(OTHER)
+        self.resume(attempt["id"], DAY2, code=1)
+        self.resume(attempt["id"], DAY2, verify=(), code=1)
+        # A manual adoption moved the owner on: the old receipt cannot be presented as current.
+        self.run_cli("adopt", "--session", OTHER, "--bot", "H", "--now", DAY2, "--loaded",
+                     "0.108.0")
+        self.home(NEW)
+        self.assertIn("no such attempt", self.resume(attempt["id"], DAY2, code=1))
+        self.assertEqual(self.state()["owner"], OTHER)
+        self.assertNotEqual(before["owner"], self.state()["owner"])
+
+    def test_repeated_resume_after_a_recovery_cannot_present_the_old_owner(self):
+        first = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        self.resume(first["id"], DAY2, loaded="0.109.0")
+        day3 = "2026-12-15T06:00:00-08:00"
+        second = self.begin(day3, session=NEW, published="0.109.0", installed="0.109.0")
+        # THIRD loaded an older dv, so it recovers and is the one owner; the ledger still names the
+        # first attempt as the last completed one, by NEW.
+        self.home(THIRD)
+        again = self.recover(second["id"], day3, session=THIRD, loaded="0.108.0")
+        self.assertEqual((self.state()["owner"], self.state()["last"]["session"]), (THIRD, NEW))
+        self.run_cli("abort", "--attempt", again["id"], "--by", THIRD, "--reason", "still open",
+                     "--now", day3)
+        # Even if Orca showed NEW as Home again, the repeated receipt is not the current owner's.
+        self.home(NEW)
+        self.assertIn("no longer the role's owner", self.resume(first["id"], day3, code=1))
 
     def test_errors_hold_without_writing(self):
         before = self.ledger.read_text()

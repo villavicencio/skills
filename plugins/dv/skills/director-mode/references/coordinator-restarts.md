@@ -43,7 +43,7 @@ python3 -I <director-mode directory>/scripts/coordinator_restart.py <ledger> <co
 Always run it with `python3 -I`, from the installed dv's newest version directory: an update
 removes older ones. Keep a Head's ledger in its bot folder (`restart.json`). Keep the
 Director's ledger next to its checkpoint on the owning host, outside worktrees. Commands:
-`init`, `due`, `begin`, `wake`, `abort`, `resume`, `adopt`, `status`; the script's own help
+`init`, `due`, `begin`, `wake`, `abort`, `resume`, `recover`, `adopt`, `status`; the script's own help
 gives each one's rules. Every write takes a lock and replaces the file in one step. A refused
 command prints `Coordinator restart held: <reason>` and writes nothing.
 
@@ -54,16 +54,32 @@ ledger aside while no attempt is pending, and run `init` again.
 - A daily restart is due at the first check after the role's daily time (default 05:00 PT) on
   a PT date with no daily restart yet.
 - A release restart is due when a dv release newer than the last one the role loaded is
-  published and the install the successor will load (`~/.claude` for Claude Code, `~/.codex`
-  for Codex) has it. Until the install catches up the check says so and waits.
+  published.
+- A role with dv releases restarts, for either trigger, only when the install the successor will
+  load (`~/.claude` for Claude Code, `~/.codex` for Codex) is the newest published release.
+  Until the install catches up the check says so and waits, so a successor never starts on a dv
+  that cannot pass the release check. `begin` saves that release as the attempt's `requires`.
 - When both are due, one restart covers both. A release-only restart does not count as the
   day's restart, so the daily one still runs after the daily time.
 - While an attempt is pending, `due` waits 15 minutes for the successor's wake, then reports
   it for reconciling. `begin` refuses a second attempt, a stale wake and any chat that is not
   the recorded owner.
 - `resume` checks Orca's chat list (a Head names `--bot`) or the Director checkpoint named at
-  `init`, and refuses any chat that is not the one verified successor. Running it twice with
-  the same successor is harmless. A different successor is refused.
+  `init`, and refuses any chat that is not the one verified successor. A role with dv releases
+  also passes the dv its successor loaded (`--loaded`): at least the attempt's `requires`. A
+  newer one counts when it is a published stable release, since a release may have been
+  published and installed after `begin`. Running it again for the same attempt checks all of it
+  again (the attempt is the last one, the chat is the recorded owner, Orca or the checkpoint
+  still shows it) before returning the same record. A different successor is refused.
+- `recover` is for a Head's successor that loaded a dv older than `requires`, so `resume` is
+  refused. It runs once the install is the newest published release: the stale chat, which
+  Orca shows as the one open Home Chat, becomes the recorded owner under a new attempt (same
+  trigger, itself as outgoing) and replaces itself once more. The old attempt ID stops
+  resuming. It is refused for a chat that already meets `requires`, while the install lags,
+  and during a Director rotation. The Director's recovery stays with its planned handoff.
+- `adopt` takes the replacement's own `--loaded` dv and records it with today's PT date as the
+  role's baseline, so a replacement made by hand is not restarted again for a date or release
+  it already covers.
 - Skills Home's check holds while the Director rotation is unfinished: from `begin` until the
   Director ledger records the successor, and whenever the Director checkpoint is not active
   or cannot be read.
@@ -108,7 +124,8 @@ This runs in the Head's Home Chat when the check says due.
    the replacement did not happen: check `orca bot chats` shows this chat as Home, run `abort`
    with the reason, remove its wake if `orca automations list` still shows it, and stop. The
    next due check starts a new attempt. If `outgoing` is another chat, this chat is the
-   successor: go to "Successor's first turn".
+   successor: go to "Successor's first turn". A chat that `recover` made the outgoing is the
+   one that did not replace itself, so it aborts like any outgoing chat.
 2. **Settle.** Finish the turn's work or hand it to its owner's existing route. Run `orca
    orchestration check`, then answer each unread question or handoff, or record its message
    ID, sender, item and what it asks in the state file. Unread requests are dropped at the
@@ -134,10 +151,15 @@ This runs in the Head's Home Chat when the check says due.
 The handover note or the wake starts it. Whichever comes first does the steps; the other finds
 the attempt already resumed and goes on with normal work.
 
-1. Check the loaded dv with `dv_latest_check.py` against the copy this chat loaded. Hold on
-   anything but `current`.
-2. `resume --attempt <attempt> --session <this chat> --bot "<Head>" --loaded <version>`. On a
-   refusal, do no Head work: report the reason on the role's item and wait for the next check.
+1. Read the dv this chat loaded: the `loaded` version `dv_latest_check.py` prints for the copy
+   this chat loaded. Compare it with the attempt's `requires` from `status`.
+2. If it is at least `requires`: `resume --attempt <attempt> --session <this chat> --bot
+   "<Head>" --loaded <version>`. On a refusal, do no Head work: report the reason on the role's
+   item and wait for the next check. If it is below `requires` this chat is stale and does no
+   Head work. When `dv_latest_check.py` shows the install is the newest published release,
+   run `recover --attempt <attempt> --session <this chat> --bot "<Head>" --loaded <version>`,
+   then do "Head restart run" steps 2 to 5 as the outgoing chat, with the attempt `recover`
+   printed. Until the install catches up, wait for the next check: nothing replaces this chat.
 3. Remove the wake if `orca automations list` still shows it.
 4. Read the state file and recheck it against Orca, Linear and GitHub. For each pending message
    the outgoing chat recorded, and each sender Orca told of a dropped request, write to the

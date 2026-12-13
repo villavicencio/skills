@@ -13,23 +13,42 @@ One ledger per role (a Head's Home Chat, or the Skills Director). Commands:
            Refused when the ledger exists.
   due      The precheck an hourly Orca automation runs before waking the role's runner. Exit 0
            when a restart is due or an earlier attempt needs reconciling, 3 when not due, 2
-           when it cannot tell. Prints one JSON line with the reason. It never writes.
+           when it cannot tell. Prints one JSON line with the reason. It never writes. For a
+           role with dv releases, neither a daily nor a release restart is due until the
+           install the successor will load matches the newest published release, so a
+           successor never starts on a dv that cannot pass the release check.
   begin    The outgoing side records one attempt (`--session` is the chat being replaced,
            `--by` the chat running the command, the same chat for a Head). It re-runs the due
-           check, so a stale or repeated wake is refused. A second begin by the same pair for
-           the same trigger returns the same attempt; anything else while one is pending is
-           refused, so overlapping triggers cannot start a second successor.
+           check, so a stale or repeated wake is refused, and saves the release the successor
+           must load (`requires`). A second begin by the same pair for the same trigger
+           returns the same attempt; anything else while one is pending is refused, so
+           overlapping triggers cannot start a second successor.
   wake     Record the one-time Orca wake that will start the successor's first turn.
   abort    The `--by` chat of the pending attempt closes it when the replacement did not
            happen (its own chat is still the role's chat). The role keeps its owner.
   resume   Record the successor as the role's owner. `--session` is the successor; with
            `--bot` the command first asks Orca which chat is that bot's open Home Chat and
            refuses unless it is exactly `--session`; with `--handoff-ledger` it requires the
-           Director checkpoint to be active with `--session` as owner. Repeating it with the
-           same successor returns the same record; any other successor is refused.
+           Director checkpoint to be active with `--session` as owner. A role with dv releases
+           passes `--loaded`, the dv the successor loaded: it must be at least the attempt's
+           `requires`, and a newer one must be a published stable release. Repeating it with
+           the same successor checks the same things again (the attempt is the last one, the
+           successor is the recorded owner, Orca or the checkpoint still shows it) and returns
+           the same record; any other successor is refused.
+  recover  A Head's successor that cannot resume because it loaded a dv older than the
+           attempt's `requires` (a stale successor) takes the role over under a fresh attempt
+           once the install has caught up, so it can replace itself once more. It must be
+           the one open Home Chat (`--bot`), `--loaded` must be below `requires`, the
+           install must equal the newest published release, and the role must not be held
+           for a Director rotation. The old outgoing chat is already replaced; the stale chat
+           becomes the owner and the attempt's outgoing, and the old attempt ID stops
+           resuming. Prints the new attempt. Not for the Director (its planned handoff has
+           its own rollback) or for a role without dv releases.
   adopt    With no attempt pending, record the role's current chat as owner after a
            replacement made outside this tool (by hand, or an earlier dv). It verifies the chat
-           the same way resume does.
+           the same way resume does, and records the chat's own baseline: today's PT date and,
+           for a role with dv releases, the dv it loaded (`--loaded`), so the replacement is
+           not restarted again for a date or release it already covers.
   status   Print the ledger.
 
 Every successful write prints the record. Errors print `Coordinator restart held: <reason>` and
@@ -91,14 +110,19 @@ def now_from(args):
     return datetime.now(tz=PT)
 
 
-def published_release(args):
-    """The highest published stable dv release, or the --published override in tests."""
+def published_releases(args):
+    """Every published stable dv release read, or the --published override in tests."""
     if args.published:
-        return dv.fmt(dv.parse_version(args.published))
+        return [dv.parse_version(args.published)]
     try:
-        return dv.fmt(max(dv.read_releases()))
+        return dv.read_releases()
     except dv.CheckError as error:
         raise Held(f"published release unreadable: {error}")
+
+
+def published_release(args):
+    """The highest published stable dv release."""
+    return dv.fmt(max(published_releases(args)))
 
 
 def installed_release(args):
@@ -136,37 +160,52 @@ def director_hold(path):
     return None
 
 
+def install_hold(published, installed):
+    if dv.parse_version(installed) < dv.parse_version(published):
+        return f"dv {published} published, install is {installed}; waiting for the install"
+    return (f"install is {installed}, ahead of the newest published dv {published}; "
+            "waiting for the published list")
+
+
 def evaluate(ledger, args, moment):
-    """(due, reason, trigger). Pure apart from the release and install reads."""
+    """(due, reason, trigger, requires). Pure apart from the release and install reads.
+
+    `requires` is the dv release the successor must load, set when the role has dv releases and a
+    new restart is due, and the one an attempt already pending recorded."""
     require(ledger is not None, "no ledger: run init when the schedule is turned on")
     attempt = ledger.get("attempt")
     if attempt:
         started = datetime.fromisoformat(attempt["started_at"])
         if moment - started < WAKE_GRACE:
-            return False, f"attempt {attempt['id']} started {started.isoformat()}; its wake is due", None
-        return True, f"reconcile attempt {attempt['id']}", attempt["trigger"]
+            return (False, f"attempt {attempt['id']} started {started.isoformat()}; its wake is due",
+                    None, None)
+        return True, f"reconcile attempt {attempt['id']}", attempt["trigger"], attempt.get("requires")
     hold = director_hold(args.hold_while_director)
     if hold:
-        return False, hold, None
+        return False, hold, None, None
     last = ledger["last"]
     today = moment.astimezone(PT)
     daily = None
     if today.date().isoformat() != last["pt_date"] and today.strftime("%H:%M") >= args.daily_after:
         daily = today.date().isoformat()
-    release = None
+    release = requires = None
     if args.release_source == "dv":
         published = published_release(args)
-        if dv.parse_version(published) > dv.parse_version(last["release"]):
+        newer = dv.parse_version(published) > dv.parse_version(last["release"])
+        if daily or newer:
+            # Any restart replaces the chat with one that loads the install: it must have the
+            # published release, whatever the trigger, or the successor cannot pass the check.
             installed = installed_release(args)
-            if installed == published:
+            if installed != published:
+                return False, install_hold(published, installed), None, None
+            requires = published
+            if newer:
                 release = published
-            elif not daily:
-                return False, f"dv {published} published, install is {installed}; waiting for the install", None
     if not daily and not release:
-        return False, "not due", None
+        return False, "not due", None, None
     trigger = {"daily": daily, "release": release}
     names = [f"daily {daily}" if daily else None, f"release {release}" if release else None]
-    return True, " and ".join(n for n in names if n), trigger
+    return True, " and ".join(n for n in names if n), trigger, requires
 
 
 def attempt_id(role, outgoing, trigger, moment):
@@ -253,11 +292,12 @@ def command(ledger, args, moment):
             require(pending["outgoing"] == outgoing and pending["by"] == by,
                     f"attempt {pending['id']} is pending for another chat; reconcile it first")
             return None, pending
-        due, reason, trigger = evaluate(ledger, args, moment)
+        due, reason, trigger, requires = evaluate(ledger, args, moment)
         require(due and trigger, f"not due: {reason}")
         new = dict(ledger, attempt={
             "id": attempt_id(ledger["role"], outgoing, trigger, moment), "trigger": trigger,
-            "outgoing": outgoing, "by": by, "started_at": moment.isoformat(), "wake": None})
+            "requires": requires, "outgoing": outgoing, "by": by,
+            "started_at": moment.isoformat(), "wake": None})
         log(new, moment, "begin", attempt=new["attempt"]["id"], trigger=trigger)
         return new, new["attempt"]
 
@@ -281,7 +321,7 @@ def command(ledger, args, moment):
         log(new, moment, "abort", attempt=pending["id"], reason=args.reason)
         return new, new
 
-    require(name in {"resume", "adopt"}, f"unknown command {name}")
+    require(name in {"resume", "adopt", "recover"}, f"unknown command {name}")
     successor = session_id(args.session)
     by = session_id(args.by or args.session)
     last = ledger["last"]
@@ -292,26 +332,40 @@ def command(ledger, args, moment):
         verify_successor(args, successor)
         if ledger["owner"] == successor:
             return None, ledger
-        new = dict(ledger, owner=successor)
-        log(new, moment, "adopt", previous=ledger["owner"], owner=successor, by=by)
+        # A replacement made outside this tool is its own baseline: today's date and the dv it
+        # loaded. Keeping the old owner's values would restart it again at the next check.
+        release = loaded_release(args, "the adopted chat loaded") or last["release"]
+        new = dict(ledger, owner=successor, last={
+            "pt_date": moment.astimezone(PT).date().isoformat(), "release": release,
+            "session": successor, "attempt": None, "at": moment.isoformat()})
+        log(new, moment, "adopt", previous=ledger["owner"], owner=successor, by=by,
+            release=release)
         return new, new
+    if name == "recover":
+        return recover(ledger, args, moment, pending, successor)
     if not pending:
         require(last.get("attempt") == args.attempt, "no such attempt")
         require(last["session"] == successor,
                 f"attempt {args.attempt} already resumed by another chat")
+        # A repeat proves the chat is still the one owner, not merely that it once was.
+        require(ledger["owner"] == successor, f"{successor} is no longer the role's owner")
+        verify_successor(args, successor)
         return None, ledger
     require(pending["id"] == args.attempt, f"pending attempt is {pending['id']}, not {args.attempt}")
     require(successor != pending["outgoing"], "the outgoing chat cannot be its own successor")
     verify_successor(args, successor)
     trigger = pending["trigger"]
-    if args.release_source == "dv" or args.loaded:
-        require(args.loaded, "--loaded (the dv the successor loaded) is required")
-        loaded = dv.fmt(dv.parse_version(args.loaded))
-    else:
-        loaded = None
-    if trigger.get("release"):
-        require(loaded == trigger["release"],
-                f"successor loaded dv {loaded}, the restart was for {trigger['release']}")
+    loaded = loaded_release(args, "the successor loaded")
+    required = pending.get("requires") or trigger.get("release")
+    if required and loaded:
+        need, have = dv.parse_version(required), dv.parse_version(loaded)
+        require(have >= need, f"successor loaded dv {loaded}, the restart needs {required} or "
+                f"later; once the install has it, the stale successor runs recover")
+        if have > need:
+            # A release newer than the restart's own may have been published and installed since
+            # begin. It finishes the attempt only if it is a real published stable release.
+            require(have in published_releases(args),
+                    f"successor loaded dv {loaded}, which is not a published stable dv release")
     new = dict(ledger, owner=successor, attempt=None, last={
         "pt_date": trigger.get("daily") or last["pt_date"],
         "release": max([last["release"], loaded], key=dv.parse_version)
@@ -319,6 +373,42 @@ def command(ledger, args, moment):
         "session": successor, "attempt": pending["id"], "at": moment.isoformat()})
     log(new, moment, "resume", attempt=pending["id"], successor=successor, by=by, loaded=loaded)
     return new, new
+
+
+def loaded_release(args, what):
+    """The dv a chat loaded (--loaded), required for a role with dv releases, else None."""
+    if args.release_source == "dv" or args.loaded:
+        require(args.loaded, f"--loaded (the dv {what}) is required")
+        return dv.fmt(dv.parse_version(args.loaded))
+    return None
+
+
+def recover(ledger, args, moment, pending, successor):
+    """A stale successor takes the role over under a fresh attempt once the install is current."""
+    require(pending and pending["id"] == args.attempt, "no such pending attempt")
+    require(ledger["role"] != "skills-director",
+            "the Director recovers through its planned handoff, not here")
+    require(args.release_source == "dv", "this role has no dv releases, so no stale successor")
+    require(successor != pending["outgoing"],
+            "the outgoing chat reconciles with abort, not recover")
+    hold = director_hold(args.hold_while_director)
+    require(not hold, hold)
+    verify_successor(args, successor)
+    loaded = loaded_release(args, "this chat loaded")
+    published = published_release(args)
+    required = pending.get("requires") or pending["trigger"].get("release") or published
+    require(dv.parse_version(loaded) < dv.parse_version(required),
+            f"this chat loaded dv {loaded}, which meets the restart's {required}: resume it")
+    installed = installed_release(args)
+    require(installed == published, install_hold(published, installed))
+    trigger = pending["trigger"]
+    new = dict(ledger, owner=successor, attempt={
+        "id": attempt_id(ledger["role"], successor, trigger, moment), "trigger": trigger,
+        "requires": published, "outgoing": successor, "by": successor,
+        "started_at": moment.isoformat(), "wake": None, "recovers": pending["id"]})
+    log(new, moment, "recover", recovers=pending["id"], attempt=new["attempt"]["id"],
+        previous=ledger["owner"], owner=successor, loaded=loaded, requires=published)
+    return new, new["attempt"]
 
 
 def settle(args, ledger):
@@ -351,7 +441,7 @@ def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ledger", type=Path)
     parser.add_argument("command", choices=["init", "due", "begin", "wake", "abort", "resume",
-                                            "adopt", "status"])
+                                            "recover", "adopt", "status"])
     parser.add_argument("--role", default=None)
     parser.add_argument("--session")
     parser.add_argument("--by")
@@ -380,8 +470,9 @@ def main(argv=None):
         if args.command == "due":
             ledger = json.loads(path.read_text()) if path.exists() else None
             settle(args, ledger)
-            due, reason, trigger = evaluate(ledger, args, moment)
-            print(json.dumps({"due": due, "reason": reason, "trigger": trigger}))
+            due, reason, trigger, requires = evaluate(ledger, args, moment)
+            print(json.dumps({"due": due, "reason": reason, "trigger": trigger,
+                              "requires": requires}))
             return 0 if due else 3
         with path.with_suffix(path.suffix + ".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)

@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.105.0"
+  version: "0.106.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -4938,9 +4938,11 @@ does.
   - Either way, never merge a PR that MergeWren has not passed on its new head.
 - **Release dv** (skills repo). A dv PR carries a release-notes fragment and changes no version
   (AGENTS.md, "Releases publish themselves"); you make the release. Whenever main holds a
-  fragment and no other dv PR (one that changes `plugins/dv/`) is open, or when I ask, run
+  fragment and no other open, non-draft PR changes `plugins/dv/`, or when I ask, run
   `python3 tooling/release_plugins.py prepare` from the main checkout, pulled to origin's main;
   it opens the release PR from `release/dv-v<version>`, which MergeWren reviews like any PR.
+  Before work resumes on a draft dv PR or it is marked ready for review, merge current `main`
+  into its branch.
   Before merging it, if anything merged to main since `prepare` ran, run
   `python3 tooling/release_plugins.py prepare --replace-release-pr` instead of merging main into
   it: that closes it and opens a new release PR, which MergeWren reviews in turn. After merging
@@ -4981,6 +4983,8 @@ does.
   check that the merge commit's parent is the parent you checked (tell me at once if it isn't), and
   do what the line says after the merge. Everything the line keeps with me, and a release PR that fails any gate
   or that you can't check, still needs my own yes for that exact choice.
+- For a predecessor in the approved Skills queue, send the same-turn completion receipt
+  to Skills Home under [Advance the approved Skills queue](references/skills-queue-handoff.md).
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
   `--pr <N>` to your later dv-latest-check runs until your next seam ("First step"); this PR's
   cleanup is part of this merge, not a new seam.

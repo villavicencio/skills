@@ -4955,6 +4955,8 @@ does.
   check that the merge commit's parent is the parent you checked (tell me at once if it isn't), and
   do what the line says after the merge. Everything the line keeps with me, and a release PR that fails any gate
   or that you can't check, still needs my own yes for that exact choice.
+- For a predecessor in the approved Skills queue, send the same-turn completion receipt
+  to Skills Home under [Advance the approved Skills queue](references/skills-queue-handoff.md).
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
   `--pr <N>` to your later dv-latest-check runs until your next seam ("First step"); this PR's
   cleanup is part of this merge, not a new seam.

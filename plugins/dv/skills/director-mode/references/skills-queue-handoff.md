@@ -71,6 +71,13 @@ verify Linear In Progress and record the dispatch, Linear status and next wait o
 queue item in the same turn. Recover a failed status write from the original dispatch
 and read-back. The Director retains all merge custody and the regular CI and review gates.
 
+Before sending that supervised start, copy the
+[brief line for both start routes](skills-lead-review.md#brief-line-for-both-start-routes)
+verbatim into the task brief submitted to Orca. Read that brief back before dispatch and
+keep the reservation pending if the line is missing. The line supplies the standing
+approval for the review fix round after start. The existing edge-specific approval
+still governs the start itself.
+
 Use disposable observations to check the dependency, duplicate receipt and interrupted
 launch cases. Record the next two actual handoffs when authorized work naturally finishes,
 with the predecessor disposition time, next Lead start time and the route that woke Home.

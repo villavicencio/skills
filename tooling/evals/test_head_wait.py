@@ -3073,8 +3073,13 @@ def test_merge_handoff() -> None:
 
     # the two skills name the handoff's lines the same way
     skills = REPO_ROOT / "plugins" / "dv" / "skills"
-    director = (skills / "director-mode" / "SKILL.md").read_text()
-    manager = (skills / "manager-mode" / "SKILL.md").read_text()
+    director_skill = skills / "director-mode"
+    manager_skill = skills / "manager-mode"
+    director_entry = (director_skill / "SKILL.md").read_text()
+    director = "\n".join((director_entry, (director_skill / "references/head-routing.md").read_text(),
+                          (director_skill / "references/head-wake.md").read_text()))
+    manager = "\n".join(((manager_skill / "SKILL.md").read_text(),
+                         (manager_skill / "references/supervised-session.md").read_text()))
     lines = ("Merge handoff, VIL-N", "Merge handoff taken, VIL-N:", "Merge held, VIL-N. Key:",
              "Merge received", "Merged, VIL-N:", "Director address, VIL-N:", "Acknowledge by:",
              "merge_ready", "Merge handoff held, VIL-N:")
@@ -3103,7 +3108,7 @@ def test_merge_handoff() -> None:
           rule in flat["director-mode"] and rule in flat["manager-mode"] and not left, str(left))
     repeat_sends_checks(flat)
     head_mail_check(flat, {"director-mode": director, "manager-mode": manager})
-    gate2_inventory_check(director)
+    gate2_inventory_check(director_entry)
 
 
 # Gate 2 of dv:director-mode's pre-merge recheck runs scripts/required_checks.py, which proves the

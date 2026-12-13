@@ -1,0 +1,95 @@
+"""Exercise the coordinator checkpoint through its CLI using disposable state."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = (Path(__file__).resolve().parents[2] /
+          "plugins/dv/skills/director-mode/scripts/coordinator_handoff.py")
+
+
+def chat(name, runtime="runtime"):
+    return {"host": "host", "runtime": runtime, "route": "skills/main",
+            "session": f"orca_session_id:{name}"}
+
+
+class CoordinatorHandoffTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "director.json"
+        self.old, self.launcher, self.new = map(chat, ("old", "launcher", "new"))
+        self.active = self.call("initialize", role="skills-director", owner=self.old)
+        self.snapshot = {
+            "in_flight": ["ticket-1"], "queue": ["item-2"], "decisions": ["item-3"],
+            "pull_requests": [{"key": "org/repo#1@head", "merger": self.old["session"]}],
+            "messages": ["msg-1"],
+        }
+
+    def call(self, action, fails=False, **kwargs):
+        result = subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.path)],
+                                input=json.dumps(dict(action=action, **kwargs)), text=True,
+                                capture_output=True, check=False, timeout=5)
+        if fails:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("held", result.stderr)
+            return
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def freeze(self):
+        return self.call("freeze", expected=self.active["digest"], owner=self.old,
+                         snapshot=self.snapshot, trigger="release:dv--v0.1.0")
+
+    def test_handoff_holds_duplicate_and_delayed_events(self):
+        frozen = self.freeze()
+        pending = self.call("reserve", expected=frozen["digest"], launcher=self.launcher)
+        self.call("reserve", expected=frozen["digest"], launcher=self.launcher, fails=True)
+        self.call("reserve", expected=pending["digest"], launcher=self.launcher, fails=True)
+        self.call("rollback", expected=pending["digest"], owner=self.old, fails=True)
+        self.call("record", expected=pending["digest"], launcher=self.launcher,
+                  candidate=chat("new", runtime="other"), receipt="launch-1", fails=True)
+        self.call("record", expected=pending["digest"], launcher=chat("other"),
+                  candidate=self.new, receipt="launch-1", fails=True)
+        candidate = self.call("record", expected=pending["digest"], launcher=self.launcher,
+                              candidate=self.new, receipt="launch-1")
+        self.call("record", expected=pending["digest"], launcher=self.launcher,
+                  candidate=self.new, receipt="launch-1", fails=True)
+        accept = {
+            "expected": candidate["digest"], "launcher": self.launcher,
+            "candidate": self.new, "snapshot_digest": candidate["snapshot_digest"],
+            "old_owner_fenced": True, "exclusive_owner_verified": True,
+            "loaded_version_current": True, "sources_reconciled": True,
+        }
+        for check in ("exclusive_owner_verified", "loaded_version_current", "sources_reconciled"):
+            self.call("accept", **dict(accept, **{check: False}), fails=True)
+        self.call("accept", **dict(accept, snapshot_digest="outdated"), fails=True)
+        new_active = self.call("accept", **accept)
+        self.call("accept", **accept, fails=True)
+        self.call("freeze", expected=new_active["digest"], owner=self.old,
+                  snapshot=self.snapshot, trigger="delayed", fails=True)
+        self.assertEqual(new_active, self.call("read"))
+        self.assertEqual(new_active["state"]["phase"], "active")
+        self.assertEqual(new_active["state"]["owner"], self.new)
+        self.assertEqual(new_active["state"]["snapshot"], self.snapshot)
+
+    def test_rollback_before_reservation_preserves_state_and_fences_stale_digest(self):
+        frozen = self.freeze()
+        self.call("reserve", expected=frozen["digest"], launcher=self.old, fails=True)
+        self.call("rollback", expected=frozen["digest"], owner=self.new, fails=True)
+        restored = self.call("rollback", expected=frozen["digest"], owner=self.old)
+        self.call("reserve", expected=frozen["digest"], launcher=self.launcher, fails=True)
+        self.assertEqual(restored, self.call("read"))
+        self.assertEqual(restored["state"]["phase"], "active")
+        self.active = restored
+        fresh_freeze = self.freeze()
+        self.assertNotEqual(frozen["digest"], fresh_freeze["digest"])
+        self.call("reserve", expected=frozen["digest"], launcher=self.launcher, fails=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

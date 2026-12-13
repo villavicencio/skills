@@ -70,10 +70,16 @@ standing instruction.
    custody, then use the existing Orca launch route with the Director agent and setting
    to start one fresh chat in the canonical main checkout. Use `orca agent launch` with
    the exact checkout and `--surface chat --json`. Give the chat the reservation and outgoing
-   log path in its brief. Require `result.outcome.kind` to be a chat. If it is not, record
-   `result.receipt.detail` and reconcile that launch before taking another action. A lost
-   response uses the original operation ID with `--retry-launch` from the same host and
-   directory. Read back the resulting chat, host, checkout and session ID. In the successor, first run
+   log path in its brief. Require `result.outcome.kind == "structured"` and a nonempty
+   string in `result.outcome.sessionId`. Separately run
+   `orca agent show orca_session_id:<sessionId> --json` on the same Orca host. Require
+   `result.kind == "chat"`, the exact `result.orcaSessionId` from the launch, and
+   exactly one place whose session ID, chat kind, host ID and worktree ID match the
+   launched session and the verified host and canonical checkout.
+   For an invalid or uncertain launch or read-back, keep the original reservation
+   pending, record `result.receipt.detail` when available and reconcile the same attempt.
+   Recover a lost launch response with the original operation ID and `--retry-launch`
+   from the same host and directory. In the verified successor, first run
    `dv-latest-check` using its client-provided loaded skill path. Once it reports current,
    verify the successor is the one chat launched under that reservation and check exclusive
    ownership before announcing or acting as Director.

@@ -60,9 +60,10 @@ of its replacement request and report the hold. A wake or an announcement never 
 its authority.
 
 In Skills, when a release requires a fresh Director, follow
-[Replace the Skills Director](references/skills-director-restart.md). Saving state and asking
-Skills Home for that replacement are allowed during a verified release reload hold. Never
-clear your own chat to load a release.
+[Replace the Skills Director](references/skills-director-restart.md). Saving state, which
+includes freezing the planned handoff checkpoint, and asking Skills Home for that replacement
+are allowed during a verified release reload hold. The replacement starts only through the
+planned handoff gate below. Never clear your own chat to load a release.
 
 ## Messages to David
 

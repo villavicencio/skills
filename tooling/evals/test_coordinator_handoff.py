@@ -2,14 +2,17 @@
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 
 
-SCRIPT = (Path(__file__).resolve().parents[2] /
-          "plugins/dv/skills/director-mode/scripts/coordinator_handoff.py")
+ROOT = Path(__file__).resolve().parents[2]
+DIRECTOR = ROOT / "plugins/dv/skills/director-mode"
+SCRIPT = DIRECTOR / "scripts/coordinator_handoff.py"
+MARKER = "Planned Skills Director successor"
 
 
 def chat(name, runtime="runtime"):
@@ -17,7 +20,9 @@ def chat(name, runtime="runtime"):
             "session": f"orca_session_id:{name}"}
 
 
-class CoordinatorHandoffTest(unittest.TestCase):
+class Fixture(unittest.TestCase):
+    """Disposable checkpoint state and a CLI caller shared by the tests."""
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -44,6 +49,9 @@ class CoordinatorHandoffTest(unittest.TestCase):
     def freeze(self):
         return self.call("freeze", expected=self.active["digest"], owner=self.old,
                          snapshot=self.snapshot, trigger="release:dv--v0.1.0")
+
+
+class CoordinatorHandoffTest(Fixture):
 
     def test_home_roles_cannot_open_a_director_ledger(self):
         self.path = self.path.with_name("home.json")
@@ -122,6 +130,117 @@ class CoordinatorHandoffTest(unittest.TestCase):
         fresh_freeze = self.freeze()
         self.assertNotEqual(frozen["digest"], fresh_freeze["digest"])
         self.call("reserve", expected=frozen["digest"], launcher=self.launcher, fails=True)
+
+
+def kickoff_template():
+    """The protected kickoff template the release-reload procedure routes through."""
+    text = (DIRECTOR / "references/coordinator-handoffs.md").read_text()
+    match = re.search(r"```text\n((?: *)" + MARKER + r".*?)\n *```", text, re.S)
+    assert match, "kickoff template missing from coordinator-handoffs.md"
+    return "\n".join(line.strip() for line in match.group(1).splitlines()) + "\n"
+
+
+def prepare_kickoff(path, digests):
+    """Fill the template as Skills Home does before launch."""
+    return (kickoff_template().replace("<absolute path on the owning host>", str(path))
+            .replace("<verified pending record digest>", digests["digest"])
+            .replace("<verified pending snapshot digest>", digests["snapshot_digest"]))
+
+
+def inspect_kickoff(text, path, digests):
+    """Skills Home's pre-launch inspection: all four values and the startup hold."""
+    return (MARKER in text and f"Checkpoint path: {path}" in text
+            and f"reservation_digest: {digests['digest']}" in text
+            and f"snapshot_digest: {digests['snapshot_digest']}" in text
+            and "Keep Director Mode off" in text)
+
+
+def successor_inputs(text):
+    """What a successor reads back out of its initial kickoff."""
+    fields = {}
+    for key in ("Checkpoint path", "reservation_digest", "snapshot_digest"):
+        match = re.search(rf"^{key}: (.+)$", text, re.M)
+        fields[key] = match.group(1).strip() if match else None
+    return fields
+
+
+class ReleaseReloadKickoffTest(Fixture):
+    """A release-reload replacement passes the planned handoff gate only with its evidence."""
+
+    def reserved(self):
+        frozen = self.freeze()
+        return self.call("reserve", expected=frozen["digest"], launcher=self.launcher)
+
+    def test_procedure_routes_the_release_reload_brief_through_the_checkpoint(self):
+        procedure = (DIRECTOR / "references/skills-director-restart.md").read_text()
+        for step in ("coordinator-handoffs.md", MARKER, "reservation_digest", "snapshot_digest",
+                     "`freeze`", "`reserve`", "`record`", "`read_successor`", "`accept`",
+                     "--retry-launch", "structured"):
+            self.assertIn(step, procedure)
+        self.assertNotIn("Give the chat the reservation and outgoing log path in its brief",
+                         procedure)
+        self.assertIn(MARKER, kickoff_template())
+
+    def test_matching_kickoff_reaches_the_active_result_after_acceptance(self):
+        pending = self.reserved()
+        kickoff = prepare_kickoff(self.path, pending)
+        self.assertTrue(inspect_kickoff(kickoff, self.path, pending))
+        inputs = successor_inputs(kickoff)
+        self.assertEqual(inputs["Checkpoint path"], str(self.path))
+        candidate = self.call("record", expected=pending["digest"], launcher=self.launcher,
+                              candidate=self.new, receipt="structured launch receipt")
+        request = {"reservation_digest": inputs["reservation_digest"],
+                   "snapshot_digest": inputs["snapshot_digest"], "candidate": self.new}
+        self.assertEqual(self.call("read_successor", **request)["state"]["phase"], "candidate")
+        active = self.call("accept", expected=candidate["digest"], launcher=self.launcher,
+                           candidate=self.new, snapshot_digest=candidate["snapshot_digest"],
+                           old_owner_fenced=True, exclusive_owner_verified=True,
+                           loaded_version_current=True, sources_reconciled=True)
+        result = self.call("read_successor", **request)
+        self.assertEqual(result, active)
+        self.assertEqual(result["state"]["phase"], "active")
+        self.assertEqual(result["state"]["owner"], self.new)
+        self.assertEqual(result["state"]["snapshot"]["pull_requests"],
+                         self.snapshot["pull_requests"])
+
+    def test_missing_or_mismatched_evidence_keeps_the_successor_held_and_state_intact(self):
+        pending = self.reserved()
+        kickoff = prepare_kickoff(self.path, pending)
+        other = {"digest": "0" * 64, "snapshot_digest": "1" * 64}
+        for broken in (kickoff.replace(f"Checkpoint path: {self.path}\n", ""),
+                       kickoff.replace(f"reservation_digest: {pending['digest']}\n", ""),
+                       kickoff.replace(f"snapshot_digest: {pending['snapshot_digest']}\n", ""),
+                       kickoff.replace(pending["digest"], other["digest"]),
+                       kickoff.replace("Keep Director Mode off", "Enter Director Mode"),
+                       "Verify loaded dv, then follow the planned handoff gate."):
+            self.assertFalse(inspect_kickoff(broken, self.path, pending), broken)
+        candidate = self.call("record", expected=pending["digest"], launcher=self.launcher,
+                              candidate=self.new, receipt="structured launch receipt")
+        good = successor_inputs(kickoff)
+        request = {"reservation_digest": good["reservation_digest"],
+                   "snapshot_digest": good["snapshot_digest"], "candidate": self.new}
+        before = self.call("read")
+        # Only the brief a planned reload used to carry: no digests, a log path instead.
+        self.call("read_successor", candidate=self.new, fails=True)
+        for bad in (dict(request, reservation_digest=other["digest"]),
+                    dict(request, snapshot_digest=other["snapshot_digest"]),
+                    dict(request, reservation_digest=candidate["digest"]),
+                    dict(request, candidate=self.old),
+                    dict(request, candidate=dict(self.new, route="skills/other"))):
+            self.call("read_successor", **bad, fails=True)
+        # Acceptance cannot be skipped: a candidate record is not an active owner.
+        self.assertEqual(self.call("read_successor", **request)["state"]["phase"], "candidate")
+        self.assertEqual(self.call("read_successor", **request)["state"]["owner"], self.old)
+        self.call("accept", expected=candidate["digest"], launcher=self.launcher,
+                  candidate=self.new, snapshot_digest=candidate["snapshot_digest"],
+                  old_owner_fenced=True, exclusive_owner_verified=True,
+                  loaded_version_current=False, sources_reconciled=True, fails=True)
+        # Held attempts changed nothing: reservation, owner, merge owners and queue survive.
+        after = self.call("read")
+        self.assertEqual(before, after)
+        self.assertEqual(after["state"]["reservation_digest"], pending["digest"])
+        self.assertEqual(after["state"]["snapshot"], self.snapshot)
+        self.assertEqual(after["state"]["owner"], self.old)
 
 
 if __name__ == "__main__":

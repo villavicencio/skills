@@ -1,7 +1,7 @@
 # Planned coordinator chat handoffs
 
-Use this checkpoint for Skills Home, the Skills Director and Code Review Home. A
-daily check and a verified published dv release can both identify a due handoff.
+Use the executable checkpoint for a planned Skills Director handoff only. A daily
+check and a verified published dv release can both identify a due handoff.
 Use the incumbent chat and the current work records as the source of truth. A
 daily tick, a release event, or a side chat carries no start or merge authority.
 
@@ -23,8 +23,10 @@ The current Orca supports these routes:
   before using the manual route. `orchestration send --chat new` and a new
   automation conversation open side chats. They cannot take over Home routing.
   An unattended Home replacement needs a supported external replacement
-  operation and separate approval with the owning department. Until then a wake
-  can request a checkpoint and record the hold. Code Review owns its Home,
+  operation and separate approval with the owning department. Until then keep
+  Home replacement outside this workflow and use each Home’s existing state
+  procedure. Both Homes can use the field list below for their notes, without
+  initializing or freezing the Director ledger. Code Review owns its Home,
   queue, state destination and schedules.
 - **Skills Director.** Use the existing planned Director handoff and launch
   authority when it applies. This procedure supplies the state and acknowledgement
@@ -36,15 +38,15 @@ The current Orca supports these routes:
 
 ## Checkpoint and fence
 
-Use one short durable JSON file per role on the owning host, outside transient
+Use one short durable Director JSON file on the owning host, outside transient
 worktrees, in a private directory shared by incumbent, launcher and successor.
 Keep the Director's existing state logs and `dv:handoff` anchor. This checkpoint
 summarizes and links them. Before initializing, verify the exact incumbent via
 Orca and the owning department. For each identity use the owning host, Orca
-runtime ID, exact role route (bot UUID and Home route, or main worktree identity
-and branch) and the Orca chat session ID prefixed with `orca_session_id:`.
-Resolve `orca bot chats` and `orca agent show` on the owning runtime. Keep the
-bot chat selector separately if Orca reports a different value.
+runtime ID, exact route (main worktree identity and branch for each Director,
+and the launch coordinator’s own route) and the Orca chat session ID prefixed
+with `orca_session_id:`. Resolve identities with `orca agent show` on the owning
+runtime.
 
 Run `python3 -I <director-mode directory>/scripts/coordinator_handoff.py <state-file>`
 with a JSON request on stdin. Every successful call prints the record, its
@@ -54,8 +56,8 @@ request must verify identities, evidence and authorization before setting any
 field. Do not place the file on a filesystem without working local advisory
 locks and atomic rename. Keep the sibling lock file in place.
 
-1. `initialize` takes `role` (`skills-head`, `skills-director` or
-   `code-review-head`) and verified `owner`. `read` returns an existing record.
+1. `initialize` takes `role: skills-director` and verified `owner`.
+   `read` returns an existing record.
    For each identity use keys `host`, `runtime`, `route`, `session`.
    Every subsequent mutation takes `expected` equal to the digest of the
    exact state read before it. On a held or lost response read the file again.
@@ -92,14 +94,11 @@ locks and atomic rename. Keep the sibling lock file in place.
    `--retry-launch` when Orca supplies the ID. If the ID is missing or the
    result could have landed, inspect the original operation and exact route.
    A missing receipt or silence cannot authorize a second initial launch.
-   For a manual Home replacement, have the separately verified owner request
-   on record and reconcile in `orca bot chats --all`. A manual replacement is
-   performed by its incumbent under Orca's owner-request procedure, so it is
-   outside this external launch workflow. Do not reserve a Home launch until
-   Orca supports an external launcher.
+
 4. Verify the candidate through Orca on the owning host and use `record`
    with `launcher`, `candidate` and a `receipt` tied to that launch. Include
-   the checkpoint path and digest in the protected kickoff instructions.
+   the checkpoint path and digest in the protected kickoff instructions. Tell
+   the successor to use the planned handoff gate before Director Mode startup.
    The successor loads the appropriate skill and verifies its loaded dv,
    then reads the checkpoint. It acknowledges its exact chat identity and
    snapshot digest by the existing trusted route. Check the acknowledgement
@@ -108,7 +107,8 @@ locks and atomic rename. Keep the sibling lock file in place.
    with `launcher`, `candidate`, the successor's `snapshot_digest` and
    the verified booleans `old_owner_fenced`, `exclusive_owner_verified`,
    `loaded_version_current` and `sources_reconciled`. The successor reads
-   the resulting active owner before its first ordinary action.
+   the resulting active owner before it announces itself, takes questions or
+   highlights, acts on owed items, or runs the startup sweep.
 5. Preserve every existing PR owner. For a PR waiting on the outgoing Merger,
    use the record's existing disposition and custody rules. A successor
    waiting on a prior session's same-head record may report the hold and

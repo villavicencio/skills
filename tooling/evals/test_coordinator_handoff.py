@@ -45,6 +45,12 @@ class CoordinatorHandoffTest(unittest.TestCase):
         return self.call("freeze", expected=self.active["digest"], owner=self.old,
                          snapshot=self.snapshot, trigger="release:dv--v0.1.0")
 
+    def test_home_roles_cannot_open_a_director_ledger(self):
+        self.path = self.path.with_name("home.json")
+        for role in ("skills-head", "code-review-head"):
+            self.call("initialize", role=role, owner=self.old, fails=True)
+        self.assertFalse(self.path.exists())
+
     def test_handoff_holds_duplicate_and_delayed_events(self):
         frozen = self.freeze()
         pending = self.call("reserve", expected=frozen["digest"], launcher=self.launcher)

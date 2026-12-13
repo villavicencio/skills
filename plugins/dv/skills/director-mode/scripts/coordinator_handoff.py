@@ -11,7 +11,6 @@ import sys
 import tempfile
 
 
-ROLES = {"skills-head", "skills-director", "code-review-head"}
 SNAPSHOT_FIELDS = {"in_flight", "queue", "decisions", "pull_requests", "messages"}
 IDENTITY_FIELDS = {"host", "runtime", "route", "session"}
 
@@ -42,7 +41,7 @@ def transition(state, request):
 
     if action == "initialize":
         require(state is None, "state already exists")
-        require(request["role"] in ROLES, "unknown coordinator role")
+        require(request["role"] == "skills-director", "only the Skills Director uses this ledger")
         return {"role": request["role"], "phase": "active", "owner": identity(request["owner"])}
 
     require(state is not None and request["expected"] == digest(state),

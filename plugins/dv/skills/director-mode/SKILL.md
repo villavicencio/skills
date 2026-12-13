@@ -1645,6 +1645,9 @@ reflects any blocker the sweep moved to Done. At each one:
 
 ### Open a worktree on request: "open worktree VIL-N"
 
+When briefing a supervised Skills Ticket Lead, include
+[One fix round for a Skills Ticket Lead](references/skills-lead-review.md).
+
 I often ask from the Orca mobile app, which can't create a ticket-linked worktree. The command is
 exactly `open worktree VIL-N`, with one ticket id. It opens that ticket's worktree and starts its
 session on a kickoff prompt, and does nothing else, except that it posts the pilot comments

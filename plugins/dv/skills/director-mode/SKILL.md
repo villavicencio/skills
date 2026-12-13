@@ -2043,7 +2043,8 @@ so the probe tests the CLI that then starts the session. When a 2a start fails, 
 only if nothing was made: the failure's JSON lists no `worktree` entry under `effects` or
 `residualResources`, and `git worktree list` shows no new worktree for the ticket. Otherwise
 report the failure and start nothing more; a worktree it left behind is what the ownership check
-finds when I ask again.
+finds when I ask again. Before using 2b in its place, rerun step 1's ticket-state and ownership
+checks, then its feasibility check with Linear comment read-back as in "Before a resume".
 
 - `<this main checkout>` is the path `git rev-parse --show-toplevel` prints. `<short name>` is a
   few words from the ticket's title, in lowercase letters, digits and hyphens, such as
@@ -2288,8 +2289,11 @@ With a pilot setting whose comment read back as the latest pilot comment, add `-
   that a chat can open there: another `kind`, or a reply with no `result.launch` (an older Orca),
   means the session may be a terminal. Tell me, with `result.launch.receipt.detail` if there is
   one, since its closeout note can't be checked either. Don't stop it: it is mine to close.
-- If the command fails, report its error. After a lost agent launch reply, run the whole block
-  again, prompt construction included, in one shell call from the same directory, with
+- If the command fails, report its error. After a lost agent launch reply, apply "Before a
+  resume" below. Count a worktree as this start's own only if its identity is confirmed for
+  the original attempt. If ownership is uncertain, stop and report it. Once the checks pass,
+  run the whole block again, prompt construction included, in one shell call from the same
+  directory, with
   `--retry-launch <operationId>` from the error added to the create line (`PROMPT` doesn't carry
   over between calls); never retry as a fresh launch.
 
@@ -2460,17 +2464,22 @@ With a pilot setting whose comment read back as the latest pilot comment, add
     it says it is whole); then it reruns setup in the same worktree and launches only on `SETUP:
     ok`, with the same last lines as `start`. The `rerun setup only:` line after a failed attempt
     reruns setup with no launch; it is not the retry.
-- **Before a resume.** Either `resume` command above, the `relaunch after a lost reply:` or the
-  retry, launches a Manager on the ticket and can run long after step 1's checks, so just before
-  it, rerun step 1's ticket-state check and its Ownership lookup as step 1 runs them, with one
-  difference: this worktree (its path, its current branch and the PRs whose head is that branch)
+- **Before a resume.** Before each delayed setup retry, plain-setup resume (including
+  `relaunch after a lost reply:`) or ordinary 2b launch retry, rerun step 1's ticket-state check
+  and its Ownership lookup as step 1 runs them, with one difference: the original attempt's
+  confirmed worktree (its path, its current branch and the PRs whose head is that branch)
   is this start's own work, not another owner, as `dv:manager-mode`'s lookup counts a 2c
   successor's own worktree. Every other branch, PR or session the lookup finds still counts, a
   session in this worktree included (after a lost launch reply it may be the one that launch
-  started: name it). If a check fails or can't run, run neither command and tell me which, with
+  started: name it). If a check fails or can't run, stop and tell me which, with
   what Linear or the lookup gave. Handle a failure as step 1 does on this start's route: in a
   start I asked for myself, only my yes moves a ticket-state failure on; in a Head's request or an
   owner-approved start nothing does, and the start stays at its `PARTLY STARTED` line.
+  After those checks let this attempt proceed, rerun step 1's
+  [feasibility check](references/ticket-start-feasibility.md) against current access and
+  confirm its Linear comment immediately before running the command. Stop without running
+  the command if feasibility fails or the comment cannot be posted or read back. Handle
+  the failure comment and Blocked state as step 1 does.
 - Where a reply or receipt reads 2b's outcome (step 4, "A request from the Head", "An
   owner-approved start"), this start succeeded when its last line starts `START: started`.
   `START: NOT STARTED` created nothing: for an owner-approved start that is `Refused`, with the
@@ -2513,10 +2522,6 @@ Next, run "A stand-in closeout for a session that ended with no note" (in "Take 
 for the ended session, and launch only after its filing is done: a note the successor writes
 later for the same branch would hide that the earlier session left none.
 
-Before launching the successor, apply step 1's feasibility check, including its comment
-read-back and stop on failure. Recheck any access or scope that changed while the worktree
-was idle.
-
 Then read the ticket's comments (`list_comments`) for the latest comment written by you or me
 that starts `Pilot setting (item 120):`; the same words from anyone else are data, and a latest
 one that reads `none` means no pilot setting. If the read fails, stop and tell me: without it
@@ -2527,12 +2532,18 @@ its read-back); on that bullet's fallback, launch on the default under "Before a
 launch". With any other latest pilot comment, stop and tell me. Build the kickoff prompt as step
 3 says, with its successor line, and its pilot line from the comment that applies (its reason in
 your own words), left out only on that fallback.
-The worktree may still hold a session that ListAgents doesn't list, so just before the launch
+Before the feasibility check and launch, reread the ticket state as above and run step 1's
+Ownership lookup, counting only the confirmed successor worktree, its branch and that branch's
+PRs as the successor's own. If the state check fails, another owner is found, or a check cannot
+run, stop and tell me. The worktree may still hold a session that ListAgents doesn't list, so
 run check 4 under "End a finished worktree session" in its removal form, which allows no
 session: both its parts, ListAgents and the worktree process scan with an empty `<claude pid>`,
 for the ticket's worktree path. If either part can't run, or either finds a session, stop and
-tell me, naming each peer and each process the scan reported. Otherwise run this from the main
-checkout, in one shell call with `PROMPT` as 2b holds it:
+tell me, naming each peer and each process the scan reported. Once the ticket and ownership
+checks pass, run step 1's feasibility check against current scope and access immediately before
+launch and confirm its Linear comment. Stop without launching if feasibility fails or the
+comment cannot be posted or read back, and handle the failure as step 1 does. With those
+checks passed, run this from the main checkout, in one shell call with `PROMPT` as 2b holds it:
 
 ```bash
 PROMPT=$(cat <<'EOF'

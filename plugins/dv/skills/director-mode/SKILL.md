@@ -1592,8 +1592,12 @@ main checkout from Orca:
 Go on only when both replies have `"ok":true` and the first reply's `result.worktree` has
 `<the ticket's worktree>` as its `path` (a trailing `/` aside), the same non-empty `repoId` as
 the second reply's worktree (a worktree of this repository), and this ticket's id, ignoring
-case, as its `linkedLinearIssue` (the link 2a's setup reads back). Then read the ticket (`get_issue`) and
-go on only when it is not Done, Canceled or Duplicate. If a read fails or any of these doesn't
+case, as its `linkedLinearIssue` (the link 2a's setup reads back). Then run step 1's full
+**Ticket state** check (`get_issue` with `includeRelations`), not only Done, Canceled and
+Duplicate: a Blocked ticket, a blocked-by ticket that is not Done, a `someday` label or a
+ticket outside this repo's project (or one whose project can't be told) also stops the launch.
+Only that ticket's own worktree, branch and PRs are exempt from the Ownership lookup below.
+If a read fails or any of these doesn't
 hold, stop and tell me which, with what Orca or Linear gave: the successor line (step 3) makes
 that worktree's branch and PRs the successor's own, so a wrong path would start a Manager on
 another ticket's work. The successor's own ownership check (`dv:manager-mode`, "Before the
@@ -1613,7 +1617,7 @@ its read-back); on that bullet's fallback, launch on the default under "Before a
 launch". With any other latest pilot comment, stop and tell me. Build the kickoff prompt as step
 3 says, with its successor line, and its pilot line from the comment that applies (its reason in
 your own words), left out only on that fallback.
-Before the feasibility check and launch, reread the ticket state as above and run step 1's
+Before the feasibility check and launch, rerun step 1's full Ticket state check as above and run step 1's
 Ownership lookup, counting only the confirmed successor worktree, its branch and that branch's
 PRs as the successor's own. If the state check fails, another owner is found, or a check cannot
 run, stop and tell me. The worktree may still hold a session that ListAgents doesn't list, so
@@ -1645,8 +1649,9 @@ EOF
   `result.launch.outcome.kind`; `orca agent launch --help` names `outcome.kind` and
   `receipt.detail` but not where the reply nests them, so read them where the reply puts them.
   Any other `kind` means the session may be a terminal: tell me, as 2b does, and don't stop it.
-- If the command fails, report its error. After a lost reply, repeat 2c's checks above for the
-  current ticket state, ownership and absence of a session, then rerun step 1's feasibility
+- If the command fails, report its error. After a lost reply, repeat 2c's checks above (step 1's
+  full Ticket state check with relations, so a Blocked ticket or an unfinished blocked-by ticket
+  stops the retry), then ownership and absence of a session, then rerun step 1's feasibility
   check against current scope and access and confirm its Linear comment immediately before retry.
   Apply the same stop and reporting rules as on the initial attempt if any check fails or
   cannot run, a session may already exist, or the Linear comment cannot be confirmed. Only

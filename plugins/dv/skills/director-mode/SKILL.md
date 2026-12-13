@@ -50,6 +50,11 @@ any), and the uncommitted `HANDOFF.md` and its shared-store path, so the success
 Director can commit it after a reload. While a dv mode stays on, run the check again before each
 later dv-dependent action.
 
+In Skills, when a release requires a fresh Director, follow
+[Replace the Skills Director](references/skills-director-restart.md). Saving state and asking
+Skills Home for that replacement are allowed during a verified release reload hold. Never
+clear your own chat to load a release.
+
 ## Messages to David
 
 Follow [Writing to David](references/writing-to-david.md) for messages addressed to him.
@@ -1381,6 +1386,9 @@ authority, and changes nothing in Orca.
     can come under this record: the PR closed, handed back to its Manager (the Merger's `Merge
     held` reply names the Manager as holder), or merged with the Manager no longer open in Orca
     or with no Orca address (`none`).
+
+  In Skills Home, also run the [15-minute Director check](references/skills-director-restart.md#check-a-silent-director)
+  if the PR still waits on its Director. Keep the existing wait and merge custody rules.
 
   **A transfer in progress.** At a wake under a record's key, when the PR reads `OPEN` at
   another head, its commits after the key's commit (`gh pr view <N> --repo <owner/repo> --json
@@ -4954,7 +4962,9 @@ does.
   Then merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <that head>`,
   check that the merge commit's parent is the parent you checked (tell me at once if it isn't), and
   do what the line says after the merge. Everything the line keeps with me, and a release PR that fails any gate
-  or that you can't check, still needs my own yes for that exact choice.
+  or that you can't check, still needs my own yes for that exact choice. If the published
+  release requires a fresh load, follow [Replace the Skills Director](references/skills-director-restart.md)
+  at the reload seam.
 - For a predecessor in the approved Skills queue, send the same-turn completion receipt
   to Skills Home under [Advance the approved Skills queue](references/skills-queue-handoff.md).
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add

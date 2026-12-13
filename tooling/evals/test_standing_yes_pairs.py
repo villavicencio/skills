@@ -39,7 +39,7 @@ Checked (each name below is printed with ok or FAIL):
     a reflog-only loss paraphrased (`1 commit,` for `1 commit(s);`), the reflog-only commits'
     list in parentheses after the list id, and `Standing yes for` lines that name each
     build-output loss by its directory name alone
-  - notes built from closeout's Step 3 template as its SKILL.md writes it, read from the file at
+  - notes built from closeout's Step 3 template, read from the source at
     run time (the note template's Worktree and `Standing yes for` lines, and the two blocks of
     forms under "The losses on the Worktree line": the losses, and the `Standing yes for` line
     naming each), each print `RESULT: all covered`: build-output losses only,
@@ -79,6 +79,8 @@ _ap.add_argument("script", nargs="?", type=Path,
                  default=REPO_ROOT / "plugins/dv/scripts/standing_yes_pairs.py")
 _ap.add_argument("--closeout", type=Path, default=REPO_ROOT / "plugins/dv/skills/closeout/SKILL.md",
                  help="the closeout SKILL.md whose text the checks read")
+_ap.add_argument("--parent-note", type=Path,
+                 help="the Step 3 reference, if separate from --closeout")
 _args = _ap.parse_args()
 SCRIPT = _args.script
 CLOSEOUT = _args.closeout
@@ -336,6 +338,10 @@ spec = importlib.util.spec_from_file_location("standing_yes_pairs", SCRIPT)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 closeout = CLOSEOUT.read_text(encoding="utf-8")
+parent_note_path = _args.parent_note
+if parent_note_path is None and "(references/parent-note.md)" in closeout:
+    parent_note_path = CLOSEOUT.parent / "references" / "parent-note.md"
+parent_note = parent_note_path.read_text(encoding="utf-8") if parent_note_path else closeout
 bol = re.findall(r'^\s*BOL="([^"]+)"', closeout, re.M)
 check("the build-output names are closeout's Step 1 BOL list",
       len(bol) == 1 and tuple(bol[0].split("/")) == mod.BUILD_OUTPUT_NAMES, f"{bol!r}")
@@ -390,7 +396,7 @@ expect_cannot_run("real note: `Standing yes for` lines naming each loss by its d
                   NOT_ON + "5: Standing yes for .venv/ (any depth): ")
 
 # --- notes built from closeout's Step 3 template ---------------------------------------------
-# Read from closeout's SKILL.md at run time, never copied: the note template (the first fenced
+# Read from closeout's Step 3 reference at run time, never copied: the note template (the first fenced
 # block under "### Step 3"), its Worktree line's `safe once you accept losing: <losses>` and its
 # `Standing yes for <...>: ...` line, the forms of <losses> (the first fenced block under "The
 # losses on the Worktree line") and the forms of a `Standing yes for` line naming each loss (the
@@ -404,7 +410,7 @@ class TemplateError(Exception):
 
 
 def step3_text(md: str) -> str:
-    m = re.search(r"^### Step 3\b.*?$(.*?)^### ", md, re.S | re.M)
+    m = re.search(r"^### Step 3\b.*?$(.*?)(?=^### |\Z)", md, re.S | re.M)
     if not m:
         raise TemplateError("no '### Step 3' section")
     return m.group(1)
@@ -434,7 +440,7 @@ def top_level_split(text: str, sep: str) -> list:
 def template_note(losses_form: str, fill: dict) -> tuple:
     """The note Step 3's template gives for one form of <losses>, and the losses the script
     should print for it, in order."""
-    step3 = step3_text(closeout)
+    step3 = step3_text(parent_note)
     tpl, _ = fenced_after(step3, 0)
     wt_line = [x for x in tpl if x.startswith("Worktree: ")]
     yes_line = [x for x in tpl if x.startswith("Standing yes for ")]
@@ -543,7 +549,7 @@ for what, form, fill in TEMPLATE_CASES:
 # check holds the template to the one the Director compares word for word.
 JOINS_NAME = "closeout's Step 3 <losses> forms join two losses with `; `"
 try:
-    step3 = step3_text(closeout)
+    step3 = step3_text(parent_note)
     heading = step3.find("**The losses on the Worktree line.**")
     if heading < 0:
         raise TemplateError("Step 3 has no 'The losses on the Worktree line' paragraph")

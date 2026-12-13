@@ -169,6 +169,10 @@ SCRIPTS = REPO_ROOT / "plugins" / "dv" / "skills" / "director-mode" / "scripts"
 VERIFIER = SCRIPTS / "transfer_authority.py"
 DIRECTOR = Path("plugins/dv/skills/director-mode/SKILL.md")
 MANAGER_SKILL = Path("plugins/dv/skills/manager-mode/SKILL.md")
+MANAGER_QUESTIONS = MANAGER_SKILL.parent / "references" / "questions.md"
+MANAGER_SUPERVISED = MANAGER_SKILL.parent / "references" / "supervised-session.md"
+DIRECTOR_RECEIPTS = DIRECTOR.parent / "references" / "head-receipts.md"
+DIRECTOR_WAKE = DIRECTOR.parent / "references" / "head-wake.md"
 VERIFIER_REL = Path("plugins/dv/skills/director-mode/scripts/transfer_authority.py")
 SELF_REL = Path("tooling/evals/test_merge_custody.py")
 
@@ -2634,7 +2638,10 @@ PARTS = {  # (skill, part): its segments, (start, end): the start found once, th
         ("once its record check (`dv:director-mode`, \"The record check\") verifies the record",
          None),),
 }
-SKILL_FILES = {"director-mode": DIRECTOR, "manager-mode": MANAGER_SKILL}
+SKILL_FILES = {
+    "director-mode": (DIRECTOR, DIRECTOR_RECEIPTS, DIRECTOR_WAKE),
+    "manager-mode": (MANAGER_SKILL, MANAGER_QUESTIONS, MANAGER_SUPERVISED),
+}
 DECISION_FIELD = f"Decision: {DECISION_FORM}."
 APPROVAL_LINE = "Transfer approval: item <item>, answer <event id>"  # the bot's line to the Manager
 PINS = {  # (skill, part): phrases from MODEL_SPEC that the part must hold, each exactly once
@@ -2728,10 +2735,14 @@ def sentence_around(text: str, a: int, b: int) -> tuple:
     return (0 if start == -1 else start + 2), (len(text) if end == -1 else end + 1)
 
 
+def skill_text(root: Path, skill: str) -> str:
+    return collapse("\n".join((root / path).read_text(encoding="utf-8") for path in SKILL_FILES[skill]))
+
+
 def skill_parts(root: Path) -> tuple:
     """({(skill, part): collapsed text}, problems)."""
     parts, problems = {}, []
-    texts = {s: collapse((root / f).read_text(encoding="utf-8")) for s, f in SKILL_FILES.items()}
+    texts = {skill: skill_text(root, skill) for skill in SKILL_FILES}
     for (skill, part), segments in PARTS.items():
         text, found = texts[skill], []
         for start, end in segments:
@@ -2837,7 +2848,7 @@ def step_problems(root: Path) -> tuple:
             if n != 1:
                 problems.append(f"{key[0]}: {key[1]} holds `{phrase}` {n} times, not once")
     for skill, n in DECISION_COUNTS.items():
-        text = collapse((root / SKILL_FILES[skill]).read_text(encoding="utf-8"))
+        text = skill_text(root, skill)
         if text.count(DECISION_FIELD) != n:
             problems.append(f"{skill}: `{DECISION_FIELD}` is there {text.count(DECISION_FIELD)} "
                             f"times, expected {n}")
@@ -3146,7 +3157,7 @@ def main(argv: list) -> int:
              "with the custody commit in its reason and the Head as its next check",
              "manager-mode: the transfer hold"),
             ("director-mode's Head wake for a transfer (outside the custody section)",
-             str(DIRECTOR), "Send nothing and arm no further wait for the transfer",
+             str(DIRECTOR_WAKE), "Send nothing and arm no further wait for the transfer",
              "Send one re-send and arm a wait for the transfer", "director-mode: the transfer hold"),
             ("manager-mode's step 2 rule for a transfer's record (outside step 1)",
              str(MANAGER_SKILL), "(a transfer's record gets none: step 1)",
@@ -3183,16 +3194,16 @@ def main(argv: list) -> int:
              "director-mode: the record check"),
             ("transfer_authority.py's record check", script_rel, "EXIT_RECORD_VERIFIED = 6",
              "EXIT_RECORD_VERIFIED = 7", "transfer_authority.py"),
-            ("manager-mode's Head-receipt exclusion of a custody transfer", str(MANAGER_SKILL),
+            ("manager-mode's Head-receipt exclusion of a custody transfer", str(MANAGER_QUESTIONS),
              "milestone, who merges a PR, a custody transfer), and that",
              "milestone, who merges a PR), and that", "manager-mode: the verifier's rule"),
             ("manager-mode's step 4 match for a transfer's handoff mail", str(MANAGER_SKILL),
              "matched by that mail's message id", "matched by its subject alone",
              "manager-mode: the new Merger's handoff"),
-            ("director-mode's Head-receipt exclusion of any transfer", str(DIRECTOR),
+            ("director-mode's Head-receipt exclusion of any transfer", str(DIRECTOR_RECEIPTS),
              "who merges a PR or any transfer of merge custody: each stays",
              "who merges a PR: each stays", "director-mode: the verifier's rule"),
-            ("director-mode's receipt-question exclusion of a custody transfer", str(DIRECTOR),
+            ("director-mode's receipt-question exclusion of a custody transfer", str(DIRECTOR_RECEIPTS),
              "whole, creating a milestone, who merges a PR or a custody transfer: judge",
              "whole, creating a milestone, who merges a PR: judge",
              "director-mode: the verifier's rule"),

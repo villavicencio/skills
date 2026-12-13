@@ -5,8 +5,12 @@
 
 One ledger per role (a Head's Home Chat, or the Skills Director). Commands:
 
-  init     Record the baseline (today's PT date and the published dv release) so turning the
-           schedule on does not restart at once. Refused when the ledger exists.
+  init     Record the role's settings and its baseline (today's PT date and the dv the current
+           chat loaded, `--loaded`) so turning the schedule on does not restart at once. The
+           settings (`--release-source`, `--plugin-home`, `--daily-after`, `--handoff-ledger`
+           for the Director, `--hold-while-director` for Skills Home) are saved in the ledger
+           and every later command uses them; passing one to a later command is refused.
+           Refused when the ledger exists.
   due      The precheck an hourly Orca automation runs before waking the role's runner. Exit 0
            when a restart is due or an earlier attempt needs reconciling, 3 when not due, 2
            when it cannot tell. Prints one JSON line with the reason. It never writes.
@@ -54,6 +58,9 @@ WAKE_GRACE = timedelta(minutes=15)
 HISTORY = 20
 ORCA_TIMEOUT_SECONDS = 30
 ACTIVE_HANDOFF = {"frozen", "pending", "candidate"}
+SETTINGS = ("release_source", "plugin_home", "daily_after", "handoff_ledger",
+            "hold_while_director")
+DEFAULTS = {"release_source": "dv", "daily_after": "05:00"}
 
 
 class Held(Exception):
@@ -105,16 +112,28 @@ def installed_release(args):
     return dv.fmt(version)
 
 
-def handoff_in_progress(path):
+def read_json(path, what):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError) as error:
+        raise Held(f"{what} unreadable: {error}")
+
+
+def director_hold(path):
+    """Why the Head must not replace itself now, or None. Fails closed on anything unreadable."""
     if not path:
         return None
-    try:
-        state = json.loads(Path(path).read_text())
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError) as error:
-        raise Held(f"Director checkpoint unreadable: {error}")
-    return state.get("phase") if state.get("phase") in ACTIVE_HANDOFF else None
+    director = read_json(path, "Director restart ledger")
+    attempt = director.get("attempt")
+    if attempt:
+        return f"Director rotation {attempt['id']} is pending; restart after it settles"
+    checkpoint = (director.get("config") or {}).get("handoff_ledger")
+    if not checkpoint:
+        return "the Director restart ledger names no checkpoint"
+    phase = read_json(checkpoint, "Director checkpoint").get("phase")
+    if phase != "active":
+        return f"Director checkpoint is {phase}, not active; restart after it settles"
+    return None
 
 
 def evaluate(ledger, args, moment):
@@ -126,9 +145,9 @@ def evaluate(ledger, args, moment):
         if moment - started < WAKE_GRACE:
             return False, f"attempt {attempt['id']} started {started.isoformat()}; its wake is due", None
         return True, f"reconcile attempt {attempt['id']}", attempt["trigger"]
-    phase = handoff_in_progress(args.hold_while_handoff)
-    if phase:
-        return False, f"Director handoff in progress (phase {phase}); restart after it settles", None
+    hold = director_hold(args.hold_while_director)
+    if hold:
+        return False, hold, None
     last = ledger["last"]
     today = moment.astimezone(PT)
     daily = None
@@ -180,12 +199,13 @@ def orca_home(bot):
 
 
 def verify_successor(args, successor):
-    require(args.bot or args.handoff_ledger, "name --bot or --handoff-ledger to verify the chat")
+    require(bool(args.bot) != bool(args.handoff_ledger),
+            "a Head names --bot; the Director's checkpoint comes from its ledger")
     if args.bot:
         require(orca_home(args.bot) == bare(successor),
                 f"{successor} is not {args.bot}'s open Home Chat")
     if args.handoff_ledger:
-        state = json.loads(Path(args.handoff_ledger).read_text())
+        state = read_json(args.handoff_ledger, "Director checkpoint")
         require(state.get("phase") == "active" and
                 (state.get("owner") or {}).get("session") == successor,
                 "the Director checkpoint does not show this chat as the active owner")
@@ -202,8 +222,21 @@ def command(ledger, args, moment):
         require(ledger is None, "ledger already exists")
         require(args.role in ROLES, f"unknown role {args.role!r}")
         owner = session_id(args.session)
-        release = published_release(args) if args.release_source == "dv" else "0.0.0"
+        config = {key: getattr(args, key) for key in SETTINGS if getattr(args, key)}
+        config = {**DEFAULTS, **config}
+        require(config["release_source"] in {"dv", "none"}, "--release-source is dv or none")
+        require((args.role == "skills-director") == bool(config.get("handoff_ledger")),
+                "the Director (and only the Director) names its --handoff-ledger")
+        require(args.role == "head-of-skills" or not config.get("hold_while_director"),
+                "only Skills Home holds for the Director rotation")
+        if config["release_source"] == "dv":
+            require(config.get("plugin_home"), "--plugin-home is required for dv releases")
+            require(args.loaded, "--loaded (the dv the current chat loaded) is the baseline")
+            release = dv.fmt(dv.parse_version(args.loaded))
+        else:
+            release = "0.0.0"
         new = {"role": args.role, "owner": owner, "attempt": None, "revision": 0,
+               "config": config,
                "last": {"pt_date": moment.astimezone(PT).date().isoformat(), "release": release,
                         "session": owner, "attempt": None, "at": moment.isoformat()}}
         log(new, moment, "init", owner=owner, release=release)
@@ -252,6 +285,8 @@ def command(ledger, args, moment):
     successor = session_id(args.session)
     by = session_id(args.by or args.session)
     last = ledger["last"]
+    if ledger["role"] == "skills-director":
+        args.handoff_ledger = args.config_handoff_ledger
     if name == "adopt":
         require(not pending, f"attempt {pending and pending['id']} is pending; reconcile it first")
         verify_successor(args, successor)
@@ -268,19 +303,36 @@ def command(ledger, args, moment):
     require(pending["id"] == args.attempt, f"pending attempt is {pending['id']}, not {args.attempt}")
     require(successor != pending["outgoing"], "the outgoing chat cannot be its own successor")
     verify_successor(args, successor)
-    require(args.loaded, "--loaded (the dv the successor loaded) is required")
     trigger = pending["trigger"]
-    loaded = dv.fmt(dv.parse_version(args.loaded))
+    if args.release_source == "dv" or args.loaded:
+        require(args.loaded, "--loaded (the dv the successor loaded) is required")
+        loaded = dv.fmt(dv.parse_version(args.loaded))
+    else:
+        loaded = None
     if trigger.get("release"):
         require(loaded == trigger["release"],
                 f"successor loaded dv {loaded}, the restart was for {trigger['release']}")
     new = dict(ledger, owner=successor, attempt=None, last={
-        "pt_date": trigger.get("daily") or moment.astimezone(PT).date().isoformat(),
+        "pt_date": trigger.get("daily") or last["pt_date"],
         "release": max([last["release"], loaded], key=dv.parse_version)
         if args.release_source == "dv" else last["release"],
         "session": successor, "attempt": pending["id"], "at": moment.isoformat()})
     log(new, moment, "resume", attempt=pending["id"], successor=successor, by=by, loaded=loaded)
     return new, new
+
+
+def settle(args, ledger):
+    """Later commands take the role's settings from its ledger, never from the command line."""
+    args.config_handoff_ledger = None
+    if args.command == "init":
+        return
+    given = [key for key in SETTINGS if getattr(args, key)]
+    require(not given or ledger is None,
+            f"{', '.join('--' + k.replace('_', '-') for k in given)} is set at init")
+    config = {**DEFAULTS, **((ledger or {}).get("config") or {})}
+    for key in SETTINGS:
+        setattr(args, key, config.get(key))
+    args.config_handoff_ledger, args.handoff_ledger = args.handoff_ledger, None
 
 
 def write(path, ledger):
@@ -308,12 +360,12 @@ def parse(argv):
     parser.add_argument("--reason")
     parser.add_argument("--bot")
     parser.add_argument("--handoff-ledger")
-    parser.add_argument("--hold-while-handoff")
+    parser.add_argument("--hold-while-director")
     parser.add_argument("--loaded")
-    parser.add_argument("--release-source", choices=["dv", "none"], default="dv")
+    parser.add_argument("--release-source", choices=["dv", "none"])
     parser.add_argument("--plugin-home")
     parser.add_argument("--marketplace", default="villavicencio-skills")
-    parser.add_argument("--daily-after", default="05:00", help="PT time a daily restart may start")
+    parser.add_argument("--daily-after", help="PT time a daily restart may start (default 05:00)")
     parser.add_argument("--now", help="ISO time with offset (tests)")
     parser.add_argument("--published", help=argparse.SUPPRESS)
     parser.add_argument("--installed", help=argparse.SUPPRESS)
@@ -327,6 +379,7 @@ def main(argv=None):
         moment = now_from(args)
         if args.command == "due":
             ledger = json.loads(path.read_text()) if path.exists() else None
+            settle(args, ledger)
             due, reason, trigger = evaluate(ledger, args, moment)
             print(json.dumps({"due": due, "reason": reason, "trigger": trigger}))
             return 0 if due else 3
@@ -335,6 +388,7 @@ def main(argv=None):
             ledger = json.loads(path.read_text()) if path.exists() else None
             if args.role is None and ledger is not None:
                 args.role = ledger["role"]
+            settle(args, ledger)
             new, result = command(ledger, args, moment)
             if new is not None:
                 new["revision"] = (ledger or {}).get("revision", 0) + 1

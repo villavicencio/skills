@@ -26,8 +26,12 @@ class CoordinatorRestartTest(unittest.TestCase):
         self.ledger = self.dir / "restart.json"
         self.orca = self.dir / "orca"
         self.home(NEW)
-        self.run_cli("init", "--role", "head-of-skills", "--session", OLD, "--now", DAY1,
-                     "--published", "0.108.0")
+        self.init("head-of-skills")
+
+    def init(self, role, *extra, loaded="0.108.0", session=OLD, code=0):
+        return self.run_cli("init", "--role", role, "--session", session, "--now", DAY1,
+                            "--plugin-home", str(self.dir / "no-home"), "--loaded", loaded,
+                            *extra, code=code)
 
     def home(self, session, extra=()):
         chats = [{"id": session.split(":", 1)[1], "home": True, "homeOf": "owner",
@@ -56,7 +60,7 @@ class CoordinatorRestartTest(unittest.TestCase):
 
     def test_init_is_a_baseline_and_not_due_the_same_day(self):
         self.assertFalse(self.due(DAY1, code=3)["due"])
-        self.run_cli("init", "--role", "head-of-skills", "--session", OLD, code=1)
+        self.init("head-of-skills", code=1)
 
     def test_daily_restart_waits_for_the_morning_and_runs_once(self):
         self.assertEqual(self.due("2026-12-14T03:00:00-08:00", code=3)["reason"], "not due")
@@ -123,28 +127,69 @@ class CoordinatorRestartTest(unittest.TestCase):
         self.resume(attempt["id"], DAY2, code=1)
 
     def test_director_rotation_needs_the_active_checkpoint_and_holds_head_restart(self):
-        self.ledger = self.dir / "director.json"
-        self.run_cli("init", "--role", "skills-director", "--session", OLD, "--now", DAY1,
-                     "--published", "0.108.0")
-        head = self.dir / "head.json"
         checkpoint = self.dir / "checkpoint.json"
+        director = self.dir / "director.json"
+        self.ledger = director
+        self.init("skills-director", code=1)  # the Director names its checkpoint
+        self.init("skills-director", "--handoff-ledger", str(checkpoint))
+        head = self.dir / "head.json"
+        self.ledger = head
+        self.init("head-of-code-review", "--hold-while-director", str(director), code=1)
+        self.init("head-of-skills", "--hold-while-director", str(director), session=OTHER)
+        # A missing checkpoint holds the Head instead of passing.
+        self.assertIn("unreadable", self.due(DAY2, code=2))
+        checkpoint.write_text(json.dumps({"phase": "active", "owner": {"session": OLD}}))
+        self.assertTrue(self.due(DAY2)["due"])
+        self.ledger = director
         attempt = self.run_cli("begin", "--session", OLD, "--by", OTHER, "--now", DAY2,
                                "--published", "0.108.0", "--installed", "0.108.0")
         self.assertEqual(attempt["by"], OTHER)
-        checkpoint.write_text(json.dumps({"phase": "candidate", "owner": {"session": OLD}}))
-        verify = ("--handoff-ledger", str(checkpoint), "--by", OTHER)
-        self.resume(attempt["id"], DAY2, verify=verify, code=1)
-        self.ledger, saved = head, self.ledger
-        self.run_cli("init", "--role", "head-of-skills", "--session", OTHER, "--now", DAY1,
-                     "--published", "0.108.0")
-        held = self.due(DAY2, "0.108.0", "0.108.0", 3, "--hold-while-handoff", str(checkpoint))
-        self.assertIn("handoff in progress", held["reason"])
-        self.ledger = saved
-        checkpoint.write_text(json.dumps({"phase": "active", "owner": {"session": NEW}}))
-        self.assertEqual(self.resume(attempt["id"], DAY2, verify=verify)["owner"], NEW)
+        # Asked but not yet frozen: the checkpoint is still active, the pending attempt holds.
         self.ledger = head
-        self.assertTrue(self.due(DAY2, "0.108.0", "0.108.0", 0,
-                                 "--hold-while-handoff", str(checkpoint))["due"])
+        self.assertIn("rotation", self.due(DAY2, code=3)["reason"])
+        for phase in ("frozen", "candidate"):
+            checkpoint.write_text(json.dumps({"phase": phase, "owner": {"session": OLD}}))
+            self.assertIn("rotation", self.due(DAY2, code=3)["reason"])
+        self.ledger = director
+        by = ("--by", OTHER)
+        self.resume(attempt["id"], DAY2, verify=by, code=1)
+        self.resume(attempt["id"], DAY2, verify=by + ("--handoff-ledger", str(checkpoint)),
+                    code=1)
+        # Accepted but not yet recorded in the restart ledger: still held.
+        checkpoint.write_text(json.dumps({"phase": "active", "owner": {"session": NEW}}))
+        self.ledger = head
+        self.assertIn("rotation", self.due(DAY2, code=3)["reason"])
+        self.ledger = director
+        self.assertEqual(self.resume(attempt["id"], DAY2, verify=by)["owner"], NEW)
+        self.ledger = head
+        self.assertTrue(self.due(DAY2)["due"])
+
+    def test_settings_live_in_the_ledger(self):
+        self.run_cli("due", "--now", DAY2, "--release-source", "none", code=2)
+        self.run_cli("begin", "--session", OLD, "--now", DAY2, "--plugin-home", "x", code=1)
+        self.ledger = self.dir / "review.json"
+        self.run_cli("init", "--role", "head-of-code-review", "--session", OLD, "--now", DAY1,
+                     "--release-source", "none")
+        # A newer dv release means nothing to a role without dv releases, and no install is read.
+        self.assertEqual(self.run_cli("due", "--now", DAY1, "--published", "9.0.0",
+                                      code=3)["reason"], "not due")
+        report = self.run_cli("due", "--now", DAY2, "--published", "9.0.0")
+        self.assertEqual(report["trigger"], {"daily": "2026-12-14", "release": None})
+        attempt = self.run_cli("begin", "--session", OLD, "--now", DAY2, "--published", "9.0.0")
+        self.assertEqual(self.resume(attempt["id"], DAY2, loaded="0.1.0")
+                         ["last"]["release"], "0.0.0")
+
+    def test_baseline_is_the_loaded_release_and_release_only_restarts_keep_the_daily_date(self):
+        self.ledger = self.dir / "behind.json"
+        self.init("head-of-skills", loaded="0.107.0")
+        # Published 0.108.0 was not loaded at init: it restarts once the install has it.
+        self.assertIn("waiting for the install", self.due(DAY1, "0.108.0", "0.107.0", 3)["reason"])
+        early = "2026-12-14T03:00:00-08:00"
+        attempt = self.begin(early, published="0.108.0", installed="0.108.0")
+        self.assertEqual(attempt["trigger"], {"daily": None, "release": "0.108.0"})
+        done = self.resume(attempt["id"], early)
+        self.assertEqual(done["last"]["pt_date"], "2026-12-13")
+        self.assertEqual(self.due(DAY2)["trigger"], {"daily": "2026-12-14", "release": None})
 
     def test_adopt_a_manual_replacement_and_refuse_while_pending(self):
         adopted = self.run_cli("adopt", "--session", NEW, "--bot", "H", "--now", DAY1)

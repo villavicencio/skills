@@ -2573,6 +2573,10 @@ You are the worktree session for VIL-N: https://linear.app/<workspace>/issue/VIL
 - After the Director reports the PR merged, run dv:closeout.
 ```
 
+For a supervised Skills Ticket Lead in step 2a, insert the
+[brief line for both start routes](references/skills-lead-review.md#brief-line-for-both-start-routes)
+verbatim immediately before the supervised line below. Use it only for this role and repository.
+
 For a supervised start (2a), end the prompt with this line too. Orca puts its own worker preamble
 before the prompt, which asks for `worker_done` when the task is finished, no helpers and no
 question cards; this line sets the task so the preamble doesn't cut Manager Mode short:

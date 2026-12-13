@@ -3,6 +3,14 @@
 Include this procedure in the brief for a supervised Skills Ticket Lead. The Lead owns
 its pull request through review. The incumbent Skills Director owns the merge.
 
+## Brief line for both start routes
+
+Copy this line into the supervised Skills Ticket Lead's dispatch brief.
+
+```text
+- Read dv:director-mode's "One fix round for a Skills Ticket Lead" (references/skills-lead-review.md). David's standing approval covers one same-turn fix round for highs from the completed exact-head review. Push one batch only when the supported MergeWren route can verify the intended fixes at that head. Keep critical holds, required CI, review threads and the Director's merge custody. Before pushing, post any authorized "Declined:" replies and resolve those threads so MergeWren can read them when the new review starts. Keep quoted anchors in place where practical and add the fix beside them. If the same kind of finding returns, simplify the rule instead of adding checks when preparing any separately authorized follow-up.
+```
+
 ## First review
 
 Read the completed MergeWren review and open findings for the current pull request

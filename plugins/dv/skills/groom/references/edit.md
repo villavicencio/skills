@@ -1,0 +1,230 @@
+## 7. Edit
+
+**The edit list.** Number every change, and say for each whether it adds text, or replaces or
+removes existing text. It covers:
+
+- corrected stale facts, in place, and settled `[assumed]` markers;
+- a new title (set with the `title` field, not a patch) and section renames;
+- new Scope steps and Done means lines from step 3, and in-ticket improvements from step 5;
+- removed conditional steps and whatever hung on them;
+- relations to add (`blockedBy`, `relatedTo`) and to remove (`removeBlockedBy`), with the evidence
+  from step 3. Number a removal with any replacement blocker and any wanted `relatedTo` as one
+  item. Say that the related link is added only if absent after removal. When the former blocker
+  is an unwanted reference named by id or link in the description, include its text edit in that
+  item too. Use its PR, repo or title in place of the id or link, as "Ticket ids in text" says;
+- relations the text itself creates: an item whose text names a ticket id with no existing
+  relation says so ("and relates VIL-N"), as the shared rules' "Ticket ids in text" explains;
+- Size with its points (step 4; for a parent that becomes the first child, that child's size and
+  points from the split), written in the Size section and set as the estimate with `save_issue`'s
+  `estimate` field (a number), the Decisions lines from the interview, and the no-split line.
+  Setting an estimate where there was none is an add item; changing one is a replace item. Linear
+  can store a different number from the one sent, with no error: a team whose scale stops at 8
+  stores 13 as 8. So compare the estimate each `save_issue` returns, for this
+  ticket and for each child, with its points. When they differ, clear that estimate
+  (`estimate: null`) so the wrong number is not counted, keep the points in the Size section, and
+  say so under Needs you with both numbers: that ticket is not ready until its points are stored, by
+  a change to the team's scale (mine) or a split. For a child just filed, clear it with one more
+  `save_issue` on that child and read the reply; if the clear fails, stop before changing the
+  parent, as for a failed filing ("Order of writes", item 2);
+- clearing a stale estimate (`estimate: null`) on an already split parent whose work and points
+  sit on its children. Keep its historical Size text and the existing split. In the numbered item,
+  record the parent's exact estimate, the full set of child ids and each child's points, and where
+  the work sits. Just before saving or retrying, read the parent, its full list of children and
+  the children again. Compare the estimate, split membership, and evidence that the children hold
+  the work and points with the item as approved. If anything changed or the read is incomplete,
+  leave the estimate intact, say what changed or what evidence is missing, and ask for fresh
+  approval of any revised clear item once it can be verified. A change can still land between the
+  read and the write. After the save, even after an error, confirm the empty estimate with
+  `get_issue` before deciding whether to add `groomed`. Report an unconfirmed clear as a gap;
+- links to comments that hold evidence a Scope step depends on;
+- the milestone (step 3), set with `save_issue`'s `milestone` field: an add item when the ticket
+  has none; a replace item when my answer moves it, or a remove item when it takes it out (which
+  also adds the "No milestone" Decisions line); a keep that replaces a "No milestone" line; the
+  "No milestone" Decisions line alone, an add item that leaves the field empty, when the project has
+  open milestones but none fits and there is no concrete proposal (step 3); and a new milestone I said yes to, created just before
+  the first save that sets it ("Order of writes");
+- for a split, the children to file and the parent's change (its estimate included), exactly as
+  approved;
+- Agent notes, which opens with the grooming line ("Groomed <date> <time> <zone> against
+  <repo> `<commit>`") and may hold three short lists, each only when it has something in it:
+  "Checked and current" (each fact with how it was checked), "For the engineer" (the repo rules
+  that bite on this ticket, the branch name to use under the branch-name rule, what not to touch)
+  and "After the merge" (follow-ups that are not the worker's: notes to update, a ticket to comment
+  on, a re-measurement). When Agent notes already exist, the grooming line goes before their first
+  line, and the lists go after their last line;
+- the `groomed` label, as its own item, which counts as an item that adds. It is added with
+  `addLabels` (never `labels`, which replaces the set) so the ticket's other labels stay, and only
+  if the ticket passes the ready test once the other writes have landed ("Order of writes", item 5);
+  otherwise it stays off and the report says why. Leave the item out when the ticket already has the
+  label. Before proposing it, check with `list_issue_labels` that the ticket's team has an active
+  `groomed` label; if it is missing or retired, do not create one: leave the item out and say so in
+  the report. This item is the groomed ticket's label only: a split's children get theirs as part of
+  the approved split, by the same test per child (item 5), whether or not this item is on the list.
+
+If I decline a relation to a ticket, in the edit list or in the interview, no text you save may
+name that ticket's id: name its PR, repo or title instead, and say so in the report.
+
+Propose a rewrite of an activity line only when the result is clear from the ticket. Do not fill
+in a who or a date by guessing. Mark anything you add that you could not check with `[assumed]`.
+
+**Approval.** Ask one plain question that names every item number ("Apply items 1 to 9?"). A yes to
+a question that names the numbers approves every named item, replacements and removals included.
+I may answer with a subset of numbers instead. A bare yes to a question that names no numbers
+approves only the items that add.
+
+**Forks-only mode:** do not ask this question. Show the numbered edit list, then apply every item
+under "Order of writes" and "Patches" below, which still hold in full; the `groomed` label item is
+applied with the rest the same way, under item 5's ready test, also when it is the only item (last
+Rules bullet). My answers to
+the fork questions, including a split approval, were the approval for what they decided. Do not
+offer the whole-description replacement, which needs its own question; use patches. For a
+description that has text but no headings, do what "Patches" says: leave it, show the sections you
+would add as text in the report, say I will edit it in Linear, and list that item as not landed.
+Other items still apply.
+
+**Whole-description replacement.** When the interview answers change three or more sections, you
+may offer this instead of patches: show the complete new description, say that the old one stays
+in Linear's history, and ask one plain question to replace the whole description. Relations, the
+title, the `groomed` label and filings stay numbered items beside it. A no leaves the description
+exactly as it was.
+When an unwanted-link removal needs a text edit, use a patch if "Patches" gives it a safe anchor.
+In default mode, when "Patches" allows a whole-description replacement, you may show the complete
+replacement and say the old text stays in Linear's history. Put that replacement and the removals
+that depend on it in one numbered item. A yes to a question naming that item approves both.
+Just before saving, read the ticket again; if its description is no longer the one the
+replacement was built from, do not save: say what changed and ask again.
+Patches stay the default. For other descriptions with headings, three changed sections allow the
+offer.
+
+**Order of writes.**
+
+A new milestone I said yes to is created as the shared rules' "Creating an approved milestone"
+says: right before the first save below that sets it (the first child or spin-off filed with it in
+item 2, or the groomed ticket's change in item 4), after the re-reads that come before that save
+(item 1's re-read of the parent, the duplicate re-run before that filing, item 4's re-read, and the
+milestone re-read below). If it cannot be created, or those rules send it back to me, stop: write
+nothing more, list under Needs you the tickets already filed and the items not applied, and leave
+the `groomed` label off (item 5). If the save that sets it fails, follow those rules' "A failed
+save after it" as well as item 2's report for a failed filing: no retry, which overrides item 4's
+retry once for that save.
+
+The milestone step 3 settled (the one the groomed ticket will have after the approved edit list:
+kept, set or none) is checked again under the shared rules' "Re-read before the save": just before
+the first save below that uses it, the first child or spin-off filed with it (item 2), and again
+just before item 4's save, each time before any new milestone is created. Use `get_milestone` for
+an existing milestone and re-read the groomed ticket as that rule says. If that rule stops the
+run or sends it back to me, write nothing more, list under Needs you the tickets already filed and
+the items not applied, and leave the `groomed` label off (item 5).
+
+1. **A split never loses work.** Linear cannot create several tickets and edit another in one
+   step, so a split can fail part way. Order it so that a failure can only leave work in two
+   places, never in none: file the children first, and change the parent last. Before filing the
+   first child, read the parent again and compare its description with the one the split was
+   approved on; if it changed, file nothing, say what changed and ask again.
+2. **File approved children and spin-offs.** Read `dv:ticket`'s `SKILL.md` (`../ticket/SKILL.md`
+   from this skill's directory), section "File", and create each with its rules: project found live
+   (a child takes the parent's project), the milestone (a child takes the parent's, and a spin-off
+   filed in the groomed ticket's project takes the groomed ticket's, as the approved edit list
+   leaves it, a new one included, with none when that is none or finished; a spin-off filed in
+   another project takes the existing milestone File step 2b picks there, or none; this item
+   creates no milestone itself, and an approved new one is created as the paragraph above says;
+   this overrides File step 2b), labels from the team, the format (with the shared rules' "What a
+   session runs"), facts and Done means lines checked as File step 5 says or marked `[assumed]`,
+   Backlog with a pull condition unless it can start now, the re-run of the duplicate searches just
+   before creating, and `save_issue`. My interview answer stands in for File step 6's
+   draft and question. Set each one's relations in the `save_issue` call that creates it:
+   `parentId` for a child under a parent that stays, `blockedBy` for a child that waits on another
+   child or for any ticket whose pull condition names an open ticket (unless File mode already sets
+   it), and `relatedTo` the groomed ticket for a spin-off, unless the spin-off is blocked by it
+   (shared rules, "Prerequisites": one relation per pair). Set each child's approved points with
+   `estimate` in that same call, and write its size and points in its Size section (File step 4
+   leaves Size for grooming, and this is its grooming); this overrides File's rule against setting
+   an estimate unasked. A spin-off gets no estimate: it is pointed when it is groomed. Do not put
+   `groomed` on any filing here: a split's child may get it in item 5, under its ready test, and a
+   spin-off never does, since it is drafted, not groomed, and `dv:director-mode` skips grooming a
+   ticket that has the label. If a filing fails or returns an error, stop: leave the parent as it
+   is (it still holds all the work) and do not adopt any ticket id you did not get back from
+   `save_issue`. The create may have landed, so search the project for the title and list what you
+   find beside the tickets that exist and the draft of each that may not, under Needs you, for me
+   to settle. Delete nothing.
+   **Forks-only mode:** the routine call to file a spin-off stands in for my interview answer.
+3. **Never write a ticket id that does not exist yet.** Write a child's or spin-off's id into the
+   groomed ticket only after the `save_issue` call that created it, using the id it returned.
+4. **Then change the groomed ticket.** For a split, the parent's approved change (the reduced
+   description with Scope naming the children by id, or its reduction to the first child's scope)
+   goes in one `save_issue` call with all its patches and its estimate (step 4), which Linear
+   applies all or none; this is the one exception to applying patches one at a time. Just before building it, read the ticket
+   again and compare its description with the one the split was approved on: if it changed, do not
+   save and change nothing more. Say what changed, and list the tickets already filed with their
+   ids and relations under Needs you. Any change to them, or a revised split, is a new request. If the call returns an error, read the ticket before
+   doing anything else, because a save can land even when the reply is an error: if the change is
+   there, go on; if not, retry once; if it still is not there, stop and say under Needs you that
+   the children exist and the parent still carries their work. Then apply the rest of the approved
+   items, with blocked-by removals after the text edits, as below.
+5. **The `groomed` label goes on last, and only on a ticket grooming left ready.** If step 7
+   stopped before this item for any reason (items 1, 2 including a failed estimate clear, or 4, or a
+   patch that could not be placed), leave the label off every ticket and say so in the report.
+   Otherwise read the groomed ticket again with `get_issue`, and each child this run filed, and give
+   each the ready test: step 8 item 1 would call it ready, setting aside its workflow state, what it
+   waits on (blockers, a pull condition) and, for a parent that stays as the parent, that its work
+   sits in its children. A ticket fails the test when grooming left a gap: a needed fix I declined
+   or that did not land (such as an item left for me to edit in Linear), an overlap or duplicate
+   search that did not finish, a Done means line that cannot be proved, a Done means line found
+   already passing and left as it is (step 3), a target not confirmed, or points Linear did not
+   store. Add `groomed` with `addLabels` (File step 2 allows it on a child) to each ticket that
+   passes, when its team has an active `groomed` label, and to the groomed ticket only when its
+   edit-list item was approved (in forks-only mode, applied). A ticket that fails keeps no new
+   label, and the report names its gap. The label writes are separate calls, so they can stop part
+   way, and a call can land even when it returns an error. So after the label writes, or after an
+   error during them, read back with `get_issue` the groomed ticket and every child this run filed,
+   and report each one's labels as read (step 8). Name under Needs you each ticket this item meant
+   to label that lacks `groomed` after the read-back: `dv:director-mode` skips grooming a ticket
+   that has the label.
+
+**Patches.** Edit with `patch` operations on `save_issue` (`replace`, `insert_before`,
+`insert_after`, `replace_range`, and `append` for an empty description), not by sending the whole
+description again, unless the whole-description replacement was approved. Apply them one at a time,
+except a split's parent change (above). After any error from `save_issue`, read the ticket before
+retrying: the edit may have landed.
+To add a section, use `insert_after` on the last line of the section above it, so it lands before
+the Agent notes; a missing first section goes in with `insert_before` on the first heading line.
+Copy each anchor from the text `get_issue` just returned, from inside a section or a heading line
+and not from the `>>>` lines; it must match exactly once. If one fails, read the ticket again and
+rebuild the patch. If a patch cannot be placed, stop, say which items landed and which did not, and
+leave the rest.
+
+An empty description takes the new sections with `append`. A description that has text but no
+headings (plain text, or only an Agent notes block) has no safe place to anchor a patch: leave it,
+show me the sections you would add as text, and say I will edit it in Linear (or offer the
+whole-description replacement). Other approved edits, such as the title, still apply.
+
+**Blocked-by removals.** Finish approved text edits before these relation writes. Make each
+write below a separate `save_issue` with only its relation change. Before applying a remove
+item, read the groomed ticket's description and relations with `get_issue`. Check the affected
+pairs and the evidence for removing the old blocker. Stop if the read is incomplete or the
+evidence or relations have changed in a way the item does not cover. If the description still
+links to an unwanted former blocker or names its id, hold that remove item and report it under
+Needs you. Name that ticket by PR, repo or title in any subsequent edits. When moving a wait,
+set the approved replacement `blockedBy` and confirm it before removing the old one. Use `removeBlockedBy`
+only for a pair still blocked by the old issue. Re-read the pair and restore a wanted `relatedTo`
+as the shared rules' "One relation per pair" says.
+
+Read the affected pairs with relations after each of these `save_issue` calls, even after an
+error. Start with the same read-back if resuming after an interrupted call. If the expected
+change is confirmed, continue. Retry that call at most once, and only when
+a complete read shows the affected pairs as they were before the call and the edit's evidence
+still holds. If the read fails, is incomplete, or shows an unexpected relation, or the retry does
+not confirm the expected change, stop before further writes or a `groomed` label. Report the pairs
+as last confirmed, the unconfirmed items and any wanted link that still needs to be restored under
+Needs you.
+
+Relations go on `save_issue` with `blockedBy`, `relatedTo` and `removeBlockedBy`. Do not change the
+state, labels, project, milestone, priority or assignee unless I ask, or unless I chose that change
+in an interview answer. The milestone also changes as its approved edit-list item (in forks-only
+mode, the routine call to put a ticket that has none in one that fits). The one exception among
+labels is `groomed`: on the groomed ticket as its edit-list item, approved with the others (in
+forks-only mode, applied with them), and on a split's children, in both cases only as "Order of
+writes" item 5's ready test allows; every other label change still needs my request or an interview
+answer. Set the estimate only to the points in the edit list (step 4) or as the approved split sets
+it. Clear it only as the split or the estimate rules in the edit list direct. Change labels with
+`addLabels` and `removeLabels`, since `labels` replaces the whole set.

@@ -932,7 +932,8 @@ def test_static() -> None:
                        text=True)
     check("static: --version names the dv release (run with -I, the shared script found)",
           p.stdout.strip() == f"head_decision_check.py dv {HDC.VERSION}", p.stdout + p.stderr)
-    skill = (REPO_ROOT / "plugins/dv/skills/director-mode/SKILL.md").read_text()
+    director = REPO_ROOT / "plugins/dv/skills/director-mode"
+    skill = (director / "SKILL.md").read_text() + (director / "references/head-receipts.md").read_text()
     one_command = ('"${ORCA_CLI_COMMAND:-orca}" orchestration reply --id \'<the question\'s '
                    'message id>\' --body-file \'<an absolute path of letters, digits and . _ / - '
                    'only>\' --json')

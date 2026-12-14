@@ -1059,8 +1059,9 @@ where it would ask me for that start anyway, and the form only makes my answer o
 **1. Check, before anything is created.** First confirm this session is in the main checkout
 (the `git rev-parse` test under "On, off, and standing") and on the repository's default branch
 (the `git branch --show-current` check under "Merge and clean up"); if either fails, say so and stop.
-Then run the four checks in this order. Stop at the first one that fails, create nothing, and say
-which failed. The ticket-state check is the one exception: my yes moves on to the next check, and
+Then run the four checks in this order. Stop at the first one that fails, create no worktree and
+start no Lead, and say which failed. (The failed-feasibility comment and Blocked move below are
+the only Linear writes this stop allows.) The ticket-state check is the one exception: my yes moves on to the next check, and
 a no or no answer stops the command.
 - **Linear connection:** `orca linear team list` lists the ticket's team (the key before the
   dash, such as `VIL`). If the team isn't listed or the command fails, say so.
@@ -1081,8 +1082,11 @@ a no or no answer stops the command.
   matches the ticket and the available access. Confirm the comment is on the ticket
   before creating anything. If work cannot proceed, record the reason and what would
   unblock it in that comment. This command authorizes moving only that ticket to Blocked
-  after confirming the failure comment is on it. Stop without launching on a failed
-  check regardless of whether the comment or state change succeeds.
+  after confirming the failure comment is on it, with `list_comments`. If the comment cannot
+  be read back, make no state change. If the Blocked state is absent or its update fails or
+  cannot be confirmed, keep the confirmed comment as the record and tell the requester which
+  write failed. Stop without launching on a failed check regardless of whether the comment
+  or state change succeeds.
 
 **2. Create.** Start the session as a supervised Orca worker (2a) only when Orca shows, before
 anything is created, that `worker-start` can be asked for a chat: its chat is then yours to release

@@ -78,7 +78,7 @@ message that invoked this skill. "I" and "me" in this skill mean the user.
 1. **Linear tools.** This skill needs the Linear MCP tools. If they are listed as deferred, load
    them in one ToolSearch call: `list_projects`, `list_teams`, `list_issue_labels`, `list_issues`,
    `get_issue`, `list_comments`, `list_issue_statuses`, `list_milestones`, `get_milestone`,
-   `whoami`, `save_issue` and `save_milestone`. If the tools are not there, say so in one line and stop. Do not file a
+   `whoami`, `save_issue`, `save_comment` and `save_milestone`. If the tools are not there, say so in one line and stop. Do not file a
    GitHub issue or write the ticket anywhere else instead.
 2. **Shared rules.** Read `references/ticket-format.md` in this skill's directory now and follow
    it. It says where the format lives and how to read it (do that now), the fallback when the
@@ -437,8 +437,11 @@ groom from this skill.
   run the read-only part of the [start check](../director-mode/references/ticket-start-feasibility.md).
   Show me the proposed comment and, if the check fails, the first blocker, what would
   unblock it, and the proposed move to Blocked. Get my explicit confirmation for
-  each of those writes before making it. Confirmation of the filing draft and the
-  exceptions that let you file without confirmation cover the filing only. If the
+  each of those writes before making it, then write the comment with `save_comment` and
+  read it back with `list_comments` before the Blocked move. Confirmation of the filing
+  draft and the exceptions that let you file without confirmation (a spin-off, a closeout
+  item, a Director's filing) cover the filing only, never the feasibility comment or the
+  Blocked move. If the
   check fails, the ticket cannot start even while confirmation for the writes is
   pending or unavailable. The start still requires its own approval.
 

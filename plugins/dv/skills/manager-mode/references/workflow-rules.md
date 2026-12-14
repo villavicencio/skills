@@ -26,7 +26,7 @@ needing my approval stand as written.
    to a verified Director stand exactly as written; what changes is only that nobody asks me
    to end them. The `dv-latest-check:` line you quote tells me what the check found, and its
    words about reloading or starting a fresh session are information, not a request to me.
-2. **Authority-off shipping.** Pushing a branch (a normal push, never a force-push) and
+2. <a id="authority-off-shipping"></a>**Authority-off shipping.** Pushing a branch (a normal push, never a force-push) and
    opening its PR ready (a draft is never reviewed) go ahead without asking me each time: my
    2026-11-25 standing approvals, which I confirmed on 2026-12-11, cover them while shipping
    turns no live authority on. A routine release is the Director's, as `dv:director-mode`

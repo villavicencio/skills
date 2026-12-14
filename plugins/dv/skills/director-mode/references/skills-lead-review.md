@@ -15,14 +15,21 @@ Copy this line into the supervised Skills Ticket Lead's dispatch brief.
 ## Resume a parked draft
 
 The Skills standing approval applies to this supervised route regardless of the
-project's workflow-rules opt-in. The Lead may take a parked draft with a tested fix
-through the ready transition described in [Authority-off shipping](../../manager-mode/references/workflow-rules.md#workflow-rules).
-Push the tested fix and confirm the PR is still parked as a draft and its current head
-is the tested commit. Confirm no equivalent review is already requested, running, or
-complete for that head. If a review already exists or the supported route is unclear,
-coordinate with Skills Home and Code Review before marking ready so the transition
-doesn't start a duplicate run. Once the route is clear, mark the PR ready for one normal
-full MergeWren review of that exact head. Drafts stay unreviewed while in draft.
+project's workflow-rules opt-in. Use the ready transition described in
+[Authority-off shipping](../../manager-mode/references/workflow-rules.md#authority-off-shipping)
+only for a fix the Lead is already authorized to push. A draft parked after its one
+fix round needs separate authorization for any further fix push.
+
+Merge current `main` into the draft dv branch before resuming work, as the release
+rules require, and test the resulting fix commit. Before pushing, confirm a supported
+route can review that commit within the existing review limit and that marking ready
+will not duplicate a review already requested, running, or complete for it. If either
+check is unclear, hold the push and readiness and coordinate with Skills Home and Code
+Review. With those checks satisfied, push the tested fix, confirm the PR is still a
+draft and its head matches the tested commit, and recheck that current `main` is merged
+before marking ready. If `main` advanced, apply the existing merge requirement and
+repeat the checks for the resulting head before readiness. Mark the verified head
+ready for one normal full MergeWren review. Drafts stay unreviewed while in draft.
 
 The Lead and Head apply David's standing approval across commits on the same PR.
 It covers this readiness and review step, with the existing limits on fix rounds.

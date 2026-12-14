@@ -342,17 +342,19 @@ parent_note_path = _args.parent_note
 if parent_note_path is None and "(references/parent-note.md)" in closeout:
     parent_note_path = CLOSEOUT.parent / "references" / "parent-note.md"
 parent_note = parent_note_path.read_text(encoding="utf-8") if parent_note_path else closeout
-bol = re.findall(r'^\s*BOL="([^"]+)"', closeout, re.M)
+verification = CLOSEOUT.parent / "references" / "worktree-verification.md"
+step1_source = verification.read_text(encoding="utf-8") if "(references/worktree-verification.md)" in closeout else closeout
+bol = re.findall(r'^\s*BOL="([^"]+)"', step1_source, re.M)
 check("the build-output names are closeout's Step 1 BOL list",
       len(bol) == 1 and tuple(bol[0].split("/")) == mod.BUILD_OUTPUT_NAMES, f"{bol!r}")
-fmt = re.findall(r'printf "  (%s/ \(any depth\): [^"]*?)\\n",', closeout)
+fmt = re.findall(r'printf "  (%s/ \(any depth\): [^"]*?)\\n",', step1_source)
 made = fmt[0] % ("__pycache__", 666, "ies", 87, "ies", 600, 66, 0, 0, "3f9a0c1e2b7d",
                  "8c41d07e5a93") if len(fmt) == 1 else ""
 check("closeout's awk printf format makes the example line", made == PYC, f"{fmt!r} -> {made!r}")
 expect_all_covered("a line made with closeout's awk printf format parses as one loss",
                    note(wt(made), [yes(made)]), [made])
 check("closeout's Step 1 prints `<n> commit(s); list id <id>` for the reflog-only commits",
-      'echo "$NO commit(s); list id $(' in closeout, "not found in closeout's Step 1")
+      'echo "$NO commit(s); list id $(' in step1_source, "not found in closeout's Step 1")
 
 # --- real notes the script could not pair ----------------------------------------------------
 # Only the lines the script reads are kept: each note's Worktree line and its `Standing yes for`

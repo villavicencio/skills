@@ -607,7 +607,9 @@ def main() -> int:
     closeout_md = Path(sys.argv[1]) if len(sys.argv) > 1 else CLOSEOUT_MD
     director_md = Path(sys.argv[2]) if len(sys.argv) > 2 else DIRECTOR_MD
     co = closeout_md.read_text()
-    step1 = bash_blocks(co, lambda l: l.startswith("### Step 1"), "'### Step 1' section")[0]
+    verification = closeout_md.parent / "references" / "worktree-verification.md"
+    step1_source = verification.read_text() if "(references/worktree-verification.md)" in co else co
+    step1 = bash_blocks(step1_source, lambda l: l.startswith("### Step 1"), "'### Step 1' section")[0]
     step4 = bash_blocks(co, lambda l: l.startswith("### Step 4"), "'### Step 4' section")
     handoff = bash_blocks(director_md.read_text(),
                           lambda l: l.startswith("**The handoff check.**"),

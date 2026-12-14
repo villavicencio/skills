@@ -66,7 +66,10 @@ locks and atomic rename. Keep the sibling lock file in place.
    checks Linear, exact PR heads and custody records, items and inbox against
    durable sources. If a pending PR requires the incumbent as its Merger,
    finish that existing obligation or use its authorized disposition before
-   freezing. Keep the daily or release wake held while it still needs the
+   freezing. A stale incumbent in a restart (the restart guide's "A stale
+   incumbent") finishes it only through a route that already lets a held
+   Director merge; otherwise it records that PR unchanged in `pull_requests`,
+   with its existing Merger and custody record, and freezes. Keep the daily or release wake held while it still needs the
    incumbent. Use `freeze` with `owner`, `trigger` (stable date or
    release identity and originating event), and `snapshot`. Supply a list
    for each field, including an empty list after verifying none apply:

@@ -69,7 +69,11 @@ kickoff digests and returns `active` with your verified Orca identity as owner.
 is due (once a day or after a dv release, per
 [unattended coordinator restarts](references/coordinator-restarts.md)) asks you to checkpoint
 at your next quiescent seam per the planned handoff guide and reply with the frozen digest.
-Finish or hand off owed merges first. It grants nothing else.
+Finish or hand off owed merges first. It grants nothing else. On `stale` with the install
+already at the latest release, this handoff still goes ahead, limited to the restart guide's
+"A stale incumbent": fence, checkpoint, `freeze`, the one reply and a rollback if Skills Home
+aborts; an owed merge you cannot finish under "Skills routine feature merges and dv reload"
+is recorded unchanged in the snapshot, not disposed of. Every other action stays held.
 
 Read the block above first, ignoring a leading `#`. If it is then empty or still shows a
 placeholder, take the argument from my message that invoked this skill. "I" and "me" in this skill mean the user.
@@ -228,7 +232,9 @@ in this session: a merge, a closeout, ending a session, a hire, a Linear write. 
 `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to
 reload, hold that action and tell me the check's first line. On `stale`, what the first step
 leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a
-verified Director) still goes ahead.
+verified Director) still goes ahead. So do a coordinator restart's steps, within
+[unattended coordinator restarts](references/coordinator-restarts.md), "A stale incumbent", and
+nothing beyond them.
 
 For a routine Skills feature PR at the merge seam, the compatibility procedure under
 "Merge and clean up, from the main checkout" may clear a verified-version reload hold at its

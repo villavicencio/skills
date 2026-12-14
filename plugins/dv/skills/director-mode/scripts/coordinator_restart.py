@@ -7,8 +7,9 @@ One ledger per role (a Head's Home Chat, or the Skills Director). Commands:
 
   init     Record the role's settings and its baseline (today's PT date and the dv the current
            chat loaded, `--loaded`) so turning the schedule on does not restart at once. The
-           settings (`--release-source`, `--plugin-home`, `--daily-after`, `--handoff-ledger`
-           for the Director, `--hold-while-director` for Skills Home) are saved in the ledger
+           settings (`--release-source`, `--plugin-home`, `--marketplace`, `--daily-after`,
+           `--handoff-ledger` for the Director, `--hold-while-director` for Skills Home) are
+           saved in the ledger
            and every later command uses them; passing one to a later command is refused.
            Refused when the ledger exists.
   due      The precheck an hourly Orca automation runs before waking the role's runner. Exit 0
@@ -20,9 +21,20 @@ One ledger per role (a Head's Home Chat, or the Skills Director). Commands:
   begin    The outgoing side records one attempt (`--session` is the chat being replaced,
            `--by` the chat running the command, the same chat for a Head). It re-runs the due
            check, so a stale or repeated wake is refused, and saves the release the successor
-           must load (`requires`). A second begin by the same pair for the same trigger
-           returns the same attempt; anything else while one is pending is refused, so
-           overlapping triggers cannot start a second successor.
+           must load (`requires`). A role with dv releases passes `--loaded`, the dv the `--by`
+           chat loaded, saved as `runner_loaded`: a Head may be behind the current release
+           (the restart is how a stale Head reaches it), but the chat that rotates the
+           Director must be on it, so a stale Skills Home restarts itself first. A second begin
+           by the same pair for the same trigger returns the same attempt; anything else while
+           one is pending is refused, so overlapping triggers cannot start a second successor.
+  ready    Read-only check just before the replacement (a Head's `orca bot new-chat`, the
+           Director successor's launch). Exit 0 only when the attempt is pending, `--by` began
+           it, and, for a role with dv releases, the install equals the newest published
+           release, so the successor will load the current dv even when a release came out
+           after `begin`. For a Director attempt the launcher also passes `--loaded`: a
+           launcher that a newer release made stale is held while the checkpoint is not yet
+           reserved (abort, let the Director roll back, and restart Skills Home first); after
+           the reservation it finishes that one attempt.
   wake     Record the one-time Orca wake that will start the successor's first turn.
   abort    The `--by` chat of the pending attempt closes it when the replacement did not
            happen (its own chat is still the role's chat). The role keeps its owner.
@@ -80,9 +92,10 @@ WAKE_GRACE = timedelta(minutes=15)
 HISTORY = 20
 ORCA_TIMEOUT_SECONDS = 30
 ACTIVE_HANDOFF = {"frozen", "pending", "candidate"}
-SETTINGS = ("release_source", "plugin_home", "daily_after", "handoff_ledger",
+SETTINGS = ("release_source", "plugin_home", "marketplace", "daily_after", "handoff_ledger",
             "hold_while_director")
-DEFAULTS = {"release_source": "dv", "daily_after": "05:00"}
+DEFAULTS = {"release_source": "dv", "daily_after": "05:00", "marketplace": "villavicencio-skills"}
+RESERVED = {"pending", "candidate"}
 
 
 class Held(Exception):
@@ -297,9 +310,10 @@ def command(ledger, args, moment):
             return None, pending
         due, reason, trigger, requires = evaluate(ledger, args, moment)
         require(due and trigger, f"not due: {reason}")
+        runner = runner_release(args, outgoing, by, requires)
         new = dict(ledger, attempt={
             "id": attempt_id(ledger["role"], outgoing, trigger, moment), "trigger": trigger,
-            "requires": requires, "outgoing": outgoing, "by": by,
+            "requires": requires, "outgoing": outgoing, "by": by, "runner_loaded": runner,
             "started_at": moment.isoformat(), "wake": None})
         log(new, moment, "begin", attempt=new["attempt"]["id"], trigger=trigger)
         return new, new["attempt"]
@@ -315,6 +329,9 @@ def command(ledger, args, moment):
         new = dict(ledger, attempt=dict(pending, wake=args.wake_id))
         log(new, moment, "wake", attempt=pending["id"], wake=args.wake_id)
         return new, new["attempt"]
+
+    if name == "ready":
+        return None, ready(ledger, args, pending)
 
     if name == "abort":
         require(pending and pending["id"] == args.attempt, "no such pending attempt")
@@ -379,6 +396,50 @@ def command(ledger, args, moment):
     return new, new
 
 
+def runner_release(args, outgoing, by, requires):
+    """The dv the chat running begin loaded, for a role with dv releases.
+
+    A Head replacing itself may be stale: the restart is its route to the current release, and
+    the coordinator restart guide limits what a stale Head does. The chat that rotates the
+    Director launches and accepts a successor, so it must be on the current release."""
+    if args.release_source != "dv":
+        return None
+    loaded = loaded_release(args, "the chat running begin loaded")
+    have, newest = dv.parse_version(loaded), dv.parse_version(requires)
+    require(have <= newest,
+            f"{by} loaded dv {loaded}, which is not a published stable dv release")
+    require(by == outgoing or have == newest,
+            f"{by} loaded dv {loaded}, behind the current {requires}: a stale launcher does not "
+            "begin a Director rotation; it restarts itself first")
+    return loaded
+
+
+def ready(ledger, args, pending):
+    """Read-only: may the replacement step run now? Raises Held when not."""
+    require(pending and pending["id"] == args.attempt, "no such pending attempt")
+    require(session_id(args.by) == pending["by"], "only the chat that began it checks it")
+    result = {"ready": True, "attempt": pending["id"]}
+    if args.release_source != "dv":
+        return result
+    published = published_release(args)
+    installed = installed_release(args)
+    require(installed == published, install_hold(published, installed))
+    result.update(published=published, installed=installed)
+    if pending["by"] == pending["outgoing"]:
+        return result
+    loaded = loaded_release(args, "the launcher loaded")
+    require(dv.parse_version(loaded) <= dv.parse_version(published),
+            f"the launcher loaded dv {loaded}, which is not a published stable dv release")
+    if loaded != published:
+        phase = read_json(args.config_handoff_ledger, "Director checkpoint").get("phase")
+        require(phase in RESERVED,
+                f"dv {published} came out after begin and the launcher loaded {loaded}; "
+                f"the checkpoint is {phase}, not reserved: abort this attempt, let the Director "
+                "roll back, and restart Skills Home first")
+        result["finishing_reserved_attempt"] = phase
+    return result
+
+
 def loaded_release(args, what):
     """The dv a chat loaded (--loaded), required for a role with dv releases, else None."""
     if args.release_source == "dv" or args.loaded:
@@ -408,7 +469,7 @@ def recover(ledger, args, moment, pending, successor):
     trigger = pending["trigger"]
     new = dict(ledger, owner=successor, attempt={
         "id": attempt_id(ledger["role"], successor, trigger, moment), "trigger": trigger,
-        "requires": published, "outgoing": successor, "by": successor,
+        "requires": published, "outgoing": successor, "by": successor, "runner_loaded": loaded,
         "started_at": moment.isoformat(), "wake": None, "recovers": pending["id"]})
     log(new, moment, "recover", recovers=pending["id"], attempt=new["attempt"]["id"],
         previous=ledger["owner"], owner=successor, loaded=loaded, requires=published)
@@ -444,8 +505,8 @@ def write(path, ledger):
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ledger", type=Path)
-    parser.add_argument("command", choices=["init", "due", "begin", "wake", "abort", "resume",
-                                            "recover", "adopt", "status"])
+    parser.add_argument("command", choices=["init", "due", "begin", "ready", "wake", "abort",
+                                            "resume", "recover", "adopt", "status"])
     parser.add_argument("--role", default=None)
     parser.add_argument("--session")
     parser.add_argument("--by")
@@ -458,7 +519,7 @@ def parse(argv):
     parser.add_argument("--loaded")
     parser.add_argument("--release-source", choices=["dv", "none"])
     parser.add_argument("--plugin-home")
-    parser.add_argument("--marketplace", default="villavicencio-skills")
+    parser.add_argument("--marketplace")
     parser.add_argument("--daily-after", help="PT time a daily restart may start (default 05:00)")
     parser.add_argument("--now", help="ISO time with offset (tests)")
     parser.add_argument("--published", help=argparse.SUPPRESS)

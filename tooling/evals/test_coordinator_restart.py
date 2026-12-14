@@ -12,6 +12,7 @@ import unittest
 
 SCRIPT = (Path(__file__).resolve().parents[2] /
           "plugins/dv/skills/director-mode/scripts/coordinator_restart.py")
+HANDOFF = SCRIPT.with_name("coordinator_handoff.py")
 OLD, NEW, OTHER, THIRD = (f"orca_session_id:{n}"
                           for n in ("old-home", "new-home", "other", "third-home"))
 DAY1 = "2026-12-13T09:00:00-08:00"
@@ -51,9 +52,32 @@ class CoordinatorRestartTest(unittest.TestCase):
         return self.run_cli("due", "--now", now, "--published", published,
                             "--installed", installed, *extra, code=code)
 
-    def begin(self, now, session=OLD, published="0.108.0", installed="0.108.0", code=0):
+    def begin(self, now, session=OLD, published="0.108.0", installed="0.108.0", code=0,
+              loaded=None):
+        # The chat running begin says which dv it loaded; by default it is current.
         return self.run_cli("begin", "--session", session, "--now", now, "--published",
-                            published, "--installed", installed, code=code)
+                            published, "--installed", installed, "--loaded", loaded or published,
+                            code=code)
+
+    def director_begin(self, now, launcher_loaded, published, installed=None, code=0):
+        return self.run_cli("begin", "--session", OLD, "--by", OTHER, "--now", now,
+                            "--published", published, "--installed", installed or published,
+                            "--loaded", launcher_loaded, code=code)
+
+    def ready(self, attempt, now, by=OLD, published="0.109.0", installed="0.109.0", loaded=None,
+              code=0):
+        extra = ("--loaded", loaded) if loaded else ()
+        return self.run_cli("ready", "--attempt", attempt, "--by", by, "--now", now,
+                            "--published", published, "--installed", installed, *extra,
+                            code=code)
+
+    def handoff(self, path, action, **request):
+        result = subprocess.run([sys.executable, "-I", str(HANDOFF), str(path)],
+                                input=json.dumps(dict(action=action, **request)), text=True,
+                                capture_output=True, timeout=10)
+        if result.returncode:
+            return None
+        return json.loads(result.stdout)
 
     def resume(self, attempt, now, session=NEW, loaded="0.108.0", code=0, verify=("--bot", "H"),
                published=None):
@@ -154,8 +178,7 @@ class CoordinatorRestartTest(unittest.TestCase):
         checkpoint.write_text(json.dumps({"phase": "active", "owner": {"session": OLD}}))
         self.assertTrue(self.due(DAY2)["due"])
         self.ledger = director
-        attempt = self.run_cli("begin", "--session", OLD, "--by", OTHER, "--now", DAY2,
-                               "--published", "0.108.0", "--installed", "0.108.0")
+        attempt = self.director_begin(DAY2, "0.108.0", "0.108.0")
         self.assertEqual(attempt["by"], OTHER)
         # Asked but not yet frozen: the checkpoint is still active, the pending attempt holds.
         self.ledger = head
@@ -404,8 +427,7 @@ class CoordinatorRestartTest(unittest.TestCase):
         checkpoint.write_text(json.dumps({"phase": "frozen", "owner": {"session": OLD}}))
         self.ledger = director
         self.init("skills-director", "--handoff-ledger", str(checkpoint))
-        self.run_cli("begin", "--session", OLD, "--by", OTHER, "--now", DAY2, "--published",
-                     "0.108.0", "--installed", "0.108.0")
+        self.director_begin(DAY2, "0.108.0", "0.108.0")
         self.ledger = self.dir / "head.json"
         self.init("head-of-skills", "--hold-while-director", str(director), session=OLD)
         # The Director's rotation is open: Skills Home cannot even begin, so nothing to recover.
@@ -457,6 +479,153 @@ class CoordinatorRestartTest(unittest.TestCase):
         self.home(NEW)
         self.assertIn("no longer the role's owner", self.resume(first["id"], day3, code=1))
 
+    def test_marketplace_is_a_saved_setting(self):
+        self.ledger = self.dir / "market.json"
+        self.init("head-of-skills", "--marketplace", "other-market")
+        self.assertEqual(self.state()["config"]["marketplace"], "other-market")
+        self.run_cli("due", "--now", DAY2, "--marketplace", "villavicencio-skills", code=2)
+        self.assertEqual(self.dir.joinpath("restart.json").exists(), True)
+        default = json.loads((self.dir / "restart.json").read_text())
+        self.assertEqual(default["config"]["marketplace"], "villavicencio-skills")
+
+    def test_begin_records_the_runner_dv_and_refuses_an_unpublished_one(self):
+        self.begin(DAY2, published="0.109.0", installed="0.109.0", loaded="0.110.0", code=1)
+        self.run_cli("begin", "--session", OLD, "--now", DAY2, "--published", "0.109.0",
+                     "--installed", "0.109.0", code=1)  # a dv role says what it loaded
+        self.assertIsNone(self.state()["attempt"])
+        attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        self.assertEqual(attempt["runner_loaded"], "0.109.0")
+
+    def test_stale_head_hands_off_after_a_release_to_one_current_successor(self):
+        # Home loaded 0.108.0; 0.109.0 is published and installed, so Home is stale and the
+        # release restart is due. Begin is its handoff route: it is allowed and recorded.
+        self.assertEqual(self.due(DAY1, "0.109.0", "0.109.0")["trigger"],
+                         {"daily": None, "release": "0.109.0"})
+        attempt = self.begin(DAY1, published="0.109.0", installed="0.109.0", loaded="0.108.0")
+        self.assertEqual((attempt["runner_loaded"], attempt["requires"], attempt["outgoing"]),
+                         ("0.108.0", "0.109.0", OLD))
+        # A repeated trigger or lost reply gets the same attempt; another chat cannot begin.
+        self.assertEqual(self.begin(DAY1, published="0.109.0", installed="0.109.0",
+                                    loaded="0.108.0"), attempt)
+        self.begin(DAY1, session=OTHER, published="0.109.0", installed="0.109.0",
+                   loaded="0.109.0", code=1)
+        # Just before new-chat: only the chat that began it, and only while the install is current.
+        self.ready(attempt["id"], DAY1, by=OTHER, code=1)
+        before = self.state()
+        self.assertIn("waiting for the install",
+                      self.ready(attempt["id"], DAY1, published="0.110.0", code=1))
+        self.assertEqual(self.state(), before)
+        self.assertTrue(self.ready(attempt["id"], DAY1)["ready"])
+        # The successor loaded the current release and becomes the one owner.
+        self.resume(attempt["id"], DAY1, loaded="0.108.0", published="0.109.0", code=1)
+        done = self.resume(attempt["id"], DAY1, loaded="0.109.0")
+        self.assertEqual((done["owner"], done["last"]["release"], done["attempt"]),
+                         (NEW, "0.109.0", None))
+        self.ready(attempt["id"], DAY1, code=1)  # nothing pending any more
+        self.begin(DAY1, session=OLD, published="0.109.0", installed="0.109.0",
+                   loaded="0.108.0", code=1)
+
+    def test_stale_launcher_never_begins_a_director_rotation(self):
+        checkpoint = self.dir / "checkpoint.json"
+        checkpoint.write_text(json.dumps({"phase": "active", "owner": {"session": OLD}}))
+        self.ledger = self.dir / "director.json"
+        self.init("skills-director", "--handoff-ledger", str(checkpoint))
+        refusal = self.director_begin(DAY1, "0.108.0", "0.109.0", code=1)
+        self.assertIn("restarts itself first", refusal)
+        self.assertIsNone(self.state()["attempt"])
+        attempt = self.director_begin(DAY1, "0.109.0", "0.109.0")
+        self.assertEqual(attempt["runner_loaded"], "0.109.0")
+        # The launcher names its dv just before the launch.
+        self.ready(attempt["id"], DAY1, by=OTHER, code=1)
+        self.assertTrue(self.ready(attempt["id"], DAY1, by=OTHER, loaded="0.109.0")["ready"])
+        # 0.110.0 came out and is installed: before reservation the stale launcher holds.
+        checkpoint.write_text(json.dumps({"phase": "frozen", "owner": {"session": OLD}}))
+        held = self.ready(attempt["id"], DAY1, by=OTHER, loaded="0.109.0", published="0.110.0",
+                          installed="0.110.0", code=1)
+        self.assertIn("restart Skills Home first", held)
+        # After reservation it finishes that one attempt, only once the install is current.
+        checkpoint.write_text(json.dumps({"phase": "pending", "owner": {"session": OLD}}))
+        self.ready(attempt["id"], DAY1, by=OTHER, loaded="0.109.0", published="0.110.0",
+                   installed="0.109.0", code=1)
+        finish = self.ready(attempt["id"], DAY1, by=OTHER, loaded="0.109.0",
+                            published="0.110.0", installed="0.110.0")
+        self.assertEqual(finish["finishing_reserved_attempt"], "pending")
+
+    def test_stale_director_hands_off_through_the_checkpoint_to_one_current_successor(self):
+        # End to end with the shipped checkpoint script. The Director loaded 0.108.0; 0.109.0 is
+        # published and installed; current Skills Home (0.109.0) runs the rotation.
+        def chat(session):
+            return {"host": "hal", "runtime": "rt", "route": "skills/main", "session": session}
+        old, home, new, other = chat(OLD), chat(OTHER), chat(NEW), chat(THIRD)
+        checkpoint = self.dir / "checkpoint.json"
+        active = self.handoff(checkpoint, "initialize", role="skills-director", owner=old)
+        self.ledger = self.dir / "director.json"
+        self.init("skills-director", "--handoff-ledger", str(checkpoint))
+        attempt = self.director_begin(DAY1, "0.109.0", "0.109.0")
+        self.assertEqual(attempt["trigger"], {"daily": None, "release": "0.109.0"})
+        # The stale Director records its work unchanged, owed merge included, and freezes.
+        snapshot = {"in_flight": ["VIL-1 dispatch d1"], "queue": ["item 7"],
+                    "decisions": ["item 9 awaiting David"],
+                    "pull_requests": [{"repo": "villavicencio/skills", "pr": 300,
+                                       "head": "a" * 40, "merger": OLD,
+                                       "custody": "comment 123"}],
+                    "messages": [{"id": "m-1", "from": "Lead", "status": "unread"}]}
+        frozen = self.handoff(checkpoint, "freeze", expected=active["digest"], owner=old,
+                              snapshot=snapshot, trigger=f"release:dv--v0.109.0:{attempt['id']}")
+        self.assertIsNotNone(frozen)
+        self.assertTrue(self.ready(attempt["id"], DAY1, by=OTHER, loaded="0.109.0")["ready"])
+        pending = self.handoff(checkpoint, "reserve", expected=frozen["digest"], launcher=home)
+        # A lost launch reply: a second reservation or a repeated begin starts nothing new.
+        self.assertIsNone(self.handoff(checkpoint, "reserve", expected=frozen["digest"],
+                                       launcher=home))
+        self.assertEqual(self.director_begin(DAY1, "0.109.0", "0.109.0"), attempt)
+        # Until the checkpoint names the successor active, the restart cannot complete.
+        self.resume(attempt["id"], DAY1, loaded="0.109.0",
+                    verify=("--by", OTHER), code=1)
+        candidate = self.handoff(checkpoint, "record", expected=pending["digest"],
+                                 launcher=home, candidate=new, receipt="launch op-1")
+        self.assertIsNone(self.handoff(checkpoint, "record", expected=pending["digest"],
+                                       launcher=home, candidate=other, receipt="launch op-2"))
+        self.resume(attempt["id"], DAY1, loaded="0.109.0", verify=("--by", OTHER), code=1)
+        accepted = self.handoff(checkpoint, "accept", expected=candidate["digest"],
+                                launcher=home, candidate=new,
+                                snapshot_digest=candidate["snapshot_digest"],
+                                old_owner_fenced=True, exclusive_owner_verified=True,
+                                loaded_version_current=True, sources_reconciled=True)
+        self.assertEqual(accepted["state"]["owner"], new)
+        # The successor must be on the current release; the stale one is refused.
+        self.resume(attempt["id"], DAY1, loaded="0.108.0", published="0.109.0",
+                    verify=("--by", OTHER), code=1)
+        done = self.resume(attempt["id"], DAY1, loaded="0.109.0", verify=("--by", OTHER))
+        self.assertEqual((done["owner"], done["attempt"], done["last"]["release"]),
+                         (NEW, None, "0.109.0"))
+        # Queue, messages and the exact merge record came through unchanged, with the old
+        # Merger still named: nothing widened the successor's merge authority.
+        self.assertEqual(accepted["state"]["snapshot"], snapshot)
+        self.assertEqual(accepted["state"]["snapshot"]["pull_requests"][0]["merger"], OLD)
+        # A replayed trigger for the old Director cannot rotate the role again.
+        self.assertIn("recorded owner", self.director_begin(DAY1, "0.109.0", "0.109.0", code=1))
+
+    def test_incomplete_director_checkpoint_holds_the_attempt(self):
+        def chat(session):
+            return {"host": "hal", "runtime": "rt", "route": "skills/main", "session": session}
+        checkpoint = self.dir / "checkpoint.json"
+        active = self.handoff(checkpoint, "initialize", role="skills-director", owner=chat(OLD))
+        self.ledger = self.dir / "director.json"
+        self.init("skills-director", "--handoff-ledger", str(checkpoint))
+        attempt = self.director_begin(DAY1, "0.109.0", "0.109.0")
+        # A snapshot missing a field is refused; nothing can be reserved, nothing resumes.
+        self.assertIsNone(self.handoff(checkpoint, "freeze", expected=active["digest"],
+                                       owner=chat(OLD), snapshot={"queue": []}, trigger="t"))
+        self.assertIsNone(self.handoff(checkpoint, "reserve", expected=active["digest"],
+                                       launcher=chat(OTHER)))
+        self.resume(attempt["id"], DAY1, loaded="0.109.0", verify=("--by", OTHER), code=1)
+        self.assertEqual(self.state()["attempt"]["id"], attempt["id"])
+        # Before reservation the launcher may abort; the incumbent stays the owner.
+        aborted = self.run_cli("abort", "--attempt", attempt["id"], "--by", OTHER, "--reason",
+                               "checkpoint incomplete", "--now", DAY1)
+        self.assertEqual((aborted["owner"], aborted["attempt"]), (OLD, None))
+
     def test_errors_hold_without_writing(self):
         before = self.ledger.read_text()
         self.run_cli("due", "--now", DAY2, "--published", "0.109.0", code=2)  # no install source
@@ -466,6 +635,46 @@ class CoordinatorRestartTest(unittest.TestCase):
         self.assertEqual(before, self.ledger.read_text())
         self.ledger = self.dir / "missing.json"
         self.assertIn("no ledger", self.run_cli("due", "--now", DAY2, code=2))
+
+
+GUIDE = SCRIPT.parents[1] / "references/coordinator-restarts.md"
+DIRECTOR = SCRIPT.parents[1] / "SKILL.md"
+
+
+def stale_route_problems(guide, director):
+    """What is missing from the stale-incumbent restart route (VIL-1663)."""
+    out = []
+    flat = " ".join(guide.split())
+    if "## A stale incumbent" not in guide:
+        return ["the restart guide has no stale-incumbent section"]
+    section = " ".join(guide.split("## A stale incumbent", 1)[1].split())
+    for need in ("a fresh session picks up the update", "`not verified`",
+                 "answers no question or handoff", "records that PR in the snapshot's "
+                 "`pull_requests` unchanged", "never begins a rotation while stale",
+                 "Everything else stays held"):
+        if need not in section:
+            out.append("stale section lacks: " + need)
+    if "`ready --attempt <attempt> --by <this chat>`" not in flat:
+        out.append("the Head does not run ready before new-chat")
+    dflat = " ".join(director.split())
+    if ('"A stale incumbent", and nothing beyond them' not in dflat
+            or 'limited to the restart guide\'s "A stale incumbent"' not in dflat):
+        out.append("director-mode does not point a stale chat at the limited route")
+    return out
+
+
+class StaleRouteText(unittest.TestCase):
+    def test_shipped_text_is_whole(self):
+        self.assertEqual(stale_route_problems(GUIDE.read_text(), DIRECTOR.read_text()), [])
+
+    def test_control_without_the_section_or_the_limit_is_caught(self):
+        guide, director = GUIDE.read_text(), DIRECTOR.read_text()
+        self.assertTrue(stale_route_problems(guide.replace("## A stale incumbent", "## Other"),
+                                             director))
+        self.assertTrue(stale_route_problems(guide.replace("Everything else stays held", "Also"),
+                                             director))
+        self.assertTrue(stale_route_problems(guide, director.replace("and\nnothing beyond them",
+                                                                     "and more")))
 
 
 if __name__ == "__main__":

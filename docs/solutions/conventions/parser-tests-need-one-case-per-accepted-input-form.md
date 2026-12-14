@@ -18,7 +18,7 @@ tags: [testing, parsers, input-forms, eval-fixtures, shared-test-helper, review-
 
 ## Context
 
-`plugins/dv/scripts/standing_yes_pairs.py` pairs each loss on a closeout note's `Worktree:` line with a `Standing yes for` line. A pairing that fails prints `RESULT: cannot run`, and the Director then keeps the worktree and asks about a yes that was already recorded. It was added in skills PR 169 (VIL-1419).
+`plugins/dv/scripts/standing_yes_pairs.py` pairs each loss on a closeout note's `Worktree:` line with a `Standing yes for` line. It prints `RESULT: all covered` (exit 0), `RESULT: uncovered: <losses>` (exit 1) or `RESULT: cannot run (<reason>)` (exit 2). On anything but all covered the Director keeps the worktree and asks, even about a yes that was already recorded. It was added in skills PR 169 (VIL-1419).
 
 On the PR's first review round, MergeWren raised a medium finding on `bd44e8a` ([discussion 4795859004](https://github.com/villavicencio/skills/pull/169#discussion_r4795859004)): a note with more than 50 reflog-only commits writes the loss on the Worktree line as `reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a; the first 50: <list>`. Closeout tells the note writer to repeat the loss as the Worktree line names it. A `Standing yes for` line that did so got `RESULT: cannot run`, because pairing wanted `: ` right after the list id.
 
@@ -32,11 +32,13 @@ For each input form the parser accepts, write one case in the test that names th
 
 For the over-50 reflog-only loss in `standing_yes_pairs.py` that is a case for each of these (the Worktree line is the same in all of them: `...; reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a; the first 50: <list>`):
 
-| Yes line names the loss | Exact expected output |
+A `COVERED` line is `COVERED <loss>: <the whole Standing yes line>`, so it differs between forms. With `<rest>` standing for the yes line's tail after its `: ` (here `"regenerable output" (memory x.md, 2026-11-21)`), and `<loss>` for `reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a`:
+
+| Yes line starts | Exact expected output (reflog-only loss; the `.venv/` loss has its own `COVERED` line before it) |
 | --- | --- |
-| short: `reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a` | `COVERED reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a: Standing yes for ...`, then `RESULT: all covered` |
-| in full, as the Worktree line does: `...; list id 5f8cc1ecbd9a; the first 50: <list>` | the same `COVERED` line and `RESULT: all covered` |
-| in full, with another list: `...; the first 50: 0000000 another commit` | no `COVERED` line; the only line is `RESULT: cannot run (a Standing yes for line names no loss on the Worktree line word for word (line 4: ...))` |
+| `Standing yes for <loss>: <rest>` (short) | `COVERED <loss>: Standing yes for <loss>: <rest>`, then `RESULT: all covered` |
+| `Standing yes for <loss>; the first 50: <list>: <rest>` (full, as the Worktree line names it) | `COVERED <loss>: Standing yes for <loss>; the first 50: <list>: <rest>`, then `RESULT: all covered` |
+| `Standing yes for <loss>; the first 50: 0000000 another commit: <rest>` (full, another list) | no `COVERED` line for the loss; the only output is `RESULT: cannot run (a Standing yes for line names no loss on the Worktree line word for word (line 4: ...))`, exit 2 |
 
 The third row matters as much as the first two. A form the parser must refuse needs its own case with its exact refusal text, or loosening the parser for the second row can quietly accept it.
 
@@ -46,7 +48,7 @@ The script also accepts a list written after the id (`...list id 5f8cc1ecbd9a: <
 
 The short and full forms differ only in the text after the list id. Before the fix, the short form returned `RESULT: all covered` and the full form returned `RESULT: cannot run (...)`. The test fed only the short form, so every assertion, however loose or strict, was about a form that worked. Sharing a helper is fine; the gap was a missing input, and a helper that checks only shape also lets a wrong result of the right shape through.
 
-Check that each new case can fail: run it against the parser before the fix. Here the pre-fix script (`git show 31c0d9b^:plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py`) prints `RESULT: cannot run` on the full form, and the fixed script prints `RESULT: all covered`. A case that passes on both proves nothing.
+Check that each new case can fail: run it against the parser as it was before the fix. Here the pre-fix script (the commit before 31c0d9b, which needs the repo's full history) printed `RESULT: cannot run` on the full form, and the fixed script prints `RESULT: all covered`. A case that passes on both proves nothing.
 
 ## When this applies
 

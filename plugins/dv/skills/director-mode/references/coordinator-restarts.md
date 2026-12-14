@@ -65,7 +65,9 @@ ledger aside while no attempt is pending, and run `init` again.
 - `ready` is a read-only check run just before the replacement step (a Head's `orca bot
   new-chat`, the Director successor's reservation and launch). It passes only for the pending
   attempt's own runner while the install is the newest published release, so a release that
-  came out after `begin` is either installed for the successor or holds the replacement.
+  came out after `begin` is either installed for the successor or holds the replacement. For
+  Skills Home it also applies the Director-rotation hold below, so a rotation that began after
+  Skills Home's own `begin` holds the replacement.
 - When both are due, one restart covers both. A release-only restart does not count as the
   day's restart, so the daily one still runs after the daily time.
 - While an attempt is pending, `due` waits 15 minutes for the successor's wake, then reports
@@ -79,7 +81,9 @@ ledger aside while no attempt is pending, and run `init` again.
   resumes the original attempt; one still on the older release, or a list that cannot be read,
   is held. Running it again for the same attempt checks all of it
   again (the attempt is the last one, the chat is the recorded owner, Orca or the checkpoint
-  still shows it) before returning the same record. A different successor is refused.
+  still shows it, and for a role with dv releases `--loaded` is still the newest published
+  release, with an unreadable list held) before returning the same record. A different
+  successor is refused.
 - `recover` is for a Head's successor that loaded a dv older than the newest published
   release, whether or not it met `requires`, so `resume` is refused. It runs once the install
   is the newest published release: the stale chat, which
@@ -93,7 +97,13 @@ ledger aside while no attempt is pending, and run `init` again.
   it already covers.
 - Skills Home's check holds while the Director rotation is unfinished: from `begin` until the
   Director ledger records the successor, and whenever the Director checkpoint is not active
-  or cannot be read.
+  or cannot be read. A Skills Home attempt already pending when a rotation begins is still
+  reported for reconciling, marked not to replace, and `ready` refuses its replacement: its
+  outgoing chat aborts, and a successor already in place resumes.
+- `abort` of a Director attempt reads the Director checkpoint and is refused unless it is
+  still `active` or `frozen` with the outgoing Director as owner. Once reserved (`pending`,
+  `candidate`, or `active` under another owner), or when the checkpoint cannot be read, the
+  attempt is reconciled under its own ID and never closed for a fresh one.
 
 ## Turning it on
 
@@ -165,6 +175,11 @@ This runs in the Head's Home Chat when the check says due.
 The handover note or the wake starts it. Whichever comes first does the steps; the other finds
 the attempt already resumed and goes on with normal work.
 
+A role without dv releases (Head of Code Review) skips the dv check, `--loaded` and `recover`
+in steps 1 and 2: it runs `resume --attempt <attempt> --session <this chat> --bot "<Head>"`,
+which still verifies that this chat is the bot's one open Home Chat, and on a refusal does no
+Head work and waits for the next check. Steps 3 to 6 apply to every role.
+
 1. Check the loaded dv with `dv_latest_check.py` against the copy this chat loaded. Hold on
    anything but `current`, as before: a release published during the handoff makes a chat
    that loaded the older one stale, even when it met the attempt's `requires`.
@@ -215,7 +230,8 @@ Skills Home runs this from its own hourly automation, with the check on the Dire
    the new Director as its active owner.
 6. A Director that has not frozen by the next check is asked again. Before reservation the
    Director can roll back and Skills Home can `abort`. After a reservation, reconcile under that
-   attempt; never start a second launch.
+   attempt; never start a second launch. `abort` enforces this: it reads the checkpoint and is
+   refused once it is reserved or cannot be read.
 
 ## A stale incumbent
 

@@ -626,6 +626,160 @@ class CoordinatorRestartTest(unittest.TestCase):
                                "checkpoint incomplete", "--now", DAY1)
         self.assertEqual((aborted["owner"], aborted["attempt"]), (OLD, None))
 
+    def broken_gh(self):
+        """A gh that fails and leaves a mark, to prove a command reads no dv release."""
+        gh = self.dir / "bin" / "gh"
+        gh.parent.mkdir(exist_ok=True)
+        mark = self.dir / "gh-called"
+        gh.write_text(f"#!/bin/sh\ntouch '{mark}'\necho 'rate limited' >&2\nexit 1\n")
+        gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+        return dict(PATH=f"{gh.parent}:{os.environ['PATH']}"), mark
+
+    def run_env(self, env, command, *args):
+        full = dict(os.environ, COORDINATOR_RESTART_ORCA=str(self.orca), **env)
+        return subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.ledger), command,
+                               *args], text=True, capture_output=True, timeout=10, env=full)
+
+    def test_f101737_7_release_source_none_head_resumes_daily_without_dv(self):
+        # Head of Code Review: daily only, no dv anywhere. Every step runs with a gh that fails,
+        # no --published, --installed or --loaded, and must never read a dv release.
+        env, mark = self.broken_gh()
+        self.ledger = self.dir / "review.json"
+        self.run_cli("init", "--role", "head-of-code-review", "--session", OLD, "--now", DAY1,
+                     "--release-source", "none")
+        due = self.run_env(env, "due", "--now", DAY2)
+        self.assertEqual(due.returncode, 0, due.stderr)
+        begin = self.run_env(env, "begin", "--session", OLD, "--now", DAY2)
+        self.assertEqual(begin.returncode, 0, begin.stderr)
+        attempt = json.loads(begin.stdout)
+        ready = self.run_env(env, "ready", "--attempt", attempt["id"], "--by", OLD, "--now", DAY2)
+        self.assertEqual(ready.returncode, 0, ready.stderr)
+        # Home ownership is still verified: another chat as Home is refused.
+        self.home(OTHER)
+        wrong = self.run_env(env, "resume", "--attempt", attempt["id"], "--session", NEW,
+                             "--bot", "H", "--now", DAY2)
+        self.assertEqual(wrong.returncode, 1)
+        self.home(NEW)
+        done = self.run_env(env, "resume", "--attempt", attempt["id"], "--session", NEW,
+                            "--bot", "H", "--now", DAY2)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        record = json.loads(done.stdout)
+        self.assertEqual((record["owner"], record["last"]["pt_date"], record["last"]["release"]),
+                         (NEW, "2026-12-14", "0.0.0"))
+        again = self.run_env(env, "resume", "--attempt", attempt["id"], "--session", NEW,
+                             "--bot", "H", "--now", DAY2)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertFalse(mark.exists(), "a release-source-none role read a dv release")
+        # The guide gives that role its own successor branch with no dv step.
+        guide = " ".join(GUIDE.read_text().split())
+        self.assertIn("A role without dv releases (Head of Code Review) skips the dv check", guide)
+
+    def test_f101737_4_director_abort_only_before_reservation(self):
+        checkpoint = self.dir / "checkpoint.json"
+        checkpoint.write_text(json.dumps({"phase": "active", "owner": {"session": OLD}}))
+        self.ledger = self.dir / "director.json"
+        self.init("skills-director", "--handoff-ledger", str(checkpoint))
+        attempt = self.director_begin(DAY1, "0.109.0", "0.109.0")
+        before = self.state()
+        refused = [
+            json.dumps({"phase": "pending", "owner": {"session": OLD}}),
+            json.dumps({"phase": "candidate", "owner": {"session": OLD}}),
+            json.dumps({"phase": "active", "owner": {"session": NEW}}),  # accepted successor
+            json.dumps({"phase": "frozen", "owner": {"session": THIRD}}),  # another incumbent
+            json.dumps({"owner": {"session": OLD}}),  # no phase
+            "not json",
+        ]
+        for text in refused + [None]:
+            if text is None:
+                checkpoint.unlink()
+            else:
+                checkpoint.write_text(text)
+            out = self.run_cli("abort", "--attempt", attempt["id"], "--by", OTHER, "--reason",
+                               "x", "--now", DAY1, code=1)
+            self.assertTrue("reconcile under this attempt" in out or "unreadable" in out, out)
+            self.assertEqual(self.state(), before)
+        # Reserved: reconciliation goes on under the same attempt; no second begin is possible.
+        checkpoint.write_text(json.dumps({"phase": "pending", "owner": {"session": OLD}}))
+        self.assertEqual(self.director_begin(DAY1, "0.109.0", "0.109.0"), attempt)
+        self.assertTrue(self.due("2026-12-13T10:00:00-08:00", "0.109.0", "0.109.0")["due"])
+        # Before reservation (active or frozen, still the outgoing Director) abort is allowed.
+        for phase in ("frozen", "active"):
+            checkpoint.write_text(json.dumps({"phase": phase, "owner": {"session": OLD}}))
+            if self.state()["attempt"] is None:
+                attempt = self.director_begin("2026-12-13T10:00:00-08:00", "0.109.0", "0.109.0")
+            aborted = self.run_cli("abort", "--attempt", attempt["id"], "--by", OTHER,
+                                   "--reason", "rolled back before reservation", "--now", DAY1)
+            self.assertEqual((aborted["owner"], aborted["attempt"]), (OLD, None))
+
+    def test_f101737_5_repeated_resume_rechecks_the_current_release(self):
+        attempt = self.begin(DAY2, published="0.109.0", installed="0.109.0")
+        done = self.resume(attempt["id"], DAY2, loaded="0.109.0")
+        before = self.state()
+        self.assertEqual(self.resume(attempt["id"], DAY2, loaded="0.109.0"), done)
+        # A release published since the first receipt makes the repeat stale.
+        stale = self.resume(attempt["id"], DAY2, loaded="0.109.0", published="0.110.0", code=1)
+        self.assertIn("current release is 0.110.0", stale)
+        # An unpublished or unknown version is not success either.
+        self.assertIn("not a published stable",
+                      self.resume(attempt["id"], DAY2, loaded="0.110.0", published="0.109.0",
+                                  code=1))
+        self.run_cli("resume", "--attempt", attempt["id"], "--session", NEW, "--bot", "H",
+                     "--now", DAY2, "--published", "0.109.0", code=1)  # no --loaded
+        env, _ = self.broken_gh()
+        unreadable = self.run_env(env, "resume", "--attempt", attempt["id"], "--session", NEW,
+                                  "--loaded", "0.109.0", "--bot", "H", "--now", DAY2)
+        self.assertEqual(unreadable.returncode, 1)
+        self.assertIn("published release unreadable", unreadable.stderr)
+        self.assertEqual(self.state(), before)
+
+    def test_f101737_1_pending_home_attempt_held_when_director_rotation_starts_after_begin(self):
+        checkpoint = self.dir / "checkpoint.json"
+        checkpoint.write_text(json.dumps({"phase": "active", "owner": {"session": THIRD}}))
+        director = self.dir / "director.json"
+        self.ledger = director
+        self.init("skills-director", "--handoff-ledger", str(checkpoint), session=THIRD)
+        head = self.dir / "head.json"
+        self.ledger = head
+        self.init("head-of-skills", "--hold-while-director", str(director))
+        attempt = self.begin(DAY2)
+        self.assertTrue(self.ready(attempt["id"], DAY2, published="0.108.0",
+                                   installed="0.108.0")["ready"])
+        # The Director rotation begins after the Home attempt did.
+        self.ledger = director
+        rotation = self.run_cli("begin", "--session", THIRD, "--by", OLD, "--now", DAY2,
+                                "--published", "0.108.0", "--installed", "0.108.0",
+                                "--loaded", "0.108.0")
+        self.ledger = head
+        before = self.state()
+        held = self.ready(attempt["id"], DAY2, published="0.108.0", installed="0.108.0", code=1)
+        self.assertIn(rotation["id"], held)
+        # Evaluation still reports the attempt for reconciling, marked not to replace.
+        report = self.due("2026-12-14T06:30:00-08:00")
+        self.assertTrue(report["due"])
+        self.assertIn("do not replace", report["reason"])
+        self.assertEqual(self.state(), before)
+        # Reconciliation is preserved: a successor already in place resumes...
+        done = self.resume(attempt["id"], DAY2)
+        self.assertEqual(done["owner"], NEW)
+        # ...and an outgoing chat that never replaced itself aborts and keeps the role.
+        second = self.begin("2026-12-15T06:00:00-08:00", session=NEW, code=1)
+        self.assertIn("rotation", second)
+        # An unreadable Director ledger also holds the replacement.
+        self.ledger = self.dir / "head2.json"
+        self.init("head-of-skills", "--hold-while-director", str(director))
+        state = self.state()
+        state["attempt"] = dict(attempt, outgoing=OLD, by=OLD)
+        self.ledger.write_text(json.dumps(state))
+        aborted = self.run_cli("abort", "--attempt", attempt["id"], "--by", OLD, "--reason",
+                               "Director rotation began before new-chat", "--now", DAY2)
+        self.assertEqual((aborted["owner"], aborted["attempt"]), (OLD, None))
+        state["attempt"] = dict(attempt, outgoing=OLD, by=OLD)
+        self.ledger.write_text(json.dumps(state))
+        director.write_text("not json")
+        self.assertIn("unreadable", self.ready(attempt["id"], DAY2, published="0.108.0",
+                                               installed="0.108.0", code=1))
+        self.assertIn("do not replace", self.due("2026-12-14T06:30:00-08:00")["reason"])
+
     def test_errors_hold_without_writing(self):
         before = self.ledger.read_text()
         self.run_cli("due", "--now", DAY2, "--published", "0.109.0", code=2)  # no install source

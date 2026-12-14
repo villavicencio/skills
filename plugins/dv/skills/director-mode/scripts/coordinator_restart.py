@@ -29,15 +29,19 @@ One ledger per role (a Head's Home Chat, or the Skills Director). Commands:
            one is pending is refused, so overlapping triggers cannot start a second successor.
   ready    Read-only check just before the replacement (a Head's `orca bot new-chat`, the
            Director successor's launch). Exit 0 only when the attempt is pending, `--by` began
-           it, and, for a role with dv releases, the install equals the newest published
-           release, so the successor will load the current dv even when a release came out
-           after `begin`. For a Director attempt the launcher also passes `--loaded`: a
+           it, Skills Home's Director-rotation hold does not apply now (a rotation that began
+           after this attempt holds the replacement), and, for a role with dv releases, the
+           install equals the newest published release, so the successor will load the current
+           dv even when a release came out after `begin`. For a Director attempt the launcher also passes `--loaded`: a
            launcher that a newer release made stale is held while the checkpoint is not yet
            reserved (abort, let the Director roll back, and restart Skills Home first); after
            the reservation it finishes that one attempt.
   wake     Record the one-time Orca wake that will start the successor's first turn.
   abort    The `--by` chat of the pending attempt closes it when the replacement did not
-           happen (its own chat is still the role's chat). The role keeps its owner.
+           happen (its own chat is still the role's chat). The role keeps its owner. A
+           Director attempt is closed only while its checkpoint is still `active` or `frozen`
+           with the outgoing Director as owner; once reserved, or unreadable, it is reconciled
+           under the attempt instead.
   resume   Record the successor as the role's owner. `--session` is the successor; with
            `--bot` the command first asks Orca which chat is that bot's open Home Chat and
            refuses unless it is exactly `--session`; with `--handoff-ledger` it requires the
@@ -47,8 +51,9 @@ One ledger per role (a Head's Home Chat, or the Skills Director). Commands:
            floor it began with, and a release published since `begin` raises the bar), and an
            unreadable release list holds. Repeating it with
            the same successor checks the same things again (the attempt is the last one, the
-           successor is the recorded owner, Orca or the checkpoint still shows it) and returns
-           the same record; any other successor is refused.
+           successor is the recorded owner, Orca or the checkpoint still shows it, and its
+           `--loaded` is still the newest published release) and returns the same record; any
+           other successor is refused.
   recover  A Head's successor that cannot resume because it loaded a dv older than the
            newest published release (a stale successor, whether or not it meets the attempt's
            `requires`) takes the role over under a fresh attempt once the install has caught
@@ -159,10 +164,17 @@ def read_json(path, what):
         raise Held(f"{what} unreadable: {error}")
 
 
-def director_hold(path):
-    """Why the Head must not replace itself now, or None. Fails closed on anything unreadable."""
+def director_hold(path, raising=True):
+    """Why the Head must not replace itself now, or None. Fails closed on anything unreadable.
+
+    With raising=False an unreadable file is reported as the hold instead of raising."""
     if not path:
         return None
+    if not raising:
+        try:
+            return director_hold(path)
+        except Held as error:
+            return str(error)
     director = read_json(path, "Director restart ledger")
     attempt = director.get("attempt")
     if attempt:
@@ -195,7 +207,13 @@ def evaluate(ledger, args, moment):
         if moment - started < WAKE_GRACE:
             return (False, f"attempt {attempt['id']} started {started.isoformat()}; its wake is due",
                     None, None)
-        return True, f"reconcile attempt {attempt['id']}", attempt["trigger"], attempt.get("requires")
+        reason = f"reconcile attempt {attempt['id']}"
+        hold = director_hold(args.hold_while_director, raising=False)
+        if hold:
+            # Reconciling stays allowed (an outgoing chat aborts, a successor resumes); replacing
+            # does not, and `ready` refuses it.
+            reason += f"; do not replace: {hold}"
+        return True, reason, attempt["trigger"], attempt.get("requires")
     hold = director_hold(args.hold_while_director)
     if hold:
         return False, hold, None, None
@@ -337,6 +355,8 @@ def command(ledger, args, moment):
         require(pending and pending["id"] == args.attempt, "no such pending attempt")
         require(session_id(args.by) == pending["by"], "only the chat that began it can abort it")
         require(args.reason and args.reason.strip(), "say why the replacement did not happen")
+        if ledger["role"] == "skills-director":
+            unreserved_checkpoint(args, pending)
         new = dict(ledger, attempt=None)
         log(new, moment, "abort", attempt=pending["id"], reason=args.reason)
         return new, new
@@ -370,6 +390,10 @@ def command(ledger, args, moment):
         # A repeat proves the chat is still the one owner, not merely that it once was.
         require(ledger["owner"] == successor, f"{successor} is no longer the role's owner")
         verify_successor(args, successor)
+        if args.release_source == "dv":
+            # A repeat is a fresh claim to the role: a release published since the first receipt
+            # makes this chat stale, and an unreadable list proves nothing.
+            current_release(args, loaded_release(args, "the successor loaded"), None)
         return None, ledger
     require(pending["id"] == args.attempt, f"pending attempt is {pending['id']}, not {args.attempt}")
     require(successor != pending["outgoing"], "the outgoing chat cannot be its own successor")
@@ -380,13 +404,7 @@ def command(ledger, args, moment):
         # The current-release check stays in force: a release published since begin raises the
         # bar, and a successor that loaded an older one (even one that met the original
         # `requires`) does no Head work until it recovers or a current successor resumes.
-        required = pending.get("requires") or trigger.get("release")
-        newest, have = max(published_releases(args)), dv.parse_version(loaded)
-        require(have <= newest,
-                f"successor loaded dv {loaded}, which is not a published stable dv release")
-        require(have == newest and (not required or have >= dv.parse_version(required)),
-                f"successor loaded dv {loaded}, but the current release is {dv.fmt(newest)}; "
-                "once the install has it, the stale successor runs recover")
+        current_release(args, loaded, pending.get("requires") or trigger.get("release"))
     new = dict(ledger, owner=successor, attempt=None, last={
         "pt_date": trigger.get("daily") or last["pt_date"],
         "release": max([last["release"], loaded], key=dv.parse_version)
@@ -394,6 +412,26 @@ def command(ledger, args, moment):
         "session": successor, "attempt": pending["id"], "at": moment.isoformat()})
     log(new, moment, "resume", attempt=pending["id"], successor=successor, by=by, loaded=loaded)
     return new, new
+
+
+def current_release(args, loaded, required):
+    """Hold unless `loaded` is the newest published stable dv release (and at least `required`)."""
+    newest, have = max(published_releases(args)), dv.parse_version(loaded)
+    require(have <= newest,
+            f"successor loaded dv {loaded}, which is not a published stable dv release")
+    require(have == newest and (not required or have >= dv.parse_version(required)),
+            f"successor loaded dv {loaded}, but the current release is {dv.fmt(newest)}; "
+            "once the install has it, the stale successor runs recover")
+
+
+def unreserved_checkpoint(args, pending):
+    """A Director attempt may be closed only while its checkpoint is unreserved and still names
+    the outgoing Director; anything else is reconciled under the attempt."""
+    state = read_json(args.config_handoff_ledger, "Director checkpoint")
+    phase, owner = state.get("phase"), (state.get("owner") or {}).get("session")
+    require(phase in {"active", "frozen"} and owner == pending["outgoing"],
+            f"the Director checkpoint is {phase} with owner {owner}: the launch may be under "
+            "way, so reconcile under this attempt instead of aborting it")
 
 
 def runner_release(args, outgoing, by, requires):
@@ -419,6 +457,8 @@ def ready(ledger, args, pending):
     require(pending and pending["id"] == args.attempt, "no such pending attempt")
     require(session_id(args.by) == pending["by"], "only the chat that began it checks it")
     result = {"ready": True, "attempt": pending["id"]}
+    hold = director_hold(args.hold_while_director)
+    require(not hold, f"{hold}: abort this attempt and restart after the rotation")
     if args.release_source != "dv":
         return result
     published = published_release(args)

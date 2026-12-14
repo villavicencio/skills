@@ -654,7 +654,9 @@ def scenario(shell: str, awk_label: str, path_env: str, block: str) -> None:
 def main() -> int:
     skill = Path(sys.argv[1]) if len(sys.argv) > 1 else SKILL_MD
     md = skill.read_text()
-    block = step1_bash(md)
+    verification = skill.parent / "references" / "worktree-verification.md"
+    step1_source = verification.read_text() if "(references/worktree-verification.md)" in md else md
+    block = step1_bash(step1_source)
     # q. The prose names each build-output line whole, as Step 1 prints it.
     examples = prose_examples(md)
     check("q. SKILL.md gives at least one backticked build-output line", bool(examples))

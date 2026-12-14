@@ -9,7 +9,32 @@ Copy this line into the supervised Skills Ticket Lead's dispatch brief.
 
 ```text
 - Read dv:director-mode's "One fix round for a Skills Ticket Lead" (references/skills-lead-review.md). David's standing approval covers one same-turn fix round for highs from the completed exact-head review. Push one batch only when the supported MergeWren route can verify the intended fixes at that head. Keep critical holds, required CI, review threads and the Director's merge custody. Before pushing, post any authorized "Declined:" replies and resolve those threads so MergeWren can read them when the new review starts. Keep quoted anchors in place where practical and add the fix beside them. If the same kind of finding returns, simplify the rule instead of adding checks when preparing any separately authorized follow-up.
+- For a parked draft with a tested fix, follow "Resume a parked draft" below. David's standing approval covers readiness and one normal full MergeWren review of the fixed head. A new commit on the same PR needs no new yes for that routine step.
 ```
+
+## Resume a parked draft
+
+The Skills standing approval applies to this supervised route regardless of the
+project's workflow-rules opt-in. Use the ready transition described in
+[Authority-off shipping](../../manager-mode/references/workflow-rules.md#authority-off-shipping)
+only for a fix the Lead is already authorized to push. A draft parked after its one
+fix round needs separate authorization for any further fix push.
+
+Merge current `main` into the draft dv branch before resuming work, as the release
+rules require, and test the resulting fix commit. Before pushing, confirm a supported
+route can review that commit within the existing review limit and that marking ready
+will not duplicate a review already requested, running, or complete for it. If either
+check is unclear, hold the push and readiness and coordinate with Skills Home and Code
+Review. With those checks satisfied, push the tested fix, confirm the PR is still a
+draft and its head matches the tested commit, and recheck that current `main` is merged
+before marking ready. If `main` advanced, apply the existing merge requirement and
+repeat the checks for the resulting head before readiness. Mark the verified head
+ready for one normal full MergeWren review. Drafts stay unreviewed while in draft.
+
+The Lead and Head apply David's standing approval across commits on the same PR.
+It covers this readiness and review step, with the existing limits on fix rounds.
+Required CI, exact-head verification, finding disposition, the Director's merge
+ownership, and David's reserved decisions still apply.
 
 ## First review
 

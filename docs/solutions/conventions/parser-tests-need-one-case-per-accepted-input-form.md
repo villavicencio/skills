@@ -52,20 +52,28 @@ The short and full forms differ only in the text after the list id. Before the f
 
 Check that each new case can fail: run it against the parser as it was before the fix. Here the pre-fix script printed `RESULT: cannot run (...)` on the full form, and the fixed script prints `RESULT: all covered`. A case that passes on both proves nothing.
 
-The commits `bd44e8a` and `31c0d9b` are on skills PR 169's branch. PR 169 was squash-merged (`28b548d`), so a checkout of `main` does not have them, and `main` holds no version of the script from before the fix. GitHub keeps the PR's head at `refs/pull/169/head`; fetch it, and stop with a plain missing-source result if it or the commit is not there. The script lived at `plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py` then (it is `plugins/dv/scripts/standing_yes_pairs.py` now). Run this from a disposable clone, with the closeout note saved to a file and its path as `$1` (the parser takes one note-file argument, not stdin). It writes the old script to a new `mktemp` file, never a fixed path, so it cannot truncate a file that was already there:
+The commits `bd44e8a` and `31c0d9b` are on skills PR 169's branch. PR 169 was squash-merged (`28b548d`), so a checkout of `main` does not have them, and `main` holds no version of the script from before the fix. GitHub keeps the PR's head at `refs/pull/169/head`; fetch it, and stop with a plain missing-source result if it or the commit is not there. The script lived at `plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py` then (it is `plugins/dv/scripts/standing_yes_pairs.py` now). Save this as `verify-pre-fix.sh` outside the clone and run `bash verify-pre-fix.sh <note file>` from inside a disposable clone of `main`. The note file is the closeout note to pair (here, the second row's note). The parser takes one note-file argument, not stdin. The script writes the old parser to a new `mktemp` file, never a fixed path, so it cannot truncate a file that was already there, and a trap removes that file on any exit. It exits 0 only when the old parser refuses the note and the current parser covers it; any other result, including a missing source, exits non-zero:
 
 ```bash
+set -u
+NOTE=${1:?usage: bash verify-pre-fix.sh <note file>}
+[ -r "$NOTE" ] || { echo "missing input: cannot read $NOTE"; exit 3; }
+OLD=$(mktemp "${TMPDIR:-/tmp}/old_pairs.XXXXXX") || exit 3
+trap 'rm -f "$OLD"' EXIT
 git fetch -q origin refs/pull/169/head || { echo "missing source: cannot fetch refs/pull/169/head"; exit 3; }
 git cat-file -e 31c0d9b^{commit} 2>/dev/null || { echo "missing source: 31c0d9b is not in the fetched history"; exit 3; }
-OLD=$(mktemp "${TMPDIR:-/tmp}/old_pairs.XXXXXX") || exit 3
 git show 31c0d9b~1:plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py > "$OLD" \
-  || { rm -f "$OLD"; echo "missing source: the pre-fix script"; exit 3; }
-python3 -I "$OLD" "$1" | tail -1
-python3 -I plugins/dv/scripts/standing_yes_pairs.py "$1" | tail -1
-rm -f "$OLD"
+  || { echo "missing source: the pre-fix script"; exit 3; }
+before=$(python3 -I "$OLD" "$NOTE"); before_rc=$?
+after=$(python3 -I plugins/dv/scripts/standing_yes_pairs.py "$NOTE"); after_rc=$?
+echo "before the fix (exit $before_rc): $(printf '%s\n' "$before" | tail -1)"
+echo "after (exit $after_rc): $(printf '%s\n' "$after" | tail -1)"
+[ "$before_rc" -eq 2 ] && [ "$after_rc" -eq 0 ] \
+  && [ "$(printf '%s\n' "$after" | tail -1)" = "RESULT: all covered" ] \
+  || { echo "NOT REPRODUCED: expected exit 2 before and exit 0 with RESULT: all covered after"; exit 1; }
 ```
 
-With the second row's note (the full form, `RESULT: all covered` today), the first command printed `RESULT: cannot run (a Standing yes for line names no loss on the Worktree line word for word (line 6: Standing yes for reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a; the fi...))` and the second printed `RESULT: all covered` (run from a fresh single-branch clone of `main` on 2026-12-14, VIL-1669). With the remote unreachable, the fetch line stopped it with `missing source: cannot fetch refs/pull/169/head` and exit 3. For a different parser, name its pre-fix source the same way: the commit, where to fetch it from, and what to print when it is missing.
+With the second row's note (the full form, `RESULT: all covered` today), the old parser printed `RESULT: cannot run (a Standing yes for line names no loss on the Worktree line word for word (line 6: Standing yes for reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a; the fi...))` (exit 2) and the current one printed `RESULT: all covered` (exit 0), and the script exited 0 (run from a fresh single-branch clone of `main` on 2026-12-14, VIL-1669). With the short-form note, which both parsers cover, it printed `NOT REPRODUCED` and exited 1; with no note path or an unreadable one it stopped before fetching, and with the remote unreachable the fetch line stopped it with `missing source: cannot fetch refs/pull/169/head` and exit 3. For a different parser, name its pre-fix source the same way: the commit, where to fetch it from, and what to print when it is missing.
 
 ## When this applies
 

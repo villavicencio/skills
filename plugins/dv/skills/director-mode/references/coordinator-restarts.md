@@ -117,24 +117,34 @@ Skills Home's ledger can name the Director's.
 
    | Role | `init` options |
    | --- | --- |
-   | Skills Director | `--role skills-director --session <Director chat> --loaded <its dv> --plugin-home ~/.claude --handoff-ledger <checkpoint>` (initialize the checkpoint first, per the planned handoff guide) |
-   | Head of Skills | `--role head-of-skills --session <Home Chat> --loaded <its dv> --plugin-home ~/.codex --hold-while-director <Director ledger>` |
+   | Skills Director | `--role skills-director --session <Director chat> --loaded <its dv> --plugin-client claude --plugin-home ~/.claude --handoff-ledger <checkpoint>` (initialize the checkpoint first, per the planned handoff guide) |
+   | Head of Skills | `--role head-of-skills --session <Home Chat> --loaded <its dv> --plugin-client codex --plugin-home ~/.codex --hold-while-director <Director ledger>` |
    | Head of Code Review | `--role head-of-code-review --session <Home Chat> --release-source none` (daily only, until Code Review names its own release check) |
 
    Add `--daily-after HH:MM` for a daily time other than 05:00 PT.
-2. Create one hourly bot automation per role, run in the Head's Home Chat (Skills Home runs
-   both its own and the Director's). The precheck resolves the newest installed script each run:
+2. For the hourly precheck, copy `scripts/dv_latest_check.py` from the verified dv release to
+   an owner-controlled absolute path outside the plugin cache, `<precheck-script>`. Keep this
+   bootstrap copy when the client updates its cache. It looks up the configured installation on
+   every run and invokes that installation's restart script.
+
+   Create one hourly bot automation per role, run in the Head's Home Chat (Skills Home runs
+   both its own and the Director's):
 
    ```bash
    orca automations create --bot "<Head>" --name "Restart <role> when due" \
      --trigger "7 * * * *" --timezone America/Los_Angeles --runs-in chat \
-     --precheck 'd=$(ls -d "$HOME"/.codex/plugins/cache/villavicencio-skills/dv/*/ | sort -V | tail -n 1) && exec /opt/homebrew/bin/python3 -I "${d}skills/director-mode/scripts/coordinator_restart.py" "<ledger>" due' \
+     --precheck 'cd "<role-directory>" && exec /opt/homebrew/bin/python3 -I "<precheck-script>" --coordinator-precheck codex "$HOME/.codex" villavicencio-skills "<ledger>"' \
      --prompt "Restart check for <role>: follow dv director-mode references/coordinator-restarts.md for this role. Ledger <ledger>."
    ```
 
-   Replace `<ledger>` with the role's absolute ledger path. A Head on Claude Code uses
-   `"$HOME"/.claude` in the precheck. `due` exits 0 only when a restart is due or an attempt
-   needs reconciling, so other hours start no turn.
+   Replace `<precheck-script>` and `<ledger>` with their absolute paths. Use the role's actual
+   client and configuration home in both places. For Claude Code, replace
+   `codex "$HOME/.codex"` with `claude "$HOME/.claude"`. For daily-only Code Review, use its
+   client's configured dv to find the script. Its ledger still uses `--release-source none`.
+   Replace `<role-directory>` with the role's absolute working directory so scoped installs
+   resolve there. Ensure the role's client CLI is on the precheck's PATH.
+   Missing, ambiguous or unreadable installs or scripts hold the check with
+   exit 2. `due` exits 0 only when a restart is due or an attempt needs reconciling.
 3. Record the automation ID, the ledger path and the owner's request on the role's item.
 
 ## Head restart run

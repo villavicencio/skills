@@ -97,7 +97,7 @@ WAKE_GRACE = timedelta(minutes=15)
 HISTORY = 20
 ORCA_TIMEOUT_SECONDS = 30
 ACTIVE_HANDOFF = {"frozen", "pending", "candidate"}
-SETTINGS = ("release_source", "plugin_home", "marketplace", "daily_after", "handoff_ledger",
+SETTINGS = ("release_source", "plugin_home", "plugin_client", "marketplace", "daily_after", "handoff_ledger",
             "hold_while_director")
 DEFAULTS = {"release_source": "dv", "daily_after": "05:00", "marketplace": "villavicencio-skills"}
 RESERVED = {"pending", "candidate"}
@@ -151,7 +151,14 @@ def installed_release(args):
     if args.installed:
         return dv.fmt(dv.parse_version(args.installed))
     require(args.plugin_home, "--plugin-home (the client's home, e.g. ~/.claude) is required")
-    loaded = {"home": Path(args.plugin_home).expanduser(), "marketplace": args.marketplace}
+    home = Path(args.plugin_home).expanduser()
+    if args.plugin_client:
+        try:
+            _, version = dv.active_restart_script(args.plugin_client, home, args.marketplace)
+        except dv.CheckError as error:
+            raise Held(str(error)) from error
+        return dv.fmt(version)
+    loaded = {"home": home, "marketplace": args.marketplace}
     version, client = dv.read_installed(loaded)
     require(version is not None, f"installed dv unknown: {client}")
     return dv.fmt(version)
@@ -559,6 +566,7 @@ def parse(argv):
     parser.add_argument("--loaded")
     parser.add_argument("--release-source", choices=["dv", "none"])
     parser.add_argument("--plugin-home")
+    parser.add_argument("--plugin-client", choices=["claude", "codex"])
     parser.add_argument("--marketplace")
     parser.add_argument("--daily-after", help="PT time a daily restart may start (default 05:00)")
     parser.add_argument("--now", help="ISO time with offset (tests)")

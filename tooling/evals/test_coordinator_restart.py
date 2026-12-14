@@ -3,6 +3,8 @@
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -13,11 +15,101 @@ import unittest
 SCRIPT = (Path(__file__).resolve().parents[2] /
           "plugins/dv/skills/director-mode/scripts/coordinator_restart.py")
 HANDOFF = SCRIPT.with_name("coordinator_handoff.py")
+BOOTSTRAP = SCRIPT.parents[3] / "scripts" / "dv_latest_check.py"
+GUIDE = SCRIPT.parents[1] / "references" / "coordinator-restarts.md"
 OLD, NEW, OTHER, THIRD = (f"orca_session_id:{n}"
                           for n in ("old-home", "new-home", "other", "third-home"))
 DAY1 = "2026-12-13T09:00:00-08:00"
 DAY1_EARLY = "2026-12-13T03:00:00-08:00"
 DAY2 = "2026-12-14T06:00:00-08:00"
+
+
+class CoordinatorPrecheckTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dir = Path(directory.name)
+        self.home = self.dir / "client home"
+        self.project = self.dir / "role directory"
+        self.project.mkdir()
+        self.marker = self.dir / "invoked"
+        self.marketplace = "villavicencio-skills"
+        self.plugin = f"dv@{self.marketplace}"
+        self.low = self.fake_install("0.108.0")
+        self.high = self.fake_install("0.109.0")
+        self.manifest = self.home / "plugins" / "installed_plugins.json"
+        self.listing = self.dir / "listing.json"
+        for name in ("claude", "codex"):
+            cli = self.dir / name
+            cli.write_text(f"#!/bin/sh\ncat {shlex.quote(str(self.listing))}\n")
+            cli.chmod(0o700)
+        line = re.search(r"--precheck '([^']+)'", GUIDE.read_text())
+        self.command = line.group(1).replace("/opt/homebrew/bin/python3", shlex.quote(sys.executable))
+        for placeholder, path in (("<role-directory>", self.project),
+                                  ("<precheck-script>", BOOTSTRAP),
+                                  ("<ledger>", self.dir / "ledger.json")):
+            self.command = self.command.replace(placeholder, str(path))
+
+    def fake_install(self, version):
+        root = self.home / "plugins" / "cache" / self.marketplace / "dv" / version
+        script = root / "skills" / "director-mode" / "scripts" / SCRIPT.name
+        script.parent.mkdir(parents=True)
+        script.write_text("import sys\nfrom pathlib import Path\n"
+                          "assert sys.argv[2:] == ['due']\n"
+                          f"Path({str(self.marker)!r}).write_text({version!r})\n")
+        return root
+
+    def configure(self, client):
+        if client == "claude":
+            selected = dict(installPath=str(self.low), version="0.108.0",
+                            scope="project", projectPath=str(self.project))
+            user = dict(installPath=str(self.high), version="0.109.0", scope="user")
+            self.manifest.write_text(json.dumps({"plugins": {self.plugin: [selected, user]}}))
+            return [dict(entry, id=self.plugin, enabled=True) for entry in (selected, user)]
+        return {"installed": [dict(pluginId=self.plugin, version="0.108.0",
+                                   installed=True, enabled=True)]}
+
+    def run_precheck(self, client):
+        command = self.command.replace('codex "$HOME/.codex"', f'{client} "{self.home}"')
+        return subprocess.run(["/bin/sh", "-c", command], text=True, capture_output=True,
+                              timeout=10, env=dict(os.environ, PATH=f"{self.dir}:{os.defpath}"))
+
+    def test_documented_precheck_executes_only_the_selected_lower_version(self):
+        for client in ("claude", "codex"):
+            with self.subTest(client=client):
+                self.listing.write_text(json.dumps(self.configure(client)))
+                result = self.run_precheck(client)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.marker.read_text(), "0.108.0")
+                self.marker.unlink()
+
+    def test_documented_precheck_holds_on_missing_ambiguous_or_unreadable_install(self):
+        for client in ("claude", "codex"):
+            for failure in ("missing", "ambiguous", "unreadable", "disabled"):
+                with self.subTest(client=client, failure=failure):
+                    listing = self.configure(client)
+                    entries = listing if client == "claude" else listing["installed"]
+                    if failure == "missing":
+                        entries.clear()
+                    elif failure == "ambiguous":
+                        entries.append(entries[0])
+                    elif failure == "disabled":
+                        entries[0]["enabled"] = False
+                    self.listing.write_text("{" if failure == "unreadable" else json.dumps(listing))
+                    result = self.run_precheck(client)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn(failure, result.stderr)
+                    self.assertFalse(self.marker.exists())
+
+    def test_documented_precheck_holds_on_missing_script_without_trying_another_install(self):
+        (self.low / "skills" / "director-mode" / "scripts" / SCRIPT.name).unlink()
+        for client in ("claude", "codex"):
+            with self.subTest(client=client):
+                self.listing.write_text(json.dumps(self.configure(client)))
+                result = self.run_precheck(client)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f"restart script is missing: {self.low}", result.stderr)
+                self.assertFalse(self.marker.exists())
 
 
 class CoordinatorRestartTest(unittest.TestCase):

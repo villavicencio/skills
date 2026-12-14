@@ -433,6 +433,15 @@ groom from this skill.
 
 ## Rules
 
+- **Feasibility before a Lead starts.** If you file the ticket for an upcoming start,
+  run the read-only part of the [start check](../director-mode/references/ticket-start-feasibility.md).
+  Show me the proposed comment and, if the check fails, the first blocker, what would
+  unblock it, and the proposed move to Blocked. Get my explicit confirmation for
+  each of those writes before making it. Confirmation of the filing draft and the
+  exceptions that let you file without confirmation cover the filing only. If the
+  check fails, the ticket cannot start even while confirmation for the writes is
+  pending or unavailable. The start still requires its own approval.
+
 - This skill is for Linear. Do not open GitHub issues.
 - Nothing is created or edited in Linear without my confirmation, except a spin-off, a
   closeout item (a "NOTICED, NOT FILED" item or a stand-in closeout finding) or a Director's

@@ -37,6 +37,10 @@ needing my approval stand as written.
    to the default branch is not covered (a project rule such as the skills repo's "Push to
    main is NOT pre-authorized" stands). Shipping this way grants no live authority (turning on
    anything a release ships stays with me), no reserved decision and no unrelated start.
+   A draft stays unreviewed while it is a draft. For a supervised Skills Ticket Lead,
+   a parked PR with a tested fix may be marked ready at that head for one normal full
+   MergeWren review under [One fix round for a Skills Ticket Lead](../../director-mode/references/skills-lead-review.md).
+   David's approval for that routine step stands across commits on the same PR.
 3. **Preflight and test cadence.** Put these lines in every brief that changes rule text or
    code, and fill in the project's own commands where a line names a check:
    - When the brief changes rule text: before editing, make a table of each existing rule the

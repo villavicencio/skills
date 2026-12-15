@@ -26,6 +26,9 @@ checkout.
 
 ## Workflow
 - Branch-first for substantive work; small doc/typo updates may commit directly to main
+- If you change what a skill does, update its README entry (`README.md`, “Skills at a glance”)
+  in the same PR. In that PR, also update each dv description that mentions the changed
+  behavior in `plugins/dv/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
 - Each plugin release ideally lands as one PR
 - **Releases publish themselves (VIL-809); a dv version changes only in a release PR
   (VIL-1463).** A PR that changes anything under `plugins/dv/` changes no version. It adds a

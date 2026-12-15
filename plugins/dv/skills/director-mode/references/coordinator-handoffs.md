@@ -68,9 +68,13 @@ locks and atomic rename. Keep the sibling lock file in place.
    finish that existing obligation or use its authorized disposition before
    freezing. A stale incumbent in a restart (the restart guide's "A stale
    incumbent") finishes it only through a route that already lets a held
-   Director merge; otherwise it records that PR unchanged in `pull_requests`,
-   with its existing Merger and custody record, and freezes. Keep the daily or release wake held while it still needs the
-   incumbent. Use `freeze` with `owner`, `trigger` (stable date or
+   Director merge, or the record's existing authorized disposition. Until one
+   of those settles it, do not freeze: the rotation stays held before any
+   fence, with the same owner, custody record and pending messages, and the
+   launcher can still abort it. `freeze` enforces this: it refuses while a
+   `pull_requests` entry names the incumbent as Merger, has no readable
+   Merger, or lists one PR with two Mergers. Keep the daily or release wake
+   held while it still needs the incumbent. Use `freeze` with `owner`, `trigger` (stable date or
    release identity and originating event), and `snapshot`. Supply a list
    for each field, including an empty list after verifying none apply:
 
@@ -79,7 +83,7 @@ locks and atomic rename. Keep the sibling lock file in place.
    | `in_flight` | Ticket/dispatch IDs, owner, exact checkout, current wait |
    | `queue` | Item or queue ID, next approved edge and prerequisite |
    | `decisions` | Exact open decision, owner, source and approval status |
-   | `pull_requests` | Repository, PR number, full head, existing Merger or Lead session, link to its custody record |
+   | `pull_requests` | One record per pending PR: `key` (`<owner>/<repo>#<N>@<full head>`), `merger` (the Merger session its custody record names, or `none` when no record names one), `custody` (link to that record) |
    | `messages` | Unsettled incoming and outgoing message IDs, item or task links, destination and delivery status |
 
    Keep message bodies in their existing durable records. If they cannot be

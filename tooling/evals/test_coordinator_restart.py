@@ -655,15 +655,26 @@ class CoordinatorRestartTest(unittest.TestCase):
         self.init("skills-director", "--handoff-ledger", str(checkpoint))
         attempt = self.director_begin(DAY1, "0.109.0", "0.109.0")
         self.assertEqual(attempt["trigger"], {"daily": None, "release": "0.109.0"})
-        # The stale Director records its work unchanged, owed merge included, and freezes.
+        # VIL-1684: the stale Director still owes the merge of PR 300 (its custody record names
+        # this Director). The freeze is refused, so nothing is fenced or reserved, and Skills
+        # Home may abort before reservation; owner, record and messages are untouched.
+        owed = {"key": "villavicencio/skills#300@" + "a" * 40, "merger": OLD,
+                "custody": "comment 123"}
         snapshot = {"in_flight": ["VIL-1 dispatch d1"], "queue": ["item 7"],
-                    "decisions": ["item 9 awaiting David"],
-                    "pull_requests": [{"repo": "villavicencio/skills", "pr": 300,
-                                       "head": "a" * 40, "merger": OLD,
-                                       "custody": "comment 123"}],
+                    "decisions": ["item 9 awaiting David"], "pull_requests": [owed],
                     "messages": [{"id": "m-1", "from": "Lead", "status": "unread"}]}
+        trigger = f"release:dv--v0.109.0:{attempt['id']}"
+        self.assertIsNone(self.handoff(checkpoint, "freeze", expected=active["digest"],
+                                       owner=old, snapshot=snapshot, trigger=trigger))
+        self.assertIsNone(self.handoff(checkpoint, "reserve", expected=active["digest"],
+                                       launcher=home))
+        self.assertEqual(self.handoff(checkpoint, "read"), active)
+        self.ready(attempt["id"], DAY1, by=OTHER, loaded="0.109.0")  # a hold is recoverable
+        # The record's authorized disposition handed PR 300 to another Director's record (the
+        # existing transfer route, not this tool); the Director records it unchanged and freezes.
+        snapshot["pull_requests"] = [dict(owed, merger=THIRD, custody="comment 456")]
         frozen = self.handoff(checkpoint, "freeze", expected=active["digest"], owner=old,
-                              snapshot=snapshot, trigger=f"release:dv--v0.109.0:{attempt['id']}")
+                              snapshot=snapshot, trigger=trigger)
         self.assertIsNotNone(frozen)
         self.assertTrue(self.ready(attempt["id"], DAY1, by=OTHER, loaded="0.109.0")["ready"])
         pending = self.handoff(checkpoint, "reserve", expected=frozen["digest"], launcher=home)
@@ -691,10 +702,10 @@ class CoordinatorRestartTest(unittest.TestCase):
         done = self.resume(attempt["id"], DAY1, loaded="0.109.0", verify=("--by", OTHER))
         self.assertEqual((done["owner"], done["attempt"], done["last"]["release"]),
                          (NEW, None, "0.109.0"))
-        # Queue, messages and the exact merge record came through unchanged, with the old
-        # Merger still named: nothing widened the successor's merge authority.
+        # Queue, messages and the exact merge record came through unchanged, with the record's
+        # own Merger still named: nothing gave the successor or the stale Director that merge.
         self.assertEqual(accepted["state"]["snapshot"], snapshot)
-        self.assertEqual(accepted["state"]["snapshot"]["pull_requests"][0]["merger"], OLD)
+        self.assertEqual(accepted["state"]["snapshot"]["pull_requests"][0]["merger"], THIRD)
         # A replayed trigger for the old Director cannot rotate the role again.
         self.assertIn("recorded owner", self.director_begin(DAY1, "0.109.0", "0.109.0", code=1))
 
@@ -895,8 +906,9 @@ def stale_route_problems(guide, director):
         return ["the restart guide has no stale-incumbent section"]
     section = " ".join(guide.split("## A stale incumbent", 1)[1].split())
     for need in ("a fresh session picks up the update", "`not verified`",
-                 "answers no question or handoff", "records that PR in the snapshot's "
-                 "`pull_requests` unchanged", "never begins a rotation while stale",
+                 "answers no question or handoff", "recorded in the snapshot's "
+                 "`pull_requests` unchanged", "does not freeze: it replies that the rotation is "
+                 "held on that PR", "never begins a rotation while stale",
                  "Everything else stays held"):
         if need not in section:
             out.append("stale section lacks: " + need)

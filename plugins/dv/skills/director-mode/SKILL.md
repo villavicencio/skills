@@ -72,8 +72,10 @@ at your next quiescent seam per the planned handoff guide and reply with the fro
 Finish or hand off owed merges first. It grants nothing else. On `stale` with the install
 already at the latest release, this handoff still goes ahead, limited to the restart guide's
 "A stale incumbent": fence, checkpoint, `freeze`, the one reply and a rollback if Skills Home
-aborts; an owed merge you cannot finish under "Skills routine feature merges and dv reload"
-is recorded unchanged in the snapshot, not disposed of. Every other action stays held.
+aborts. A PR whose custody record still names you as its Merger holds the rotation: finish it
+only under "Skills routine feature merges and dv reload" or its record's existing authorized
+disposition; otherwise don't freeze, and reply that the rotation is held on that PR (the
+checkpoint refuses the freeze anyway). Every other action stays held.
 
 Read the block above first, ignoring a leading `#`. If it is then empty or still shows a
 placeholder, take the argument from my message that invoked this skill. "I" and "me" in this skill mean the user.

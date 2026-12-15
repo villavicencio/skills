@@ -226,7 +226,9 @@ Skills Home runs this from its own hourly automation, with the check on the Dire
 3. Send the Director a handoff: `Planned Director rotation due: attempt <attempt>, trigger
    <trigger>. At your next quiescent seam, checkpoint per references/coordinator-handoffs.md
    and reply with the frozen digest.` The Director finishes or hands off its owed merges first,
-   as that guide says.
+   as that guide says. A Director still named as a pending PR's Merger replies that the
+   rotation is held on that PR instead of freezing; `freeze` refuses it too. Skills Home asks
+   again at the next check, and may `abort` (the checkpoint is still unreserved).
 4. With the frozen checkpoint, run `ready --attempt <attempt> --by <Skills Home chat> --loaded
    <the dv Skills Home loaded>` just before reserving and again just before the launch. Then
    reserve, launch with the protected kickoff, record and accept as the launcher, per the
@@ -273,9 +275,12 @@ Within it the stale chat does only the restart steps:
   checkpoints and `freeze`s per the planned handoff guide, replies once to Skills Home with the
   frozen digest, and runs `rollback` before reservation if Skills Home aborts. It does not
   finish or dispose of an owed merge, except through a route that already lets a held Director
-  merge (`dv:director-mode`, "Skills routine feature merges and dv reload"). Otherwise it
-  records that PR in the snapshot's `pull_requests` unchanged, with its existing Merger and
-  custody record. The successor gets no authority to merge it (planned handoff guide, step 5).
+  merge (`dv:director-mode`, "Skills routine feature merges and dv reload") or the record's
+  existing authorized disposition. While a PR's custody record still names it as Merger, it
+  does not freeze: it replies that the rotation is held on that PR, and `freeze` refuses it
+  too, so nothing is fenced and no successor starts. A PR another record holds is recorded in
+  the snapshot's `pull_requests` unchanged, with its existing Merger and custody record. The
+  successor gets no authority to merge it (planned handoff guide, step 5).
 - **Skills Home as the Director's launcher:** it never begins a rotation while stale (`begin`
   refuses). Once the checkpoint is reserved, it finishes that attempt, as the Director rotation
   steps say, and nothing else.

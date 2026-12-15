@@ -29,6 +29,39 @@ def identity(value):
     return value
 
 
+def bare_session(value):
+    text = value.strip().lower()
+    return text.split(":", 1)[1] if text.startswith("orca_session_id:") else text
+
+
+def owed_merges_settled(pull_requests, owner):
+    """Hold the freeze while a pending PR still needs the incumbent as its Merger.
+
+    Each entry records one pending PR: `key` is `<owner>/<repo>#<N>@<full head>` and `merger` is
+    the Merger session its custody record names, or `none` when no custody record names one.
+    Freezing fences the incumbent and the successor gets no authority to merge a PR another
+    session's record holds, so an entry naming the incumbent, an entry whose Merger can't be
+    read, or one PR listed with two different Mergers holds the freeze. The incumbent merges or
+    disposes of such a PR through a route it already has, then freezes with the record that
+    route left; nothing here moves custody."""
+    mergers = {}
+    for entry in pull_requests:
+        require(isinstance(entry, dict), "pull_requests entry is not a record: ownership unreadable")
+        key, merger = entry.get("key"), entry.get("merger")
+        require(isinstance(key, str) and "#" in key and key.strip(),
+                "pull_requests entry has no readable PR key: ownership unreadable")
+        require(isinstance(merger, str) and merger.strip()
+                and merger.strip().lower() != "unknown",
+                f"{key} has no readable Merger: read its custody record before freezing")
+        pr = key.split("@", 1)[0].strip().lower()
+        merger = merger.strip()
+        require(mergers.setdefault(pr, merger) == merger,
+                f"{pr} is listed with different Mergers: reconcile its custody before freezing")
+        require(bare_session(merger) != bare_session(owner["session"]),
+                f"{key} still needs this Director as its Merger: merge it or use its record's "
+                "authorized disposition before freezing")
+
+
 def digest(state):
     return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
@@ -74,6 +107,7 @@ def transition(state, request):
                 "incomplete handoff snapshot")
         require(all(isinstance(value, list) for value in snapshot.values()),
                 "snapshot fields must be lists")
+        owed_merges_settled(snapshot["pull_requests"], state["owner"])
         return {"role": state["role"], "phase": "frozen", "owner": state["owner"],
                 "snapshot": snapshot, "trigger": request["trigger"]}
 

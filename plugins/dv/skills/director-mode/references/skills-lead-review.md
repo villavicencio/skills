@@ -10,6 +10,7 @@ Copy this line into the supervised Skills Ticket Lead's dispatch brief.
 ```text
 - Read dv:director-mode's "One fix round for a Skills Ticket Lead" (references/skills-lead-review.md). David's standing approval covers one same-turn fix round for highs from the completed exact-head review. Push one batch only when the supported MergeWren route can verify the intended fixes at that head. Keep critical holds, required CI, review threads and the Director's merge custody. Before pushing, post any authorized "Declined:" replies and resolve those threads so MergeWren can read them when the new review starts. Keep quoted anchors in place where practical and add the fix beside them. If the same kind of finding returns, simplify the rule instead of adding checks when preparing any separately authorized follow-up.
 - For a parked draft with a tested fix, follow "Resume a parked draft" below. David's standing approval covers readiness and one normal full MergeWren review of the fixed head. A new commit on the same PR needs no new yes for that routine step.
+- At delivery handoff, follow "Close delivered work with a stretch target open" below when David has treated an unmet percentage target as stretch.
 ```
 
 ## Resume a parked draft
@@ -84,3 +85,28 @@ mixed severities, a critical or independent hold, and stale or missing review an
 CI. For live acceptance, record a naturally occurring first-review high and the fix
 push that the Lead made without a prompt. A fixture or a clean first review leaves
 that acceptance open.
+
+## Close delivered work with a stretch target open
+
+This rule applies to Skills ticket closeout. If the concrete deliverables have
+shipped and David has treated an unmet percentage target as stretch for that
+ticket, give Skills Home the delivery evidence, the recorded owner decision, and
+the measurement evidence. Skills Home closes the delivered ticket and carries
+the remaining goal in a separate linked follow-up. Link the tickets both ways
+and carry forward the target, baseline, observed result, and how to measure
+success. Keep the original receipts and cite them in the follow-up.
+
+Explicit hard acceptance criteria still apply. A percentage by itself gives no
+authority to treat a criterion as stretch. Any unmet concrete deliverable or
+other hard criterion keeps its existing hold. The existing safety checks,
+zero open critical or high findings, required CI, exact-head MergeWren verdict,
+and review-thread disposition all still apply. The incumbent Skills Director
+still owns the merge.
+
+For [VIL-1630](https://linear.app/villavicencio/issue/VIL-1630), pull requests
+[#246](https://github.com/villavicencio/skills/pull/246) and
+[#254](https://github.com/villavicencio/skills/pull/254) merged and the Closeout,
+Manager Mode, and Groom entry files met their size targets on main. David
+treated the remaining 50% first-turn reduction as stretch for this delivery.
+Carry that measurable goal forward with the
+[original measurement evidence](https://linear.app/villavicencio/issue/VIL-1630#comment-884dc46f-fa99-4502-b7e9-0c66a7218866).

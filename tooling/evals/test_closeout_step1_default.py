@@ -77,6 +77,17 @@ Stdlib only, no network.
 
     python3 tooling/evals/test_closeout_step1_default.py [closeout SKILL.md [director-mode SKILL.md]]
 
+Run from the repository root with a trusted revision and a new destination (bash):
+
+    ( set -eo pipefail
+      previous=$(mktemp -d)
+      git archive HEAD~1 plugins/dv/skills/closeout plugins/dv/skills/director-mode | tar -x -C "$previous"
+      python3 tooling/evals/test_closeout_step1_default.py "$previous/plugins/dv/skills/closeout/SKILL.md" "$previous/plugins/dv/skills/director-mode/SKILL.md"
+    )
+
+Use a fresh directory for each extraction so stale references cannot mask missing ones.
+Older entries with inline procedures also work.
+
 Exits non-zero on any failure. The optional paths let you prove the test is load-bearing: point
 it at a closeout SKILL.md whose Step 1 has its old default-branch lines and it fails.
 """
@@ -91,6 +102,8 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Callable
+
+from closeout_sources import procedure
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLOSEOUT_MD = REPO_ROOT / "plugins" / "dv" / "skills" / "closeout" / "SKILL.md"
@@ -607,8 +620,7 @@ def main() -> int:
     closeout_md = Path(sys.argv[1]) if len(sys.argv) > 1 else CLOSEOUT_MD
     director_md = Path(sys.argv[2]) if len(sys.argv) > 2 else DIRECTOR_MD
     co = closeout_md.read_text()
-    verification = closeout_md.parent / "references" / "worktree-verification.md"
-    step1_source = verification.read_text() if "(references/worktree-verification.md)" in co else co
+    step1_source = procedure(closeout_md, co, "worktree-verification.md")
     step1 = bash_blocks(step1_source, lambda l: l.startswith("### Step 1"), "'### Step 1' section")[0]
     step4 = bash_blocks(co, lambda l: l.startswith("### Step 4"), "'### Step 4' section")
     handoff = bash_blocks(director_md.read_text(),

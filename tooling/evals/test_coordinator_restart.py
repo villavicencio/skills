@@ -135,9 +135,12 @@ class HeadRestartTest(unittest.TestCase):
     def home(self, *sessions):
         chats = [{"id": session.split(":")[1], "home": True, "homeOf": "owner", "closed": False}
                  for session in sessions]
-        self.orca.write_text('#!/bin/sh\n[ "$*" = "bot chats --bot Fixture --json" ] || exit 1\n'
-                             "cat <<'EOF'\n"
-                             + json.dumps({"ok": True, "result": {"chats": chats}}) + "\nEOF\n")
+        (self.root / "chats").write_text(json.dumps({"ok": True, "result": {"chats": chats}}))
+        self.orca.write_text(
+            '#!/bin/sh\ncase "$*" in\n'
+            f'  "bot chats --bot Fixture --json") cat {shlex.quote(str(self.root / "chats"))} ;;\n'
+            f'  "automations list --json") cat {shlex.quote(str(self.root / "automations"))} ;;\n'
+            '  *) exit 1 ;;\nesac\n')
         self.orca.chmod(stat.S_IRWXU)
 
     def call(self, command, *extra, code=0):
@@ -255,13 +258,85 @@ class HeadRestartTest(unittest.TestCase):
         self.resume(attempt, "--published", "0.109.0", "--loaded", "0.109.0")
         self.call("due", "--now", DAY2, *current, code=3)
 
-    def test_adopt_records_external_homes_baseline(self):
+    def test_external_home_can_adopt_unapproved_attempt_after_wake_retirement(self):
+        self.init()
+        attempt = self.attempt()
+        adopt = ("--now", DAY2, "--session", NEW, "--attempt", attempt["id"])
+        self.home(NEW)
+        self.ready(attempt, code=1)
+        self.resume(attempt, code=1)
+        before = self.ledger.read_bytes()
+        self.call("adopt", *adopt, code=1)  # Missing scheduler response.
+        for rows in ([{"id": "wake-1", "name": "renamed wake"}],
+                     [{"id": "unrecorded", "name": f"Resume restart {attempt['id']}"}],
+                     [{"id": "unidentified"}],
+                     [{"id": "repeat", "name": "one"}, {"id": "repeat", "name": "two"}]):
+            (self.root / "automations").write_text(
+                json.dumps({"ok": True, "result": {"automations": rows}}))
+            self.call("adopt", *adopt, code=1)
+        (self.root / "automations").write_text('{"ok":true,"result":{"automations":[]}}')
+        for homes in ((), (OTHER,), (NEW, OTHER)):
+            self.home(*homes)
+            self.call("adopt", *adopt, code=1)
+        self.home(NEW)
+        self.call("adopt", "--session", NEW, "--now", DAY2, "--attempt", "wrong", code=1)
+        self.call("adopt", *adopt, "--wake-id", "substitute", code=1)
+        self.state_file.write_text("pending work missing")
+        self.call("adopt", *adopt, code=1)
+        self.state_file.write_text(self.saved)
+        self.assertEqual(self.ledger.read_bytes(), before)
+        adopted = self.call("adopt", *adopt)
+        self.assertEqual(adopted["owner"], NEW)
+        self.assertIsNone(adopted["attempt"])
+        self.assertIsNone(adopted["last"]["attempt"])
+        self.assertEqual(adopted["history"][-1]["event"], "adopt")
+        self.assertEqual(self.state_file.read_text(), self.saved)
+        self.ready(attempt, session=NEW, code=1)
+        self.resume(attempt, code=1)
+        self.call("begin", "--session", NEW, "--now", DAY2, code=1)
+        self.assertFalse(self.gh_called.exists())
+
+    def test_adopt_checks_wake_name_when_creation_precedes_recording(self):
+        self.init()
+        attempt = self.call("begin", "--session", OLD, "--now", DAY2)
+        self.home(NEW)
+        adopt = ("--session", NEW, "--attempt", attempt["id"], "--now", DAY2)
+        schedule = self.root / "automations"
+        schedule.write_text(json.dumps({"ok": True, "result": {"automations": [
+            {"id": "unrecorded", "name": f"Resume restart {attempt['id']}"}
+        ]}}))
+        self.call("adopt", *adopt, code=1)
+        schedule.write_text('{"ok":true,"result":{"automations":[]}}')
+        self.assertEqual(self.call("adopt", *adopt)["owner"], NEW)
+
+    def test_adopt_cannot_clear_authorized_attempt(self):
+        self.init()
+        attempt = self.attempt()
+        self.ready(attempt)
+        self.home(NEW)
+        (self.root / "automations").write_text('{"ok":true,"result":{"automations":[]}}')
+        self.call("adopt", "--session", NEW, "--attempt", attempt["id"], "--now", DAY2, code=1)
+        self.assertEqual(self.resume(attempt)["last"]["attempt"], attempt["id"])
+
+    def test_adopt_requires_current_published_release_even_on_replay(self):
         self.release_init()
         self.home(NEW)
-        adopted = self.call("adopt", "--now", DAY2, "--session", NEW, "--loaded", "0.109.0")
-        self.assertEqual(adopted["last"]["release"], "0.109.0")
-        self.assertEqual(adopted["last"]["pt_date"], "2026-12-14")
-        self.call("due", "--now", DAY2, "--published", "0.109.0", code=3)
+        adopt = ("--now", DAY2, "--session", NEW, "--loaded", "0.109.0")
+        current = ("--published", "0.109.0")
+        for replay in (False, True):
+            with self.subTest(replay=replay):
+                before = self.ledger.read_bytes()
+                self.call("adopt", *adopt, "--published", "0.110.0", code=1)
+                self.call("adopt", *adopt, "--published", "0.108.0", code=1)
+                self.call("adopt", *adopt, code=1)
+                self.assertEqual(self.ledger.read_bytes(), before)
+                adopted = self.call("adopt", *adopt, *current)
+                self.assertEqual(adopted["last"]["release"], "0.109.0")
+                self.assertEqual(adopted["last"]["pt_date"], "2026-12-14")
+                if replay:
+                    self.assertEqual(self.ledger.read_bytes(), before)
+        self.assertTrue(self.gh_called.exists())
+        self.call("due", "--now", DAY2, *current, code=3)
 
     def test_stale_successor_recovers_under_new_attempt(self):
         self.release_init()

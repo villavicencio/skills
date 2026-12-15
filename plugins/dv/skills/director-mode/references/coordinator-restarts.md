@@ -53,7 +53,9 @@ the incumbent loaded an older release. Recheck the installed path after updates.
 
 1. Read `status` first. For a pending attempt, read back the bot's open Home
    with `orca bot chats --bot "<Head>" --json` and reconcile the same attempt.
-   If a different chat is the sole Home, let that chat resume the attempt.
+   If a different chat is the sole Home, that chat follows “Successor’s
+   first turn.” It resumes an authorized attempt and uses guarded adoption
+   for a replacement that happened before `ready` succeeded.
    If a reset reply was lost, wait at least 15 minutes after `ready` and
    confirm on a later turn that the reset has settled and the original chat
    is still the sole Home. Then run `abort --attempt <attempt> --session <this
@@ -85,7 +87,9 @@ the incumbent loaded an older release. Recheck the installed path after updates.
    install and release. A successful receipt authorizes one reset. Only in that
    turn, run `orca bot new-chat --json` as the final command. A repeated
    `ready` or a missing receipt goes through step 1. If readiness fails
-   before any reset was authorized, abort with the evidence and remove the wake.
+   before any reset was authorized, rerun step 1. Abort only if the outgoing
+   chat is still the verified sole Home. If a different Home took over,
+   it must reconcile the same attempt.
    Leave the saved state intact through the successor's first resume.
 
 ## Successor's first turn
@@ -94,11 +98,24 @@ the incumbent loaded an older release. Recheck the installed path after updates.
    a later hourly check. Read the saved state path from its configuration.
    Read the state and verify the pending work, decisions and merge records
    against their durable sources. Hold on missing or inconsistent evidence.
+   A wake tied to an attempt may only act on that pending attempt or repeat
+   its verified resume. If neither matches, stop that wake.
 2. For a dv release-aware Head, check the dv actually loaded by this chat
    with `dv_latest_check.py`. On `current`, use
    `resume --attempt <attempt> --session <this chat> --loaded <version>`.
    Daily-only Heads skip the release check and omit `--loaded`. Resume
    verifies the sole open Home through Orca and the saved state from `begin`.
+   If the ledger shows a different outgoing chat and no successful `ready`,
+   verify the sole new Home and retire the old one-time wake first. Check
+   `orca automations list --json` for both the recorded ID and the name
+   `Resume restart <attempt>`, even if creation finished before `wake`
+   could record the ID. After verifying the exact wake, use
+   `orca automations remove <id> --json` and reread the list. Hold if the wake's disposition or the
+   Home identity is uncertain. Then run `adopt --attempt <attempt> --session
+   <this chat>`, with the same loaded-release check and `--loaded` for dv
+   Heads. Adoption verifies the saved state and that the wake is absent.
+   It records the external Home's baseline and clears the unapproved
+   attempt. Continue with pending-message reconciliation in step 4.
    A repeated resume rechecks the Home identity and current release when
    enabled. A refusal holds Head work.
 3. If a successor is stale and the configured install has caught up, it may
@@ -107,18 +124,24 @@ the incumbent loaded an older release. Recheck the installed path after updates.
    attempt for this chat to replace itself. Retire the old wake if still
    listed. Use the new attempt for wake and ready. Keep the saved state and
    pending mail intact. A stale or unverified successor does no Head work.
-4. After resume, reconcile recorded messages
+4. After resume or guarded adoption, reconcile recorded messages
    with their senders using original message IDs and check durable records
    before acting on any uncertain side effect. Keep unfinished reconciliation
    in the state file so another wake can continue it without replaying work.
    Before taking new work, the Head of Skills checks each open Skills ticket
    against its PRs. Apply the ticket's existing workflow rules, including
    leaving partial work open and recording the reason a parked draft is held.
-   Record the sweep, restart time, trigger and attempt in the state file.
+   Record the sweep and the outcome in the state file. For a restart, record
+   its time, trigger and attempt. For guarded adoption, record the external
+   replacement and the reconciled attempt.
    Remove any remaining one-time wake after reconciliation.
-5. Outside a pending attempt, a verified current Home created externally may
-   use `adopt --session <this chat>` to record its own baseline. Include the
-   actual loaded version for a release-aware Head.
+5. Outside a pending attempt, a verified Home created externally may use
+   `adopt --session <this chat>` to record its own baseline. For a release-aware
+   Head, require `current` from `dv_latest_check.py` for the actual loaded
+   skill base and pass that version with `--loaded`. Adoption rechecks the
+   newest published release before any success, including a repeat by the
+   same Home. Hold when release evidence is unavailable. Daily-only Heads
+   omit `--loaded` and skip release checks.
 
 ## A stale incumbent
 

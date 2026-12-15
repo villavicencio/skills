@@ -152,25 +152,54 @@ def log(ledger, moment, event, **fields):
     ledger["history"] = (ledger.get("history", []) + [entry])[-HISTORY:]
 
 
-def orca_home(bot):
+def orca_list(command, field):
     orca = os.environ.get("COORDINATOR_RESTART_ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
+    label = "orca " + " ".join(command[:2])
     try:
-        proc = subprocess.run([orca, "bot", "chats", "--bot", bot, "--json"], capture_output=True,
+        proc = subprocess.run([orca, *command, "--json"], capture_output=True,
                               text=True, timeout=ORCA_TIMEOUT_SECONDS)
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise Held(f"orca bot chats could not run: {error}")
-    require(proc.returncode == 0, f"orca bot chats exited {proc.returncode}")
+        raise Held(f"{label} could not run: {error}") from error
+    require(proc.returncode == 0, f"{label} exited {proc.returncode}")
     try:
         data = json.loads(proc.stdout)
-        require(data.get("ok") is not False, "Orca refused the chat read")
-        chats = data["result"]["chats"]
-        require(isinstance(chats, list), "Orca did not return a chat list")
-    except (ValueError, KeyError, TypeError, AttributeError):
-        raise Held("orca bot chats did not return a chat list")
-    homes = [c for c in chats if isinstance(c, dict) and c.get("home") is True
-             and c.get("homeOf") == "owner" and c.get("closed") is False]
+        require(data["ok"] is True, f"{label} did not succeed")
+        rows = data["result"][field]
+        require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows),
+                f"{label} did not return a valid {field} list")
+        return rows
+    except (ValueError, KeyError, TypeError) as error:
+        raise Held(f"{label} did not return a valid {field} list") from error
+
+
+def orca_home(bot):
+    chats = orca_list(["bot", "chats", "--bot", bot], "chats")
+    require(all(type(chat.get("home")) is bool and type(chat.get("closed")) is bool
+                and (not chat["home"] or nonempty_text(chat.get("homeOf")))
+                and nonempty_text(chat.get("id")) for chat in chats),
+            "Orca returned incomplete chat identity data")
+    homes = [chat for chat in chats if chat["home"] and chat["homeOf"] == "owner"
+             and not chat["closed"]]
     require(len(homes) == 1, f"{bot} has {len(homes)} open owner Home Chats, not one")
-    return str(homes[0].get("id", "")).lower()
+    return homes[0]["id"].lower()
+
+
+def nonempty_text(value):
+    return isinstance(value, str) and bool(value.strip()) and value == value.strip()
+
+
+def verify_retired_wake(pending):
+    wake = pending["wake"]
+    require(wake is None or nonempty_text(wake), "the pending wake ID is invalid")
+    automations = orca_list(["automations", "list"], "automations")
+    require(all(nonempty_text(row.get("id")) and nonempty_text(row.get("name"))
+                for row in automations), "Orca returned incomplete wake data")
+    ids = {row["id"] for row in automations}
+    require(len(ids) == len(automations), "Orca returned ambiguous automation IDs")
+    # The wake can have been created before its ID reached the ledger.
+    name = f"Resume restart {pending['id']}"
+    require(wake not in ids and all(row["name"] != name for row in automations),
+            "the old restart wake is still listed; retire it before adoption")
 
 
 def verify_home(args, session):
@@ -278,18 +307,31 @@ def command(ledger, args, moment):
     successor = session_id(args.session)
     last = ledger["last"]
     if name == "adopt":
-        require(not pending, f"attempt {pending and pending['id']} is pending; reconcile it first")
-        verify_home(args, successor)
-        if ledger["owner"] == successor:
-            return None, ledger
-        # A replacement made outside this tool is its own baseline: today's date and the dv it
-        # loaded. Keeping the old owner's values would restart it again at the next check.
+        require(not args.wake_id, "adoption checks the wake recorded in the ledger")
+        if pending:
+            require(args.attempt == pending["id"], f"name pending attempt {pending['id']}")
+            require(pending["ready_at"] is None, "an authorized restart must use resume or recover")
+            outgoing = session_id(pending["outgoing"])
+            require(outgoing == ledger["owner"], "pending attempt names a different incumbent")
+            require(bare(successor) != bare(outgoing),
+                    "the outgoing Home Chat reconciles with abort")
+        else:
+            require(args.attempt is None, "no pending attempt to adopt")
         release = loaded_release(args, "the adopted chat loaded") or last["release"]
-        new = dict(ledger, owner=successor, last={
+        if args.release_source == "dv":
+            current_release(args, release, last["release"], subject="adopted chat")
+        if pending:
+            verify_retired_wake(pending)
+            verify_state(args, pending)
+        verify_home(args, successor)
+        if bare(ledger["owner"]) == bare(successor):
+            return None, ledger
+        # An external replacement is its own baseline and does not complete a restart attempt.
+        new = dict(ledger, owner=successor, attempt=None, last={
             "pt_date": moment.astimezone(PT).date().isoformat(), "release": release,
             "session": successor, "attempt": None, "at": moment.isoformat()})
         log(new, moment, "adopt", previous=ledger["owner"], owner=successor,
-            release=release)
+            release=release, reconciled_attempt=args.attempt)
         return new, new
     if name == "recover":
         return recover(ledger, args, moment, pending, successor)
@@ -326,14 +368,13 @@ def command(ledger, args, moment):
     return new, new
 
 
-def current_release(args, loaded, required):
+def current_release(args, loaded, required, *, subject="successor"):
     """Hold unless `loaded` is the newest published stable dv release (and at least `required`)."""
     newest, have = max(published_releases(args)), dv.parse_version(loaded)
     require(have <= newest,
-            f"successor loaded dv {loaded}, which is not a published stable dv release")
+            f"{subject} loaded dv {loaded}, which is not a published stable dv release")
     require(have == newest and (not required or have >= dv.parse_version(required)),
-            f"successor loaded dv {loaded}, but the current release is {dv.fmt(newest)}; "
-            "once the install has it, the stale successor runs recover")
+            f"{subject} loaded dv {loaded}, but the current release is {dv.fmt(newest)}")
 
 
 def verify_state(args, pending):

@@ -666,7 +666,9 @@ reflects any blocker the sweep moved to Done. At each one:
   instead the open tickets in this repo's project that are blocked by another ticket. A ticket
   is newly unblocked when every ticket it is blocked by is Done. Name each one, with its id as a
   link. At a merge, first finish the ticket recheck and prerequisite checks below.
-  At every seam include pending PR prerequisite pairs from the state log, even when
+  At every seam and at startup after copying forward owed lines, resume each pending
+  `OWED PR discovery` from the ticket recheck and "Clear a PR prerequisite" step 1,
+  even for a partial merge. Include pending PR prerequisite pairs from the log even when
   the relations scan misses them. Include the waiting tickets confirmed below under "Clear a PR prerequisite",
   even if their former blocker stays open. Count each once, using its remaining blockers.
 - Skip a ticket labeled `someday` unless I ask for those. A ticket in Backlog stays there until
@@ -3798,6 +3800,10 @@ does.
   for that head and hand nothing back: the hold is the Manager's (the transfer hold, below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
   passes a gate.
 
+  **Record the merge immediately.** On success or first learning that the reviewed
+  head merged (including gate 1 and releases), record `OWED PR discovery` as specified
+  below before any further remote read, including the release parent check.
+
   **The merge command.** When all five gates pass (and, under a transferred record, the record
   check) and the last `gh pr view` read above still
   matches, merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <the reviewed head>`,
@@ -4101,6 +4107,12 @@ does.
   check that the merge commit's parent is the parent you checked (tell me at once if it isn't), and
   do what the line says after the merge. Everything the line keeps with me, and a release PR that fails any gate
   or that you can't check, still needs my own yes for that exact choice.
+- As soon as the merge is known, before the first remote read (including receipt,
+  attachment and ticket checks), write and verify an `OWED PR discovery` line in the
+  state log. Record the exact PR URL, reviewed head, workspace and any known handoff ticket,
+  and merge commit if known. Reuse the same entry for this PR and head. If logging
+  fails, report the missing record and hold prerequisite writes until verified.
+  Keep merge reporting and receipts independent of discovery.
 - For a predecessor in the approved Skills queue, send the same-turn completion receipt
   to Skills Home under [Advance the approved Skills queue](references/skills-queue-handoff.md).
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
@@ -4202,16 +4214,24 @@ does.
      and PR number. “Pull when PR 42 merges” qualifies only if W's project uniquely
      establishes that repository. Leave ticket completion, another PR, a mere reference,
      and compound or ambiguous conditions alone.
+     Keep discovery open through any incomplete read, unavailable attachment or
+     conflicting mapping. Settle it only after a complete scan accounts for every
+     candidate as ineligible or durably recorded under step 3. A verified empty scan
+     also settles discovery. A rescan never replaces an existing pair snapshot or retry count.
   3. Before removal, write and verify one `OWED PR prerequisite` line in the Director's
      state log with the PR URL, reviewed head, merge commit, workspace, T and W IDs,
-     condition and prior relations. Without that record, hold. Reuse an unsettled entry
+     W’s exact status name and status type, condition and prior relations on both sides.
+     Request `status` and `statusType` with relations on every W read. Both fields must
+     be present and match for the state to count as unchanged. Without that record,
+     hold. Reuse an unsettled entry
      for the same merge and pair. Immediately recheck both issues and the match before
-     writing. On incomplete,
+     writing, including matching W’s saved state. On incomplete,
      conflicting or changed evidence, leave the relation and report the hold. If absent, skip removal and
      go straight to read-back. Call only `save_issue(id: W.id, removeBlockedBy: [T.id])`.
      Preserve the condition, status and every other relation. Re-read both sides with
      relations even after an uncertain result. Require the edge gone both ways, the
-     condition unchanged and all other relations intact. Follow “One relation per pair”
+     condition unchanged, W’s status name and type equal to the snapshot and all other relations
+     intact. Missing or changed state keeps the pair owed and blocks confirmation. Follow “One relation per pair”
      in the same reference for a still-wanted text link, including its separate read-back.
      If unconfirmed, report the discrepancy without a blind retry or success claim.
   4. Pass only confirmed removals to this merge's newly unblocked check above. Name W
@@ -4220,12 +4240,16 @@ does.
      of Backlog.
   5. After interruption or uncertainty, resume each owed pair by ID at read-back,
      including at session start under "The previous Director's written state". Verify
-     the PR and ticket mapping again. If the edge is gone, finish the link check and
+     the PR and ticket mapping again. On every resumed read-back, even with an absent
+     edge, compare against the original snapshot, including W’s status
+     name and type. Hold and report missing or changed state before any retry, link repair or
+     readiness report. If the edge is gone and the removal checks pass, finish the link check and
      queue W for the seam check after any startup sweep. Never repeat the removal on
      an absent edge. If both sides still match the original snapshot, allow one retry
      only after revalidating every guard and recording the attempt on the owed line
      before writing. Hold and report any other discrepancy. Settle the line only after
-     confirmed read-back, any wanted link and a verified readiness decision including
+     a final read-back matching W’s original status name and type, confirmed relations including
+     any wanted link, and a verified readiness decision including
      any required report. Check prior reports for this merge and W to avoid duplicates.
 - If you cannot read `code-review.md` or the global instructions, say so and ask me; do not
   guess the rules.

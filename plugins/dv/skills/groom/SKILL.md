@@ -95,7 +95,7 @@ overrule it.
 - a target only I can set (step 3, Targets), or a missing pull condition only I can supply (with
   a Head, these and the split and new milestone below go to him; step 3, Targets, says who settles
   a target, and "From a worktree session" says what settles the others);
-- for text with no headings, offer the full formatted replacement as one fork (step 7,
+- for text with no headings, offer the full replacement with applicable sections as one fork (step 7,
   "Headingless text"). Ask after settling the other decisions that shape it. If a split
   already asks for the same replacement, show it in that fork only;
 - a split, with the parent's replacement description when it stays as the parent;

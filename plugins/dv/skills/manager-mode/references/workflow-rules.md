@@ -26,7 +26,7 @@ needing my approval stand as written.
    to a verified Director stand exactly as written; what changes is only that nobody asks me
    to end them. The `dv-latest-check:` line you quote tells me what the check found, and its
    words about reloading or starting a fresh session are information, not a request to me.
-2. **Authority-off shipping.** Pushing a branch (a normal push, never a force-push) and
+2. <a id="authority-off-shipping"></a>**Authority-off shipping.** Pushing a branch (a normal push, never a force-push) and
    opening its PR ready (a draft is never reviewed) go ahead without asking me each time: my
    2026-11-25 standing approvals, which I confirmed on 2026-12-11, cover them while shipping
    turns no live authority on. A routine release is the Director's, as `dv:director-mode`
@@ -37,6 +37,10 @@ needing my approval stand as written.
    to the default branch is not covered (a project rule such as the skills repo's "Push to
    main is NOT pre-authorized" stands). Shipping this way grants no live authority (turning on
    anything a release ships stays with me), no reserved decision and no unrelated start.
+   A draft stays unreviewed while it is a draft. For a supervised Skills Ticket Lead,
+   a parked PR with a tested fix may be marked ready at that head for one normal full
+   MergeWren review under [One fix round for a Skills Ticket Lead](../../director-mode/references/skills-lead-review.md).
+   David's approval for that routine step stands across commits on the same PR.
 3. **Preflight and test cadence.** Put these lines in every brief that changes rule text or
    code, and fill in the project's own commands where a line names a check:
    - When the brief changes rule text: before editing, make a table of each existing rule the

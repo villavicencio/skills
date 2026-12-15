@@ -140,7 +140,10 @@ fi
 ### Step 1b — Other sessions in flight
 
 List every other session working this repo: each other branch's handoff in the store, plus any
-worktree that has no handoff yet.
+worktree that has no handoff yet. Skip a worktree Orca is still preparing: its path has a
+`/.orca-preparing/` component, it is locked, and it is detached. It prints no line and is not
+counted; a locked or detached worktree outside `.orca-preparing/`, or one under it that is not
+both locked and detached, is still listed.
 
 A handoff whose branch's PR has **merged** is moved to `handoffs/_done/<branch>.<UTC timestamp>.md` (never deleted, never over an earlier archive). It is
 moved only when the merged PR's head is the branch's tip, or the local branch is gone. A branch
@@ -156,7 +159,24 @@ fi
 if [ -n "$STORE" ]; then
   echo "=== Other sessions in flight ==="
   NOTHER=$(find "$STORE" -maxdepth 1 -type f -name '*.md' 2>/dev/null | grep -v -x -F "$S" | wc -l | tr -d ' ')
-  NWT=$(git worktree list --porcelain | grep -c '^worktree ')
+  worktrees() {
+    git worktree list --porcelain | awk '
+      function flush() {
+        if (w == "") return
+        prep = (index(w, "/.orca-preparing/") > 0 && det && lck)
+        print w "\t" (det ? "detached-" h : b) "\t" (prep ? 1 : 0)
+        w = ""; h = ""; b = ""; det = 0; lck = 0
+      }
+      /^worktree / { flush(); w = substr($(0), 10); next }
+      /^HEAD / { h = substr($(0), 6); next }
+      /^branch / { b = substr($(0), 8); sub("^refs/heads/", "", b); next }
+      /^detached/ { det = 1; next }
+      /^locked/ { lck = 1; next }
+      /^$/ { flush(); next }
+      END { flush() }
+    '
+  }
+  NWT=$(worktrees | awk 'BEGIN { FS = "\t" } $(3) == 0 { n++ } END { print n + 0 }')
   if [ "$NOTHER" = "0" ] && [ "$NWT" -le 1 ]; then echo "(none — this is the only session)"; fi
   find "$STORE" -maxdepth 1 -type f -name '*.md' 2>/dev/null | sort | while IFS= read -r f; do
     [ "$f" = "$S" ] && continue
@@ -184,8 +204,9 @@ if [ -n "$STORE" ]; then
     echo "  • ${ob:-?} @ ${ow:-?} — handoff ${oc:-?}${since:+; $since}${merged_note:+; $merged_note}${of:+; focus: $of}"
   done
   HERE=$(git rev-parse --show-toplevel)
-  git worktree list --porcelain | awk '/^worktree /{w=substr($(0),10); h=""} /^HEAD /{h=substr($(0),6)} /^branch /{b=substr($(0),8); sub("^refs/heads/","",b); print w "\t" b} /^detached/{print w "\t" "detached-" h}' |
-  while IFS="$(printf '\t')" read -r w b; do
+  worktrees |
+  while IFS="$(printf '\t')" read -r w b prep; do
+    [ "$prep" = "1" ] && continue
     [ "$w" = "$HERE" ] && continue
     sl=$(printf '%s' "$b" | sed -e 's/%/%25/g' -e 's#/#%2F#g')
     [ -f "$STORE/$sl.md" ] && continue

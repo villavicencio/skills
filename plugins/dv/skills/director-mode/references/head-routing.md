@@ -26,9 +26,11 @@
      post nothing. Otherwise mail only when all of these hold: the question reached you
      first-hand (for a Director, a session's question not marked `Re-sent: yes`; for the asking
      session, a key with your own session ID, never sent before to a Director or to him, with
-     one exception: a question the Director answered `Ask the Head, VIL-N, Qk: …` went to a
+     two exceptions: a question the Director answered `Ask the Head, VIL-N, Qk: …` went to a
      Director first and is mailed to him now, under its original key, and for it only an earlier
-     send to him counts, a failed one included); no
+     send to him counts, a failed one included. For `dv:manager-mode`'s "Silent Director"
+     in `villavicencio/skills`, disregard only the original and `Unanswered` sends to that
+     Director when the asking session makes its first advisory forward); no
      record for the original is there; you then post your record at `sending` (with
      `chat reuse: on`, naming the route "Reuse a settled chat" picked); and a second
      `list_comments` right after shows no record for the original but yours. When any of these
@@ -145,7 +147,8 @@
   key, after its checks and its claim, updating the record after (a closeout item goes as "A
   closeout item" says). A question held there, or a
   failed or unclear send, goes to its pickup there, never to `Ask David` or `Held for David`. A
-  question in the Head-only set is not forwarded in this form: its session asks it in the receipt
+  question in the Head-only set uses this form only for the asking session's advisory
+  "Silent Director" forward in Skills. Otherwise its session asks it in the receipt
   form, and you ask your own that way ("A verified Head receipt").
 ## Reuse a settled chat
 
@@ -181,8 +184,9 @@
      Any of these means `--chat new`. A send that mails a question for the first time (a
      forward under "A record on the ticket for each Qk", steps 1 to 4, or `dv:manager-mode`'s
      straight send) finds no such route, since those steps mail only a question with no record
-     for its original; the check costs nothing there. Under those steps a held or re-sent
-     question, and an `Unanswered` one, is never mailed, so it picks no route. A closeout item
+     for its original; the check costs nothing there. The Director picks no route for a held or re-sent
+     question or `Unanswered`. The asking session picks one for its first "Silent Director"
+     forward. A closeout item
      that is mailed again ("A closeout item", `dv:closeout`'s "Mail to him") picks one by these
      steps.
   3. **The chat's own state,** read when you pick the route, in the turn of the send. A read that

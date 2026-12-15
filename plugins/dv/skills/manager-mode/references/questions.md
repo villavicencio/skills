@@ -202,7 +202,9 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   - **Unanswered at the end.** When the ticket's other work is done, send the Director, for each
     question still without an answer that counts (a held kind and a forwarded one included),
     `Unanswered, VIL-N, Qk: <the question>. Key: VIL-N/<session ID>/Qk. Options: <as in the Question>. Recommended: <the option>. Reversible: <yes or no, and how>. Sent: <UTC date and time, read as "The message" says>. Head answer: <for a question you asked him yourself, straight or as a receipt question: his option and note, with its message id and the check's first line (`NOT VERIFIED`, `UNREADABLE`, `REPLAYED` or `REFUSED`, or none run), which is advice only; none otherwise>.`,
-    and wait for it as for a question. The key is the question's original one, and the answer line
+    and wait for it as for a question. For a silent Director in Skills with a Head, finish
+    the original wait before sending this copy, even if other work ends sooner. Recheck
+    that it is still pending. The key is the question's original one, and the answer line
     is advice only: a question whose check printed `VERIFIED` and that passed "Eligibility"
     and whose claim settles (`dv:director-mode`, "A verified Head receipt") is settled as `the Head, verified
     receipt <key>, answer <message id>` and is not sent here. The Director may decide within its
@@ -218,9 +220,31 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     choice settles only through an approval you verify ("On `Forwarded to the Head`" above). A
     `Forwarded to the Head` reply (an item
     under "What no default decides": keep its way forward), or no answer that counts, means ask me nothing:
-    write it on the ticket as an open decision ("An open decision on the ticket", below), and it
+    first check "Silent Director" below, then write it on the ticket as an open decision
+    ("An open decision on the ticket", below) if still pending. It
     goes under WAITING ON in your closeout note until its closing record counts. A failed send to
     the Head doesn't come to me: it goes to the ticket's fallback pickup.
+  - **Silent Director** (only in `villavicencio/skills` with a configured Head). If this
+    session sent the original question and then `Unanswered` to the same verified Director,
+    each send succeeded and each full 10-minute wait passed without a reply on that key,
+    forward the still-open question once to the Head before closeout. Check your written
+    state, incoming replies and the ticket again before sending. A late reply takes its
+    usual route. Never infer silence from a failed send, a lost address or incomplete history.
+    Use the mail command and chat selection in "With no Director that can be verified"
+    below. For eligibility, delivery and replies follow these rules:
+
+    1. Only those two Director sends are allowed before this first Head mail. Use your own
+       original key for both keys and your stable Orca session address for replies. Apply
+       "A record on the ticket for each Qk" steps 1–4, including both reads around `sending`.
+       Any Head attempt, even failed or uncertain, any pre-existing record or pickup for the original,
+       another sender or doubt means no new mail. Reuse the record or hold for pickup.
+    2. Always use "Forward" for advice, even for a Head-only question. Ask for
+       `Answer from the Head`, never a receipt. Apply "On `Forwarded to the Head`" above:
+       only your existing calls are yours. Silence and advice grant no decision, approval,
+       merge or custody rights. Keep all other choices pending until independently settled
+       under their existing rules. Open no card. A late authorized answer settles at most
+       once under the original key.
+
   - **With no Director that can be verified** (no candidate, more than three, only wrong answers,
     an ambiguous result, the probe's timer ended with none verified, or under Codex), send each
     question, held ones included, straight to the Head under its own Qk instead of asking me:

@@ -438,7 +438,8 @@ another session cannot grant. With no Head, if the question's `Sent:` time is mo
 session gives up at 10), or a decision highlight naming its Qk has already reached you, reply
 `Ask David, VIL-N, Qk: too late` and relay nothing: the session asks me, or, for a held kind,
 takes its no-answer path and asks me at the end. With a Head there is no `too late`: the session
-waits without blocking and takes a late reply, so answer, hold or forward it as usual.
+waits without blocking and takes a late reply. In Skills check "Unanswered at the end"
+before forwarding even a delayed original question. Otherwise answer, hold or forward as usual.
 
 ### The Head and the CEO's 1%
 
@@ -615,8 +616,16 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   else, and any item under "What no default decides", gets no default: reply
   `Forwarded to the Head, VIL-N, Qk: <the way forward>`, with the way forward "The way forward"
   gives, and it stays pending.
+  In `villavicencio/skills` with a Head, after both 10-minute waits pass in silence the
+  asking session owns the first advisory forward under `dv:manager-mode`'s "Silent Director".
+  If you receive the original late, check for its `Unanswered` and records for the original
+  key before forwarding. Once the second wait expired in silence, leave delivery to the
+  asker. Never start a competing send or request a receipt. Answer only within your existing
+  authority and respect any settlement already recorded. If the asker still owns that
+  forward and no record exists yet, leave the claim to it, without a step 4 pickup or a
+  premature `Forwarded to the Head` reply. Otherwise apply the following rule.
   An `Unanswered` counts as a re-sent question under "A record on the ticket for each Qk": it is
-  never mailed again, and step 1 reuses its record or step 4 holds it for pickup. Never `Ask David` here. A later
+  never mailed by you, and step 1 reuses its record or step 4 holds it for pickup. Never `Ask David` here. A later
   answer from the Head changes nothing already done.
 
 ### Head's wake for a waiting item

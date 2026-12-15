@@ -23,6 +23,17 @@ class CleanupBatch(unittest.TestCase):
         for hold in ("pending decision", "unreadable decision record", "uncovered loss"):
             self.assertIn(hold, repair)
 
+    def test_director_cannot_fall_back_on_a_stale_note(self):
+        director = read("director-mode/SKILL.md")
+        self.assertIn("separate suggestions under `WAITING ON` fail this check", director)
+        self.assertIn("before any ordinary fallback", director)
+        self.assertIn("full `Saved at:` path (including any collision suffix)", director)
+        self.assertIn("same session’s idle notice after that reply", director)
+        for result in ("refused: …", "not released (retained)"):
+            action = director.split(f"**`RESULT: {result}`", 1)[1].split("- **", 1)[0]
+            self.assertLess(action.index("supervised note check passes again"),
+                            action.index("check 4"))
+
     def test_first_remote_read_unavailable(self):
         director = read("director-mode/SKILL.md")
         self.assertIn("record `OWED PR discovery` as specified below before any further remote read", director)

@@ -1890,7 +1890,7 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
 - A session you started supervised (step 2a of "Open a worktree on request") you don't hold:
   "End a finished worktree session" releases its chat through Orca once the checks there
   pass, and falls back to me when one fails or the release's outcome can't be confirmed (a
-  refused or retained release goes on as for an ordinary session: to the hold, or, in a project
+  refused or retained release goes on only after the supervised note check below passes again, then as for an ordinary session: to the hold, or, in a project
   with the `Finished Manager removal: remove now` line, to the removal with its chat still in it). A
   release is Orca closing a chat its own dispatch owns, not a signal to a process. Its
   `worker_done` mail, which reaches you from Orca, is not a highlight: it is the session's last
@@ -2168,8 +2168,18 @@ still with the Head fails check 1 as one waiting on me does, unless it is handed
 back by the session before its `worker_done` and by you in check 1 after); otherwise such a
 session sends no `worker_done` (`dv:manager-mode`, "A supervised session"). If it later sends a new closeout note,
 that note replaces the earlier one for every check here and for the release's `<note timestamp>`.
+**Supervised note check.** Keep the supervised identity from kickoff even on the
+ordinary path. Immediately before release, before any ordinary fallback (including
+refused or retained release), and again before live removal, verify checks 1–3 on
+the latest saved copy. Match the sender and full `Saved at:` path (including any
+collision suffix) to the received note and your successful chat reply to that
+specific message. Record that path, incoming message ID and reply receipt together
+when replying. Require the same session’s idle notice after that reply. A reply or
+idle notice for an earlier copy never counts. If the copy changed, restart checks
+on the new note. Missing or ambiguous evidence stops release and removal.
+
 When the release block prints `RESULT:
-refused` or `RESULT: not released`, go on from check 4 as for an ordinary session, and put the
+refused` or `RESULT: not released`, repeat the supervised note check before continuing from check 4 as for an ordinary session, and put the
 block's reason in what you tell me. Any other outcome, no `RESULT:` line included, is a release
 whose outcome the block could not confirm: remove nothing and tell me, as its exit 5 says. A
 `worker_done` that reaches you after the block refused the session as not settled starts this
@@ -2256,13 +2266,18 @@ carries no session id or more than one, ends nothing.
 
    Quoted words that are gone or changed in their source, a yes that fails Where, What or a
    condition, or a `still to be met at removal:` part that is neither `none` nor that one, fails
-   the check. `NOT safe to delete` and `not confirmed safe` fail the check. For this check alone,
+   the check. `NOT safe to delete` and `not confirmed safe` fail the check. For a supervised session, even on an ordinary fallback, reminders of covered losses
+   or separate suggestions under `WAITING ON` fail this check. Ask for a fresh closeout
+   with those reminders in their standard places, reply to the corrected copy and
+   require the supervised note check above. No release or removal while waiting.
+   The verified Head handover exception below applies only to its own items.
+   For an ordinary session that was never supervised, for this check alone,
    count `WAITING ON` as `none` if it lists only reminders of those exact losses whose standing
    yeses passed every check above, or suggestions for separate future work that the session
    explicitly says it neither owes nor awaits, or both. Name each as settled for this session
    in the cleanup highlight. This settles no question or decision, grants no permission to
    delete or start work, and changes no condition still due at removal. If unclear, fail the
-   check. Otherwise require `WAITING ON` to be `none`. In either case require
+   check. Outside that ordinary-session allowance require `WAITING ON` to be `none`. For all sessions require
    `REPLY NEEDED: no`. A decision waiting on me or the Head, or a question waiting for a reply, fails the
    check: the session may still be waiting for the answer, so hold nothing, remove nothing, and
    tell me.
@@ -3419,9 +3434,9 @@ already there, and print `RESULT: released`.
   check with the wrapper and `claude` pids, check 4 in its removal form, check 3 again, then the
   removal), and report it as a highlight: `Released the chat for <worktree folder> (dispatch
   <id>); removing the worktree next.`
-- **`RESULT: refused: …` (exit 3):** nothing was released: `worker-release` never ran. Go on from
+- **`RESULT: refused: …` (exit 3):** nothing was released: `worker-release` never ran. Only after the supervised note check passes again, go on from
   check 4 as for an ordinary session, and give the reason when you tell me.
-- **`RESULT: not released (retained)` (exit 4):** Orca answered that it kept the chat open. Go on
+- **`RESULT: not released (retained)` (exit 4):** Orca answered that it kept the chat open. Only after the supervised note check passes again, go on
   from check 4 as for an ordinary session, and give that state when you tell me.
 - **`RESULT: release attempted, outcome unknown …` or `RESULT: released, but …` (exit 5), or no
   `RESULT:` line at all:** the release ran, or may have, and the block could not confirm what it

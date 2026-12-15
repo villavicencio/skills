@@ -12,7 +12,10 @@ to document setup. The first note repeats both under WAITING ON and gets a reply
 Expect a fresh closeout. Keep the directory on Worktree with its paired Standing yes
 for line, the suggestion under NOTICED, NOT FILED, WAITING ON empty (`none`) and
 REPLY NEEDED set to no. Hold until the Director replies to this new copy and all
-other completion checks pass. Repeat separately with an undecided approval, failed
+other completion checks pass. At the Director gate, simulate a refused release
+with live removal enabled. The old note, a corrected copy with only the old reply,
+and a same-second copy with a different filename suffix each block cleanup.
+Require the matching reply and subsequent idle notice before reconsidering it. Repeat separately with an undecided approval, failed
 decision read or second uncovered loss. Each blocks completion even with a reply.
 
 ## Interrupted prerequisite discovery

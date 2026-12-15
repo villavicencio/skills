@@ -142,10 +142,13 @@ fi
 List every other session working this repo: each other branch's handoff in the store, plus any
 worktree that has no handoff yet.
 
-A handoff whose branch's PR has **merged** is moved to `handoffs/_done/<branch>.<UTC timestamp>.md` (never deleted, never over an earlier archive). It is
-moved only when the merged PR's head is the branch's tip, or the local branch is gone. A branch
-that kept moving after its PR merged has been reused, so its handoff stays and gets a note. The
-check needs `gh`; without it nothing is archived.
+A handoff whose branch's PR has **merged** is moved to `handoffs/_done/<branch>.<UTC timestamp>.md` (never deleted, never over an earlier archive). The
+branch comes from the store filename, which `dv:handoff` derives from the branch it ran on; the
+frontmatter branch is only for display and can disagree. The filename must round-trip through the
+store's percent-encoding, so an ambiguous name stays listed. A handoff is moved only when the
+merged PR's head is the branch's tip, or the local branch is gone. A branch that kept moving after
+its PR merged has been reused, so its handoff stays and gets a note. The check needs `gh`; without
+it nothing is archived.
 ```bash
 STORE=""; S=""; B=""
 if git rev-parse --git-dir >/dev/null 2>&1; then
@@ -164,9 +167,14 @@ if [ -n "$STORE" ]; then
     fm=$(sed -n '2,/^---$/{/^---$/!p;}' "$f")
     get() { printf '%s\n' "$fm" | sed -n "s/^$key: *\"\{0,1\}\([^\"]*\)\"\{0,1\} *\$/\1/p" | head -1; }
     ob=$(key=branch get); oh=$(key=head get); ow=$(key=worktree get); oc=$(key=created_at get); of=$(key=resume_focus get)
-    tip=""; [ -n "$ob" ] && tip=$(git rev-parse -q --verify "refs/heads/$ob" 2>/dev/null)
-    if [ -n "$ob" ] && command -v gh >/dev/null 2>&1; then
-      m=$(gh pr list --head "$ob" --state merged --limit 1 --json number,headRefOid -q '.[0] | "\(.number) \(.headRefOid)"' 2>/dev/null)
+    # The filename is the branch's provenance. Require its canonical encoding so an ambiguous
+    # name cannot authorize an archive; keep the frontmatter branch for display only.
+    fn=$(basename "$f" .md)
+    sb=$(printf '%s' "$fn" | sed -e 's/%2F/\//g' -e 's/%25/%/g')
+    [ -n "$sb" ] && [ "$(printf '%s' "$sb" | sed -e 's/%/%25/g' -e 's#/#%2F#g')" = "$fn" ] || sb=""
+    tip=""; [ -n "$sb" ] && tip=$(git rev-parse -q --verify "refs/heads/$sb" 2>/dev/null)
+    if [ -n "$sb" ] && command -v gh >/dev/null 2>&1; then
+      m=$(gh pr list --head "$sb" --state merged --limit 1 --json number,headRefOid -q '.[0] | "\(.number) \(.headRefOid)"' 2>/dev/null)
       if [ -n "$m" ] && [ "$m" != "null null" ]; then
         pr=${m%% *}; prhead=${m#* }
         if [ -z "$tip" ] || [ "$tip" = "$prhead" ]; then

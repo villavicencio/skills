@@ -242,8 +242,9 @@ Never infer completion from an empty PR list or a state change alone.
 
 Respect state and dispatch limits. If another role owns the Done move, give it the evidence
 and wait for that move. Otherwise move your completed active ticket to Done if needed. Read back Done
-and recheck the conditions above. Give the Director the usual highlight saying "Done, no PR,
-running dv:closeout now" and run `dv:closeout` in the same turn without waiting for a nudge.
+and recheck the conditions above. Report "Done, no PR, running dv:closeout now" locally and send that highlight only
+to a verified Director. Even if verification fails, run `dv:closeout` in the same turn.
+Local reporting alone proves no delivery and authorizes no chat release or deletion.
 Follow the usual highlight verification and delivery rules. Closeout still verifies safety
 independently. A supervised session must also follow "A supervised session".
 

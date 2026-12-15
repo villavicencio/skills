@@ -55,10 +55,19 @@ Stdlib only, no network.
 
 The script defaults to plugins/dv/scripts/standing_yes_pairs.py and closeout's SKILL.md to
 plugins/dv/skills/closeout/SKILL.md. `--closeout` points the checks that read closeout's text
-(the template notes among them) at another copy, such as one from an older commit:
+(the template notes among them) at another copy, such as one from an older commit.
 
-    git show <commit>:plugins/dv/skills/closeout/SKILL.md > <file>
-    python3 tooling/evals/test_standing_yes_pairs.py --closeout <file>
+Run from the repository root with a trusted revision and a new destination (bash):
+
+    ( set -eo pipefail
+      previous=$(mktemp -d)
+      git archive HEAD~1 plugins/dv/skills/closeout | tar -x -C "$previous"
+      python3 tooling/evals/test_standing_yes_pairs.py --closeout "$previous/plugins/dv/skills/closeout/SKILL.md"
+    )
+
+Use a fresh directory for each extraction so stale references cannot mask missing ones.
+Older entries with inline procedures also work.
+
 """
 
 from __future__ import annotations
@@ -73,6 +82,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from closeout_sources import procedure
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _ap = argparse.ArgumentParser(description="Checks the dv plugin's standing_yes_pairs.py.")
 _ap.add_argument("script", nargs="?", type=Path,
@@ -80,10 +91,18 @@ _ap.add_argument("script", nargs="?", type=Path,
 _ap.add_argument("--closeout", type=Path, default=REPO_ROOT / "plugins/dv/skills/closeout/SKILL.md",
                  help="the closeout SKILL.md whose text the checks read")
 _ap.add_argument("--parent-note", type=Path,
-                 help="the Step 3 reference, if separate from --closeout")
+                 help="if supplied, must be the selected entry's linked Step 3 file")
 _args = _ap.parse_args()
 SCRIPT = _args.script
 CLOSEOUT = _args.closeout
+
+closeout = CLOSEOUT.read_text(encoding="utf-8")
+if _args.parent_note is not None and (
+        "(references/parent-note.md)" not in closeout or
+        _args.parent_note.resolve() != (CLOSEOUT.parent / "references/parent-note.md").resolve()):
+    _ap.error("--parent-note must name the Step 3 reference linked by --closeout")
+parent_note = procedure(CLOSEOUT, closeout, "parent-note.md")
+step1_source = procedure(CLOSEOUT, closeout, "worktree-verification.md")
 
 failures: list = []
 
@@ -337,13 +356,6 @@ check("a line or paragraph separator, NEL or bidi override prints as `?`, so no 
 spec = importlib.util.spec_from_file_location("standing_yes_pairs", SCRIPT)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-closeout = CLOSEOUT.read_text(encoding="utf-8")
-parent_note_path = _args.parent_note
-if parent_note_path is None and "(references/parent-note.md)" in closeout:
-    parent_note_path = CLOSEOUT.parent / "references" / "parent-note.md"
-parent_note = parent_note_path.read_text(encoding="utf-8") if parent_note_path else closeout
-verification = CLOSEOUT.parent / "references" / "worktree-verification.md"
-step1_source = verification.read_text(encoding="utf-8") if "(references/worktree-verification.md)" in closeout else closeout
 bol = re.findall(r'^\s*BOL="([^"]+)"', step1_source, re.M)
 check("the build-output names are closeout's Step 1 BOL list",
       len(bol) == 1 and tuple(bol[0].split("/")) == mod.BUILD_OUTPUT_NAMES, f"{bol!r}")

@@ -7,7 +7,8 @@ you send it, the Director releases this chat through Orca: `worker_done` means n
 this chat, not that the PR is done.
 
 - **Send `worker_done` once, as your last act,** with the command the preamble gives and
-  `--outcome succeeded`, and only when all of these hold: the Director reported the PR merged;
+  `--outcome succeeded`, and only when all of these hold: either the Director reported the PR merged
+  or you reverified Done and every condition in "Finishing without a PR" just now;
   `dv:closeout` ran and its note (with a Head, its newest copy) was sent and replied (its outcome "note sent and replied"),
   sent by SendMessage on `dv:closeout`'s chat path even when the Director has a qualifying agent
   terminal (`dv:closeout`, "Deliver the note", skips the terminal send for a supervised session),

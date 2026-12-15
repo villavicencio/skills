@@ -70,6 +70,17 @@ Stdlib only, no network.
 
     python3 tooling/evals/test_closeout_build_output.py [path/to/SKILL.md]
 
+Run from the repository root with a trusted revision and a new destination (bash):
+
+    ( set -eo pipefail
+      previous=$(mktemp -d)
+      git archive HEAD~1 plugins/dv/skills/closeout | tar -x -C "$previous"
+      python3 tooling/evals/test_closeout_build_output.py "$previous/plugins/dv/skills/closeout/SKILL.md"
+    )
+
+Use a fresh directory for each extraction so stale references cannot mask missing ones.
+Older entries with inline procedures also work.
+
 Exits non-zero on any failure. The optional path lets you prove the test is load-bearing:
 point it at the pre-change SKILL.md and it fails (the SKILL.md of dv 0.55.0, whose verdict
 left the per-kind counts out, fails q; p checks Step 1's output, which that change did not touch;
@@ -86,6 +97,8 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Callable
+
+from closeout_sources import procedure
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILL_MD = REPO_ROOT / "plugins" / "dv" / "skills" / "closeout" / "SKILL.md"
@@ -654,8 +667,7 @@ def scenario(shell: str, awk_label: str, path_env: str, block: str) -> None:
 def main() -> int:
     skill = Path(sys.argv[1]) if len(sys.argv) > 1 else SKILL_MD
     md = skill.read_text()
-    verification = skill.parent / "references" / "worktree-verification.md"
-    step1_source = verification.read_text() if "(references/worktree-verification.md)" in md else md
+    step1_source = procedure(skill, md, "worktree-verification.md")
     block = step1_bash(step1_source)
     # q. The prose names each build-output line whole, as Step 1 prints it.
     examples = prose_examples(md)

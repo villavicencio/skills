@@ -200,7 +200,9 @@ engineer that passed it:
   its unit, each with a named model and effort like any hire, and stays responsible for what
   they produce. Say so in every brief. A background sub-agent's report can reach the session
   above the engineer instead of the engineer, so engineers should prefer foreground sub-agents,
-  and you pass on any such report that reaches you.
+  and you pass on any such report that reaches you. Warn engineers that resuming a sub-agent
+  by message (`SendMessage`) can run it in the background, as it did on Skills PR 156.
+  For a check the engineer must wait for, use a fresh foreground sub-agent.
 - **Record each hire** in the written state of who is doing what: its needs, demand or exact
   effort, route, reservation id, and its startup evidence, so I can see what was spent where.
 

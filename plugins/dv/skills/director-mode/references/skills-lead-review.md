@@ -10,6 +10,7 @@ Copy this line into the supervised Skills Ticket Lead's dispatch brief.
 ```text
 - Read dv:director-mode's "One fix round for a Skills Ticket Lead" (references/skills-lead-review.md). David's standing approval covers one same-turn fix round for highs from the completed exact-head review. Push one batch only when the supported MergeWren route can verify the intended fixes at that head. Keep critical holds, required CI, review threads and the Director's merge custody. Before pushing, post any authorized "Declined:" replies and resolve those threads so MergeWren can read them when the new review starts. Keep quoted anchors in place where practical and add the fix beside them. If the same kind of finding returns, simplify the rule instead of adding checks when preparing any separately authorized follow-up.
 - For a parked draft with a tested fix, follow "Resume a parked draft" below. David's standing approval covers readiness and one normal full MergeWren review of the fixed head. A new commit on the same PR needs no new yes for that routine step.
+- For work that needs no PR, apply dv:manager-mode's "Finishing without a PR" in this worktree. Keep the dispatch's reporting, custody and completion rules.
 - At delivery handoff, follow "Close delivered work with a stretch target open" below when David has treated an unmet percentage target as stretch.
 ```
 
@@ -90,11 +91,22 @@ that acceptance open.
 
 This rule applies to Skills ticket closeout. If the concrete deliverables have
 shipped and David has treated an unmet percentage target as stretch for that
-ticket, give Skills Home the delivery evidence, the recorded owner decision, and
-the measurement evidence. Skills Home closes the delivered ticket and carries
-the remaining goal in a separate linked follow-up. Link the tickets both ways
-and carry forward the target, baseline, observed result, and how to measure
-success. Keep the original receipts and cite them in the follow-up.
+ticket, use this order for both queued and non-queued Skills tickets.
+
+1. The Lead records the delivery and measurement evidence and David’s ticket-specific
+   decision on the ticket and gives the Director the link at handoff. The Director
+   verifies those sources, adds the merged PR and commit after merge and sends the
+   evidence link to Skills Home. Without a Lead, the Director collects the same
+   evidence. Verify receipt by reading back Skills Home’s confirmation on the ticket.
+2. Skills Home creates or updates a separate measurement follow-up, links both
+   tickets to each other and cites the original evidence. Include the target,
+   baseline, observed result and how to measure success. Skills Home reads back
+   both links and the saved details, then confirms them on the delivery ticket.
+3. The Director verifies that confirmation, both links and the evidence before
+   marking the delivery Done. If Linear already marked it Done, run the same
+   checks. While anything is missing, reopen it to In Progress, record the gap
+   and follow through with Skills Home. Leave a verified Done in place.
+   Keep the measurement ticket open until its own criteria are met.
 
 Explicit hard acceptance criteria still apply. A percentage by itself gives no
 authority to treat a criterion as stretch. Any unmet concrete deliverable or

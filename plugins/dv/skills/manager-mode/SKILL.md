@@ -230,6 +230,23 @@ The Director is the home session in the main checkout, running `dv:director-mode
 
 Until a Director is verified, no highlight is sent; the ones that come up while the probe waits for its answer go to the Director in one message once it is verified. With no candidate (none left after failed probe sends included), more than three, only wrong answers, an ambiguous result, or under Codex (where the probe cannot run, since `list_agents` lists only this session's agents), no highlight can be sent: say so in this chat once for the ticket and keep going. Except under Codex, hold the highlights all the same: a Director announcement can still verify a Director, and they then go to it. Questions are not held in these states; they go as "Questions go to the Director first" says with no Director that can be verified. When a PR has passed MergeWren and no Director is verified, tell me in this chat that it passed, with its link, and wait for my word on who merges it. With a Head, instead: send the Head the merge as a question under its key, as advice only ("With a Head", "With no Director that can be verified"; who merges is never a receipt question, and no receipt settles it), ask me nothing, and leave the merge pending until a Director is verified. Record in your written state and on your own record or pickup note for it that the Director resumes it, and hand the PR to that Director once it is verified, as "The merge handoff" says.
 
+## Finishing without a PR
+
+For your own active worktree ticket that needs no PR (a live check, for example), verify
+every Done means item against results and record the evidence on the ticket. Recheck scope,
+decisions, ownership and PRs using the Ownership lookup (checks only, no hire), including attachments, branch
+lookups and inherited work. Require no PR for this work, no outstanding deliverable, pending
+decision, other owner or active hire. A draft, closed PR, partial result, handoff, blocked
+work or unreadable check never qualifies. Report uncertainty and keep the session open.
+Never infer completion from an empty PR list or a state change alone.
+
+Respect state and dispatch limits. If another role owns the Done move, give it the evidence
+and wait for that move. Otherwise move your completed active ticket to Done if needed. Read back Done
+and recheck the conditions above. Give the Director the usual highlight saying "Done, no PR,
+running dv:closeout now" and run `dv:closeout` in the same turn without waiting for a nudge.
+Follow the usual highlight verification and delivery rules. Closeout still verifies safety
+independently. A supervised session must also follow "A supervised session".
+
 ## Questions go to the Director first
 
 Before asking, forwarding, recording or acting on a question or decision, apply [Questions go to the Director first](references/questions.md). Read it again when a reply arrives or a decision is still open at closeout.

@@ -171,7 +171,8 @@ Then carry on: from a linked worktree the Director advises but does no merge, pu
   passes its checks ("An owner-approved start", in that section). It runs `dv:manager-mode`, hires the
   engineers for its ticket, sends you highlights and questions, which you decide, hold for me, or
   forward to the department's Head ("Answer a worktree session's question"), opens the PR, and hands the PR to you once
-  MergeWren passes. When you report the PR merged, it runs `dv:closeout` and sends you a note;
+  MergeWren passes. When you report the PR merged, or when it verifies completion of a ticket
+  that needs no PR under Manager Mode's "Finishing without a PR", it runs `dv:closeout` and sends you a note;
   you hold an ordinary session's worktree when the checks in "End a finished worktree session" allow it,
   and clean up once its chat has ended ("Take closeout notes"), or, in a project whose `AGENTS.md`
   or `CLAUDE.md` has a `Finished Manager removal: remove now` line, you remove it with its chat
@@ -693,7 +694,9 @@ reflects any blocker the sweep moved to Done. At each one:
      lookup result does not flag or move a ticket. If a lookup fails or cannot run, or this
      session cannot see other sessions (under Codex, `list_agents` lists only its own agents),
      the owner is unknown: leave the ticket and say so.
-  5. Move each other flagged ticket. With no owner, no work is continuing now, so the global
+  5. For a Skills stretch target, apply "Keep ticket states true" below before any
+     ordinary Done or Todo move. Keep the same ownership and state rechecks below.
+     Move each other flagged ticket. With no owner, no work is continuing now, so the global
      state rule gives Done or Todo. It goes to Done when a merged linked PR's description closes
      it: a closing word on the list in dotfiles `docs/agents/tickets.md`, "Linking a PR to a
      ticket without closing it" (Linear is what closes the ticket), followed by this ticket's
@@ -1692,7 +1695,8 @@ You are the worktree session for VIL-N: https://linear.app/<workspace>/issue/VIL
   or a stricter rule in the repo's CLAUDE.md or AGENTS.md (for example vil-NNN-<slug>).
 - When the ticket's reviewer passes its PR, hand the PR to the Director (the home session). Don't
   merge it.
-- After the Director reports the PR merged, run dv:closeout.
+- After the Director reports the PR merged, run dv:closeout. For a ticket that needs no PR,
+  follow dv:manager-mode's "Finishing without a PR" and run dv:closeout as soon as you verify Done.
 ```
 
 For a supervised Skills Ticket Lead in step 2a, insert the
@@ -1739,7 +1743,8 @@ changes), or open a worktree for more than the one ticket named.
 
 ### Take closeout notes
 
-A worktree session runs `dv:closeout` after you report its PR merged, and the note it writes
+A worktree session runs `dv:closeout` after you report its PR merged or once it verifies Done
+for a ticket that needs no PR (`dv:manager-mode`, "Finishing without a PR"). The note it writes
 for you reaches you by SendMessage (its first line starts `Closeout note,`), typed into your agent
 terminal by `orca terminal send`, by clipboard paste, or as a file under
 `<git-common-dir>/closeouts/`. Only a SendMessage note has a `from` address.
@@ -2246,8 +2251,13 @@ carries no session id or more than one, ends nothing.
 
    Quoted words that are gone or changed in their source, a yes that fails Where, What or a
    condition, or a `still to be met at removal:` part that is neither `none` nor that one, fails
-   the check. `NOT safe to delete` and `not confirmed safe` fail the check. The section under its
-   `WAITING ON` heading is `none`, and its `REPLY NEEDED` line reads
+   the check. `NOT safe to delete` and `not confirmed safe` fail the check. For this check alone,
+   count `WAITING ON` as `none` if it lists only reminders of those exact losses whose standing
+   yeses passed every check above, or suggestions for separate future work that the session
+   explicitly says it neither owes nor awaits, or both. Name each as settled for this session
+   in the cleanup highlight. This settles no question or decision, grants no permission to
+   delete or start work, and changes no condition still due at removal. If unclear, fail the
+   check. Otherwise require `WAITING ON` to be `none`. In either case require
    `REPLY NEEDED: no`. A decision waiting on me or the Head, or a question waiting for a reply, fails the
    check: the session may still be waiting for the answer, so hold nothing, remove nothing, and
    tell me.
@@ -4175,16 +4185,28 @@ does.
 
 ### Keep ticket states true
 
+For queued and non-queued Skills work, a delivered ticket with an unmet percentage
+target David explicitly treated as stretch is finished only after the
+[Skills Home handoff](references/skills-lead-review.md#close-delivered-work-with-a-stretch-target-open).
+Record the pending handoff and ticket link in Director state before merge. At each
+seam revisit these entries even when Linear has already marked them Done and the
+open-ticket sweep omits them. Clear each entry only after verifying the handoff
+and reconciling state. Verify Skills Home received the delivery evidence, owner
+decision and measurements and confirmed the linked follow-up. Reopen a premature
+Done to In Progress and keep the handoff pending until verified.
+Hard criteria and all merge gates still apply.
+
 At every seam, compare each ticket's state with its PR's and fix a mismatch, as the global
-rules say: work started with no PR, or a draft PR, is In Progress; a PR open and waiting on
+rules say: unfinished work underway with no PR, or a draft PR, is In Progress;
+work verified complete under Manager Mode's "Finishing without a PR" stays Done; a PR open and waiting on
 review is In Review; a PR merged that finishes the ticket is Done. After a partial PR merges,
 reopen the ticket only if it moved to Done. Don't change a `someday` ticket's state, and leave a
 Backlog ticket there until its pull condition is met and work starts. Use the state names `list_issue_statuses` returns for the ticket's
 team; if a state is missing, say so and leave the ticket as it is.
 
 At the start of the session, the sweep in "At each seam and each closeout" corrects the tickets
-still In Progress or In Review whose linked PRs are all merged or closed. It follows the global
-state rule only, whatever a repo's own meanings for a state.
+still In Progress or In Review whose linked PRs are all merged or closed. Use the completion
+test above for Skills stretch targets and the global state rule for other tickets.
 
 ## Reporting to me
 

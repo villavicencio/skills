@@ -653,6 +653,20 @@ Every ask that reaches me (relayed from a session, held for the end, or your own
 - **Why:** one line.
 - **The opposing view:** one line, the best case for another option.
 
+### Blocker clearance
+
+For seams, recommendations and every Ticket state check, read the ticket's complete
+blocked-by relations and current blocker states in Linear. A blocker clears only if it is
+Done, Canceled, or Duplicate with a verified Done original. For Duplicate, follow Linear's
+explicit duplicate-of link to a single original and read that ticket directly. An open,
+Canceled or Duplicate original, a missing or ambiguous link, or an incomplete or failed
+read keeps the dependency blocked. Never infer the original from similar titles.
+
+All blockers must clear. When reporting clearance, name each blocker and the reason
+(Done, Canceled, or Duplicate of a linked Done original). This rule applies only to
+dependencies. Keep the ticket's own state checks and any separate queue completion,
+approval and prerequisite checks.
+
 ### At each seam and each closeout: name what is newly unblocked
 
 A seam is a PR merged, a closeout note received, the start of the session, or my asking what is
@@ -661,11 +675,11 @@ what it owes ("The previous Director's written state", under "On, off, and stand
 the sweep (the last bullet) before the first bullet, so the list of newly unblocked tickets
 reflects any blocker the sweep moved to Done. At each one:
 
-- For each ticket that finished since the last seam, read the tickets it blocks (the ticket's
-  relations; in Linear, `get_issue` with `includeRelations`). At the start of the session, read
-  instead the open tickets in this repo's project that are blocked by another ticket. A ticket
-  is newly unblocked when every ticket it is blocked by is Done. Name each one, with its id as a
-  link.
+- At each seam, check open tickets in this repo's project with blocked-by relations
+  (Linear `get_issue` with `includeRelations`). Apply "Blocker clearance" even when only
+  a Duplicate's original changed since the last seam. At session start name all that
+  clear. Thereafter name those that changed from blocked to clear since the previous
+  seam, including a newly Canceled last blocker. Link each ticket and give the reasons.
 - Skip a ticket labeled `someday` unless I ask for those. A ticket in Backlog stays there until
   its pull condition is met; name it only if that condition now holds, and say so.
 - **At the start of the session only, sweep for stale states.** A ticket can stay In Progress or
@@ -718,8 +732,8 @@ reflects any blocker the sweep moved to Done. At each one:
 
 ### Recommend which worktree sessions to start next
 
-- **The candidates:** the open tickets in this repo's project that have no open blocker (no
-  blocked-by relation, or each ticket they are blocked by is Done), are not `someday`, and are
+- **The candidates:** the open tickets in this repo's project that have no blocked-by
+  relations or pass "Blocker clearance", are not `someday`, and are
   not already owned. To tell whether one is owned, run the Ownership lookup in
   `dv:manager-mode`'s "Before the first brief: check the ticket". If any of its lookups fails
   or cannot run, the ticket's owner is unknown: say so, and don't recommend it as free.
@@ -1077,8 +1091,8 @@ a no or no answer stops the command.
 - **Linear connection:** `orca linear team list` lists the ticket's team (the key before the
   dash, such as `VIL`). If the team isn't listed or the command fails, say so.
 - **Ticket state:** read the ticket with its relations (Linear `get_issue` with
-  `includeRelations`). If it is Done, Canceled, Duplicate or in the Blocked state, has a blocked-by
-  ticket that is not Done, is labeled `someday`, or is not in this repo's project (the project
+  `includeRelations`). If it is Done, Canceled, Duplicate or in the Blocked state, fails
+  "Blocker clearance", is labeled `someday`, or is not in this repo's project (the project
   "Recommend which worktree sessions to start next" uses) or its project can't be told, name which
   (for the project, name the ticket's) and ask me. Create nothing unless I say yes. (For a Head's
   request, the failure stops it and goes back to him: "A request from the Head". For an
@@ -1606,7 +1620,7 @@ Go on only when both replies have `"ok":true` and the first reply's `result.work
 the second reply's worktree (a worktree of this repository), and this ticket's id, ignoring
 case, as its `linkedLinearIssue` (the link 2a's setup reads back). Then run step 1's full
 **Ticket state** check (`get_issue` with `includeRelations`), not only Done, Canceled and
-Duplicate: a Blocked ticket, a blocked-by ticket that is not Done, a `someday` label or a
+Duplicate: a Blocked ticket, a failure of "Blocker clearance", a `someday` label or a
 ticket outside this repo's project (or one whose project can't be told) also stops the launch.
 Only that ticket's own worktree, branch and PRs are exempt from the Ownership lookup below.
 If a read fails or any of these doesn't
@@ -1662,7 +1676,7 @@ EOF
   `receipt.detail` but not where the reply nests them, so read them where the reply puts them.
   Any other `kind` means the session may be a terminal: tell me, as 2b does, and don't stop it.
 - If the command fails, report its error. After a lost reply, repeat 2c's checks above (step 1's
-  full Ticket state check with relations, so a Blocked ticket or an unfinished blocked-by ticket
+  full Ticket state check with relations, so a Blocked ticket or a failure of "Blocker clearance"
   stops the retry), then ownership and absence of a session, then rerun step 1's feasibility
   check against current scope and access and confirm its Linear comment immediately before retry.
   Apply the same stop and reporting rules as on the initial attempt if any check fails or

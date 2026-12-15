@@ -338,6 +338,33 @@ ticket in Todo beside an open PR, in the kickoff (under Drift when it contradict
 instructions (dotfiles `claude/CLAUDE.md`, "Linear"); this skill moves nothing. If Linear can't be
 read, the ticket's state is unverified. If `gh` is missing or a linked PR can't be read, say that PR's state is unverified, and don't call the ticket state matched.
 
+**Stale In Review.** Cover this session's ticket from the same reads, and each other session in
+flight from Step 1b whose branch names a ticket: `vil-N` at the start of the branch name or right
+after a `/`, once per ticket. Read each ticket with `get_issue`; `fields: ["id", "url", "status",
+"stateHistory", "attachments"]` returns enough. Only a proven current spell counts: the ticket's
+state is In Review and its `stateHistory` has a single open entry (`endedAt` null) whose state
+name is `In Review`, with a readable `startedAt` no later than now. Time In Review is now minus
+that open entry's `startedAt`, in calendar days, not business days; an earlier closed In Review
+entry does not count, so a reopened ticket uses its open entry. Run the script on those ticket
+objects to apply the threshold and render the lines:
+
+```bash
+python3 -I "<base directory>/scripts/review_age.py" <<'JSON'
+<the get_issue objects for those tickets: id, url, status, stateHistory, attachments>
+JSON
+```
+
+For each ticket In Review more than 72 hours (3 days), add the script's line for it to the kickoff
+under Needs you (item 5), never cut for length: the ticket as a link, its days In Review and its
+linked PR as a link from the ticket's attachments ("no linked PR" when it has none). One line per
+ticket. If Linear can't be read, its state and In Review age are unverified (as above). If a
+ticket's state is In Review but its `stateHistory` is missing, malformed, or has no single open In
+Review entry with a readable `startedAt`, don't guess an age or flag it: report that ticket's In
+Review age as unverified beside its state in the kickoff (under Drift when it contradicts the
+handoff), not as a Needs you line. Tickets that are not In Review, or were In Review 72 hours or
+less, get no such line. Do not list or sweep other tickets; this skill only reports and moves
+nothing.
+
 **Any verified drift LEADS the orientation**, right after the anchor line and its mover lines:
 open it with
 `Drift since handoff:` and name each contradiction — what the handoff claimed, what is true now — before any summary. Never silently

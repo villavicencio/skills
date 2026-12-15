@@ -2388,8 +2388,9 @@ line, or a `RESULT:` other than `pass` fails the check. If either `ps` or `lsof`
 or prints nothing, the scan prints `RESULT: cannot run`, which fails it too.
 
 **The closeout recheck.** Don't write your own inventory of the worktree; rerun closeout's. Run
-the block in `dv:closeout`'s "Step 1 — Verify the worktree, its PRs and the main checkout" inside
-a subshell that starts in the worktree, `( cd "<worktree path>" || exit 1` then the block then
+the block in `dv:closeout`'s "Step 1 — Verify the worktree, its PRs and the main checkout"
+from [its worktree verification reference](../closeout/references/worktree-verification.md)
+inside a subshell that starts in the worktree, `( cd "<worktree path>" || exit 1` then the block then
 `)`, so this session's own directory stays the main checkout. Its `worktree:` line must be the
 worktree's path. Decide its verdict by "Step 2 — Decide whether the worktree is safe to delete".
 From closeout's "Recheck in every later turn" (under "Step 5 — Reply, and leave the removal to

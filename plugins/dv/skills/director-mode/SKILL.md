@@ -665,7 +665,9 @@ reflects any blocker the sweep moved to Done. At each one:
   relations; in Linear, `get_issue` with `includeRelations`). At the start of the session, read
   instead the open tickets in this repo's project that are blocked by another ticket. A ticket
   is newly unblocked when every ticket it is blocked by is Done. Name each one, with its id as a
-  link.
+  link. At a merge, first finish the ticket recheck and prerequisite checks below.
+  Include the waiting tickets confirmed below under "Clear a PR prerequisite",
+  even if their former blocker stays open. Count each once, using its remaining blockers.
 - Skip a ticket labeled `someday` unless I ask for those. A ticket in Backlog stays there until
   its pull condition is met; name it only if that condition now holds, and say so.
 - **At the start of the session only, sweep for stale states.** A ticket can stay In Progress or
@@ -4180,6 +4182,37 @@ does.
   merge, above).
 - Re-check every ticket id the PR named. Reopen one only if it moved to Done and its work is not
   finished; leave the others' states to the rules below.
+- **Clear a PR prerequisite.** After that state check, handle even a partial `Refs` merge.
+  This changes no receipt, start permission or queue gate. Apply the usual Linear write
+  checks before each write. A hold here never delays a merge report or completion receipt.
+  On any missing or conflicting proof, skip the affected write and report why.
+  1. Read `gh pr view <N> -R <owner>/<repo> --json url,state,headRefOid,mergeCommit,headRefName,body`.
+     Require the exact PR you merged, `MERGED`, the reviewed head and a nonempty merge
+     commit matching any merge report or receipt for this PR. Require one
+     unambiguous prerequisite ticket T under
+     [Map it](../ticket/references/ticket-format.md#prerequisites). Its attachments must
+     include that exact PR URL and its identity must agree with the handoff and any ticket
+     mapping in the branch and body. A mention alone proves nothing.
+  2. Read T with `get_issue(includeRelations: true)`. For each open ticket W it blocks,
+     read W the same way. Require the same workspace and matching issue IDs in both
+     directions (T blocks W and W is blocked by T). Skip `someday`. Read the whole pull
+     condition at the end of W's Why. Remove only when it explicitly requires this PR
+     merging as the sole prerequisite represented by that pair. Match the full repository
+     and PR number. “Pull when PR 42 merges” qualifies only if W's project uniquely
+     establishes that repository. Leave ticket completion, another PR, a mere reference,
+     and compound or ambiguous conditions alone.
+  3. Immediately recheck both issues and the match before writing. On incomplete,
+     conflicting or changed evidence, leave the relation and report the hold. If already
+     absent, do nothing. Call only `save_issue(id: W.id, removeBlockedBy: [T.id])`.
+     Preserve the condition, status and every other relation. Re-read both sides with
+     relations even after an uncertain result. Require the edge gone both ways, the
+     condition unchanged and all other relations intact. Follow “One relation per pair”
+     in the same reference for a still-wanted text link, including its separate read-back.
+     If unconfirmed, report the discrepancy without a blind retry or success claim.
+  4. Pass only confirmed removals to this merge's newly unblocked check above. Name W
+     only if all remaining blockers are Done and its full pull condition holds. An
+     unreadable check cannot establish readiness. This never starts W or moves it out
+     of Backlog.
 - If you cannot read `code-review.md` or the global instructions, say so and ask me; do not
   guess the rules.
 

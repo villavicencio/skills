@@ -10,6 +10,7 @@ Copy this line into the supervised Skills Ticket Lead's dispatch brief.
 ```text
 - Read dv:director-mode's "One fix round for a Skills Ticket Lead" (references/skills-lead-review.md). David's standing approval covers one same-turn fix round for highs from the completed exact-head review. Push one batch only when the supported MergeWren route can verify the intended fixes at that head. Keep critical holds, required CI, review threads and the Director's merge custody. Before pushing, post any authorized "Declined:" replies and resolve those threads so MergeWren can read them when the new review starts. Keep quoted anchors in place where practical and add the fix beside them. If the same kind of finding returns, simplify the rule instead of adding checks when preparing any separately authorized follow-up.
 - For a parked draft with a tested fix, follow "Resume a parked draft" below. David's standing approval covers readiness and one normal full MergeWren review of the fixed head. A new commit on the same PR needs no new yes for that routine step.
+- For work that needs no PR, apply dv:manager-mode's "Finishing without a PR" in this worktree. Keep the dispatch's reporting, custody and completion rules.
 - At delivery handoff, follow "Close delivered work with a stretch target open" below when David has treated an unmet percentage target as stretch.
 ```
 

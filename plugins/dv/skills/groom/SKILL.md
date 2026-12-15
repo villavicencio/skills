@@ -1,6 +1,6 @@
 ---
 name: groom
-description: "Groom one Linear ticket before anyone works it. Checks it against the agreed ticket format, reads its neighbors and searches for overlapping work, verifies every fact its Scope and Done means rely on, closes conditional steps, records prerequisites as blocked-by relations, sizes it with a reason, decides whether to split it, and scouts for in-ticket improvements and spin-off tickets. Every open decision goes to the user as a multiple-choice interview; approved edits are then applied, and approved children or spin-offs filed. With `forks-only` it decides routine calls itself, records them, asks only real forks, and edits without the approval question. It never starts the work. Use when the user says \"groom VIL-123\", \"groom the ticket\", \"size it\", \"split it up if we have to\", \"is this ticket ready to work\", or wants the admin work on a ticket done first (\"don't start work yet\"). NOT for filing a new ticket from a request (that is dv:ticket), NOT for starting the work, NOT for grooming many tickets in one run."
+description: "Groom one Linear ticket before anyone works it. Checks format, neighbors, overlap, facts, prerequisites, size, splits and spin-offs. By default every open decision goes to the user as a multiple-choice interview; approved edits are then applied, and approved children or spin-offs filed. With `forks-only` it decides routine calls itself, records them, asks only real forks, and edits without the approval question. Use forks-only hold to report choices and forks-only apply to verify and apply answers later. It never starts the work. Use when the user says \"groom VIL-123\", \"groom the ticket\", \"size it\", \"split it up if we have to\", \"is this ticket ready to work\", or wants the admin work on a ticket done first (\"don't start work yet\"). NOT for filing a new ticket from a request (that is dv:ticket), NOT for starting the work, NOT for grooming many tickets in one run."
 license: Apache-2.0
 metadata:
   author: villavicencio
@@ -69,6 +69,12 @@ message that invoked this skill. "I" and "me" in this skill mean the user. A lea
 - **`forks-only`, with the ticket (`dv:groom VIL-N forks-only`):** groom that ticket in forks-only
   mode, described in "Forks-only mode" below. The word may come before or after the id. Without it,
   grooming is the default path and nothing in that section applies.
+- **`dv:groom VIL-N forks-only hold`** reports exact edits for later decisions.
+- **`dv:groom VIL-N forks-only apply`** takes the original hold report and sourced choices
+  for every fork. After the first step and required setup, go directly to
+  [Apply](references/held-forks.md#apply), never a new grooming pass.
+  For either variant require one explicit ticket and exactly one variant. On invalid or
+  incomplete input report what is missing without asking or writing.
 - **Nothing, or a request to groom with no id or link:** ask which ticket, as a plain question.
 - **More than one ticket:** groom one per run. Ask which to start with, as a plain question.
 - **A request to file a new ticket:** that is `dv:ticket`. Say so in one line and stop.
@@ -77,6 +83,11 @@ message that invoked this skill. "I" and "me" in this skill mean the user. A lea
 
 This section and every paragraph marked **Forks-only mode** below apply only when the arguments
 include `forks-only`. Without it, ignore them; grooming is as the rest of this file says.
+
+**For hold and apply**, read [Hold and apply forks](references/held-forks.md) before
+proceeding. It overrides all interview, routing, provisional action and ready-test instructions
+below and in the references. Ask and send nothing about forks. No held fork gets a new
+Decisions line or a `groomed` label while pending. Keep all authority and verification gates.
 
 In this mode the session takes the routine calls off me: it decides them itself, asks me only the
 forks, applies its edits without the approval question, and records what it decided so I can

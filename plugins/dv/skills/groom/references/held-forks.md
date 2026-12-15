@@ -8,6 +8,13 @@ Return the report to the caller. A hold grants no permission to start work.
 
 ## Hold
 
+For headingless text follow step 7’s “Headingless text” before any write. Report the
+complete replacement and keep option instead of asking. If other choices shape the draft,
+hold those first without writing, then use verified answers to report the final draft in
+a second hold. Keep the same baseline and all earlier approvals for rechecking. Combine
+split and replacement approval as step 7 requires. A decline leaves text and Decisions
+untouched, with missing edits reported outside Linear and no new label.
+
 1. Run the normal checks through step 5. Give step 6's findings and numbered step 7 edit
    list. Apply only permitted routine edits to this ticket that are valid under **every**
    option, including their routine Decisions lines. Keep dependent work together (for example,
@@ -33,7 +40,7 @@ Return the report to the caller. A hold grants no permission to start work.
    filings, split or milestone and any deferred routine work. Mark the conditional last
    `groomed` write separately. Bind only attribution, date and newly returned ids later.
    Check patches locally as in step 7. Show dependencies and incompatible combinations.
-   If an option needs a new proposal or has no safe anchor, mark it for a new hold or manual
+   Unless step 7 permits an explicit full replacement, if an option needs a new proposal or has no safe anchor, mark it for a new hold or manual
    edit, never as executable.
 
 ## Apply
@@ -63,7 +70,9 @@ Return the report to the caller. A hold grants no permission to start work.
    anything already filed. Never rebase answers onto changed text. A change between the
    read and save is still possible.
 4. Follow step 7's order and failure rules. Send one atomic `save_issue` update for the
-   ticket's ordered patches and compatible fields. Keep filings, blocker moves/removals and
+   ticket's ordered patches and compatible fields. For a permitted, explicitly approved
+   whole replacement use the exact approved `description` instead of patches, subject to
+   all step 7 checks. Keep filings, blocker moves/removals and
    labels separate. Verify the stored description, fields and relations against the intended
    result before proceeding. For an uncertain save follow item 4's read-back and bounded
    retry rules, repeating all applicable checks. Never replay a confirmed change. Stop on

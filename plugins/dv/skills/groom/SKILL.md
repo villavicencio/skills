@@ -561,6 +561,9 @@ answer approves the children and the parent's change together, as above.
 ## 7. Edit
 
 Follow [7. Edit](references/edit.md) before proposing, approving or applying any change to Linear, and verify the writes there before reporting.
+Send each ticket's approved description patches in one ordered, atomic list. With `replace_range`,
+the `to` text stays in place. Read back uncertain saves before retrying and keep the `groomed`
+label separate and last.
 
 ## 8. Report
 

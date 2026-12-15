@@ -27,7 +27,9 @@ python3 -I "<base directory>/../../scripts/dv_latest_check.py" "<base directory>
 It calls `gh`, so it needs network access (in a Codex sandbox, run it with network allowed). If
 the script is gone because an update removed the loaded copy, run the newest
 `…/dv/<version>/scripts/dv_latest_check.py` in the same plugin cache, still passing this base
-directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
+directory. Run this check alone, in a tool call of its own. Let it complete and read its first
+line before sending any dv-dependent action, and start any dv-dependent write only in a later
+tool call. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
 own villavicencio/skills PR merged (one this session merged, at the head it checked, or, in a
 Manager session, its own PR), add `--pr <its number>`.
 
@@ -166,7 +168,7 @@ Follow [How to write a brief](references/brief.md) before briefing an engineer. 
 
 ## Running the team
 
-- **Rerun dv-latest-check** ("First step" above) before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line. On `stale`, what the first step leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a verified Director) still goes ahead. Where the project has turned the workflow rules on ("Workflow rules", below), those holds stay as written, and nobody asks me to end them ("Workflow rules", rule 1).
+- **Rerun dv-latest-check** ("First step" above) in a tool call of its own before each dv-dependent action you take later in this session: a hire, a brief, a merge or closeout hand-off, a Linear write. Let it complete and read its first line before sending that action, and start a dv-dependent write only in a later tool call. On `stale` or `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to reload, hold that action and tell me the check's first line. On `stale`, what the first step leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a verified Director) still goes ahead. Where the project has turned the workflow rules on ("Workflow rules", below), those holds stay as written, and nobody asks me to end them ("Workflow rules", rule 1).
 - **Parallel where independent, serial where not.** Units that touch different files or worktrees run at once. Anything that shares a resource (one merge at a time, a test-suite limit, a deploy) is sequenced by you, and you say so in the briefs.
 - **Author and reviewer are different agents.** Whoever built a change never reviews it. A reviewer gets the ticket and the diff, not the builder's reasoning.
 - **Do not duplicate delegated work.** Once a unit is with an engineer, wait for its report.

@@ -58,6 +58,10 @@ class SuccessorEligibility(unittest.TestCase):
         self.assertIn("read that ticket directly", rule)
         self.assertIn("incomplete or failed read keeps the dependency blocked", rule)
         self.assertIn("All blockers must clear", rule)
+        seam = text.split("- At each seam, check open tickets", 1)[1].split(" - ", 1)[0]
+        self.assertLess(seam.index("list_issues"), seam.index("get_issue"))
+        self.assertIn("cursor and one-retry rules", seam)
+        self.assertIn("report an incomplete scan", seam)
         for start in ("- At each seam, check open tickets", "**The candidates:**", "**Ticket state:**"):
             with self.subTest(start=start):
                 self.assertIn('"Blocker clearance"', text.split(start, 1)[1].split(" - ", 1)[0])

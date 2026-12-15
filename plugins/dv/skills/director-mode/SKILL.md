@@ -675,8 +675,12 @@ what it owes ("The previous Director's written state", under "On, off, and stand
 the sweep (the last bullet) before the first bullet, so the list of newly unblocked tickets
 reflects any blocker the sweep moved to Done. At each one:
 
-- At each seam, check open tickets in this repo's project with blocked-by relations
-  (Linear `get_issue` with `includeRelations`). Apply "Blocker clearance" even when only
+- At each seam, check open tickets in this repo's project. First enumerate all of them
+  with `list_issues`, following the stale-state sweep's cursor and one-retry rules below
+  without its state filters. If any page remains unreadable or pagination cannot finish,
+  report an incomplete scan and keep the previous seam as the baseline for the next scan.
+  Once the list is complete, read each ticket with `get_issue` and `includeRelations`.
+  For tickets with blocked-by relations, apply "Blocker clearance" even when only
   a Duplicate's original changed since the last seam. At session start name all that
   clear. Thereafter name those that changed from blocked to clear since the previous
   seam, including a newly Canceled last blocker. Link each ticket and give the reasons.

@@ -56,6 +56,15 @@ subject ("Mail to him").
 - `Re-sent:` is yes for an item already sent, as a question or in a copy of the note, to a
   Director (a send that failed included) or to him, as `dv:manager-mode` marks a question.
 
+**Silent Director** (Skills only). Keep each such open question in WAITING ON with its
+original key, route and result from the asking session. This exception overrides the
+automatic mail and retry instructions below for that item only. Neither you nor the Director
+re-mails it, even after a missed acknowledgement. Reconcile the full key with the existing
+Head record and use its fallback pickup for any uncertainty. A record or earlier question
+mail alone gives no closeout credit. Keep it open and `Handed over: no` until its closing
+record counts. The original asker still processes receipt replies and any permitted receipt
+re-ask under `dv:manager-mode`'s "On `Ask the Head`", separately from closeout mail.
+
 **Delivered.** Each item is this session's until one of two things delivers it, each read back:
 the verified Director's acknowledgement takes it ("The acknowledgement"), or this session's own
 mail to him ("Mail to him"), under a hop key of its own, returns a message id with no error.

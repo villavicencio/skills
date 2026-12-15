@@ -28,7 +28,9 @@
     of forwarding it, and mail and post nothing yourself. The session (a Manager, or a `dv:groom`
     run from its worktree session) then sends the Head the question below under its own original
     key, `VIL-N/<its session ID>/Qk`, keeps the record that "A record on the ticket for each Qk"
-    gives a straight send (`dv:manager-mode`, "On `Ask the Head`"), and runs the check. The
+    gives a straight send (`dv:manager-mode`, "On `Ask the Head`"), and runs the check.
+    In Skills, "Silent Director" replaces your instruction only after both silent waits.
+    The same asker, exclusions, receipt checks and one-settlement rule apply. The
     question went to a Director first, and that earlier send doesn't stop this one: step 1's
     "never sent before" counts only a send to him for it. Your own
     question in the set is asked by you, as its own asker, under your own original key. A check run

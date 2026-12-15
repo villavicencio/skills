@@ -77,6 +77,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from stat import S_ISDIR, S_ISREG
 
 REPO = "villavicencio/skills"
 PLUGIN = "dv"
@@ -319,6 +320,29 @@ def own_release(loaded: tuple, latest: tuple, versions: list, pr: int, repo: str
     return tagged, ""
 
 
+def applicable_claude_entries(entries, cwd=None):
+    """Select the deepest applicable Claude Code entries, falling back to user scope."""
+    cwd_path = Path(os.path.realpath(cwd or os.getcwd()))
+    scoped, user = [], []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise CheckError("an install entry is not an object")
+        scope = entry.get("scope", "user")
+        if scope == "user":
+            user.append(entry)
+            continue
+        project = entry.get("projectPath")
+        if not isinstance(project, str) or not project:
+            raise CheckError("an install entry has no projectPath")
+        project_path = Path(os.path.realpath(project))
+        if project_path == cwd_path or project_path in cwd_path.parents:
+            scoped.append((len(project_path.parts), entry))
+    if not scoped:
+        return user, False
+    depth = max(depth for depth, _ in scoped)
+    return [entry for size, entry in scoped if size == depth], True
+
+
 def active_entry_version(entries, manifest: Path, marketplace: str, cwd: str | None = None):
     """The version of the Claude Code install that applies here, or None when that can't be told.
 
@@ -331,48 +355,33 @@ def active_entry_version(entries, manifest: Path, marketplace: str, cwd: str | N
     says which one Claude Code loads, so the higher one is not taken). A shallower applicable
     entry never decides the answer, whatever its version.
     """
-    cwd_path = Path(os.path.realpath(cwd or os.getcwd()))
     label = "Claude Code"
-    # Scope and projectPath decide whether an entry applies; only then is its version read, so
-    # a deepest applicable entry with an unreadable version is unknown, never skipped for another.
-    scoped, user, unclear, bad_entry = [], [], False, False
-    for entry in entries:
-        if not isinstance(entry, dict):
-            bad_entry = True
-            continue
-        try:
-            version = parse_version(str(entry["version"]))
-        except (KeyError, ValueError):
-            version = None
-        if entry.get("scope", "user") == "user":
-            user.append(version)
-            continue
-        project = entry.get("projectPath")
-        if not isinstance(project, str) or not project:
-            unclear = True
-            continue
-        project_path = Path(os.path.realpath(project))
-        if project_path == cwd_path or project_path in cwd_path.parents:
-            scoped.append((len(project_path.parts), version))
-    # An entry that can't be placed might apply here too, so no other entry's version is known
-    # to be the one Claude Code loads, however plainly that other entry applies.
-    if bad_entry:
-        return None, f"{label} ({manifest}: a dv@{marketplace} entry is not an object)"
-    if unclear:
-        return None, f"{label} ({manifest}: a dv@{marketplace} entry has no projectPath)"
+    try:
+        selected, scoped = applicable_claude_entries(entries, cwd)
+        versions = [parse_version(str(entry["version"])) for entry in selected]
+    except CheckError as exc:
+        return None, f"{label} ({manifest}: dv@{marketplace}: {exc})"
+    except (KeyError, ValueError):
+        return None, f"{label} ({manifest}: the dv@{marketplace} entry has no readable version)"
     if scoped:
-        deepest = [v for depth, v in scoped if depth == max(d for d, _ in scoped)]
-        if None in deepest:
-            return None, f"{label} ({manifest}: the dv@{marketplace} entry for this directory has no readable version)"
-        if len(set(deepest)) > 1:
+        if len(set(versions)) > 1:
             return None, (f"{label} ({manifest}: dv@{marketplace} entries for the same directory "
                           "name different versions)")
-        return deepest[0], label
-    if user:
-        if None in user:
-            return None, f"{label} ({manifest}: the dv@{marketplace} entry has no readable version)"
-        return max(user), label
+    if versions:
+        return max(versions), label
     return None, f"{label} ({manifest} has no dv@{marketplace} entry for this directory)"
+
+
+def read_claude_entries(manifest, plugin_id):
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    entries = (data.get("plugins", data) or {}).get(plugin_id)
+    if entries is None:
+        return []
+    if isinstance(entries, dict):
+        return [entries]
+    if not isinstance(entries, list):
+        raise CheckError(f"the {plugin_id} entry is not a list or an object")
+    return entries
 
 
 def read_installed(loaded: dict):
@@ -383,16 +392,9 @@ def read_installed(loaded: dict):
     manifest = home / "plugins" / "installed_plugins.json"
     if is_file(manifest):
         try:
-            data = json.loads(manifest.read_text(encoding="utf-8"))
-            entries = (data.get("plugins", data) or {}).get(f"{PLUGIN}@{marketplace}")
-            if entries is None:
-                entries = []
-            elif isinstance(entries, dict):
-                entries = [entries]
-            elif not isinstance(entries, list):
-                return None, f"Claude Code ({manifest}: the dv@{marketplace} entry is not a list or an object)"
+            entries = read_claude_entries(manifest, f"{PLUGIN}@{marketplace}")
             return active_entry_version(entries, manifest, marketplace)
-        except (OSError, ValueError, AttributeError, TypeError) as exc:
+        except (CheckError, OSError, ValueError, AttributeError, TypeError) as exc:
             return None, f"Claude Code ({manifest} unreadable: {exc})"
     cache = home / "plugins" / "cache" / marketplace / PLUGIN
     try:
@@ -408,6 +410,97 @@ def read_installed(loaded: dict):
     if not versions:
         return None, f"Codex (no version directory in {cache})"
     return max(versions), "Codex"
+
+
+def plugin_listing(command, home_variable, home):
+    try:
+        result = subprocess.run(command, env={**os.environ, home_variable: str(home)},
+                                capture_output=True, text=True, timeout=30)
+        if result.returncode:
+            raise CheckError(f"{command[0]} plugin list exited {result.returncode}")
+        return json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        raise CheckError(f"{command[0]} plugin list unreadable: {exc}") from exc
+
+
+def one_install(entries, plugin_id):
+    if not entries:
+        raise CheckError(f"configured {plugin_id} install is missing")
+    if len(entries) != 1:
+        raise CheckError(f"configured {plugin_id} install is ambiguous")
+    return entries[0]
+
+
+def active_restart_script(client, home, marketplace):
+    """Read the configured install and require its restart script to be readable."""
+    if not home.is_absolute() or not re.fullmatch(r"[a-zA-Z0-9_-]+", marketplace):
+        raise CheckError("expected an absolute client home and a marketplace name")
+    plugin_id = f"{PLUGIN}@{marketplace}"
+    try:
+        if client == "claude":
+            manifest = home / "plugins" / "installed_plugins.json"
+            try:
+                entries = read_claude_entries(manifest, plugin_id)
+            except FileNotFoundError as exc:
+                raise CheckError(f"Claude Code install registry is missing: {manifest}") from exc
+            selected, _ = applicable_claude_entries(entries)
+            entry = one_install(selected, plugin_id)
+            root = Path(entry["installPath"])
+            listing = plugin_listing(["claude", "plugin", "list", "--json"],
+                                     "CLAUDE_CONFIG_DIR", home)
+            configured = one_install([item for item in listing if item["id"] == plugin_id
+                                      and item.get("installPath") == str(root)
+                                      and item.get("scope") == entry.get("scope", "user")],
+                                     plugin_id)
+            if configured.get("enabled") is not True:
+                raise CheckError(f"configured {plugin_id} install is disabled")
+            version = parse_version(entry["version"])
+            if parse_version(configured["version"]) != version:
+                raise CheckError(f"configured {plugin_id} version disagrees with {manifest}")
+        elif client == "codex":
+            listing = plugin_listing(["codex", "plugin", "list", "--marketplace", marketplace,
+                                      "--json"], "CODEX_HOME", home)
+            entry = one_install([item for item in listing["installed"]
+                                 if item["pluginId"] == plugin_id], plugin_id)
+            if entry.get("installed") is not True or entry.get("enabled") is not True:
+                raise CheckError(f"configured {plugin_id} install is disabled or missing")
+            version = parse_version(entry["version"])
+            root = home / "plugins" / "cache" / marketplace / PLUGIN / fmt(version)
+        else:
+            raise CheckError(f"unsupported restart client {client!r}")
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+        raise CheckError(f"{client} configured {plugin_id} install is unreadable: {exc}") from exc
+    if not root.is_absolute():
+        raise CheckError(f"configured {plugin_id} install path is relative: {root}")
+    try:
+        if not S_ISDIR(root.stat().st_mode):
+            raise CheckError(f"configured {plugin_id} install path is not a directory: {root}")
+    except FileNotFoundError as exc:
+        raise CheckError(f"configured {plugin_id} install directory is missing: {root}") from exc
+    except (OSError, ValueError) as exc:
+        raise CheckError(f"configured {plugin_id} install directory is unreadable: {root}: {exc}") from exc
+    script = root / "skills" / "director-mode" / "scripts" / "coordinator_restart.py"
+    try:
+        if not S_ISREG(script.stat().st_mode):
+            raise CheckError(f"restart script is not a regular file: {script}")
+        with script.open("rb") as source:
+            source.read(1)
+    except FileNotFoundError as exc:
+        raise CheckError(f"restart script is missing: {script}") from exc
+    except OSError as exc:
+        raise CheckError(f"restart script is unreadable: {script}: {exc}") from exc
+    return script, version
+
+
+def coordinator_precheck(client, home, marketplace, ledger):
+    try:
+        if not Path(ledger).is_absolute():
+            raise CheckError("expected an absolute restart ledger path")
+        script, _ = active_restart_script(client, Path(home), marketplace)
+        os.execv(sys.executable, [sys.executable, "-I", str(script), ledger, "due"])
+    except (CheckError, OSError, ValueError) as exc:
+        print(f"Coordinator restart held: {exc}", file=sys.stderr)
+        return 2
 
 
 def check(arg: str, repo: str = REPO, pr: int | None = None):
@@ -497,6 +590,8 @@ def main(argv) -> int:
     if argv and argv[0] in ("-h", "--help"):
         print(__doc__)
         return EXIT_CURRENT
+    if argv[:1] == ["--coordinator-precheck"] and len(argv) == 5:
+        return coordinator_precheck(*argv[1:])
     pr = None
     if len(argv) == 3 and argv[1] == "--pr" and PR_RE.fullmatch(argv[2]):
         pr = int(argv[2])

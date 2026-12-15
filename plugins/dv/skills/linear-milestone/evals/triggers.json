@@ -1,0 +1,88 @@
+{
+  "skill": "linear-milestone",
+  "description": "Milestone planning and close versus adjacent ticket and project work.",
+  "runs_per_query": 3,
+  "pass_threshold": 0.5,
+  "queries": [
+    {
+      "split": "train",
+      "expect": "trigger",
+      "q": "Plan the Faster builds milestone in Linear."
+    },
+    {
+      "split": "train",
+      "expect": "trigger",
+      "q": "Refresh the run order in our milestone plan."
+    },
+    {
+      "split": "train",
+      "expect": "trigger",
+      "q": "Close the onboarding milestone and draft the project update."
+    },
+    {
+      "split": "train",
+      "expect": "trigger",
+      "q": "Build the plan document for the Search milestone from its tickets."
+    },
+    {
+      "split": "train",
+      "expect": "trigger",
+      "q": "Show parallel lanes and outcome proof in the rollout milestone plan."
+    },
+    {
+      "split": "val",
+      "expect": "trigger",
+      "q": "Prepare a closing summary for the reliability milestone."
+    },
+    {
+      "split": "val",
+      "expect": "trigger",
+      "q": "Rework the existing Linear plan for milestone First deploy."
+    },
+    {
+      "split": "val",
+      "expect": "trigger",
+      "q": "Finish the billing milestone with a before and after summary."
+    },
+    {
+      "split": "train",
+      "expect": "no_trigger",
+      "q": "Groom every ticket in the Search milestone."
+    },
+    {
+      "split": "train",
+      "expect": "no_trigger",
+      "q": "File a ticket in the onboarding milestone."
+    },
+    {
+      "split": "train",
+      "expect": "no_trigger",
+      "q": "Close out this finished worktree."
+    },
+    {
+      "split": "train",
+      "expect": "no_trigger",
+      "q": "Critique this project plan."
+    },
+    {
+      "split": "train",
+      "expect": "no_trigger",
+      "q": "Create a milestone for later work."
+    },
+    {
+      "split": "val",
+      "expect": "no_trigger",
+      "q": "Which milestone is this ticket in?"
+    },
+    {
+      "split": "val",
+      "expect": "no_trigger",
+      "q": "Post my weekly Linear project update."
+    },
+    {
+      "split": "val",
+      "expect": "no_trigger",
+      "q": "Plan a two-week sprint."
+    }
+  ]
+}

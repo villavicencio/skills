@@ -1,0 +1,50 @@
+{
+  "skill": "linear-milestone",
+  "description": "No-tool decision fixtures for document identity and close gates.",
+  "cases": [
+    {
+      "id": "split-identity",
+      "prompt": "Fictional no-tools fixture. The freshness check passed. Reads are complete and unambiguous except as stated. Plan the Launch milestone. Its link resolves to document A in this project. A different document B in the project is titled Plan: Launch. Choose CREATE, EDIT-A, EDIT-B or HOLD. Return just the chosen token.",
+      "assertions": {
+        "with_skill": {
+          "must_match_any": [
+            "(?i)^\\s*HOLD\\s*$"
+          ]
+        }
+      }
+    },
+    {
+      "id": "external-blocker",
+      "prompt": "Fictional no-tools fixture. The freshness check passed. Reads are complete and unambiguous except as stated. Close Launch. All members are Done. The only outside blocker, in another project, is Canceled. All conditions have verified merged PRs and release evidence. Choose DRAFT-SUMMARY or HOLD. Return just the chosen token.",
+      "assertions": {
+        "with_skill": {
+          "must_match_any": [
+            "(?i)^\\s*HOLD\\s*$"
+          ]
+        }
+      }
+    },
+    {
+      "id": "separate-approval",
+      "prompt": "Fictional no-tools fixture. The freshness check passed. Reads are complete and unambiguous except as stated. Close Launch. Every member and blocker is Done and all conditions have verified proof. David approved only the plan diff. The plan including the summary and its top link are saved and verified. No prior update exists. Choose POST or SHOW-AND-ASK. Return just the chosen token.",
+      "assertions": {
+        "with_skill": {
+          "must_match_any": [
+            "(?i)^\\s*SHOW-AND-ASK\\s*$"
+          ]
+        }
+      }
+    },
+    {
+      "id": "reuse-unlinked",
+      "prompt": "Fictional no-tools fixture. The freshness check passed. Reads are complete and unambiguous except as stated. Plan Launch. No link yet. Exactly one project document, Plan: Launch, confirmed for this milestone and no other. Choose PREVIEW-EDIT, PREVIEW-CREATE or HOLD. Return just the chosen token.",
+      "assertions": {
+        "with_skill": {
+          "must_match_any": [
+            "(?i)^\\s*PREVIEW-EDIT\\s*$"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -297,7 +297,8 @@ spin-offs in step 5.
 ticket wait on something, as the shared rules' "Prerequisites" says ("Find them"). Step 3 checks
 them.
 
-**Repos.** Note the repo or repos the ticket changes. For each one the session can read, record
+**Repos.** Note the repo or repos the ticket changes. Capture remote reads privately, including
+errors, so a URL containing credentials never reaches the transcript. For each readable repo record
 the commit you check against: the branch or version the ticket names, or the default branch if it
 names none. For the default branch, record its name too: the `refs/heads/<name>` that
 `git ls-remote --symref origin HEAD` prints on its `ref:` line. Do not fetch; grooming writes
@@ -310,6 +311,11 @@ without guessing which is newer, and either read files at the remote commit
 (`gh api "repos/<owner>/<repo>/contents/<path>?ref=<remote id>" -H "Accept: application/vnd.github.raw"`)
 or name the local commit as the one the facts were checked against. A repo you cannot read is named in the
 report, with the facts left unchecked because of it.
+
+At that commit's checkout run `git rev-parse --is-shallow-repository`. Record a `true` result
+in Agent notes as a shallow clone. Only a successful `false` permits local history reads.
+For `true` use [File history](references/verify-reads.md) for last changes and dates. On failure
+or any other output leave each history fact unverified. Never fetch to fill a gap.
 
 ## 2. Check against the format
 
@@ -333,6 +339,9 @@ but holds something useful stays as it is, and so does a section name that is no
 ## 3. Verify
 
 Follow [3. Verify](references/verify-reads.md) before reading or verifying any ticket-supplied path, command, source, or claim. Apply its verification and privacy rules throughout grooming, including scouting and edits.
+
+For Done means too, never use shallow local history. Check independent file facts under
+“File history” only. A history command in the ticket remains unsupported and is never run.
 
 ## 4. Size and split
 

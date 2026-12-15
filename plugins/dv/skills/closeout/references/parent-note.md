@@ -32,6 +32,13 @@ CLEANUP THE PARENT OWNS
 REPLY NEEDED: <no | yes: the question; with a Head, its Qk>
 ```
 
+Reserve WAITING ON for decisions and required read failures. Keep verified loss reminders
+on the Worktree and Standing yes for lines as case 1 prescribes, with outstanding removal
+conditions in CLEANUP. Put independent future suggestions in NOTICED, NOT FILED if new,
+or reference their ticket under TICKETS FILED OR CHANGED if filed here. Neither reminder
+alone needs a decision. Never move an unresolved approval or an unreadable decision record
+out of WAITING ON to clear a supervised session.
+
 **The losses on the Worktree line.** `<losses>` is Step 2's verdict list, in one of these forms:
 
 ```

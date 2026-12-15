@@ -80,8 +80,10 @@ except for an approved split replacement or the following fork.
 
 **Headingless text (forks-only mode).** For a nonempty description with no headings, including
 just an Agent notes block, ask one step 6 fork before any writes, regardless of section count.
-Show the complete proposed description in ticket format, including Why, Scope, Done means,
-Size, Decisions and Agent notes. Keep every original sentence in its proper section or list exactly
+Show the complete proposed description using only the applicable nonempty sections in
+[the shared format](../../ticket/references/ticket-format.md#the-format). Under its fallback,
+always include Why and Done means. Omit Scope for one step and include Scope for multiple
+steps. Include applicable type blocks and retain the required decision and sizing records. Keep every original sentence in its proper section or list exactly
 what would be omitted. Say the old text stays in Linear's history. Ask whether to replace the
 description as shown or keep it unchanged. Follow the usual fork routing and approval rules.
 For a split, explicitly ask for both the split and the full proposed text of the original

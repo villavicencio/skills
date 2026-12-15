@@ -75,14 +75,34 @@ approves only the items that add.
 **Forks-only mode:** do not ask this question. Show the numbered edit list, then apply every item
 under "Order of writes" and "Patches" below, which still hold in full; the `groomed` label item is
 applied with the rest the same way, under item 5's ready test, also when it is the only item (last
-Rules bullet). My answers to
-the fork questions, including a split approval, were the approval for what they decided. Do not
-offer the whole-description replacement, which needs its own question; use patches. For a
-description that has text but no headings, do what "Patches" says: leave it, show the sections you
-would add as text in the report, say I will edit it in Linear, and list that item as not landed.
-Other items still apply.
+Rules bullet). My answers to the fork questions approve only what they decide. Use patches
+except for an approved split replacement or the following fork.
 
-**Whole-description replacement.** When the interview answers change three or more sections, you
+**Headingless text (forks-only mode).** For a nonempty description with no headings, including
+just an Agent notes block, ask one step 6 fork before any writes, regardless of section count.
+Show the complete proposed description in ticket format, including Why, Scope, Done means,
+Size, Decisions and Agent notes. Keep every original sentence in its proper section or list exactly
+what would be omitted. Say the old text stays in Linear's history. Ask whether to replace the
+description as shown or keep it unchanged. Follow the usual fork routing and approval rules.
+For a split, explicitly ask for both the split and the full proposed text of the original
+ticket together, even when it becomes the first child. If the split is declined, offer the
+unsplit draft as its own fork.
+
+Only an explicit yes to that proposal permits replacement. A default or pending answer cannot
+authorize it. On a no or without approval, leave the text intact, report the missing edits and
+decision outside the ticket, and withhold `groomed`. Only independent edits may proceed.
+On approval, send the approved text as `description` instead of `patch` with the other approved
+fields in item 4. Show how the approval will be recorded in Decisions in the proposal, filling
+in only the actual attribution and date and any item 3 ids as they become known.
+
+Before the first write and again immediately before saving or retrying the replacement, use
+`get_issue` with relations. Require a complete read and compare the entire description with
+the original used for the proposal. On an incomplete read stop before any further write or label. On a change, save nothing
+further, report any earlier writes and the difference, rebuild and ask again. Never reuse a
+yes for revised text. After an uncertain save check what landed under item 4 first. Only
+item 5's fresh ready test can allow the separate label write.
+
+**Whole-description replacement (default mode).** When the interview answers change three or more sections, you
 may offer this instead of patches: show the complete new description, say that the old one stays
 in Linear's history, and ask one plain question to replace the whole description. Relations, the
 title, the `groomed` label and filings stay numbered items beside it. A no leaves the description
@@ -209,7 +229,8 @@ If an anchor fails locally, repeat item 4's checks on a fresh read and rebuild t
 patch cannot be placed, stop, say which items landed and which did not, and leave the rest.
 
 An empty description takes the new sections with `append`. A description that has text but no
-headings (plain text, or only an Agent notes block) has no safe place to anchor a patch: leave it,
+headings (plain text, or only an Agent notes block) has no safe place to anchor a patch.
+In forks-only mode follow "Headingless text" above. In default mode leave it,
 show me the sections you would add as text, and say I will edit it in Linear (or offer the
 whole-description replacement). Other approved edits, such as the title, still apply.
 

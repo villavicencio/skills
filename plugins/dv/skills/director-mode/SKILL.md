@@ -4210,6 +4210,44 @@ does.
   merge, above).
 - Re-check every ticket id the PR named. Reopen one only if it moved to Done and its work is not
   finished; leave the others' states to the rules below.
+- **Cancel a merged PR's disposable scratch tickets.** After the ticket state check, handle the
+  exact PR you merged. This grants one narrow standing approval for verified disposable scratch
+  tickets linked to that PR and changes no other approval, gate or guard: every other
+  cancellation keeps its existing rule, and a ticket this check does not verify is left as it is
+  under this rule and any approval that governs it. Apply the usual Linear write checks before
+  each write. A hold here never delays the merge report, completion receipt or merge highlight.
+  1. **The merged PR.** Read
+     `gh pr view <N> -R <owner>/<repo> --json url,state,headRefOid,mergeCommit,headRefName,body`.
+     Require the exact PR you merged, `MERGED`, the reviewed head and a nonempty merge commit
+     matching any merge report or receipt for that PR. On any missing or conflicting fact,
+     cancel nothing and report why.
+  2. **Candidates and exact links.** For a ticket id, read that ticket directly. For the title
+     form, list the team's open tickets, following every page (never trust a capped search),
+     and keep titles starting `[scratch VIL-N]`. Only two links count:
+     - the merged PR's body explicitly names the ticket's id as its own live-check scratch
+       ticket; or
+     - the ticket's title starts `[scratch VIL-N]`, with `N` the PR's single unambiguous ticket,
+       named by the handoff or a closing or `Refs` line in the PR body.
+     A mention in a comment, label, project, another PR or a similar title is not a link. If the
+     PR has no single unambiguous ticket, or a link is missing, ambiguous or conflicts with
+     another fact, skip that ticket and leave it as it is.
+  3. **Disposable scratch proof.** Read each candidate with `get_issue` (`includeRelations:
+     true`). Require its workspace and team to match, its state open (not Done, Canceled,
+     Duplicate or archived), its title to start `[scratch]` or `[scratch VIL-N]` (with any `N`
+     equal to this PR's unambiguous ticket), and its description to say it is a scratch ticket
+     for a live check or test, not real work, to be canceled after the check. If any of these is
+     missing, unclear or conflicts, leave it open and name it in the highlight with the reason;
+     never infer disposability from its title or project alone.
+  4. **Cancel, keeping the record.** Immediately before writing, re-read the PR and ticket and
+     require every fact above still holds. Call only `save_issue(id: T.id, state: "Canceled")`.
+     Never delete or archive the ticket, and never change its title, description, comments,
+     labels, attachments or relations. Re-read it afterwards and require the state's name and
+     type to be Canceled and those other fields unchanged. If the reply is uncertain or the
+     read-back differs, do not blind-retry; leave it and report the discrepancy.
+  5. **The highlight.** Name each canceled ticket id as a markdown link in that merge's
+     highlight. Also name every candidate left open and why (missing proof, ambiguous link, not
+     open, or a read or write unconfirmed). An unrelated or eligible-looking `[scratch]` ticket
+     stays open unless it passes every step above; no other ticket is touched.
 - **Clear a PR prerequisite.** After that state check, handle even a partial `Refs` merge.
   This changes no receipt, start permission or queue gate. Apply the usual Linear write
   checks before each write. A hold here never delays a merge report or completion receipt.

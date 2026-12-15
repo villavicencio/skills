@@ -79,7 +79,7 @@ This section and every paragraph marked **Forks-only mode** below apply only whe
 include `forks-only`. Without it, ignore them; grooming is as the rest of this file says.
 
 In this mode the session takes the routine calls off me: it decides them itself, asks me only the
-forks, applies its edits without the approval question, and records what it decided so I can
+forks, skips the general edit-list question, and records what it decided so I can
 overrule it.
 
 **Forks** (the only decisions forks-only mode asks, as step 6 says):
@@ -95,6 +95,9 @@ overrule it.
 - a target only I can set (step 3, Targets), or a missing pull condition only I can supply (with
   a Head, these and the split and new milestone below go to him; step 3, Targets, says who settles
   a target, and "From a worktree session" says what settles the others);
+- for text with no headings, offer the full formatted replacement as one fork (step 7,
+  "Headingless text"). Ask after settling the other decisions that shape it. If a split
+  already asks for the same replacement, show it in that fork only;
 - a split, with the parent's replacement description when it stays as the parent;
 - a prerequisite that the shared rules' "Prerequisites" sends to a question (step 3; no relation
   is set on a guess);

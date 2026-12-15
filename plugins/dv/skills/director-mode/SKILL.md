@@ -693,7 +693,9 @@ reflects any blocker the sweep moved to Done. At each one:
      lookup result does not flag or move a ticket. If a lookup fails or cannot run, or this
      session cannot see other sessions (under Codex, `list_agents` lists only its own agents),
      the owner is unknown: leave the ticket and say so.
-  5. Move each other flagged ticket. With no owner, no work is continuing now, so the global
+  5. For a Skills stretch target, apply "Keep ticket states true" below before any
+     ordinary Done or Todo move. Keep the same ownership and state rechecks below.
+     Move each other flagged ticket. With no owner, no work is continuing now, so the global
      state rule gives Done or Todo. It goes to Done when a merged linked PR's description closes
      it: a closing word on the list in dotfiles `docs/agents/tickets.md`, "Linking a PR to a
      ticket without closing it" (Linear is what closes the ticket), followed by this ticket's
@@ -4175,6 +4177,17 @@ does.
 
 ### Keep ticket states true
 
+For queued and non-queued Skills work, a delivered ticket with an unmet percentage
+target David explicitly treated as stretch is finished only after the
+[Skills Home handoff](references/skills-lead-review.md#close-delivered-work-with-a-stretch-target-open).
+Record the pending handoff and ticket link in Director state before merge. At each
+seam revisit these entries even when Linear has already marked them Done and the
+open-ticket sweep omits them. Clear each entry only after verifying the handoff
+and reconciling state. Verify Skills Home received the delivery evidence, owner
+decision and measurements and confirmed the linked follow-up. Reopen a premature
+Done to In Progress and keep the handoff pending until verified.
+Hard criteria and all merge gates still apply.
+
 At every seam, compare each ticket's state with its PR's and fix a mismatch, as the global
 rules say: work started with no PR, or a draft PR, is In Progress; a PR open and waiting on
 review is In Review; a PR merged that finishes the ticket is Done. After a partial PR merges,
@@ -4183,8 +4196,8 @@ Backlog ticket there until its pull condition is met and work starts. Use the st
 team; if a state is missing, say so and leave the ticket as it is.
 
 At the start of the session, the sweep in "At each seam and each closeout" corrects the tickets
-still In Progress or In Review whose linked PRs are all merged or closed. It follows the global
-state rule only, whatever a repo's own meanings for a state.
+still In Progress or In Review whose linked PRs are all merged or closed. Use the completion
+test above for Skills stretch targets and the global state rule for other tickets.
 
 ## Reporting to me
 

@@ -52,7 +52,25 @@ The short and full forms differ only in the text after the list id. Before the f
 
 Check that each new case can fail: run it against the parser as it was before the fix. Here the pre-fix script printed `RESULT: cannot run (...)` on the full form, and the fixed script prints `RESULT: all covered`. A case that passes on both proves nothing.
 
-The commits `bd44e8a` and `31c0d9b` are on skills PR 169's branch. PR 169 was squash-merged (`28b548d`), so a checkout of `main` does not have them, and `main` holds no version of the script from before the fix. GitHub keeps the PR's head at `refs/pull/169/head`; fetch it, and stop with a plain missing-source result if it or the commit is not there. The script lived at `plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py` then (it is `plugins/dv/scripts/standing_yes_pairs.py` now). Paste the block below into a bash prompt that is in a disposable clone of `main` (`git clone --single-branch --branch main https://github.com/villavicencio/skills.git <dir>`, then `cd <dir>`), with `NOTE` set first to the absolute path of the closeout note to pair (here, the second row's note): `NOTE=/absolute/path/to/note.txt`. The block saves the verifier to a new directory outside the clone and runs it by that saved path (`$VERIFY`), so the clone stays the working directory and the script is never looked up by bare filename. The parser takes one note-file argument, not stdin. The verifier writes the old parser to a new `mktemp` file, and exit traps clean up both temporary files and the directory. The block returns 0 only when the old parser gives the expected unmatched reflog loss refusal and the current parser covers the note.
+The commits `bd44e8a` and `31c0d9b` are on skills PR 169's branch. PR 169 was squash-merged (`28b548d`), so a checkout of `main` does not have them, and `main` holds no version of the script from before the fix. GitHub keeps the PR's head at `refs/pull/169/head`; fetch it, and stop with a plain missing-source result if it or the commit is not there. The script lived at `plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py` then (it is `plugins/dv/scripts/standing_yes_pairs.py` now). Use this exact six-line example as the second row’s note, saved outside the clone:
+
+```text
+Example closeout
+Example session
+Worktree: safe once you accept losing: .venv/ (any depth): 842 entries in 1 directory: 0 same as the main checkout, 842 only here, 0 different, 0 not examined; fingerprint d4e01f2a714a; kinds hash 011c40dedeb2; reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a; the first 50: f02fd85 example, by these checks
+Not checked: example
+Standing yes for .venv/ (any depth): 842 entries in 1 directory: 0 same as the main checkout, 842 only here, 0 different, 0 not examined; fingerprint d4e01f2a714a; kinds hash 011c40dedeb2: "regenerable output" (memory x.md, 2026-11-21)
+Standing yes for reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a; the first 50: f02fd85 example: "regenerable output" (memory x.md, 2026-11-21)
+```
+
+In bash, set `NOTE=/absolute/path/to/note.txt` and create a disposable clone in a fresh directory.
+Keep the same shell for both blocks.
+
+```bash
+CLONE=$(mktemp -d) && git clone --single-branch --branch main https://github.com/villavicencio/skills.git "$CLONE" && cd "$CLONE"
+```
+
+Stop if setup failed. The block saves the verifier to a new directory outside the clone and runs it by that saved path (`$VERIFY`), so the clone stays the working directory and the script is never looked up by bare filename. The parser takes one note-file argument, not stdin. The verifier writes the old parser to a new `mktemp` file, and exit traps clean up both temporary files and the directory. The block returns 0 only when the old parser gives the expected unmatched reflog loss refusal and the current parser covers the note.
 
 ```bash
 (
@@ -65,7 +83,17 @@ cat > "$VERIFY" <<'SCRIPT' || { echo "setup failed: cannot write the verifier"; 
 set -u
 NOTE=${1:?usage: bash verify-pre-fix.sh <absolute note file path>}
 [ -r "$NOTE" ] || { echo "missing input: cannot read $NOTE"; exit 3; }
-[ -f plugins/dv/scripts/standing_yes_pairs.py ] || { echo "wrong directory: run this from the clone of main"; exit 3; }
+clone=${2:-}
+[ -n "$clone" ] || { echo "missing disposable clone path"; exit 3; }
+parser=plugins/dv/scripts/standing_yes_pairs.py
+[ "$(pwd -P)" = "$(cd "$clone" && pwd -P)" ] &&
+  [ "$(git rev-parse --show-toplevel)" = "$(pwd -P)" ] &&
+  [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] &&
+  [ "$(git remote get-url origin)" = https://github.com/villavicencio/skills.git ] &&
+  git rev-parse --verify refs/remotes/origin/main >/dev/null &&
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)" ] &&
+  [ -f "$parser" ] && git diff --quiet HEAD -- "$parser" \
+  || { echo "wrong directory: run this from the disposable clone of main"; exit 3; }
 OLD=$(mktemp "${TMPDIR:-/tmp}/old_pairs.XXXXXX") || exit 3
 trap 'rm -f "$OLD"' EXIT
 git fetch -q origin refs/pull/169/head || { echo "missing source: cannot fetch refs/pull/169/head"; exit 3; }
@@ -83,12 +111,18 @@ case "$before" in
   "$refusal"[0-9]*': Standing yes for reflog-only commits: '*'))') expected_refusal=yes ;;
   *) expected_refusal=no ;;
 esac
+venv='.venv/ (any depth): 842 entries in 1 directory: 0 same as the main checkout, 842 only here, 0 different, 0 not examined; fingerprint d4e01f2a714a; kinds hash 011c40dedeb2'
+loss='reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a'
+tail_text='"regenerable output" (memory x.md, 2026-11-21)'
+expected="COVERED $venv: Standing yes for $venv: $tail_text
+COVERED $loss: Standing yes for $loss; the first 50: f02fd85 example: $tail_text
+RESULT: all covered"
 [ "$before_rc" -eq 2 ] && [ "$expected_refusal" = yes ] && [ "$after_rc" -eq 0 ] \
-  && [ "$(printf '%s\n' "$after" | tail -1)" = "RESULT: all covered" ] \
-  || { echo "NOT REPRODUCED: expected the unmatched reflog loss refusal (exit 2) before and RESULT: all covered (exit 0) after"; exit 1; }
+  && [ "$after" = "$expected" ] \
+  || { echo "NOT REPRODUCED: expected the unmatched reflog loss refusal (exit 2) before and both exact COVERED lines plus RESULT: all covered (exit 0) after"; exit 1; }
 SCRIPT
 verify_rc=0
-bash "$VERIFY" "$NOTE" || verify_rc=$?
+bash "$VERIFY" "$NOTE" "${CLONE:-}" || verify_rc=$?
 echo "verify exit: $verify_rc"
 exit "$verify_rc"
 )

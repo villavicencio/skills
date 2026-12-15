@@ -127,6 +127,10 @@ class HeadRestartTest(unittest.TestCase):
         self.gh_called = self.root / "gh-called"
         gh.write_text(f'#!/bin/sh\ntouch "{self.gh_called}"\nexit 1\n')
         gh.chmod(0o700)
+        codex = self.root / "codex"
+        codex.write_text('#!/bin/sh\n[ "$*" = "plugin list --marketplace villavicencio-skills --json" ] || exit 1\n'
+                         "printf '%s\\n' '{\"installed\":[]}'\n")
+        codex.chmod(0o700)
 
     def home(self, *sessions):
         chats = [{"id": session.split(":")[1], "home": True, "homeOf": "owner", "closed": False}
@@ -141,6 +145,7 @@ class HeadRestartTest(unittest.TestCase):
             [sys.executable, "-I", str(SCRIPT), str(self.ledger), command, *extra],
             capture_output=True, text=True, timeout=10,
             env={**os.environ, "COORDINATOR_RESTART_ORCA": str(self.orca),
+                 "PATH": f"{self.root}:{os.defpath}",
                  "DV_LATEST_CHECK_GH": str(self.root / "gh")})
         self.assertEqual(result.returncode, code, result.stderr + result.stdout)
         return json.loads(result.stdout) if result.stdout else result.stderr
@@ -218,8 +223,8 @@ class HeadRestartTest(unittest.TestCase):
         self.assertIn("waiting for the install", self.call(
             "due", "--now", DAY1, "--published", "0.109.0", "--installed", "0.108.0",
             code=3)["reason"])
-        self.assertIn("configured", self.call("due", "--now", DAY1, "--published", "0.109.0",
-                                              code=2))
+        self.assertIn("configured dv@villavicencio-skills install is missing",
+                      self.call("due", "--now", DAY1, "--published", "0.109.0", code=2))
         attempt = self.attempt(*newer, "--loaded", "0.108.0", now=DAY1)
         self.assertEqual(attempt["trigger"], {"daily": None, "release": "0.109.0"})
         self.assertIn("waiting for the install", self.ready(

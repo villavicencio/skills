@@ -760,7 +760,7 @@ def check_stale_exceptions():
 def check_skill_files():
     """Every dv SKILL.md runs the same first step, before its first section."""
     skills = sorted((REPO / "plugins" / "dv" / "skills").glob("*/SKILL.md"))
-    expect("16 dv skills found", len(skills) == 16, f"{len(skills)}: {[s.parent.name for s in skills]}")
+    expect("17 dv skills found", len(skills) == 17, f"{len(skills)}: {[s.parent.name for s in skills]}")
     blocks = {}
     for f in skills:
         lines = f.read_text(encoding="utf-8").split("\n")

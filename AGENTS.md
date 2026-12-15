@@ -37,10 +37,14 @@ checkout.
   removal checks) uses `bump: minor`, never `bump: patch`: `dv-latest-check` lets a session on
   the older dv go on to its next seam past a patch release (`patch-behind`), not past a minor
   release from another PR (VIL-1334).
-  The Director makes the release whenever main holds a fragment and no other open, non-draft PR
-  changes `plugins/dv/`, or when David asks. Before work resumes on a draft dv PR or it is marked
-  ready for review, merge current `main` into its branch. From a checkout of main the Director
-  runs `python3 tooling/release_plugins.py prepare`.
+  **When to prepare dv**. The Director prepares a release whenever main holds a fragment and
+  no other open, non-draft PR changes `plugins/dv/`, or when David asks. Before work resumes
+  on a draft dv PR or it is marked ready for review, merge current `main` into its branch.
+  An existing release PR, even a draft, still counts for `prepare`'s one-release limit.
+  Never open a second one alongside it. Use the replacement procedure below for a stale one.
+  This rule decides when to prepare only. All approval, review and publication checks still apply.
+
+  From a checkout of main the Director runs `python3 tooling/release_plugins.py prepare`.
   That reads every fragment, raises the version by the largest bump above the higher of main's
   version and dv's highest release or tag, writes it to every place the version lives
   (`plugins/dv/.claude-plugin/plugin.json`'s `version`; every skill's `metadata.version` in

@@ -30,7 +30,7 @@
      Director first and is mailed to him now, under its original key, and for it only an earlier
      send to him counts, a failed one included. For `dv:manager-mode`'s "Silent Director"
      in `villavicencio/skills`, disregard only the original and `Unanswered` sends to that
-     Director when the asking session makes its first advisory forward); no
+     Director when the asking session makes its first Head send); no
      record for the original is there; you then post your record at `sending` (with
      `chat reuse: on`, naming the route "Reuse a settled chat" picked); and a second
      `list_comments` right after shows no record for the original but yours. When any of these
@@ -101,6 +101,12 @@
   acknowledgement takes it or that session's own mail to him reads back: nothing on the ticket
   delivers it. Before any probe or send, that session tries to post a pickup note for each item,
   in the form above (`dv:closeout`, "The ticket log"): a log and his pickup, never a delivery.
+  **Skills exception before any closeout forward:** for an open `Silent Director` question
+  match the whole original key against the asker's Head record and note. Reuse the existing
+  delivery for context. Never mail that question again or acknowledge it as your own forward,
+  even on a missing or uncertain result. Leave its line out unless you decide it within your
+  authority or confirm its closing record. It stays with the asker under `dv:closeout`'s
+  "Silent Director" rule. For all other items:
   Forward an item you don't decide by your own mail, not by steps 1 to 4: unless your mail of it
   already returned a message id with no error, send it with the command and body "Forward" gives,
   but with the subject `dv:closeout`'s "Mail to him" gives (the ticket id and the Qk, each checked,
@@ -147,8 +153,7 @@
   key, after its checks and its claim, updating the record after (a closeout item goes as "A
   closeout item" says). A question held there, or a
   failed or unclear send, goes to its pickup there, never to `Ask David` or `Held for David`. A
-  question in the Head-only set uses this form only for the asking session's advisory
-  "Silent Director" forward in Skills. Otherwise its session asks it in the receipt
+  question in the Head-only set is not forwarded in this form: its session asks it in the receipt
   form, and you ask your own that way ("A verified Head receipt").
 ## Reuse a settled chat
 

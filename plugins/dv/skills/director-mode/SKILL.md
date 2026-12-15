@@ -617,7 +617,7 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   `Forwarded to the Head, VIL-N, Qk: <the way forward>`, with the way forward "The way forward"
   gives, and it stays pending.
   In `villavicencio/skills` with a Head, after both 10-minute waits pass in silence the
-  asking session owns the first advisory forward under `dv:manager-mode`'s "Silent Director".
+  asking session owns the first Head send under `dv:manager-mode`'s "Silent Director".
   If you receive the original late, check for its `Unanswered` and records for the original
   key before forwarding. Once the second wait expired in silence, leave delivery to the
   asker. Never start a competing send or request a receipt. Answer only within your existing

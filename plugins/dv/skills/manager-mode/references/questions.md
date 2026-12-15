@@ -238,12 +238,18 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
        "A record on the ticket for each Qk" steps 1–4, including both reads around `sending`.
        Any Head attempt, even failed or uncertain, any pre-existing record or pickup for the original,
        another sender or doubt means no new mail. Reuse the record or hold for pickup.
-    2. Always use "Forward" for advice, even for a Head-only question. Ask for
-       `Answer from the Head`, never a receipt. Apply "On `Forwarded to the Head`" above:
-       only your existing calls are yours. Silence and advice grant no decision, approval,
-       merge or custody rights. Keep all other choices pending until independently settled
-       under their existing rules. Open no card. A late authorized answer settles at most
-       once under the original key.
+    2. Choose the form **before** claiming or mailing, exactly as for a straight send.
+       For a Head-only question that passes "On `Ask the Head`" step 1, this timeout
+       replaces only the Director's instruction to ask. Follow steps 2–4 yourself under
+       the original key (`--chat new`, receipt body and record file, local verification,
+       eligibility and one settlement). Do not send an advisory copy first. Otherwise use
+       "Forward" for advice and apply "On `Forwarded to the Head`". Neither silence nor
+       forwarding grants decision, approval, merge or custody rights. Open no card.
+       A late authorized answer settles at most once under the original key.
+    3. Save `Silent Director`, both keys, route and send result in written state and
+       carry them on the open decision and its WAITING ON entry for closeout. Mark the
+       route before attempting mail so an interrupted send stays visible. A pending
+       receipt still belongs to this asker, including during closeout.
 
   - **With no Director that can be verified** (no candidate, more than three, only wrong answers,
     an ambiguous result, the probe's timer ended with none verified, or under Codex), send each
@@ -396,7 +402,9 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   the Director (<its ListAgents name>), <date>.` (or `<the Head's name>, sent straight to him, no
   Director verified, <date>.`), plus its `Approved by:` field when it has one, and one still with him gets `<question>:
   forwarded to <the Head's name>; way forward: <what you did>. Director (<its ListAgents name>),
-  <date>.` A decision a verified receipt settled gets `<question>: <option>. The Head, verified
+  <date>.` For a Silent Director send, replace the sender attribution on advice and
+  pending lines with `sent by the asking session after both Director waits, <key>, <date>.`
+  For an unconfirmed send give the actual status instead. A decision a verified receipt settled gets `<question>: <option>. The Head, verified
   receipt <key>, answer <message id>, receipt comment <its link>, <date>.` The Director made no
   call there: the Head decided it, and the receipt comment (`dv:director-mode`, "A verified Head
   receipt", "The receipt comment") is its one record on the ticket, so no call-line comment is

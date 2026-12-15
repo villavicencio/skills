@@ -155,7 +155,9 @@ condition or a fork that offers a new milestone (step 3, "Milestone") is never t
 When the project has a Head, the Head of <department> (`dv:director-mode`, "The Head and the CEO's 1%"), it goes to the
 Director like any other fork, and the Director sends it on to the Head: with `Ask the Head`, after
 which this session asks him in the receipt form (`dv:manager-mode`, "On `Ask the Head`"), or, when
-`dv:director-mode`'s "A verified Head receipt" gives it no receipt, forwarded. A fork only
+`dv:director-mode`'s "A verified Head receipt" gives it no receipt, forwarded. In Skills, after both silent waits the asking session sends it once under
+[Silent Director](../manager-mode/references/questions.md), using the same receipt eligibility
+and verification rules. An ordinary forward gives advice only. A fork only
 the Head decides (a target, as step 3, "Targets", says; a split, splitting a ticket pointed 13, a pull condition, a new
 milestone fork's "No milestone" answer) is settled by a verified Head receipt, which this session
 checks itself (the check, and the question's eligibility: `dv:director-mode`, "A verified Head

@@ -52,13 +52,16 @@ The short and full forms differ only in the text after the list id. Before the f
 
 Check that each new case can fail: run it against the parser as it was before the fix. Here the pre-fix script printed `RESULT: cannot run (...)` on the full form, and the fixed script prints `RESULT: all covered`. A case that passes on both proves nothing.
 
-The commits `bd44e8a` and `31c0d9b` are on skills PR 169's branch. PR 169 was squash-merged (`28b548d`), so a checkout of `main` does not have them, and `main` holds no version of the script from before the fix. GitHub keeps the PR's head at `refs/pull/169/head`; fetch it, and stop with a plain missing-source result if it or the commit is not there. The script lived at `plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py` then (it is `plugins/dv/scripts/standing_yes_pairs.py` now). Paste the block below into a bash prompt that is in a disposable clone of `main` (`git clone --single-branch --branch main https://github.com/villavicencio/skills.git <dir>`, then `cd <dir>`), with `NOTE` set first to the absolute path of the closeout note to pair (here, the second row's note): `NOTE=/absolute/path/to/note.txt`. The block saves the verifier to a new directory outside the clone and runs it by that saved path (`$VERIFY`), so the clone stays the working directory and the script is never looked up by bare filename. The parser takes one note-file argument, not stdin. The verifier writes the old parser to a new `mktemp` file, never a fixed path, so it cannot truncate a file that was already there, and a trap removes that file on any exit. It exits 0 only when the old parser refuses the note and the current parser covers it; any other result, including a missing source, exits non-zero. The block ends with `rm -rf` of the directory it made.
+The commits `bd44e8a` and `31c0d9b` are on skills PR 169's branch. PR 169 was squash-merged (`28b548d`), so a checkout of `main` does not have them, and `main` holds no version of the script from before the fix. GitHub keeps the PR's head at `refs/pull/169/head`; fetch it, and stop with a plain missing-source result if it or the commit is not there. The script lived at `plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py` then (it is `plugins/dv/scripts/standing_yes_pairs.py` now). Paste the block below into a bash prompt that is in a disposable clone of `main` (`git clone --single-branch --branch main https://github.com/villavicencio/skills.git <dir>`, then `cd <dir>`), with `NOTE` set first to the absolute path of the closeout note to pair (here, the second row's note): `NOTE=/absolute/path/to/note.txt`. The block saves the verifier to a new directory outside the clone and runs it by that saved path (`$VERIFY`), so the clone stays the working directory and the script is never looked up by bare filename. The parser takes one note-file argument, not stdin. The verifier writes the old parser to a new `mktemp` file, and exit traps clean up both temporary files and the directory. The block returns 0 only when the old parser gives the expected unmatched reflog loss refusal and the current parser covers the note.
 
 ```bash
+(
 : "${NOTE:?set NOTE to the absolute path of the note file first}"
-VERIFY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/verify-pre-fix.XXXXXX")
+VERIFY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/verify-pre-fix.XXXXXX") \
+  || { echo "setup failed: cannot create the verifier directory"; exit 3; }
 VERIFY="$VERIFY_DIR/verify-pre-fix.sh"
-cat > "$VERIFY" <<'SCRIPT'
+trap 'rm -f "$VERIFY"; rmdir "$VERIFY_DIR"' EXIT
+cat > "$VERIFY" <<'SCRIPT' || { echo "setup failed: cannot write the verifier"; exit 3; }
 set -u
 NOTE=${1:?usage: bash verify-pre-fix.sh <absolute note file path>}
 [ -r "$NOTE" ] || { echo "missing input: cannot read $NOTE"; exit 3; }
@@ -69,19 +72,29 @@ git fetch -q origin refs/pull/169/head || { echo "missing source: cannot fetch r
 git cat-file -e 31c0d9b^{commit} 2>/dev/null || { echo "missing source: 31c0d9b is not in the fetched history"; exit 3; }
 git show 31c0d9b~1:plugins/dv/skills/director-mode/scripts/standing_yes_pairs.py > "$OLD" \
   || { echo "missing source: the pre-fix script"; exit 3; }
-before=$(python3 -I "$OLD" "$NOTE"); before_rc=$?
-after=$(python3 -I plugins/dv/scripts/standing_yes_pairs.py "$NOTE"); after_rc=$?
+before_rc=0
+before=$(python3 -I "$OLD" "$NOTE") || before_rc=$?
+after_rc=0
+after=$(python3 -I plugins/dv/scripts/standing_yes_pairs.py "$NOTE") || after_rc=$?
 echo "before the fix (exit $before_rc): $(printf '%s\n' "$before" | tail -1)"
 echo "after (exit $after_rc): $(printf '%s\n' "$after" | tail -1)"
-[ "$before_rc" -eq 2 ] && [ "$after_rc" -eq 0 ] \
+refusal='RESULT: cannot run (a Standing yes for line names no loss on the Worktree line word for word (line '
+case "$before" in
+  "$refusal"[0-9]*': Standing yes for reflog-only commits: '*'))') expected_refusal=yes ;;
+  *) expected_refusal=no ;;
+esac
+[ "$before_rc" -eq 2 ] && [ "$expected_refusal" = yes ] && [ "$after_rc" -eq 0 ] \
   && [ "$(printf '%s\n' "$after" | tail -1)" = "RESULT: all covered" ] \
-  || { echo "NOT REPRODUCED: expected exit 2 before and exit 0 with RESULT: all covered after"; exit 1; }
+  || { echo "NOT REPRODUCED: expected the unmatched reflog loss refusal (exit 2) before and RESULT: all covered (exit 0) after"; exit 1; }
 SCRIPT
-bash "$VERIFY" "$NOTE"; echo "verify exit: $?"
-rm -rf "$VERIFY_DIR"
+verify_rc=0
+bash "$VERIFY" "$NOTE" || verify_rc=$?
+echo "verify exit: $verify_rc"
+exit "$verify_rc"
+)
 ```
 
-With the second row's note (the full form, `RESULT: all covered` today), the old parser printed `RESULT: cannot run (a Standing yes for line names no loss on the Worktree line word for word (line 6: Standing yes for reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a; the fi...))` (exit 2) and the current one printed `RESULT: all covered` (exit 0), and the script exited 0 (the block above, pasted as displayed into bash in a fresh single-branch clone of `main` on 2026-12-14, VIL-1669; it left no temporary file). With the short-form note, which both parsers cover, it printed `NOT REPRODUCED` and exited 1; with `NOTE` unset, an unreadable note, or the wrong directory it stopped before fetching (exit 3 for the last two), and with the remote unreachable the fetch line stopped it with `missing source: cannot fetch refs/pull/169/head` and exit 3. For a different parser, name its pre-fix source the same way: the commit, where to fetch it from, and what to print when it is missing.
+With the second row's note (the full form, `RESULT: all covered` today), the old parser printed `RESULT: cannot run (a Standing yes for line names no loss on the Worktree line word for word (line 6: Standing yes for reflog-only commits: 60 commit(s); list id 5f8cc1ecbd9a; the fi...))` (exit 2) and the current one printed `RESULT: all covered` (exit 0), and the block returned 0. With the short-form note, which both parsers cover, the block prints `NOT REPRODUCED` and returns 1. An unset `NOTE`, an unreadable note, or the wrong directory stops it before fetching (exit 3 for the last two). If fetching fails, it prints `missing source: cannot fetch refs/pull/169/head` and returns 3. For a different parser, name its pre-fix source the same way: the commit, where to fetch it from, and what to print when it is missing.
 
 ## When this applies
 

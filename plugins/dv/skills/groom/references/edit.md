@@ -75,14 +75,36 @@ approves only the items that add.
 **Forks-only mode:** do not ask this question. Show the numbered edit list, then apply every item
 under "Order of writes" and "Patches" below, which still hold in full; the `groomed` label item is
 applied with the rest the same way, under item 5's ready test, also when it is the only item (last
-Rules bullet). My answers to
-the fork questions, including a split approval, were the approval for what they decided. Do not
-offer the whole-description replacement, which needs its own question; use patches. For a
-description that has text but no headings, do what "Patches" says: leave it, show the sections you
-would add as text in the report, say I will edit it in Linear, and list that item as not landed.
-Other items still apply.
+Rules bullet). My answers to the fork questions approve only what they decide. Use patches
+except for an approved split replacement or the following fork.
 
-**Whole-description replacement.** When the interview answers change three or more sections, you
+**Headingless text (forks-only mode).** For a nonempty description with no headings, including
+just an Agent notes block, ask one step 6 fork before any writes, regardless of section count.
+Show the complete proposed description using only the applicable nonempty sections in
+[the shared format](../../ticket/references/ticket-format.md#the-format). Under its fallback,
+always include Why and Done means. Omit Scope for one step and include Scope for multiple
+steps. Include applicable type blocks and retain the required decision and sizing records. Keep every original sentence in its proper section or list exactly
+what would be omitted. Say the old text stays in Linear's history. Ask whether to replace the
+description as shown or keep it unchanged. Follow the usual fork routing and approval rules.
+For a split, explicitly ask for both the split and the full proposed text of the original
+ticket together, even when it becomes the first child. If the split is declined, offer the
+unsplit draft as its own fork.
+
+Only an explicit yes to that proposal permits replacement. A default or pending answer cannot
+authorize it. On a no or without approval, leave the text intact, report the missing edits and
+decision outside the ticket, and withhold `groomed`. Only independent edits may proceed.
+On approval, send the approved text as `description` instead of `patch` with the other approved
+fields in item 4. Show how the approval will be recorded in Decisions in the proposal, filling
+in only the actual attribution and date and any item 3 ids as they become known.
+
+Before the first write and again immediately before saving or retrying the replacement, use
+`get_issue` with relations. Require a complete read and compare the entire description with
+the original used for the proposal. On an incomplete read stop before any further write or label. On a change, save nothing
+further, report any earlier writes and the difference, rebuild and ask again. Never reuse a
+yes for revised text. After an uncertain save check what landed under item 4 first. Only
+item 5's fresh ready test can allow the separate label write.
+
+**Whole-description replacement (default mode).** When the interview answers change three or more sections, you
 may offer this instead of patches: show the complete new description, say that the old one stays
 in Linear's history, and ask one plain question to replace the whole description. Relations, the
 title, the `groomed` label and filings stay numbered items beside it. A no leaves the description
@@ -150,17 +172,29 @@ the items not applied, and leave the `groomed` label off (item 5).
    **Forks-only mode:** the routine call to file a spin-off stands in for my interview answer.
 3. **Never write a ticket id that does not exist yet.** Write a child's or spin-off's id into the
    groomed ticket only after the `save_issue` call that created it, using the id it returned.
-4. **Then change the groomed ticket.** For a split, the parent's approved change (the reduced
-   description with Scope naming the children by id, or its reduction to the first child's scope)
-   goes in one `save_issue` call with all its patches and its estimate (step 4), which Linear
-   applies all or none; this is the one exception to applying patches one at a time. Just before building it, read the ticket
-   again and compare its description with the one the split was approved on: if it changed, do not
-   save and change nothing more. Say what changed, and list the tickets already filed with their
-   ids and relations under Needs you. Any change to them, or a revised split, is a new request. If the call returns an error, read the ticket before
-   doing anything else, because a save can land even when the reply is an error: if the change is
-   there, go on; if not, retry once; if it still is not there, stop and say under Needs you that
-   the children exist and the parent still carries their work. Then apply the rest of the approved
-   items, with blocked-by removals after the text edits, as below.
+4. **Then change the groomed ticket.** Read it again with `get_issue`, including relations.
+   For a split, compare the parent's description with the one the split was approved on. If it
+   changed, stop before saving. Report the change and the filed tickets with ids and relations
+   under Needs you. Changes to them or a revised split need fresh approval. Otherwise save the
+   approved reduction (Scope naming the children by id, or the first child's scope) and estimate
+   together, following the same rule as for any ticket.
+
+   Send all approved description patches for this ticket in one ordered `patch` list in one
+   `save_issue` update, with its approved title, estimate, milestone and relation additions where
+   applicable. Keep the separate writes below for moving or removing blockers and for labels.
+   A separately approved whole description replaces the list. Omit both fields for a field-only
+   update. Keep every approval and pre-save check above, including on a retry.
+
+   Linear applies the list atomically. A failed operation aborts the whole save, but an error
+   reply or interruption can also follow a successful save. Before any further write, read back
+   an uncertain update with `get_issue`, including relations. If all intended changes landed,
+   continue without replaying them. Apply the estimate check above to the stored value even
+   when the reply was lost. Only if a complete read confirms the original description, affected
+   fields and relations are unchanged and the approvals still hold, rebuild from that read and
+   retry once (never after creating a new milestone as covered above). Verify the retry by
+   reading back. On a partial, changed or unverifiable result or an unconfirmed retry, stop
+   before item 5. Report confirmed and outstanding changes under Needs you, including any
+   children already filed and whether the parent still carries their work.
 5. **The `groomed` label goes on last, and only on a ticket grooming left ready.** If step 7
    stopped before this item for any reason (items 1, 2 including a failed estimate clear, or 4, or a
    patch that could not be placed), leave the label off every ticket and say so in the report.
@@ -183,18 +217,22 @@ the items not applied, and leave the `groomed` label off (item 5).
 
 **Patches.** Edit with `patch` operations on `save_issue` (`replace`, `insert_before`,
 `insert_after`, `replace_range`, and `append` for an empty description), not by sending the whole
-description again, unless the whole-description replacement was approved. Apply them one at a time,
-except a split's parent change (above). After any error from `save_issue`, read the ticket before
-retrying: the edit may have landed.
+description again, unless the whole-description replacement was approved. Check the list in order
+against a local copy before saving. Each operation sees the result of earlier operations. If the
+list exceeds Linear's 50 operations, stop and report the limit without sending a partial list.
+`replace_range` includes `from` and leaves `to` in place. To remove a block up to the next heading,
+use that heading as `to` and omit it from `new_string`.
+
 To add a section, use `insert_after` on the last line of the section above it, so it lands before
 the Agent notes; a missing first section goes in with `insert_before` on the first heading line.
 Copy each anchor from the text `get_issue` just returned, from inside a section or a heading line
-and not from the `>>>` lines; it must match exactly once. If one fails, read the ticket again and
-rebuild the patch. If a patch cannot be placed, stop, say which items landed and which did not, and
-leave the rest.
+and not from the `>>>` lines. Require exactly one match at that step (`to` once after `from`).
+If an anchor fails locally, repeat item 4's checks on a fresh read and rebuild the list. If a
+patch cannot be placed, stop, say which items landed and which did not, and leave the rest.
 
 An empty description takes the new sections with `append`. A description that has text but no
-headings (plain text, or only an Agent notes block) has no safe place to anchor a patch: leave it,
+headings (plain text, or only an Agent notes block) has no safe place to anchor a patch.
+In forks-only mode follow "Headingless text" above. In default mode leave it,
 show me the sections you would add as text, and say I will edit it in Linear (or offer the
 whole-description replacement). Other approved edits, such as the title, still apply.
 

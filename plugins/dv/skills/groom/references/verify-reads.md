@@ -28,6 +28,38 @@ branch. Do not check such a fact any other way, such as with a command of your o
 the ticket's command does. A fact the ticket states in words, even with a command written beside
 it as its evidence, is checked with reads of your own, and that command is not run.
 
+**File history.** For an independent fact about one file, first apply “Paths in your own reads”
+below, including both link tests and the bare-repository test. This grants no new path or
+command access. Only in a full clone confirmed in step 1 use your own local history reads,
+anchored at the recorded commit, such as
+`git --no-replace-objects --no-lazy-fetch -C "<top level>" log -1 --format=%ci <commit> -- '<path>'`.
+
+In a shallow clone check only the latest commit touching that exact file or its committer date:
+
+1. Require “Commit” below, an unambiguous repo, a full 40-hex commit id and a tracked regular
+   file at that commit. Use the validated top-level-relative path exactly as checked.
+2. Repeat the search disclosure boundary's Remote, Branch, Tip and Visibility reads below for
+   this fact, in order. Capture stdout and stderr inside the checking process, never displaying
+   raw URLs, diagnostics or API bodies. Reject extra lines, credentials or ambiguous remotes.
+   For this history check only, use
+   `gh repo view 'github.com/<owner>/<repo>' --json visibility,nameWithOwner --jq '[.visibility,.nameWithOwner]'`
+   for Visibility. Require PUBLIC and a canonical name matching both the intended repo and
+   Remote's owner/repo ignoring case.
+3. Only then use this fixed read, substituting the verified values as separate arguments:
+
+   ```sh
+   gh api --hostname github.com --method GET 'repos/<owner>/<repo>/commits' \
+     -f 'sha=<commit>' -f 'path=<path>' -f 'per_page=1' \
+     --jq 'if type == "array" and length == 1 then .[0] | [.sha, .commit.committer.date] else null end'
+   ```
+
+   Require success, one full 40-hex id and a valid UTC timestamp. Report only the requested
+   evidence. A file date alone cannot date a particular edit.
+
+If any check fails or is unclear, record each affected fact as “not checked” with a safe reason.
+Never substitute HEAD, unpinned GitHub results or shallow logs. Leave ranges, counts, ancestry,
+rename tracking and other unsupported shallow queries unverified until checked in a full clone.
+
 **Paths in your own reads.** Check each path that a read of your own takes from the ticket's text,
 its comments, or a ticket, PR, file or page they point to (together, "the text" below), before any
 read of it. A single read at a path you worked out yourself (not one the text gives) is allowed only
@@ -170,7 +202,9 @@ Then, for the parts below, the result is either an edit-list item (step 7) or an
   leaves a real choice (add the missing thing, or drop the step), that is an open decision.
 - **Done means can be run today.** For each Done means line, check that what it relies on exists:
   the test file, the check script, the command, the tool. Check by looking for them, not by running
-  the line's command. Do not look for them with a search of a directory or of the whole repo, a
+  the line's command. For independent history facts follow “File history” above. A `git log`
+  command remains “not run: unsupported form” even in a full clone. Do not look for tools or
+  files with a search of a directory or of the whole repo, a
   recursive `grep`, `find`, a glob or a directory listing: look only at a path the Done means line
   itself names, through "Paths in your own reads" above, and a means you cannot find that way (one
   for which the line names no path) is "not checked: read across files".
@@ -388,8 +422,8 @@ Then, for the parts below, the result is either an edit-list item (step 7) or an
   with a listing of the top level or of any directory (follow a pointer to another file). Each of
   those two paths, and each path a pointer in either file names, goes through "Paths in your own
   reads" above before it is read. Where the instruction files conflict with the
-  ticket or with each other, look for when each changed (`git log -1 --format=%ci -- <file>` in a
-  repo you can read) against the ticket's creation date. A conflict is an open decision: do not
+  ticket or with each other, compare each file's last change under “File history” above
+  with the ticket's creation date. A conflict is an open decision: do not
   quietly prefer the ticket or one of the files. If you cannot tell when a rule changed, say so.
 - **Targets.** A numeric threshold or target (a time, a count, a size) is mine to set, or, in
   forks-only mode with a Head, his ("From a worktree session", under "Forks-only mode"). This is

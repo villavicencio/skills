@@ -7,7 +7,8 @@ you send it, the Director releases this chat through Orca: `worker_done` means n
 this chat, not that the PR is done.
 
 - **Send `worker_done` once, as your last act,** with the command the preamble gives and
-  `--outcome succeeded`, and only when all of these hold: the Director reported the PR merged;
+  `--outcome succeeded`, and only when all of these hold: either the Director reported the PR merged
+  or you reverified Done and every condition in "Finishing without a PR" just now;
   `dv:closeout` ran and its note (with a Head, its newest copy) was sent and replied (its outcome "note sent and replied"),
   sent by SendMessage on `dv:closeout`'s chat path even when the Director has a qualifying agent
   terminal (`dv:closeout`, "Deliver the note", skips the terminal send for a supervised session),
@@ -23,6 +24,12 @@ this chat, not that the PR is done.
   blocks it, and an item with no ticket never passes. `dv:closeout`'s own offer to remove the worktree is not a question that waits: the
   Director removes it ("End a finished worktree session"). Never earlier: not when the PR opens,
   passes review or merges.
+- If a note puts covered losses or independent suggestions under `WAITING ON`, keep
+  completion blocked. Run `dv:closeout` again with fresh checks and the standard parent
+  note. Send the corrected copy through the same verified chat path and wait for a fresh
+  reply to that copy. An earlier reply never counts. Recheck every gate above. A pending
+  decision without a verified handover, unreadable decision record or uncovered loss
+  still blocks completion. A Director’s classification of a reminder cannot waive these checks.
 - **If the work ends any other way** (handed to a later session, blocked, abandoned, a decision
   still waiting on me, the Director or the Head that the note does not hand over, or the note not
   sent or not replied), don't send

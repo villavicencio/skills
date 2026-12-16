@@ -183,7 +183,8 @@ Then carry on: from a linked worktree the Director advises but does no merge, pu
   passes its checks ("An owner-approved start", in that section). It runs `dv:manager-mode`, hires the
   engineers for its ticket, sends you highlights and questions, which you decide, hold for me, or
   forward to the department's Head ("Answer a worktree session's question"), opens the PR, and hands the PR to you once
-  MergeWren passes. When you report the PR merged, it runs `dv:closeout` and sends you a note;
+  MergeWren passes. When you report the PR merged, or when it verifies completion of a ticket
+  that needs no PR under Manager Mode's "Finishing without a PR", it runs `dv:closeout` and sends you a note;
   you hold an ordinary session's worktree when the checks in "End a finished worktree session" allow it,
   and clean up once its chat has ended ("Take closeout notes"), or, in a project whose `AGENTS.md`
   or `CLAUDE.md` has a `Finished Manager removal: remove now` line, you remove it with its chat
@@ -452,7 +453,8 @@ another session cannot grant. With no Head, if the question's `Sent:` time is mo
 session gives up at 10), or a decision highlight naming its Qk has already reached you, reply
 `Ask David, VIL-N, Qk: too late` and relay nothing: the session asks me, or, for a held kind,
 takes its no-answer path and asks me at the end. With a Head there is no `too late`: the session
-waits without blocking and takes a late reply, so answer, hold or forward it as usual.
+waits without blocking and takes a late reply. In Skills check "Unanswered at the end"
+before forwarding even a delayed original question. Otherwise answer, hold or forward as usual.
 
 ### The Head and the CEO's 1%
 
@@ -629,8 +631,16 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   else, and any item under "What no default decides", gets no default: reply
   `Forwarded to the Head, VIL-N, Qk: <the way forward>`, with the way forward "The way forward"
   gives, and it stays pending.
+  In `villavicencio/skills` with a Head, after both 10-minute waits pass in silence the
+  asking session owns the first Head send under `dv:manager-mode`'s "Silent Director".
+  If you receive the original late, check for its `Unanswered` and records for the original
+  key before forwarding. Once the second wait expired in silence, leave delivery to the
+  asker. Never start a competing send or request a receipt. Answer only within your existing
+  authority and respect any settlement already recorded. If the asker still owns that
+  forward and no record exists yet, leave the claim to it, without a step 4 pickup or a
+  premature `Forwarded to the Head` reply. Otherwise apply the following rule.
   An `Unanswered` counts as a re-sent question under "A record on the ticket for each Qk": it is
-  never mailed again, and step 1 reuses its record or step 4 holds it for pickup. Never `Ask David` here. A later
+  never mailed by you, and step 1 reuses its record or step 4 holds it for pickup. Never `Ask David` here. A later
   answer from the Head changes nothing already done.
 
 ### Head's wake for a waiting item
@@ -669,7 +679,12 @@ reflects any blocker the sweep moved to Done. At each one:
   relations; in Linear, `get_issue` with `includeRelations`). At the start of the session, read
   instead the open tickets in this repo's project that are blocked by another ticket. A ticket
   is newly unblocked when every ticket it is blocked by is Done. Name each one, with its id as a
-  link.
+  link. At a merge, first finish the ticket recheck and prerequisite checks below.
+  At every seam and at startup after copying forward owed lines, resume each pending
+  `OWED PR discovery` from the ticket recheck and "Clear a PR prerequisite" step 1,
+  even for a partial merge. Include pending PR prerequisite pairs from the log even when
+  the relations scan misses them. Include the waiting tickets confirmed below under "Clear a PR prerequisite",
+  even if their former blocker stays open. Count each once, using its remaining blockers.
 - Skip a ticket labeled `someday` unless I ask for those. A ticket in Backlog stays there until
   its pull condition is met; name it only if that condition now holds, and say so.
 - **At the start of the session only, sweep for stale states.** A ticket can stay In Progress or
@@ -698,7 +713,9 @@ reflects any blocker the sweep moved to Done. At each one:
      lookup result does not flag or move a ticket. If a lookup fails or cannot run, or this
      session cannot see other sessions (under Codex, `list_agents` lists only its own agents),
      the owner is unknown: leave the ticket and say so.
-  5. Move each other flagged ticket. With no owner, no work is continuing now, so the global
+  5. For a Skills stretch target, apply "Keep ticket states true" below before any
+     ordinary Done or Todo move. Keep the same ownership and state rechecks below.
+     Move each other flagged ticket. With no owner, no work is continuing now, so the global
      state rule gives Done or Todo. It goes to Done when a merged linked PR's description closes
      it: a closing word on the list in dotfiles `docs/agents/tickets.md`, "Linking a PR to a
      ticket without closing it" (Linear is what closes the ticket), followed by this ticket's
@@ -1697,7 +1714,8 @@ You are the worktree session for VIL-N: https://linear.app/<workspace>/issue/VIL
   or a stricter rule in the repo's CLAUDE.md or AGENTS.md (for example vil-NNN-<slug>).
 - When the ticket's reviewer passes its PR, hand the PR to the Director (the home session). Don't
   merge it.
-- After the Director reports the PR merged, run dv:closeout.
+- After the Director reports the PR merged, run dv:closeout. For a ticket that needs no PR,
+  follow dv:manager-mode's "Finishing without a PR" and run dv:closeout as soon as you verify Done.
 ```
 
 For a supervised Skills Ticket Lead in step 2a, insert the
@@ -1744,7 +1762,8 @@ changes), or open a worktree for more than the one ticket named.
 
 ### Take closeout notes
 
-A worktree session runs `dv:closeout` after you report its PR merged, and the note it writes
+A worktree session runs `dv:closeout` after you report its PR merged or once it verifies Done
+for a ticket that needs no PR (`dv:manager-mode`, "Finishing without a PR"). The note it writes
 for you reaches you by SendMessage (its first line starts `Closeout note,`), typed into your agent
 terminal by `orca terminal send`, by clipboard paste, or as a file under
 `<git-common-dir>/closeouts/`. Only a SendMessage note has a `from` address.
@@ -1885,7 +1904,7 @@ terminal by `orca terminal send`, by clipboard paste, or as a file under
 - A session you started supervised (step 2a of "Open a worktree on request") you don't hold:
   "End a finished worktree session" releases its chat through Orca once the checks there
   pass, and falls back to me when one fails or the release's outcome can't be confirmed (a
-  refused or retained release goes on as for an ordinary session: to the hold, or, in a project
+  refused or retained release goes on only after the supervised note check below passes again, then as for an ordinary session: to the hold, or, in a project
   with the `Finished Manager removal: remove now` line, to the removal with its chat still in it). A
   release is Orca closing a chat its own dispatch owns, not a signal to a process. Its
   `worker_done` mail, which reaches you from Orca, is not a highlight: it is the session's last
@@ -2163,8 +2182,18 @@ still with the Head fails check 1 as one waiting on me does, unless it is handed
 back by the session before its `worker_done` and by you in check 1 after); otherwise such a
 session sends no `worker_done` (`dv:manager-mode`, "A supervised session"). If it later sends a new closeout note,
 that note replaces the earlier one for every check here and for the release's `<note timestamp>`.
+**Supervised note check.** Keep the supervised identity from kickoff even on the
+ordinary path. Immediately before release, before any ordinary fallback (including
+refused or retained release), and again before live removal, verify checks 1–3 on
+the latest saved copy. Match the sender and full `Saved at:` path (including any
+collision suffix) to the received note and your successful chat reply to that
+specific message. Record that path, incoming message ID and reply receipt together
+when replying. Require the same session’s idle notice after that reply. A reply or
+idle notice for an earlier copy never counts. If the copy changed, restart checks
+on the new note. Missing or ambiguous evidence stops release and removal.
+
 When the release block prints `RESULT:
-refused` or `RESULT: not released`, go on from check 4 as for an ordinary session, and put the
+refused` or `RESULT: not released`, repeat the supervised note check before continuing from check 4 as for an ordinary session, and put the
 block's reason in what you tell me. Any other outcome, no `RESULT:` line included, is a release
 whose outcome the block could not confirm: remove nothing and tell me, as its exit 5 says. A
 `worker_done` that reaches you after the block refused the session as not settled starts this
@@ -2251,8 +2280,18 @@ carries no session id or more than one, ends nothing.
 
    Quoted words that are gone or changed in their source, a yes that fails Where, What or a
    condition, or a `still to be met at removal:` part that is neither `none` nor that one, fails
-   the check. `NOT safe to delete` and `not confirmed safe` fail the check. The section under its
-   `WAITING ON` heading is `none`, and its `REPLY NEEDED` line reads
+   the check. `NOT safe to delete` and `not confirmed safe` fail the check. For a supervised session, even on an ordinary fallback, reminders of covered losses
+   or separate suggestions under `WAITING ON` fail this check. Ask for a fresh closeout
+   with those reminders in their standard places, reply to the corrected copy and
+   require the supervised note check above. No release or removal while waiting.
+   The verified Head handover exception below applies only to its own items.
+   For an ordinary session that was never supervised, for this check alone,
+   count `WAITING ON` as `none` if it lists only reminders of those exact losses whose standing
+   yeses passed every check above, or suggestions for separate future work that the session
+   explicitly says it neither owes nor awaits, or both. Name each as settled for this session
+   in the cleanup highlight. This settles no question or decision, grants no permission to
+   delete or start work, and changes no condition still due at removal. If unclear, fail the
+   check. Outside that ordinary-session allowance require `WAITING ON` to be `none`. For all sessions require
    `REPLY NEEDED: no`. A decision waiting on me or the Head, or a question waiting for a reply, fails the
    check: the session may still be waiting for the answer, so hold nothing, remove nothing, and
    tell me.
@@ -3409,9 +3448,9 @@ already there, and print `RESULT: released`.
   check with the wrapper and `claude` pids, check 4 in its removal form, check 3 again, then the
   removal), and report it as a highlight: `Released the chat for <worktree folder> (dispatch
   <id>); removing the worktree next.`
-- **`RESULT: refused: …` (exit 3):** nothing was released: `worker-release` never ran. Go on from
+- **`RESULT: refused: …` (exit 3):** nothing was released: `worker-release` never ran. Only after the supervised note check passes again, go on from
   check 4 as for an ordinary session, and give the reason when you tell me.
-- **`RESULT: not released (retained)` (exit 4):** Orca answered that it kept the chat open. Go on
+- **`RESULT: not released (retained)` (exit 4):** Orca answered that it kept the chat open. Only after the supervised note check passes again, go on
   from check 4 as for an ordinary session, and give that state when you tell me.
 - **`RESULT: release attempted, outcome unknown …` or `RESULT: released, but …` (exit 5), or no
   `RESULT:` line at all:** the release ran, or may have, and the block could not confirm what it
@@ -3790,6 +3829,10 @@ does.
   for that head and hand nothing back: the hold is the Manager's (the transfer hold, below). A timeout, `mergeStateStatus: CLEAN`, a send receipt or the PR's age never
   passes a gate.
 
+  **Record the merge immediately.** On success or first learning that the reviewed
+  head merged (including gate 1 and releases), record `OWED PR discovery` as specified
+  below before any further remote read, including the release parent check.
+
   **The merge command.** When all five gates pass (and, under a transferred record, the record
   check) and the last `gh pr view` read above still
   matches, merge with `gh pr merge <N> -R <owner>/<repo> --squash --match-head-commit <the reviewed head>`,
@@ -4093,6 +4136,12 @@ does.
   check that the merge commit's parent is the parent you checked (tell me at once if it isn't), and
   do what the line says after the merge. Everything the line keeps with me, and a release PR that fails any gate
   or that you can't check, still needs my own yes for that exact choice.
+- As soon as the merge is known, before the first remote read (including receipt,
+  attachment and ticket checks), write and verify an `OWED PR discovery` line in the
+  state log. Record the exact PR URL, reviewed head, workspace and any known handoff ticket,
+  and merge commit if known. Reuse the same entry for this PR and head. If logging
+  fails, report the missing record and hold prerequisite writes until verified.
+  Keep merge reporting and receipts independent of discovery.
 - For a predecessor in the approved Skills queue, send the same-turn completion receipt
   to Skills Home under [Advance the approved Skills queue](references/skills-queue-handoff.md).
 - After the merge, pull the main checkout, report the merge to me as a highlight, and add
@@ -4175,21 +4224,89 @@ does.
   merge, above).
 - Re-check every ticket id the PR named. Reopen one only if it moved to Done and its work is not
   finished; leave the others' states to the rules below.
+- **Clear a PR prerequisite.** After that state check, handle even a partial `Refs` merge.
+  This changes no receipt, start permission or queue gate. Apply the usual Linear write
+  checks before each write. A hold here never delays a merge report or completion receipt.
+  On any missing or conflicting proof, skip the affected write and report why.
+  1. Read `gh pr view <N> -R <owner>/<repo> --json url,state,headRefOid,mergeCommit,headRefName,body`.
+     Require the exact PR you merged, `MERGED`, the reviewed head and a nonempty merge
+     commit matching any merge report or receipt for this PR. Require one
+     unambiguous prerequisite ticket T under
+     [Map it](../ticket/references/ticket-format.md#prerequisites). Its attachments must
+     include that exact PR URL and its identity must agree with the handoff and any ticket
+     mapping in the branch and body. A mention alone proves nothing.
+  2. Read T with `get_issue(includeRelations: true)`. For each open ticket W it blocks,
+     read W the same way. Require the same workspace and matching issue IDs in both
+     directions (T blocks W and W is blocked by T). Skip `someday`. Read the whole pull
+     condition at the end of W's Why. Remove only when it explicitly requires this PR
+     merging as the sole prerequisite represented by that pair. Match the full repository
+     and PR number. “Pull when PR 42 merges” qualifies only if W's project uniquely
+     establishes that repository. Leave ticket completion, another PR, a mere reference,
+     and compound or ambiguous conditions alone.
+     Keep discovery open through any incomplete read, unavailable attachment or
+     conflicting mapping. Settle it only after a complete scan accounts for every
+     candidate as ineligible or durably recorded under step 3. A verified empty scan
+     also settles discovery. A rescan never replaces an existing pair snapshot or retry count.
+  3. Before removal, write and verify one `OWED PR prerequisite` line in the Director's
+     state log with the PR URL, reviewed head, merge commit, workspace, T and W IDs,
+     W’s exact status name and status type, condition and prior relations on both sides.
+     Request `status` and `statusType` with relations on every W read. Both fields must
+     be present and match for the state to count as unchanged. Without that record,
+     hold. Reuse an unsettled entry
+     for the same merge and pair. Immediately recheck both issues and the match before
+     writing, including matching W’s saved state. On incomplete,
+     conflicting or changed evidence, leave the relation and report the hold. If absent, skip removal and
+     go straight to read-back. Call only `save_issue(id: W.id, removeBlockedBy: [T.id])`.
+     Preserve the condition, status and every other relation. Re-read both sides with
+     relations even after an uncertain result. Require the edge gone both ways, the
+     condition unchanged, W’s status name and type equal to the snapshot and all other relations
+     intact. Missing or changed state keeps the pair owed and blocks confirmation. Follow “One relation per pair”
+     in the same reference for a still-wanted text link, including its separate read-back.
+     If unconfirmed, report the discrepancy without a blind retry or success claim.
+  4. Pass only confirmed removals to this merge's newly unblocked check above. Name W
+     only if all remaining blockers are Done and its full pull condition holds. An
+     unreadable check cannot establish readiness. This never starts W or moves it out
+     of Backlog.
+  5. After interruption or uncertainty, resume each owed pair by ID at read-back,
+     including at session start under "The previous Director's written state". Verify
+     the PR and ticket mapping again. On every resumed read-back, even with an absent
+     edge, compare against the original snapshot, including W’s status
+     name and type. Hold and report missing or changed state before any retry, link repair or
+     readiness report. If the edge is gone and the removal checks pass, finish the link check and
+     queue W for the seam check after any startup sweep. Never repeat the removal on
+     an absent edge. If both sides still match the original snapshot, allow one retry
+     only after revalidating every guard and recording the attempt on the owed line
+     before writing. Hold and report any other discrepancy. Settle the line only after
+     a final read-back matching W’s original status name and type, confirmed relations including
+     any wanted link, and a verified readiness decision including
+     any required report. Check prior reports for this merge and W to avoid duplicates.
 - If you cannot read `code-review.md` or the global instructions, say so and ask me; do not
   guess the rules.
 
 ### Keep ticket states true
 
+For queued and non-queued Skills work, a delivered ticket with an unmet percentage
+target David explicitly treated as stretch is finished only after the
+[Skills Home handoff](references/skills-lead-review.md#close-delivered-work-with-a-stretch-target-open).
+Record the pending handoff and ticket link in Director state before merge. At each
+seam revisit these entries even when Linear has already marked them Done and the
+open-ticket sweep omits them. Clear each entry only after verifying the handoff
+and reconciling state. Verify Skills Home received the delivery evidence, owner
+decision and measurements and confirmed the linked follow-up. Reopen a premature
+Done to In Progress and keep the handoff pending until verified.
+Hard criteria and all merge gates still apply.
+
 At every seam, compare each ticket's state with its PR's and fix a mismatch, as the global
-rules say: work started with no PR, or a draft PR, is In Progress; a PR open and waiting on
+rules say: unfinished work underway with no PR, or a draft PR, is In Progress;
+work verified complete under Manager Mode's "Finishing without a PR" stays Done; a PR open and waiting on
 review is In Review; a PR merged that finishes the ticket is Done. After a partial PR merges,
 reopen the ticket only if it moved to Done. Don't change a `someday` ticket's state, and leave a
 Backlog ticket there until its pull condition is met and work starts. Use the state names `list_issue_statuses` returns for the ticket's
 team; if a state is missing, say so and leave the ticket as it is.
 
 At the start of the session, the sweep in "At each seam and each closeout" corrects the tickets
-still In Progress or In Review whose linked PRs are all merged or closed. It follows the global
-state rule only, whatever a repo's own meanings for a state.
+still In Progress or In Review whose linked PRs are all merged or closed. Use the completion
+test above for Skills stretch targets and the global state rule for other tickets.
 
 ## Reporting to me
 

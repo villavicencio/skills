@@ -26,9 +26,11 @@
      post nothing. Otherwise mail only when all of these hold: the question reached you
      first-hand (for a Director, a session's question not marked `Re-sent: yes`; for the asking
      session, a key with your own session ID, never sent before to a Director or to him, with
-     one exception: a question the Director answered `Ask the Head, VIL-N, Qk: …` went to a
+     two exceptions: a question the Director answered `Ask the Head, VIL-N, Qk: …` went to a
      Director first and is mailed to him now, under its original key, and for it only an earlier
-     send to him counts, a failed one included); no
+     send to him counts, a failed one included. For `dv:manager-mode`'s "Silent Director"
+     in `villavicencio/skills`, disregard only the original and `Unanswered` sends to that
+     Director when the asking session makes its first Head send); no
      record for the original is there; you then post your record at `sending` (with
      `chat reuse: on`, naming the route "Reuse a settled chat" picked); and a second
      `list_comments` right after shows no record for the original but yours. When any of these
@@ -99,6 +101,12 @@
   acknowledgement takes it or that session's own mail to him reads back: nothing on the ticket
   delivers it. Before any probe or send, that session tries to post a pickup note for each item,
   in the form above (`dv:closeout`, "The ticket log"): a log and his pickup, never a delivery.
+  **Skills exception before any closeout forward:** for an open `Silent Director` question
+  match the whole original key against the asker's Head record and note. Reuse the existing
+  delivery for context. Never mail that question again or acknowledge it as your own forward,
+  even on a missing or uncertain result. Leave its line out unless you decide it within your
+  authority or confirm its closing record. It stays with the asker under `dv:closeout`'s
+  "Silent Director" rule. For all other items:
   Forward an item you don't decide by your own mail, not by steps 1 to 4: unless your mail of it
   already returned a message id with no error, send it with the command and body "Forward" gives,
   but with the subject `dv:closeout`'s "Mail to him" gives (the ticket id and the Qk, each checked,
@@ -181,8 +189,9 @@
      Any of these means `--chat new`. A send that mails a question for the first time (a
      forward under "A record on the ticket for each Qk", steps 1 to 4, or `dv:manager-mode`'s
      straight send) finds no such route, since those steps mail only a question with no record
-     for its original; the check costs nothing there. Under those steps a held or re-sent
-     question, and an `Unanswered` one, is never mailed, so it picks no route. A closeout item
+     for its original; the check costs nothing there. The Director picks no route for a held or re-sent
+     question or `Unanswered`. The asking session picks one for its first "Silent Director"
+     forward. A closeout item
      that is mailed again ("A closeout item", `dv:closeout`'s "Mail to him") picks one by these
      steps.
   3. **The chat's own state,** read when you pick the route, in the turn of the send. A read that

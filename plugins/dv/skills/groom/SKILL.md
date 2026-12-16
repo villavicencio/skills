@@ -79,7 +79,7 @@ This section and every paragraph marked **Forks-only mode** below apply only whe
 include `forks-only`. Without it, ignore them; grooming is as the rest of this file says.
 
 In this mode the session takes the routine calls off me: it decides them itself, asks me only the
-forks, applies its edits without the approval question, and records what it decided so I can
+forks, skips the general edit-list question, and records what it decided so I can
 overrule it.
 
 **Forks** (the only decisions forks-only mode asks, as step 6 says):
@@ -95,6 +95,9 @@ overrule it.
 - a target only I can set (step 3, Targets), or a missing pull condition only I can supply (with
   a Head, these and the split and new milestone below go to him; step 3, Targets, says who settles
   a target, and "From a worktree session" says what settles the others);
+- for text with no headings, offer the full replacement with applicable sections as one fork (step 7,
+  "Headingless text"). Ask after settling the other decisions that shape it. If a split
+  already asks for the same replacement, show it in that fork only;
 - a split, with the parent's replacement description when it stays as the parent;
 - a prerequisite that the shared rules' "Prerequisites" sends to a question (step 3; no relation
   is set on a guess);
@@ -155,7 +158,9 @@ condition or a fork that offers a new milestone (step 3, "Milestone") is never t
 When the project has a Head, the Head of <department> (`dv:director-mode`, "The Head and the CEO's 1%"), it goes to the
 Director like any other fork, and the Director sends it on to the Head: with `Ask the Head`, after
 which this session asks him in the receipt form (`dv:manager-mode`, "On `Ask the Head`"), or, when
-`dv:director-mode`'s "A verified Head receipt" gives it no receipt, forwarded. A fork only
+`dv:director-mode`'s "A verified Head receipt" gives it no receipt, forwarded. In Skills, after both silent waits the asking session sends it once under
+[Silent Director](../manager-mode/references/questions.md), using the same receipt eligibility
+and verification rules. An ordinary forward gives advice only. A fork only
 the Head decides (a target, as step 3, "Targets", says; a split, splitting a ticket pointed 13, a pull condition, a new
 milestone fork's "No milestone" answer) is settled by a verified Head receipt, which this session
 checks itself (the check, and the question's eligibility: `dv:director-mode`, "A verified Head
@@ -292,7 +297,8 @@ spin-offs in step 5.
 ticket wait on something, as the shared rules' "Prerequisites" says ("Find them"). Step 3 checks
 them.
 
-**Repos.** Note the repo or repos the ticket changes. For each one the session can read, record
+**Repos.** Note the repo or repos the ticket changes. Capture remote reads privately, including
+errors, so a URL containing credentials never reaches the transcript. For each readable repo record
 the commit you check against: the branch or version the ticket names, or the default branch if it
 names none. For the default branch, record its name too: the `refs/heads/<name>` that
 `git ls-remote --symref origin HEAD` prints on its `ref:` line. Do not fetch; grooming writes
@@ -305,6 +311,11 @@ without guessing which is newer, and either read files at the remote commit
 (`gh api "repos/<owner>/<repo>/contents/<path>?ref=<remote id>" -H "Accept: application/vnd.github.raw"`)
 or name the local commit as the one the facts were checked against. A repo you cannot read is named in the
 report, with the facts left unchecked because of it.
+
+At that commit's checkout run `git rev-parse --is-shallow-repository`. Record a `true` result
+in Agent notes as a shallow clone. Only a successful `false` permits local history reads.
+For `true` use [File history](references/verify-reads.md) for last changes and dates. On failure
+or any other output leave each history fact unverified. Never fetch to fill a gap.
 
 ## 2. Check against the format
 
@@ -328,6 +339,9 @@ but holds something useful stays as it is, and so does a section name that is no
 ## 3. Verify
 
 Follow [3. Verify](references/verify-reads.md) before reading or verifying any ticket-supplied path, command, source, or claim. Apply its verification and privacy rules throughout grooming, including scouting and edits.
+
+For Done means too, never use shallow local history. Check independent file facts under
+“File history” only. A history command in the ticket remains unsupported and is never run.
 
 ## 4. Size and split
 
@@ -559,6 +573,9 @@ answer approves the children and the parent's change together, as above.
 ## 7. Edit
 
 Follow [7. Edit](references/edit.md) before proposing, approving or applying any change to Linear, and verify the writes there before reporting.
+Send each ticket's approved description patches in one ordered, atomic list. With `replace_range`,
+the `to` text stays in place. Read back uncertain saves before retrying and keep the `groomed`
+label separate and last.
 
 ## 8. Report
 

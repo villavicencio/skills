@@ -1654,7 +1654,7 @@ git check-ref-format --branch "$B" >/dev/null || { echo "ATTACH: NOT STARTED bra
 [ "$(git rev-parse --absolute-git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] || { echo "ATTACH: NOT STARTED main checkout"; exit 1; }
 L=$(git rev-parse --verify "refs/heads/$B") || { echo "ATTACH: NOT STARTED local branch"; exit 1; }
 LS=$(git ls-remote origin "refs/heads/$B") || { echo "ATTACH: NOT STARTED live origin read"; exit 1; }
-R=$(LS_REMOTE="$LS" python3 -c 'import os, sys
+R=$(LS_REMOTE="$LS" python3 -I -c 'import os, sys
 rows = os.environ["LS_REMOTE"].splitlines()
 if len(rows) != 1:
     raise SystemExit("expected exactly one live origin ref")
@@ -1697,27 +1697,29 @@ them under this step.
 
 Only after that verified link, run this setup block with the same ticket, branch, worktree, main
 checkout and matching tip, plus the loaded skill's current `plain_setup.py`. It requires the
-pending record written above, refuses a missing or different current `orca.yaml`, restores the
+record written above, requires main to match live origin/main, refuses a missing or different current `orca.yaml`, restores the
 main checkout's literal existing ignored `.worktreeinclude` inputs without overwriting different
 content, and only then runs setup with the same 240-second cap as 2b. A no-op success is allowed
-only when current main has no setup script either:
+only when current main has no setup script either. Use `prepare` for a new or pending attachment
+and `verify` for a completed one. Verification never copies inputs or runs setup:
 
 ```bash
 set -e
-{ IFS= read -r T; IFS= read -r B; IFS= read -r W; IFS= read -r M; IFS= read -r L; IFS= read -r S; } <<'VALUES'
+{ IFS= read -r T; IFS= read -r B; IFS= read -r W; IFS= read -r M; IFS= read -r L; IFS= read -r S; IFS= read -r MODE; } <<'VALUES'
 VIL-N
 <the exact existing branch>
 <the new worktree path>
 <this main checkout>
 <the matching local and origin tip>
 <this skill's directory>/scripts/plain_setup.py
+<prepare or verify>
 VALUES
-python3 -I - "$T" "$B" "$W" "$M" "$L" "$S" <<'PY'
+python3 -I - "$T" "$B" "$W" "$M" "$L" "$S" "$MODE" <<'PY'
 import hashlib, importlib.util, json, os, shutil, subprocess, sys
-t, b, w, m, l, s = sys.argv[1:]
+t, b, w, m, l, s, mode = sys.argv[1:]
 w, m = os.path.realpath(w), os.path.realpath(m)
 def fail(why):
-    print("ATTACH: PARTLY STARTED " + why + "; setup pending record kept")
+    print("ATTACH: PARTLY STARTED " + why + "; attachment held")
     raise SystemExit(1)
 def git(cwd, *args):
     p = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True)
@@ -1730,20 +1732,27 @@ def read_optional(path):
             return fh.read()
     except FileNotFoundError:
         return None
-def copy_file(src, dst):
-    if os.path.islink(src) or not os.path.isfile(src):
-        fail("included input is not a regular file: " + src)
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if os.path.commonpath([w, os.path.realpath(os.path.dirname(dst))]) != w:
-        fail("included destination escapes the worktree: " + dst)
-    if os.path.lexists(dst) and (os.path.islink(dst) or not os.path.isfile(dst)):
-        fail("included destination is not a regular file: " + dst)
-    if not os.path.exists(dst):
-        shutil.copy2(src, dst)
-    if read_optional(src) != read_optional(dst):
-        fail("included destination differs: " + dst)
-if git(w, "branch", "--show-current") != b or git(w, "rev-parse", "HEAD") != l:
-    fail("branch or HEAD changed before setup")
+def current_inputs():
+    if git(m, "branch", "--show-current") != "main":
+        fail("main checkout is not on main")
+    if git(m, "ls-remote", "origin", "refs/heads/main") != git(m, "rev-parse", "HEAD") + "\trefs/heads/main":
+        fail("main checkout is not current with origin")
+    for name in ("orca.yaml", ".worktreeinclude"):
+        path = os.path.join(m, name)
+        if os.path.islink(path) or (os.path.exists(path) and not os.path.isfile(path)):
+            fail("unsafe main input: " + name)
+        tracked = git(m, "ls-tree", "--name-only", "HEAD", "--", name)
+        data = subprocess.check_output(["git", "-C", m, "show", "HEAD:" + name]) if tracked else None
+        if read_optional(path) != data:
+            fail("main input differs from HEAD: " + name)
+    return read_optional(os.path.join(m, "orca.yaml")), read_optional(os.path.join(m, ".worktreeinclude"))
+def check_branch():
+    if git(w, "branch", "--show-current") != b or git(w, "rev-parse", "HEAD") != l:
+        fail("branch or HEAD changed")
+    ref = "refs/heads/" + b
+    if git(m, "ls-remote", "origin", ref) != l + "\t" + ref:
+        fail("live origin branch changed")
+check_branch()
 rdir = os.path.join(git(w, "rev-parse", "--absolute-git-dir"), "dv-setup")
 marker = os.path.join(rdir, "attach.json")
 try:
@@ -1752,10 +1761,13 @@ try:
 except (OSError, ValueError) as e:
     fail("pending record can't be read: " + str(e))
 expected = {"schema": 1, "ticket": t, "branch": b, "head": l, "worktree": w, "root": m}
+proof = record.pop("resultSha256", None) if isinstance(record, dict) else None
+if mode not in ("prepare", "verify") or (mode == "verify") != (proof is not None):
+    fail("wrong setup mode for attachment")
 if record != expected:
     fail("pending record does not match this attachment")
-main_yaml = read_optional(os.path.join(m, "orca.yaml"))
-if main_yaml != read_optional(os.path.join(w, "orca.yaml")):
+main_yaml, include_data = current_inputs()
+if os.path.islink(os.path.join(w, "orca.yaml")) or main_yaml != read_optional(os.path.join(w, "orca.yaml")):
     fail("attached orca.yaml differs from current main")
 spec = importlib.util.spec_from_file_location("current_plain_setup", s)
 plain = importlib.util.module_from_spec(spec)
@@ -1764,53 +1776,63 @@ try:
     script = plain.read_setup_script(main_yaml.decode("utf-8")) if main_yaml is not None else None
 except (UnicodeDecodeError, ValueError) as e:
     fail("current orca.yaml can't be read: " + str(e))
-try:
-    with open(os.path.join(m, ".worktreeinclude"), encoding="utf-8") as fh:
-        includes = fh.read().splitlines()
-except FileNotFoundError:
-    includes = []
-for raw in includes:
-    rel = raw.strip()
-    if not rel or rel.startswith("#") or "*" in rel or "?" in rel or rel.startswith("!"):
-        continue
-    parts = rel.split("/")
-    if rel.startswith("/") or any(p in ("", ".", "..", ".git") for p in parts):
-        fail("unsafe .worktreeinclude path: " + rel)
+if plain.worktree_paths(w) != (w, os.path.dirname(rdir), m):
+    fail("wrong repository or worktree")
+def restore(rel, copy):
     src, dst = os.path.join(m, rel), os.path.join(w, rel)
-    if not os.path.lexists(src):
-        continue
-    ignored = subprocess.run(["git", "-C", m, "check-ignore", "-q", "--", rel])
-    if ignored.returncode == 1:
-        continue
-    if ignored.returncode:
-        fail("git check-ignore failed for " + rel)
-    if os.path.islink(src):
-        fail("included input is a symbolic link: " + src)
+    if os.path.realpath(src) != src or os.path.realpath(dst) != dst:
+        fail("symbolic link in included path: " + rel)
+    if any(part.lower() == ".git" for part in rel.split("/")):
+        fail("unsafe Git path")
     if os.path.isdir(src):
-        for root, dirs, files in os.walk(src):
-            if any(os.path.islink(os.path.join(root, p)) for p in dirs + files):
-                fail("included directory holds a symbolic link: " + root)
-            target = os.path.join(w, os.path.relpath(root, m))
-            os.makedirs(target, exist_ok=True)
-            if os.path.commonpath([w, os.path.realpath(target)]) != w:
-                fail("included directory escapes the worktree: " + target)
-            for name in files:
-                copy_file(os.path.join(root, name), os.path.join(w, os.path.relpath(os.path.join(root, name), m)))
-    else:
-        copy_file(src, dst)
-p = subprocess.run([sys.executable, "-I", s, "run", "--worktree", w, "--timeout", "240"],
-                   capture_output=True, text=True)
-sys.stdout.write(p.stdout)
-sys.stderr.write(p.stderr)
-if p.returncode:
-    fail("plain setup did not pass")
-if git(w, "branch", "--show-current") != b or git(w, "rev-parse", "HEAD") != l:
-    fail("setup changed the branch or HEAD")
-if read_optional(os.path.join(w, "orca.yaml")) != main_yaml:
-    fail("setup changed orca.yaml")
+        if copy:
+            os.makedirs(dst, exist_ok=True)
+        if not os.path.isdir(dst):
+            fail("missing included directory: " + rel)
+        for child in os.listdir(src):
+            restore(os.path.join(rel, child), copy)
+        return
+    if not os.path.isfile(src):
+        fail("not a regular input: " + rel)
+    for checkout in (m, w):
+        git(checkout, "check-ignore", "-q", "--", rel)
+    if copy and not os.path.lexists(dst):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(src, "rb") as source, open(dst, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)) as target:
+            shutil.copyfileobj(source, target)
+    if not os.path.isfile(dst) or read_optional(src) != read_optional(dst):
+        fail("included destination differs: " + rel)
+def inputs(copy):
+    for raw in (include_data or b"").decode().splitlines():
+        rel = raw.strip()
+        if not rel or rel.startswith(("#", "!")) or "*" in rel or "?" in rel:
+            continue
+        if any(part in ("", ".", "..") for part in rel.split("/")):
+            fail("unsafe .worktreeinclude path: " + rel)
+        if not os.path.lexists(os.path.join(m, rel)):
+            continue
+        ignored = subprocess.run(["git", "-C", m, "check-ignore", "-q", "--", rel])
+        if ignored.returncode == 1:
+            continue
+        if ignored.returncode:
+            fail("git check-ignore failed for " + rel)
+        restore(rel, copy)
+if mode == "prepare":
+    inputs(True)
+    p = subprocess.run([sys.executable, "-I", s, "run", "--worktree", w, "--timeout", "240"],
+                       capture_output=True, text=True)
+    sys.stdout.write(p.stdout)
+    sys.stderr.write(p.stderr)
+    if p.returncode:
+        fail("plain setup did not pass")
+    check_branch()
+    if current_inputs() != (main_yaml, include_data) or read_optional(os.path.join(w, "orca.yaml")) != main_yaml:
+        fail("setup inputs changed")
+inputs(False)
 try:
     with open(os.path.join(rdir, "result.json"), encoding="utf-8") as fh:
-        saved = json.load(fh)
+        raw_result = fh.read()
+        saved = json.loads(raw_result)
 except (OSError, ValueError) as e:
     fail("setup result can't be read: " + str(e))
 expected_hash = hashlib.sha256(script.encode()).hexdigest() if script else None
@@ -1823,16 +1845,20 @@ valid = (isinstance(saved, dict) and saved.get("schema") == 1 and saved.get("ok"
 if script:
     valid = valid and saved.get("note") is None
 else:
-    valid = valid and saved.get("note") in ("nothing to run: no orca.yaml",
-                                             "nothing to run: orca.yaml holds no setup script")
+    expected_note = "nothing to run: no orca.yaml" if main_yaml is None else "nothing to run: orca.yaml holds no setup script"
+    valid = valid and saved.get("note") == expected_note
 if not valid:
     fail("setup result does not prove the current setup passed")
-os.unlink(marker)
+digest = hashlib.sha256(raw_result.encode()).hexdigest()
+if mode == "prepare":
+    plain.write_json_atomic(marker, dict(expected, resultSha256=digest))
+elif proof != digest:
+    fail("saved result changed since setup")
 print("ATTACH: setup complete; result: " + os.path.join(rdir, "result.json") + "; log: " + saved["log"])
 PY
 ```
 
-Any other outcome than `ATTACH: setup complete` launches nothing and leaves the pending record and
+Any other outcome than `ATTACH: setup complete` launches nothing and retains the attachment record and
 worktree in place. Report the `SETUP:` line and the result and log it names, as 2b's "Setup did not
 pass" says. The retry is this same setup-only block after the checks 2c gives below, never 2b's
 `plain_setup.py resume`, which can launch directly. After setup passes, run 2c from its first two
@@ -1893,15 +1919,20 @@ session: both its parts, ListAgents and the worktree process scan with an empty 
 for the ticket's worktree path. If either part can't run, or either finds a session, stop and
 tell me, naming each peer and each process the scan reported. Once the ticket and ownership
 checks pass, read `git -C "<the ticket's worktree>" rev-parse --absolute-git-dir` and look for
-`dv-setup/attach.json` there. Its absence leaves an ordinary 2c launch unchanged. Its presence is
-an incomplete 2d attachment: never launch while it remains. Read the JSON, require schema 1, this
-ticket, this worktree and this main checkout, a branch that meets 2d's exact ticket-component rule,
-and the recorded head. With those values and the loaded skill's current `plain_setup.py`, run 2d's
-setup-only block now, after the eligibility, ownership and no-session checks above. Never use 2b's
-launching `plain_setup.py resume` for this recovery. A missing, unreadable or mismatched record, or
-any setup-block failure, stops the launch and leaves the record in place. Only `ATTACH: setup
-complete` removes it. Then rerun the full Ticket state check, Ownership lookup and no-session scan;
-all three must pass again before going on.
+`dv-setup/attach.json` there. Only a confirmed ordinary worktree with no 2d history skips this gate.
+A known attachment with missing proof of identity, uncertain provenance, a failed read or a
+mismatched record stops. Require schema 1, this ticket, worktree, main checkout, exact ticket
+branch and recorded head. Keep this record even after success. Without `resultSha256` the setup
+is pending: never launch while it remains pending. After the eligibility, ownership and no-session
+checks above, run 2d's setup-only block in `prepare` mode for that pending attachment. Never use 2b's
+launching `plain_setup.py resume`. On failure stop and retain the worktree. On success restart
+2c from both Orca reads. Then rerun the full Ticket state check, Ownership lookup and no-session scan
+as part of that complete procedure.
+
+For every completed attachment, including the initial launch and every lost-reply retry, run the
+same block in `verify` mode here. Require `ATTACH: setup complete` and exit zero. A changed live
+tip, stale setup, missing input or changed result stops the launch. Never discard the record or
+substitute a fresh start.
 
 With those checks passed, run step 1's feasibility check against current scope and access immediately before
 launch and confirm its Linear comment. Stop without launching if feasibility fails or the
@@ -1929,7 +1960,8 @@ EOF
   Any other `kind` means the session may be a terminal: tell me, as 2b does, and don't stop it.
 - If the command fails, report its error. After a lost reply, repeat 2c's checks above (step 1's
   full Ticket state check with relations, so a Blocked ticket or an unfinished blocked-by ticket
-  stops the retry), then ownership and absence of a session, then rerun step 1's feasibility
+  stops the retry), then ownership, absence of a session and the 2d attachment proof check,
+  then rerun step 1's feasibility
   check against current scope and access and confirm its Linear comment immediately before retry.
   Apply the same stop and reporting rules as on the initial attempt if any check fails or
   cannot run, a session may already exist, or the Linear comment cannot be confirmed. Only

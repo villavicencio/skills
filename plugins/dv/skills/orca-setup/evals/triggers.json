@@ -1,0 +1,28 @@
+{
+  "skill": "orca-setup",
+  "description": "Trigger evals for dv:orca-setup (write, test, and ship an Orca scripts.setup hook for an existing repository). Hard near-misses in no_trigger: bootstrapping a new project (dv:new-project), ordinary Orca worktree lifecycle and terminal operations, and session handoffs. See tooling/evals/README.md.",
+  "runs_per_query": 3,
+  "pass_threshold": 0.5,
+  "queries": [
+    { "split": "train", "expect": "trigger",    "q": "Write an Orca setup script for this repo so every new worktree installs the Python dependencies." },
+    { "split": "train", "expect": "trigger",    "q": "Set up new worktrees for this existing repo so their dependencies are available." },
+    { "split": "train", "expect": "trigger",    "q": "Add scripts.setup to orca.yaml and test it on a real Orca worktree before I merge." },
+    { "split": "train", "expect": "trigger",    "q": "New Orca worktrees are missing our submodules and virtualenv; make the setup hook fix that." },
+    { "split": "train", "expect": "trigger",    "q": "We're adding this existing repository to Orca. Create the worktree setup configuration it needs." },
+    { "split": "train", "expect": "trigger",    "q": "Make this repo's Orca worktree setup run as a plain process and save the result for the Director." },
+    { "split": "val",   "expect": "trigger",    "q": "Fresh Orca checkouts lack our ignored local settings and dependencies. Configure .worktreeinclude and orca.yaml correctly." },
+    { "split": "val",   "expect": "trigger",    "q": "My new Orca worktree starts before pnpm install has run. Write and verify a setup script for the existing repo." },
+    { "split": "val",   "expect": "trigger",    "q": "Fix the orca.yaml setup hook; the shell prompt is swallowing Orca's setup command." },
+    { "split": "val",   "expect": "trigger",    "q": "Test our Orca setup change through a disposable worktree and make sure a new checkout can run the test suite." },
+    { "split": "train", "expect": "no_trigger", "q": "Set up a new project with a private repo and register it in Orca." },
+    { "split": "train", "expect": "no_trigger", "q": "Open an Orca worktree for VIL-1097 and start a Manager." },
+    { "split": "train", "expect": "no_trigger", "q": "Remove my finished Orca worktree and clean up its merged branch." },
+    { "split": "train", "expect": "no_trigger", "q": "Read the Orca terminal in this existing worktree and tell me why the tests failed." },
+    { "split": "train", "expect": "no_trigger", "q": "Hand off this Orca session to another agent with no reply needed." },
+    { "split": "train", "expect": "no_trigger", "q": "Create a new branch and worktree for this bug fix." },
+    { "split": "val",   "expect": "no_trigger", "q": "Bootstrap a brand-new project called tide-chart with GitHub, Linear and a vault section." },
+    { "split": "val",   "expect": "no_trigger", "q": "Spawn Codex in an Orca child worktree to review this patch." },
+    { "split": "val",   "expect": "no_trigger", "q": "Delete the test worktree after its PR merges." },
+    { "split": "val",   "expect": "no_trigger", "q": "Write a session handoff for the next agent in this worktree." }
+  ]
+}

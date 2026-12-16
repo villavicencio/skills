@@ -4,7 +4,7 @@ description: "Switch this session into Director Mode, the mode for the home sess
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.109.0"
+  version: "0.110.0"
 ---
 
 # /director-mode — the home session directs; worktree managers hire
@@ -27,7 +27,9 @@ python3 -I "<base directory>/../../scripts/dv_latest_check.py" "<base directory>
 It calls `gh`, so it needs network access (in a Codex sandbox, run it with network allowed). If
 the script is gone because an update removed the loaded copy, run the newest
 `…/dv/<version>/scripts/dv_latest_check.py` in the same plugin cache, still passing this base
-directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
+directory. Run this check alone, in a tool call of its own. Let it complete and read its first
+line before sending any dv-dependent action, and start any dv-dependent write only in a later
+tool call. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
 own villavicencio/skills PR merged (one this session merged, at the head it checked, or, in a
 Manager session, its own PR), add `--pr <its number>`.
 
@@ -218,8 +220,10 @@ the two ever disagree, say so to me.
 
 ## What you do
 
-Rerun dv-latest-check ("First step" above) before each dv-dependent action you take later
-in this session: a merge, a closeout, ending a session, a hire, a Linear write. On `stale` or
+Rerun dv-latest-check ("First step" above) in a tool call of its own before each dv-dependent
+action you take later in this session: a merge, a closeout, ending a session, a hire, a Linear
+write. Let it complete and read its first line before sending that action, and start a
+dv-dependent write only in a later tool call. On `stale` or
 `not verified`, or on `patch-behind` or `own-release` at the seam where the first step says to
 reload, hold that action and tell me the check's first line. On `stale`, what the first step
 leaves unheld (`dv:handoff` short of its default-branch commit and push, and the line to a
@@ -495,9 +499,11 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   - `dv:groom`'s Head-only forks (a target, a split, splitting a ticket pointed 13, a pull
     condition, a new milestone fork's "No milestone" answer): only a verified decision of the Head's, which is a verified Head
     receipt ("A verified Head receipt"). Any other answer of his is advice, so until a receipt
-    verifies, each stays pending, whatever he answers. Keeping a ticket pointed 13 whole and
-    creating a new milestone need my explicit yes instead, verified as "An approval travels in its
-    own field" says, choices a written rule reserves for me (below; `dv:groom` step 4 and "From a
+    verifies, each stays pending, whatever he answers. My own verified answer for that exact
+    choice, whether direct or relayed in an `Approved by:` field, does not replace the receipt for
+    one of these Head-only forks. Keeping a ticket pointed 13 whole and creating a new milestone
+    are different choices, reserved for me rather than the Head: they need my explicit yes instead,
+    verified as "An approval travels in its own field" says (below; `dv:groom` step 4 and "From a
     worktree session"). Until the answer a choice needs comes, the ticket isn't ready: no
     `groomed` label and no start.
   - A choice that can't be undone, and declining a high or critical finding on a safety
@@ -674,7 +680,8 @@ reflects any blocker the sweep moved to Done. At each one:
 - Skip a ticket labeled `someday` unless I ask for those. A ticket in Backlog stays there until
   its pull condition is met; name it only if that condition now holds, and say so.
 - **At the start of the session only, sweep for stale states.** A ticket can stay In Progress or
-  In Review for weeks after its last linked PR merged or was closed. Correct those now:
+  In Review for weeks after its last linked PR merged or was closed, or stay In Review after its
+  open PR went back to draft. Correct those now:
   1. List the tickets in this repo's project (the project "Recommend which worktree sessions to
      start next" uses) that are In Progress or In Review, by the state names
      `list_issue_statuses` returns for the team. Skip a ticket labeled `someday` and a ticket in
@@ -683,42 +690,66 @@ reflects any blocker the sweep moved to Done. At each one:
      `cursor`. The list is complete only when a reply says `hasNextPage: false`. A page that
      fails gets one retry with the same cursor; if it fails again, the scan is incomplete: move
      nothing and report an incomplete scan.
-  2. For each ticket, find its linked PRs: the GitHub pull request URLs among its `get_issue`
-     attachments. Linear attaches a PR whose branch name or description names the ticket, so an
-     attachment is an exact link. Read each with `gh pr view <url> --json state,isDraft,body`. If
-     `get_issue` or a `gh pr view` fails, the ticket is unreadable: leave it and name it.
-  3. Flag a ticket that has at least one linked PR and no open PR, a draft counting as open. A
-     ticket with no linked PR is named in the report and not moved: it may be In Progress with
+  2. For each ticket, read that exact ticket with `get_issue` and find its linked PRs: the
+     GitHub pull request URLs among its attachments. Linear attaches a PR whose branch name or
+     description names the ticket, so an attachment is an exact link. Require the `get_issue`
+     result's id to match the listed ticket and its status name to be the team's In Review name
+     or In Progress name; require each attachment PR URL to name one repository and number
+     (`https://github.com/<owner>/<repo>/pull/<N>`). Read each linked PR with
+     `gh pr view <url> --json url,state,isDraft,body` and require the reply's `url` to equal
+     that attachment URL with `state` and `isDraft` present. If `get_issue` or a `gh pr view`
+     fails, returns a different ticket or URL, omits `state` or `isDraft`, or an attachment
+     contains a GitHub pull-request link not in that exact URL form, the ticket's evidence is
+     incomplete: leave it and name it.
+  3. Flag only these two cases, leaving every other state unchanged:
+     - a ticket that has at least one linked PR and no open PR, a draft counting as open;
+     - an In Review ticket whose only open linked PR is a draft: exactly one linked PR reads
+       open and `isDraft: true`, and no other linked PR reads open. The ticket's status name
+       must be positively read as In Review; never infer it from a status type, label or PR.
+       A non-draft open PR leaves the ticket in In Review; more than one open linked PR is left
+       unflagged and named.
+     A ticket with no linked PR is named in the report and not moved: it may be In Progress with
      no PR on purpose.
   4. For each flagged ticket, run the Ownership lookup in `dv:manager-mode`'s "Before the first
      brief: check the ticket" (don't copy it here). A live session found by its ListAgents,
      branch and worktree lookups owns the ticket. A merged or closed PR, an assignee, or a
      leftover branch or worktree with no live session does not. Leave an owned ticket as it is
-     and name its owner. The lookup's `gh pr list` results are a guard only: if they include an
-     open or draft PR, leave the ticket and name that PR, even when it is not an attachment. A
-     lookup result does not flag or move a ticket. If a lookup fails or cannot run, or this
-     session cannot see other sessions (under Codex, `list_agents` lists only its own agents),
-     the owner is unknown: leave the ticket and say so.
+     and name its owner. The lookup's `gh pr list` results are a guard only: for the no-open-PR
+     flag, if they include an open or draft PR, leave the ticket and name that PR, even when it
+     is not an attachment; for the draft-only flag, if they include an open or draft PR other
+     than that exact verified linked draft PR (same repository and number), leave the ticket
+     and name that PR, even when it is not an attachment. A lookup result does not flag or move
+     a ticket. If a lookup fails or cannot run, or this session cannot see other sessions
+     (under Codex, `list_agents` lists only its own agents), the owner is unknown: leave the
+     ticket and say so.
   5. For a Skills stretch target, apply "Keep ticket states true" below before any
      ordinary Done or Todo move. Keep the same ownership and state rechecks below.
-     Move each other flagged ticket. With no owner, no work is continuing now, so the global
-     state rule gives Done or Todo. It goes to Done when a merged linked PR's description closes
+     Move each other flagged ticket. A draft-only flagged ticket moves from In Review to
+     In Progress, with no closing-word test. Every other flagged ticket has no open PR and, with
+     no owner, no work is continuing now, so the global state rule gives Done or Todo. It goes
+     to Done when a merged linked PR's description closes
      it: a closing word on the list in dotfiles `docs/agents/tickets.md`, "Linking a PR to a
      ticket without closing it" (Linear is what closes the ticket), followed by this ticket's
      id, such as `Fixes VIL-N`. Only the description counts, not the PR title. A non-closing
      word such as `Refs VIL-N` does not close it. Any other flagged ticket goes to Todo: one
      whose merged PRs all lack a closing word, or whose PRs were all closed unmerged. Just
-     before the state change, read the ticket's state, labels and attached PRs again and run
-     the Ownership lookup again. If the state or an attached PR changed since step 2 (a PR
-     opened or went to draft, or the state moved), the ticket is now labeled `someday` or in
-     Backlog, or the lookup now finds an owner or an open or draft PR, or cannot run, leave the
-     ticket and name it. This guard covers the state change only. After the state change
+     before either state change, read the exact ticket's state, labels and attached PRs again
+     with `get_issue`, re-read its attached PRs with `gh pr view` under step 2's exact-identity
+     and completeness requirements, and run the Ownership lookup
+     again. If the state or an attached PR changed since step 2 (a PR opened, closed, merged,
+     went to draft or became ready for review, or the state moved), the ticket is now labeled
+     `someday` or in Backlog, a read fails or is incomplete, or the lookup now finds an owner
+     or, for the no-open-PR flag, an open or draft PR, or, for the draft-only flag, an open or
+     draft PR other than that exact verified draft PR, or cannot run, leave the ticket and name
+     it. This guard covers the state change only. After the state change
      succeeds, write one line as a comment on the ticket saying why, naming the PR, such as
-     "Moved to Todo: PR #12 merged with Refs, not a closing word, and no PR is open." If the
+     "Moved to Todo: PR #12 merged with Refs, not a closing word, and no PR is open." or
+     "Moved to In Progress: PR #12 is a draft and no other PR is open." If the
      comment write fails, leave the state as moved and name the ticket in the report as "moved,
      comment not written".
   6. Report one line per moved ticket: its id as a link, the old and new state, and the PR. Name
-     each ticket left as it is (owned, an open PR found by the lookup, owner unknown, no linked PR, unreadable, changed before the state change)
+     each ticket left as it is (owned, an open PR found by the lookup, owner unknown, no linked PR,
+     unreadable or incomplete evidence, multiple open PRs, changed before the state change)
      with the reason.
 
 ### Recommend which worktree sessions to start next
@@ -4213,6 +4244,64 @@ does.
   merge, above).
 - Re-check every ticket id the PR named. Reopen one only if it moved to Done and its work is not
   finished; leave the others' states to the rules below.
+- **Cancel a merged PR's disposable scratch tickets.** After the ticket state check, handle the
+  exact PR you merged. This grants one narrow standing approval for verified disposable scratch
+  tickets linked to that PR and changes no other approval, gate or guard: every other
+  cancellation keeps its existing rule, and a ticket this check does not verify is left as it is
+  under this rule and any approval that governs it. Apply the usual Linear write checks before
+  each write. A hold here never delays the merge report, completion receipt or merge highlight.
+  1. **The merged PR.** Read
+     `gh pr view <N> -R <owner>/<repo> --json url,state,headRefOid,mergeCommit,headRefName,body`.
+     Require the exact PR you merged, `MERGED`, the reviewed head and a nonempty merge commit
+     matching any merge report or receipt for that PR. On any missing or conflicting fact,
+     cancel nothing and report why.
+  2. **Candidates and exact links.** Collect explicit scratch ids from the merged PR body.
+     For title matches, list the team's open tickets, following every page (never trust a
+     capped search). Read each candidate directly with `get_issue` (`includeRelations: true`).
+     Bind S to that scratch issue only, matching its exact identifier, workspace and team.
+     Require a unique immutable S.id and process it once, never using the parent id as S.id.
+     Only two links count:
+     - **Body.** The merged PR's body explicitly names S's exact identifier as its own
+       live-check scratch ticket. This works without a single parent ticket. For a numbered
+       scratch title, require the number to match the known parent or one of the plausible
+       parents if any are known. With none known the number alone neither proves nor defeats
+       this link. Reject contrary evidence, including another PR claiming S or ongoing use of S.
+     - **Title alone.** S's title starts `[scratch VIL-N]`, with `N` the PR's single unambiguous
+       ticket, named by the handoff or a closing or `Refs` line in the PR body. On that parent
+       repeat the stale-state sweep's linked-PR reads and Ownership lookup (steps 2 and 4),
+       including all attachment pages and open or draft PR guards. Require this exact merged
+       PR as the sole linked PR, no other PR evidence and confirmed absence of a live owner.
+       Shared parent, incomplete history, unknown ownership or an ambiguous or missing parent
+       rules out title alone. Require the independent body link in those cases.
+     A mention in a comment, label, project, another PR or a similar title is not a link.
+     Check S's attachments, relations and discussion for conflicts on either route. If a link
+     is missing, ambiguous or conflicts with another fact, skip that ticket and leave it as it is.
+  3. **Disposable scratch proof.** Require S's workspace and team to match, its state open
+     (not Done, Canceled, Duplicate or archived), its title to start `[scratch]` or
+     `[scratch VIL-N]` under the applicable link rule, and its description to say it is a
+     scratch ticket for a live check or test, not real work, to be canceled after the check.
+     If any of these is missing, unclear or conflicts, leave it open and name it in the
+     highlight with the reason; never infer disposability from its title or project alone.
+  4. **Cancel, keeping the record.** Read `list_issue_statuses` for S's team. Require a
+     unique target with name `Canceled` and type `canceled`. Immediately before writing,
+     repeat the PR and applicable link checks and capture this baseline:
+     `get_issue(id: S.id, includeRelations: true)` for identity, state, title, description,
+     labels, attachments and relations, plus every page of `list_comments(issueId: S.id)`
+     for all comments. Follow all collection pages to completion and retain full values
+     keyed by stable ids. Require the same S.id, identifier, team and workspace and recheck
+     every eligibility condition. Any incomplete, truncated, failed or conflicting baseline
+     or uncertain state mapping means no write.
+     Call only `save_issue(id: S.id, state: "Canceled")`. Never delete or archive the ticket,
+     and never change its title, description, comments, labels, attachments or relations.
+     Re-read it afterwards by S.id with the same complete issue and paginated comment reads,
+     even if the reply is uncertain. Require the same identity, the resolved state id with
+     name `Canceled` and type `canceled`, and unchanged title, description, labels, attachments,
+     relations and comments against the baseline. If the reply is uncertain or the read-back
+     differs or is incomplete, do not blind-retry; report it as unconfirmed.
+  5. **The highlight.** Name each canceled ticket id as a markdown link in that merge's
+     highlight. Also name every candidate left open and why (missing proof, ambiguous link, not
+     open, or a read or write unconfirmed). An unrelated or eligible-looking `[scratch]` ticket
+     stays open unless it passes every step above; no other ticket is touched.
 - **Clear a PR prerequisite.** After that state check, handle even a partial `Refs` merge.
   This changes no receipt, start permission or queue gate. Apply the usual Linear write
   checks before each write. A hold here never delays a merge report or completion receipt.
@@ -4294,8 +4383,9 @@ Backlog ticket there until its pull condition is met and work starts. Use the st
 team; if a state is missing, say so and leave the ticket as it is.
 
 At the start of the session, the sweep in "At each seam and each closeout" corrects the tickets
-still In Progress or In Review whose linked PRs are all merged or closed. Use the completion
-test above for Skills stretch targets and the global state rule for other tickets.
+still In Progress or In Review whose linked PRs are all merged or closed, and moves an In Review
+ticket whose only open linked PR is a draft back to In Progress. Use the completion test above
+for Skills stretch targets and the global state rule for other tickets.
 
 ## Reporting to me
 

@@ -101,8 +101,9 @@ import shlex
 import subprocess
 import sys
 import time
+import uuid
 
-VERSION = "0.109.0"
+VERSION = "0.110.0"
 ORCA = "orca"              # used when ORCA_CLI_COMMAND is unset or empty
 CALL_TIMEOUT_S = 60
 RUN_BUDGET_S = 540        # every call starts and ends inside this, so 10 minutes covers a run
@@ -477,10 +478,10 @@ def read_record(path: str, own: str, chat: str, line: str, msg: str) -> dict:
     own output, whatever tool call ran it. Message records are never read."""
     if not os.path.isabs(path) or not os.path.isfile(path):
         raise Stop("UNREADABLE", f"record: {path} is not a file")
-    if os.path.getsize(path) > TRANSCRIPT_MAX_BYTES:
-        raise Stop("UNREADABLE", f"record: {path} is over {TRANSCRIPT_MAX_BYTES} bytes")
     runs = {}
     try:
+        if os.path.getsize(path) > TRANSCRIPT_MAX_BYTES:
+            raise Stop("UNREADABLE", f"record: {path} is over {TRANSCRIPT_MAX_BYTES} bytes")
         with open(path, encoding="utf-8", errors="replace") as fh:
             for n, raw in enumerate(fh, 1):
                 # Every line is parsed: a raw-text filter would miss a record whose JSON spells
@@ -532,6 +533,14 @@ def read_record(path: str, own: str, chat: str, line: str, msg: str) -> dict:
 # ------------------------------------------------------------------------------ 6. claim
 
 
+def write_new(fd: int, text: str) -> None:
+    """Write and sync the newly created file, taking ownership of its descriptor."""
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
 def claim(common: str, form: dict, chat: str, msg: str, head: str, own: str) -> str:
     folder = os.path.join(common, "head-requests")
     name = f"{form['ticket']}--{chat}--R{form['k']}.json"
@@ -539,11 +548,38 @@ def claim(common: str, form: dict, chat: str, msg: str, head: str, own: str) -> 
     record = {"schema": 1, "request": form["rid"], "ticket": form["ticket"], "message": msg,
               "chat": chat, "head": head, "director": f"orca_session_id:{own}",
               "claimedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    # Write a temp file in full, then link it into place: the link fails if the claim exists, so
+    # a claim is never seen empty or partly written. Only the creator may clean up the temp file.
+    tmp = os.path.join(folder, f".{os.path.basename(path)}.{uuid.uuid4().hex}.tmp")
+    exists = False
+    created = False
     try:
         os.makedirs(folder, exist_ok=True)
-        with open(path, "x", encoding="utf-8") as fh:
-            fh.write(json.dumps(record, indent=1) + "\n")
-    except FileExistsError:
+        text = json.dumps(record, indent=1) + "\n"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+        created = True
+        write_new(fd, text)
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            exists = True
+    except OSError as e:
+        raise Stop("UNREADABLE", f"claim: {path} can't be written: {e}")
+    finally:
+        if created:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+            except OSError as error:
+                # Neither cleanup nor a broken diagnostic stream may change the claim result.
+                try:
+                    if sys.stderr is not None:
+                        sys.stderr.write(f"warning: cannot remove claim temp file "
+                                         f"{tmp!a}: {error!a}\n")
+                except (OSError, ValueError):
+                    pass
+    if exists:
         before = ""
         try:
             with open(path, encoding="utf-8") as fh:
@@ -552,8 +588,6 @@ def claim(common: str, form: dict, chat: str, msg: str, head: str, own: str) -> 
         except (OSError, ValueError, AttributeError):
             before = " (its claim file can't be read)"
         raise Stop("REPLAYED", f"{form['rid']}: claimed before{before}; claim file {path}")
-    except OSError as e:
-        raise Stop("UNREADABLE", f"claim: {path} can't be written: {e}")
     return path
 
 

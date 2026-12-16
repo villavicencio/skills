@@ -436,7 +436,19 @@ Then, for the parts below, the result is either an edit-list item (step 7) or an
   with any measured figures beside it. Only when I decline to set it, or say I cannot yet, write it
   as "proposed, not confirmed" and list it under Needs you in the report.
 - **Comment evidence.** When a Scope step depends on evidence that sits in a comment, link to that
-  comment from the description (its url from `list_comments`) instead of copying the evidence in.
+  comment from the description instead of copying the evidence in, and keep the comment's text in
+  its thread: do not quote or copy a private comment outside it, and link only a comment on this
+  ticket or a ticket its readers can open. `list_comments` returns each comment's `id` (a UUID),
+  `body`, `author`, `onBehalfOf`, `createdAt`, `updatedAt`, `parentId`, `quotedText` and
+  `attachments`, and no url; `get_issue` returns the issue `url`. Build the link from the issue
+  url and the comment id: drop the slug so it is `https://linear.app/<workspace>/issue/<ID>`,
+  then add `#comment-<comment id>`. That is the format of the VIL-1630 comment link already
+  verified in Linear in `dv:director-mode`'s
+  [skills-lead-review](../../director-mode/references/skills-lead-review.md) reference. When no
+  link can be built (no issue url or comment id), cite the comment by its author's `name` (and
+  `onBehalfOf.name` when set) and its `createdAt` in UTC, after checking `list_comments` returns
+  exactly one comment on the issue with that author and time. If the link or that identity does
+  not check out, mark the reference unverified rather than guessing.
 - **Prerequisites.** Apply the shared rules, "Prerequisites", to each wait found in step 1 and
   each existing blocked-by. Reuse the state reads from step 1 where they suffice. Make any remaining
   focused reads the shared rules require, including for prerequisites skipped in that scan. Then:

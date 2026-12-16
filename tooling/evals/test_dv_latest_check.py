@@ -41,7 +41,9 @@ Checked (each name below is printed with ok or FAIL):
   a stale line that leads with the full hold and then names dv:handoff without its
   default-branch commit and push and the line to a verified Director, the same two
   exceptions named in every first step, and not verified naming neither (VIL-1405)
-  passes --pr, and both modes' rerun lines hold at the reload seam.
+  passes --pr; every first step and both modes' rerun lines require the check to run
+  alone in its own tool call and its first line to be read before a dv-dependent action
+  or write starts, and both modes' rerun lines hold at the reload seam (VIL-1481).
 
 Stdlib only, no network.
 
@@ -794,6 +796,12 @@ def check_skill_files():
         expect(f"the first step's stale exception names: {phrase[:60]}...",
                all(phrase in b for b in flat.values()),
                ", ".join(sorted(n for n, b in flat.items() if phrase not in b)))
+    for phrase in ("Run this check alone, in a tool call of its own.",
+                   "Let it complete and read its first line before sending any dv-dependent action",
+                   "start any dv-dependent write only in a later tool call"):
+        expect(f"the first step requires its own tool call: {phrase[:60]}...",
+               all(phrase in b for b in flat.values()),
+               ", ".join(sorted(n for n, b in flat.items() if phrase not in b)))
     director = (REPO / "plugins" / "dv" / "skills" / "director-mode" / "SKILL.md").read_text(encoding="utf-8")
     expect("director-mode: the merge step passes --pr to later checks",
            "`--pr <N>` to your later dv-latest-check runs" in director)
@@ -801,6 +809,12 @@ def check_skill_files():
         text = (REPO / "plugins" / "dv" / "skills" / mode / "SKILL.md").read_text(encoding="utf-8")
         expect(f"{mode}: reruns the check before later dv-dependent actions",
                "Rerun dv-latest-check" in text)
+        flat_mode = " ".join(text.split())
+        for phrase in ("in a tool call of its own before each dv-dependent action",
+                       "Let it complete and read its first line before sending that action",
+                       "start a dv-dependent write only in a later tool call"):
+            expect(f"{mode}: a rerun requires its own tool call: {phrase[:60]}...",
+                   phrase in flat_mode, phrase)
         expect(f"{mode}: a rerun on stale leaves the first step's two exceptions unheld (VIL-1405)",
                "On `stale`, what the first step leaves unheld (`dv:handoff` short of its "
                "default-branch commit and push, and the line to a verified Director) still goes "

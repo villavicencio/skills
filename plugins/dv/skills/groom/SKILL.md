@@ -166,9 +166,11 @@ milestone fork's "No milestone" answer) is settled by a verified Head receipt, w
 checks itself (the check, and the question's eligibility: `dv:director-mode`, "A verified Head
 receipt"), and by no other answer of his: until one verifies, the fork stays pending,
 whatever he answers, and the ticket isn't ready and gets no
-`groomed` label. Two choices settle on my explicit yes instead, relayed in his answer's
-`Approved by:` field and verified by this session against my own words in the source it names, as
-manager-mode's check on an `Answer from the Head` says:
+`groomed` label. My own verified answer for that exact choice, whether direct or relayed in his
+`Approved by:` field, does not replace the receipt for one of these Head-only forks. Two different
+choices, reserved for me rather than the Head, settle on my explicit yes instead, relayed in his
+answer's `Approved by:` field and verified by this session against my own words in the source it
+names, as manager-mode's check on an `Answer from the Head` says:
 - Keeping a ticket pointed 13 whole (step 4): only when that verified yes is for that ticket as
   it now stands, its current scope and points.
 - Creating a new milestone (step 3, "Milestone"). The Director forwards the proposal (its name and

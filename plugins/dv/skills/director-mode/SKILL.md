@@ -495,9 +495,11 @@ Skills. This is the one copy of the routing rule and of the CEO's 1%; `dv:manage
   - `dv:groom`'s Head-only forks (a target, a split, splitting a ticket pointed 13, a pull
     condition, a new milestone fork's "No milestone" answer): only a verified decision of the Head's, which is a verified Head
     receipt ("A verified Head receipt"). Any other answer of his is advice, so until a receipt
-    verifies, each stays pending, whatever he answers. Keeping a ticket pointed 13 whole and
-    creating a new milestone need my explicit yes instead, verified as "An approval travels in its
-    own field" says, choices a written rule reserves for me (below; `dv:groom` step 4 and "From a
+    verifies, each stays pending, whatever he answers. My own verified answer for that exact
+    choice, whether direct or relayed in an `Approved by:` field, does not replace the receipt for
+    one of these Head-only forks. Keeping a ticket pointed 13 whole and creating a new milestone
+    are different choices, reserved for me rather than the Head: they need my explicit yes instead,
+    verified as "An approval travels in its own field" says (below; `dv:groom` step 4 and "From a
     worktree session"). Until the answer a choice needs comes, the ticket isn't ready: no
     `groomed` label and no start.
   - A choice that can't be undone, and declining a high or critical finding on a safety

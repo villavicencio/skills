@@ -111,9 +111,11 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
   harness approval, a barrier set for me) is not a question and still comes to me ("Decisions and
   escalation", "Limits"). A question forwarded to the Head never blocks other work. Only the
   grooming work that depends on a `dv:groom` fork only the Head decides (a target, as `dv:groom` step 3, "Targets", says; a split, splitting a ticket pointed 13, a pull
-  condition, a new milestone fork's "No milestone" answer) waits, and it stays pending until a verified Head receipt settles it
-  or, for a choice that is mine, I do: the ticket's start and its `groomed` label (`dv:director-mode`, "What no default
-  decides"):
+  condition, a new milestone fork's "No milestone" answer) waits, and it stays pending until a verified Head receipt settles it:
+  the ticket's start and its `groomed` label (`dv:director-mode`, "What no default decides"). My
+  own verified answer for that exact choice, whether direct or relayed in an `Approved by:` field,
+  does not replace the receipt for one of these Head-only forks. A choice reserved for me follows
+  its own verified-approval rule instead:
   - **On `Forwarded to the Head, VIL-N, Qk: <the way forward>`**, take the way forward and keep
     the rest moving, as for a held question. An `Answer from the Head, VIL-N, Qk:
     <option>` from the verified Director (or his own mail, for a question sent straight to him in
@@ -125,7 +127,7 @@ the Director forwards the rest to him, and "With a Head" below replaces each fal
     unless the answer that bullet names settled it: a verified receipt ("On `Ask the Head`",
     below), or, for a choice that can't be undone or a safety-boundary decline, my own words,
     which you verify yourself.
-    Only a reserved choice can settle on a forwarded question's answer, through the approval you verify. For a delete beyond the standing
+    Only a reserved choice, not a Head-only fork, can settle on a forwarded question's answer through the approval you verify. For a delete beyond the standing
     approvals, its `Approved by:` field only points to the evidence. Carry it out only after you
     verify my own explicit yes yourself, in the original source the field points to (my message in
     a chat you can read, or a ticket comment by my account), for the exact target and scope, and

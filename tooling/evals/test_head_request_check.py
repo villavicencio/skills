@@ -74,6 +74,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = Path(sys.argv[1]) if len(sys.argv) > 1 else \
@@ -711,6 +712,50 @@ def test_mail_and_head() -> None:
            Case(origin="https://gitlab.com/x/y.git"), "NOT VERIFIED repo")
 
 
+def test_claim_cleanup() -> None:
+    name = f"{TICKET}--{HOME}--R1.json"
+    ident = HRC.uuid.uuid4()
+    tmp = f".{name}.{ident.hex}.tmp"
+    c = Case()
+    try:
+        existing = c.repo / ".git/head-requests" / tmp
+        existing.parent.mkdir()
+        existing.write_bytes(b"another writer")
+        with patch.object(HRC.uuid, "uuid4", return_value=ident):
+            code, first, out = c.run("--message", MSG)
+        check("claim: a temporary name collision preserves the other file and publishes nothing",
+              code == 1 and first.startswith("UNREADABLE claim") and c.claims() == [tmp]
+              and existing.read_bytes() == b"another writer", f"{out} {c.claims()}")
+    finally:
+        c.close()
+
+    for fail_write in (False, True):
+        c = Case()
+        try:
+            err = io.StringIO()
+            with contextlib.ExitStack() as stack:
+                stack.enter_context(contextlib.redirect_stderr(err))
+                stack.enter_context(patch.object(HRC.uuid, "uuid4", return_value=ident))
+                stack.enter_context(patch.object(HRC.os, "unlink",
+                                                 side_effect=PermissionError("unlink refused")))
+                if fail_write:
+                    stack.enter_context(patch.object(HRC.os, "fsync", side_effect=OSError("disk full")))
+                code, first, out = c.run("--message", MSG)
+            if fail_write:
+                outcome = "a failed write"
+                ok = (code == 1 and first.startswith("UNREADABLE claim") and "disk full" in first
+                      and c.claims() == [tmp])
+            else:
+                outcome = "publication"
+                ok = (code == 0 and first.startswith("VERIFIED") and c.claims() == [tmp, name]
+                      and json.loads((c.repo / ".git/head-requests" / name).read_text())["message"] == MSG)
+            check(f"claim: refused removal after {outcome} warns and preserves the result",
+                  ok and tmp in err.getvalue() and "unlink refused" in err.getvalue(),
+                  f"{out} {err.getvalue()} {c.claims()}")
+        finally:
+            c.close()
+
+
 def test_failures_and_usage() -> None:
     # A write that fails part way leaves no claim and no temp file, and the next run claims.
     c = Case()
@@ -844,7 +889,7 @@ def test_static() -> None:
 def main() -> int:
     for test in (test_genuine, test_sender, test_send_form, test_refusal_lines,
                  test_record_shapes, test_form, test_mail_and_head,
-                 test_failures_and_usage, test_cli_command, test_static):
+                 test_claim_cleanup, test_failures_and_usage, test_cli_command, test_static):
         test()
     print()
     if failures:

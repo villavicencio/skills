@@ -191,6 +191,13 @@ checkout.
     on a base whose own push run passed every shard (the conditions are in
     `tooling/eval_scope.py`); on any doubt they run in full. The `structure` job also runs
     `tooling/test_eval_scope.py` and `tooling/test_opencode_usage_report.py`.
+  - Run the targeted `tooling/evals/test_*.py` files a change touches by default; the full
+    local suite is not a step before a push (a green `validate` at the pushed head is the
+    full-suite check). For an already authorized long `tooling/evals` run (all of
+    `tooling/evals/test_*.py` or a heavy file), start it in the background with your harness's
+    background option where it has one, keep a bounded deadline, and wait for that shell's real
+    exit and exit code, not its printed summary. If the harness moves a foreground run to the
+    background, wait for that same shell and start no second copy.
   - The release workflow's pull-request job `dry-run` (`.github/workflows/release.yml`) runs
     `tooling/test_release_plugins.py` and `python3 tooling/release_plugins.py --dry-run` on every
     PR.

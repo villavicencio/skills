@@ -191,6 +191,8 @@ checkout.
     on a base whose own push run passed every shard (the conditions are in
     `tooling/eval_scope.py`); on any doubt they run in full. The `structure` job also runs
     `tooling/test_eval_scope.py` and `tooling/test_opencode_usage_report.py`.
+  - A model check in `tooling/evals` asserts its list is non-empty before it loops, so an empty list cannot pass the check (PR 226, VIL-1574).
+  - A skill change that adds a `merge_ready` mention to `dv:manager-mode` or `dv:director-mode` fails the tripwire in `tooling/evals/test_head_wait.py` until the new phrase is added to its `MERGE_READY_ALLOWED` list; prose and code mentions alike, whitespace-collapsed before matching (VIL-1555, VIL-1574).
   - Run the targeted `tooling/evals/test_*.py` files a change touches by default; the full
     local suite is not a step before a push (a green `validate` at the pushed head is the
     full-suite check). For an already authorized long `tooling/evals` run (all of

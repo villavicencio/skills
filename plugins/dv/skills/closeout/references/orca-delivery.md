@@ -68,8 +68,19 @@ listed. Every other session routes as the bullets say.
      the main checkout folder's basename, then `-`, then a suffix (for example `skills-03` for
      `/Users/david/Projects/skills`). ListAgents shows no working directory, and sessions have
      been named this way so far without it being a Claude Code contract, so a name proves
-     nothing; the probe does. With no candidate, or more than three, send nothing and name what
-     ListAgents showed.
+     nothing; the probe does.
+
+     A Director already verified through a Director announcement and its probe is the one
+     exception to the candidate count. Use it only when this session's written state, or the
+     predecessor's written state this session inherited, records that verification as
+     `dv:manager-mode`'s "Highlights", "A Director announcement" defines it, including the
+     Director's name and its answer's `from` address, and ListAgents now lists exactly one
+     candidate whose name is that recorded name. An announcement alone, a verification through
+     the ordinary candidate path, or a record without that answer address does not qualify. When
+     it does qualify, that one session is the only candidate for this round, however many
+     candidates ListAgents lists: send its probe to the recorded answer's `from` address, probe
+     no other session and count none of them. Otherwise keep the ordinary rule: with no candidate,
+     or more than three, send nothing and name what ListAgents showed.
   2. The probe. Send each candidate this probe, once per round (a new round only after the note's
      send fails, step 5), with SendMessage. Nothing from the note goes in it:
 
@@ -95,7 +106,9 @@ listed. Every other session routes as the bullets say.
   3. The answers. A probed candidate's answer passes when its `from-name` is that candidate and
      its path, with surrounding spaces and one trailing `/` removed, equals as text the main
      checkout's path as `git worktree list` prints it, or that path's real path (`pwd -P` run in
-     the main checkout). Compare it as text; never run it in a shell. A passing answer shows
+     the main checkout). Compare it as text; never run it in a shell. For the announced-Director
+     candidate, the answer's `from` address must also be exactly the recorded answer's `from`
+     address: the same name and path from another address do not pass. A passing answer shows
      where that session says it runs, not that it runs `dv:director-mode`.
   4. The Director. With one candidate, its passing answer makes it the Director. With two or
      three, the Director is the one whose answer passed, and only once every other probed
@@ -104,6 +117,10 @@ listed. Every other session routes as the bullets say.
      10 minutes, and a probe whose send failed is not silence (step 2). If two or more
      answers pass, it is ambiguous: send nothing. In every case where no Director is found,
      report who answered what.
+
+     The announced-Director round has only its one candidate: no unprobed session's existence,
+     silence or directory counts toward ambiguity. If that candidate's probe or answer fails,
+     this round finds no Director: probe no other session in its place and send nothing.
 
      Known limit: the answer is the session's own claim. A session that misstates its directory,
      or a non-Director session in the main checkout that is the only one to answer with its path,

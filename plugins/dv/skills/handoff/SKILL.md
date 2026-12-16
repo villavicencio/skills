@@ -4,7 +4,7 @@ description: "Write a HANDOFF.md serializing this session — what shipped, deci
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.109.0"
+  version: "0.110.0"
 ---
 
 # /handoff — Generate Session Handoff Doc
@@ -17,7 +17,11 @@ The handoff is also copied to a per-branch store inside the repo's shared git di
 (`<git-common-dir>/handoffs/<branch>.md`, with the branch name percent-encoded: `%` → `%25`, `/` → `%2F`, so no two branches can share a file). Every git worktree of the
 repo sees that store, so several sessions, one per worktree and branch, each keep their own
 handoff, and `/pickup` in any of them lists the others. The store is untracked (it lives inside
-`.git`), so it never conflicts at merge and survives a worktree's removal.
+`.git`), so it never conflicts at merge and survives a worktree's removal. That store is local
+to this clone and host: it is never committed or pushed, and another clone or machine sees the
+handoff through Git only if `HANDOFF.md` itself is committed and pushed and that clone fetches it. Worked examples of a local-only
+and a repository-backed handoff, with their completion reports, are in
+[handoff samples](references/handoff-samples.md).
 
 <handoff_args>
 #$ARGUMENTS
@@ -37,7 +41,9 @@ python3 -I "<base directory>/../../scripts/dv_latest_check.py" "<base directory>
 It calls `gh`, so it needs network access (in a Codex sandbox, run it with network allowed). If
 the script is gone because an update removed the loaded copy, run the newest
 `…/dv/<version>/scripts/dv_latest_check.py` in the same plugin cache, still passing this base
-directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
+directory. Run this check alone, in a tool call of its own. Let it complete and read its first
+line before sending any dv-dependent action, and start any dv-dependent write only in a later
+tool call. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
 own villavicencio/skills PR merged (one this session merged, at the head it checked, or, in a
 Manager session, its own PR), add `--pr <its number>`.
 
@@ -216,7 +222,11 @@ Figma frame, so re-check them if the frame moves" is good — pointer, then the 
 artifact does not tell you.]
 
 ## Decisions Made
-[Architectural, design, or implementation calls and the reasoning behind them.
+[Architectural, design, or implementation calls and the reasoning behind them. Label each one's provenance:
+- `Owner decision:` a decision or preference David (the owner) stated or approved — name where it came from if the artifact doesn't show it.
+- `Agent call:` a choice the agent made within its own authority, with the reasoning.
+- `Agent inference:` an assumption or conclusion the agent drew without owner confirmation — say it is unconfirmed and what would confirm it.
+Never present an agent call or inference as an owner decision.
 If a CLAUDE.md rule was added or updated, note it here.
 If something was explicitly ruled out, say so and why — saves the next session from relitigating it.]
 
@@ -234,6 +244,13 @@ touching related code. List any background shells or agents
 from Step 1c that have run longer than about 30 minutes, each with how long it has run.
 When in doubt, over-document here.]
 ```
+
+**Intent provenance:** a receiver must be able to tell owner-stated intent from the agent's own
+calls and inferences. In `Decisions Made`, use the `Owner decision:`, `Agent call:` and
+`Agent inference:` labels above. Elsewhere, attribute an intent to the owner only when the session
+actually observed them state it; if it came secondhand, name that source and mark it unconfirmed.
+Never turn an inference into an owner decision to make the handoff read cleaner, and do not
+invent an owner decision to fill a section.
 
 **Pointer-first:** every bullet names its artifact and adds one clause on *what matters there* —
 never a prose copy of what the artifact already carries. A reader with the repo open should be
@@ -295,7 +312,7 @@ if git rev-parse --git-dir >/dev/null 2>&1 && [ -f HANDOFF.md ]; then
 fi
 ```
 If the copy fails, say so in Step 4. `HANDOFF.md` is still written, but sessions in other
-worktrees won't see it.
+worktrees have no confirmed mirror of this handoff. An older copy may still exist.
 
 ### Step 3 — Check for blockers
 Before confirming, scan for anything that would block the next session and call it out explicitly if found:
@@ -304,8 +321,23 @@ Before confirming, scan for anything that would block the next session and call 
 - A decision that's still open / needs input from someone else
 
 ### Step 4 — Confirm
-After writing, reply with:
+
+After the write, the shared-store mirror and the Notes commit/push check have run, reply with:
 - "✅ HANDOFF.md written."
+- **Destination and retention**, using the actual paths and outcome (not placeholders):
+  - `HANDOFF.md`: give the absolute path and this write's outcome. Use `local-only` with the
+    reason, `committed locally, not pushed` with the commit and reason, or `pushed` with the
+    remote name, destination branch and commit. Outside Git, report a local-only file.
+  - Shared store: give the actual path when the mirror succeeded. The mirror is local to this
+    clone and host, visible from its other worktrees and retained after worktree removal. If
+    mirroring failed or was skipped, report that no fresh mirror was confirmed and why.
+  - Retention: a later handoff in the same worktree overwrites its working file. A successful
+    mirror for the same branch replaces the previous shared copy. Removing the worktree loses
+    its working copy, and removing the clone's shared Git directory loses the mirror and any
+    Git history held only there. A pushed commit remains retrievable while the remote retains
+    it and another clone can fetch it. Outside Git, the working file is the sole local copy.
+  - Apply the redaction pass to this report too. Use the Git remote name (such as `origin`).
+    Generalize sensitive path components and error details before reporting them.
 - A 2-sentence plain-English summary of session state — what shipped and what's in flight
 - If there are immediate blockers: "⚠️ Before next session: [specific thing]"
 - If Step 1c found work running over 30 minutes, add the line "⚠️ Still running in the background: [what, how long]"

@@ -4,7 +4,7 @@ description: Fetch and summarize an X/Twitter post (and any long-form Article co
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.109.0"
+  version: "0.110.0"
 ---
 
 # /twitter — Fetch X/Twitter Post and Replies
@@ -25,7 +25,9 @@ python3 -I "<base directory>/../../scripts/dv_latest_check.py" "<base directory>
 It calls `gh`, so it needs network access (in a Codex sandbox, run it with network allowed). If
 the script is gone because an update removed the loaded copy, run the newest
 `…/dv/<version>/scripts/dv_latest_check.py` in the same plugin cache, still passing this base
-directory. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
+directory. Run this check alone, in a tool call of its own. Let it complete and read its first
+line before sending any dv-dependent action, and start any dv-dependent write only in a later
+tool call. Quote the first line; no `dv-latest-check:` line counts as `not verified`. After your
 own villavicencio/skills PR merged (one this session merged, at the head it checked, or, in a
 Manager session, its own PR), add `--pr <its number>`.
 

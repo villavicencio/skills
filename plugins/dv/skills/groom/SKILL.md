@@ -239,8 +239,9 @@ falls back to me. Grooming goes on in the turn the last answer arrives.
 6. **Nothing is written before I approve it,** and my answers are not a go to start the work.
    **Forks-only mode:** step 7 is the exception; it applies its edit list without an approval
    question.
-7. **Time.** Note the date and time with its zone (my zone if the session's instructions give one,
-   otherwise UTC) when you start. It goes at the top of Agent notes.
+7. **Time.** When you start, read the time with `date '+%Y-%m-%d %H:%M %Z'`, setting the zone in
+   `TZ` from the session's instructions (for example `TZ=America/Los_Angeles`), or `TZ=UTC` when
+   they give none. Write that output, never an estimate. It goes at the top of Agent notes.
 
 ## 1. Read
 

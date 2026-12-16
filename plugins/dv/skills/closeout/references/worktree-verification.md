@@ -91,13 +91,17 @@ else
       # commits), or not-examined (anything else that is not a regular file or symlink).
       # Symlinks compare by target. In the main checkout itself entries are listed, not compared.
       # Build output: an entry inside a directory named .venv, venv, node_modules, __pycache__,
-      # .pytest_cache, .mypy_cache or .ruff_cache, matched as a whole directory name at any depth
-      # (myvenv/ and venv_notes/ are not build output, nor is a file named venv). An entry counts
-      # once, under the outermost such directory on its path. Build output is grouped one line
-      # per name, with its entry count and how many directories of that name hold the entries;
-      # everything else is grouped by top-level path, and only it feeds the examples list. A
-      # nested-repo entry is never build output: it goes on its top-level line even under a
-      # build-output name, and every one is listed by path (the 10-example cap does not apply).
+      # .pytest_cache, .mypy_cache, .ruff_cache or .next, matched as a whole directory name at
+      # any depth (myvenv/ and venv_notes/ are not build output, nor is a file named venv), or
+      # an ignored regular file or symlink named exactly tsconfig.tsbuildinfo at any depth (not
+      # a directory of that name, and not a near-miss like mytsconfig.tsbuildinfo). An entry
+      # counts once, under the outermost matching directory on its path; a file named
+      # tsconfig.tsbuildinfo inside such a directory counts under that directory. Build output
+      # is grouped one line per name, with its entry count and how many directories hold the
+      # entries (for a file name, its containing directories); everything else is grouped by
+      # top-level path, and only it feeds the examples list. A nested-repo entry is never build
+      # output: it goes on its top-level line even under a build-output name, and every one is
+      # listed by path (the 10-example cap does not apply).
       # A repo git cannot open (a .git file pointing nowhere, a .git directory without HEAD) is
       # walked into and its files listed one by one, so every entry is also checked for a .git
       # in each directory above it, up to the worktree; the repo is then listed once, by path.
@@ -125,7 +129,8 @@ else
       # worked out before any line is printed: if anything cannot be hashed, they all read
       # "unknown" and the check is listed as not run.
       # The case patterns open with "(" (bash 3.2 needs that inside a command substitution).
-      BOL=".venv/venv/node_modules/__pycache__/.pytest_cache/.mypy_cache/.ruff_cache"
+      BOL=".venv/venv/node_modules/__pycache__/.pytest_cache/.mypy_cache/.ruff_cache/.next"
+      BOF="tsconfig.tsbuildinfo"
       NRF=""; SUBP=""
       if [ "$TOP" != "$MAIN" ]; then
         if NRF=$(mktemp 2>/dev/null) && find "$TOP" -mindepth 1 \( -name .git -prune -print0 -o -name objects -print0 \) > "$NRF"; then :
@@ -166,6 +171,10 @@ else
               case "/$BOL/" in (*"/${d##*/}/"*) bo=1 ;; esac
             done
           fi
+          if [ -z "$bo" ] && [ "$k" != nested-repo ]; then
+            case "$p" in (*/*) fbn=${p##*/} ;; (*) fbn=$p ;; esac
+            case "$t" in (f|l) case "/$BOF/" in (*"/$fbn/"*) bo=1 ;; esac ;; esac
+          fi
           if [ -n "$bo" ] && [ "$k" != nested-repo ]; then
             case "$t" in
               (f) printf '%s\0' "$a" >&3; t=F ;;
@@ -192,9 +201,12 @@ else
         # awk exits 2 when the loop did not run, and 3 when it printed the listing but a
         # fingerprint or kinds hash is unknown. LC_ALL=C keeps it reading bytes, so neither
         # depends on the locale.
-        IGNOUT=$(BOL="$BOL" FPD="$FPD" FPOK="$FPOK" LC_ALL=C awk '
+        IGNOUT=$(BOL="$BOL" BOF="$BOF" FPD="$FPD" FPOK="$FPOK" LC_ALL=C awk '
         BEGIN { nb=split(ENVIRON["BOL"], bn, "/")
                 for (i=1; i<=nb; i++) { isb[bn[i]]=1; gi[bn[i]]=i }
+                nf=split(ENVIRON["BOF"], fn, "/")
+                for (i=1; i<=nf; i++) if (fn[i] != "" && !(fn[i] in isb)) {
+                  nb++; bn[nb]=fn[i]; gi[fn[i]]=nb; isf[fn[i]]=1 }
                 fpd=ENVIRON["FPD"]; hs=fpd "/hashes"; if (ENVIRON["FPOK"] == "") fpbad=1 }
         # The kind and the fingerprint part come before the first two tabs; the path is all of the
         # rest, tabs included. nx is the hex of a path with a newline, or empty.
@@ -210,6 +222,8 @@ else
           np=split(path, part, "/"); g=""; dir=""
           # Every component but the last is a directory; the last is the entry itself.
           for (i=1; i<np; i++) { dir=dir part[i] "/"; if (part[i] in isb) { g=part[i]; break } }
+          if (g == "" && k != "nested-repo" && (part[np] in isf) && \
+              (t ~ /^[fl] / || (t == "-" && k != "not-examined"))) g=part[np]
           if (g != "" && k != "nested-repo") { bn_n[g]++; bn_c[g, k]++; if (!((g, dir) in seen)) { seen[g, dir]=1; bn_d[g]++ }
             # A file or symlink here that the loop did not hash means the two build-output tests
             # disagree, or its link could not be read; a hex name part must be there in full.
@@ -235,8 +249,8 @@ else
                 else khs[g]=substr(kh, 1, 12)
                 close(cmd) }
               for (i=1; i<=nb; i++) { g=bn[i]; if (!(g in bn_n)) continue
-                printf "  %s/ (any depth): %d entr%s in %d director%s: %d same as the main checkout, %d only here, %d different, %d not examined; fingerprint %s; kinds hash %s\n",
-                  g, bn_n[g], (bn_n[g] == 1 ? "y" : "ies"), bn_d[g], (bn_d[g] == 1 ? "y" : "ies"),
+                printf "  %s (any depth): %d entr%s in %d director%s: %d same as the main checkout, %d only here, %d different, %d not examined; fingerprint %s; kinds hash %s\n",
+                  (g in isf ? g : g "/"), bn_n[g], (bn_n[g] == 1 ? "y" : "ies"), bn_d[g], (bn_d[g] == 1 ? "y" : "ies"),
                   bn_c[g,"same"], bn_c[g,"only-here"], bn_c[g,"different"], bn_c[g,"not-examined"],
                   (fpbad ? "unknown" : fps[g]), (fpbad ? "unknown" : khs[g]) }
               for (t in n) printf "  %s  %d entries: %d same as the main checkout, %d only here, %d different, %d not examined, %d nested git repos\n",

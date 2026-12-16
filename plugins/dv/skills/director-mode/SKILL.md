@@ -2251,9 +2251,9 @@ carries no session id or more than one, ends nothing.
        since a copy can keep an old one and `touch` can set it back.
      - Wherever it is, each symlink on the way to the file has a `ctime` before then.
    - **What.** Its own words name that kind of loss, such as that build-output line's directory
-     name, or commits reachable only from the reflog, and nothing in the rest of its section
-     takes that kind of loss out. Words that leave it unclear whether they cover the loss don't
-     cover it.
+     or file name, or commits reachable only from the reflog, and nothing in the rest of its
+     section takes that kind of loss out. Words that leave it unclear whether they cover the loss
+     don't cover it.
    - **Conditions.** Every condition its words or the rest of its section state, or the line's
      `conditions:` part lists, holds now (for the reflog-only commits, for each commit), each
      shown by a read or command you run for it, not by the note's word for it; a condition

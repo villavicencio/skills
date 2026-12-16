@@ -27,7 +27,9 @@ each loss by its shape, never by splitting on a separator (a build-output line h
                     <name>/ (any depth): <n> entr(y|ies) in <n> director(y|ies): <n> same as the
                     main checkout, <n> only here, <n> different, <n> not examined; fingerprint
                     <12 hex>; kinds hash <12 hex>
-                  with <name> one of Step 1's build-output names (BUILD_OUTPUT_NAMES), `entry` and
+                  with <name>/ one of Step 1's build-output directory names (BUILD_OUTPUT_NAMES),
+                  or `<name> (any depth): …` with the same counts and hashes and <name> one of
+                  Step 1's build-output file names (BUILD_OUTPUT_FILE_NAMES), `entry` and
                   `directory` only for a count of 1, and both hashes known (a fingerprint or kinds
                   hash of `unknown` can't be paired). The loss is the whole line.
   reflog-only     `reflog-only commits: <n> commit(s); list id <12 hex>`, whole, is the loss:
@@ -48,7 +50,7 @@ it names word for word: it starts with `Standing yes for <loss>: `, or, for the 
 commits, `Standing yes for <loss><the text after it on the Worktree line>: ` (the loss as the
 Worktree line names it in full, `; the first 50: ` and the list included). So a line that names
 a count, fingerprint, kinds hash or list id other than the Worktree line's, or names the loss
-short (by its directory name alone), names no loss on the Worktree line.
+short (by its directory or file name alone), names no loss on the Worktree line.
 
 Output, to stdout: for each loss, in the Worktree line's order, `COVERED <loss>: <line>` (the
 `Standing yes for` line whole) or `UNCOVERED <loss>`; then one last line:
@@ -74,11 +76,12 @@ import re
 import sys
 import unicodedata
 
-# dv:closeout Step 1's build-output directory names (its BOL list), the only build output a
-# `safe once you accept losing` verdict lists. tooling/evals/test_standing_yes_pairs.py checks
-# this against closeout's text.
+# dv:closeout Step 1's build-output directory names (its BOL list) and file names (its BOF list),
+# the only build output a `safe once you accept losing` verdict lists.
+# tooling/evals/test_standing_yes_pairs.py checks these against closeout's text.
 BUILD_OUTPUT_NAMES = (".venv", "venv", "node_modules", "__pycache__", ".pytest_cache",
-                      ".mypy_cache", ".ruff_cache")
+                      ".mypy_cache", ".ruff_cache", ".next")
+BUILD_OUTPUT_FILE_NAMES = ("tsconfig.tsbuildinfo",)
 
 VERDICT = "safe once you accept losing: "
 TAIL = ", by these checks"
@@ -89,8 +92,9 @@ NO_REFLOG_LOSS = ("reflog-only commits: none", "no reflog-only commits")
 YES_PREFIX = "Standing yes for"
 
 _NAMES = "|".join(re.escape(n) for n in BUILD_OUTPUT_NAMES)
+_FILE_NAMES = "|".join(re.escape(n) for n in BUILD_OUTPUT_FILE_NAMES)
 BUILD_OUTPUT = re.compile(
-    r"(?P<name>" + _NAMES + r")/ \(any depth\): "
+    r"(?P<name>(?:" + _NAMES + r")/|(?:" + _FILE_NAMES + r")) \(any depth\): "
     r"(?P<e>[1-9][0-9]*) (?P<ew>entry|entries) in (?P<d>[1-9][0-9]*) (?P<dw>directory|directories): "
     r"(?:0|[1-9][0-9]*) same as the main checkout, (?:0|[1-9][0-9]*) only here, "
     r"(?:0|[1-9][0-9]*) different, (?:0|[1-9][0-9]*) not examined; "
@@ -150,7 +154,7 @@ def parse_losses(body: str) -> tuple:
             raise CannotRun("the Worktree line holds text that is no loss of a known shape, at: "
                             + excerpt(rest))
         if m.group("name") in names:
-            raise CannotRun("the Worktree line names %s/ more than once" % m.group("name"))
+            raise CannotRun("the Worktree line names %s more than once" % m.group("name"))
         names.append(m.group("name"))
         losses.append(m.group(0))
         pos = m.end()

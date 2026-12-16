@@ -43,7 +43,7 @@ Input (one step) — “The help link is stale. Point it to the current guide.�
 
 ```markdown
 ## Why
-The help link is stale.
+The help link is stale. Point it to the current guide.
 
 ## Done means
 - [ ] The help link opens the current guide.
@@ -53,12 +53,13 @@ Input (two steps) — “The guide moved. Update the help link and redirect the 
 
 ```markdown
 ## Why
-The guide moved.
+The guide moved. Update the help link and redirect the old URL.
 
 ## Scope
 1. Update the help link.
 2. Redirect the old URL.
 
 ## Done means
-- [ ] The help link and the old URL both open the current guide.
+- [ ] The help link opens the current guide.
+- [ ] The old URL redirects to the current guide.
 ```

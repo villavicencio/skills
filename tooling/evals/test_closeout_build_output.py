@@ -56,6 +56,16 @@ main repo and a linked worktree made here:
      A is now only here and B is the same; the whole `.venv/` line differs between the runs,
      through its kinds hash (a hash over each entry's path and kind): the fingerprint stays the
      same, and the line with its kinds hash cut off would not change, so the case is not vacuous
+  s. JavaScript/TypeScript build output: `.next/` entries at the top level and nested are on one
+     `.next/ (any depth)` line, ignored `tsconfig.tsbuildinfo` files at the top level and nested
+     are on one `tsconfig.tsbuildinfo (any depth)` line (including a differing file), and nothing
+     outside build output is listed
+  t. near-miss names for the new kinds (`.next-old/`, `next/`, `mytsconfig.tsbuildinfo`,
+     `tsconfig.tsbuildinfo.bak`, and files inside a directory named `tsconfig.tsbuildinfo.d/`)
+     are not build output and stay on top-level lines
+  u. nested repositories under the new names (`.next/src/dep` and a directory named
+     `packages/tsconfig.tsbuildinfo`) are never build output, are listed by path as nested-repo,
+     and block "safe", while ordinary `.next/` output stays accepted
 
 Step 1 also calls gh and git fetch. A gh shim that always fails keeps the run off the network
 (the block then lists "gh missing" among the checks that did not run, which these checks
@@ -103,7 +113,9 @@ from closeout_sources import procedure
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILL_MD = REPO_ROOT / "plugins" / "dv" / "skills" / "closeout" / "SKILL.md"
 GITIGNORE = "\n".join([
-    "__pycache__/", ".venv/", "node_modules/", "*.local", "myvenv/", "venv_notes/", "notes/", "",
+    "__pycache__/", ".venv/", "node_modules/", "*.local", "myvenv/", "venv_notes/", "notes/",
+    ".next/", "tsconfig.tsbuildinfo", ".next-old/", "next/", "mytsconfig.tsbuildinfo",
+    "tsconfig.tsbuildinfo.bak", "tsconfig.tsbuildinfo.d/", "",
 ])
 
 failures: list[str] = []
@@ -272,7 +284,7 @@ def run_steps(shell: str, path_env: str, block: str, main_files: dict[str, str],
         return results
 
 
-BUILD_LINE = re.compile(r"^  (\S+/) \(any depth\): ")
+BUILD_LINE = re.compile(r"^  (\S+) \(any depth\): ")
 FINGERPRINT = re.compile(r"; fingerprint ([0-9a-f]{12}|unknown); kinds hash ([0-9a-f]{12}|unknown)$")
 
 
@@ -303,7 +315,7 @@ def kinds_hashes(sec: list[str]) -> dict[str, str]:
 
 # A whole build-output line as Step 1 prints it, without its two-space indent.
 WHOLE_LINE = re.compile(
-    r"\S+/ \(any depth\): \d+ entr(y|ies) in \d+ director(y|ies): \d+ same as the main checkout, "
+    r"\S+ \(any depth\): \d+ entr(y|ies) in \d+ director(y|ies): \d+ same as the main checkout, "
     r"\d+ only here, \d+ different, \d+ not examined; fingerprint ([0-9a-f]{12}|unknown); "
     r"kinds hash ([0-9a-f]{12}|unknown)")
 PER_KIND = re.compile(r": \d+ same as the main checkout, \d+ only here, \d+ different, "
@@ -435,6 +447,60 @@ def scenario(shell: str, awk_label: str, path_env: str, block: str) -> None:
         check(f"{tag} c. the nested cache is still build output",
               any(l.startswith("  __pycache__/ (any depth): 1 entry in 1 directory:") for l in sec),
               detail)
+
+    # s. JavaScript/TypeScript generated build output.
+    sec, detail = section("s", {"packages/app/tsconfig.tsbuildinfo": "main\n"},
+                          {".next/cache/webpack/abc.pack": "only here\n",
+                           "apps/web/.next/server/page.js": "only here\n",
+                           "tsconfig.tsbuildinfo": "only here\n",
+                           "packages/app/tsconfig.tsbuildinfo": "edited here\n"})
+    if sec is not None:
+        want_next = ("  .next/ (any depth): 2 entries in 2 directories: 0 same as the main "
+                     "checkout, 2 only here, 0 different, 0 not examined")
+        check(f"{tag} s. .next/ entries at any depth are one build-output line",
+              want_next in sec, detail)
+        want_ts = ("  tsconfig.tsbuildinfo (any depth): 2 entries in 2 directories: 0 same as the "
+                   "main checkout, 1 only here, 1 different, 0 not examined")
+        check(f"{tag} s. tsconfig.tsbuildinfo files at any depth are one build-output line",
+              want_ts in sec, detail)
+        check(f"{tag} s. nothing outside build output is listed",
+              all(BUILD_LINE.match(l) for l in sec if l.strip()), detail)
+        check(f"{tag} s. no 'different' example listed for build output",
+              not any(EXAMPLE.match(l) for l in sec), detail)
+
+    # t. Near-miss names for the new kinds are not build output.
+    near_new = {".next-old/cache/x.js": "main\n", "next/cache/x.js": "main\n",
+                "mytsconfig.tsbuildinfo": "main\n", "tsconfig.tsbuildinfo.bak": "main\n",
+                "tsconfig.tsbuildinfo.d/inner.js": "main\n"}
+    sec, detail = section("t", near_new, {k: "edited here\n" for k in near_new})
+    if sec is not None:
+        check(f"{tag} t. near-miss names for .next and tsconfig.tsbuildinfo are not build output",
+              not any(BUILD_LINE.match(l) for l in sec), detail)
+        tops = {TOP_LINE.match(l).group(1) for l in sec if TOP_LINE.match(l)}
+        check(f"{tag} t. each near miss is on a top-level line",
+              tops == {".next-old/", "next/", "tsconfig.tsbuildinfo.d/", "mytsconfig.tsbuildinfo",
+                       "tsconfig.tsbuildinfo.bak"}, detail)
+        examples = sorted(e for k, e in (EXAMPLE.match(l).groups() for l in sec
+                                         if EXAMPLE.match(l)))
+        check(f"{tag} t. each near miss is listed as different",
+              examples == sorted(near_new), detail)
+
+    # u. Nested repositories are never build output under the new names.
+    sec, detail = section("u", {}, {".next/cache/ok.js": "x\n"},
+                          (".next/src/dep", "packages/tsconfig.tsbuildinfo"))
+    if sec is not None:
+        check(f"{tag} u. ordinary .next/ output remains build output",
+              "  .next/ (any depth): 1 entry in 1 directory: 0 same as the main checkout, "
+              "1 only here, 0 different, 0 not examined" in sec, detail)
+        check(f"{tag} u. a nested repo under .next/ is not build output",
+              "  .next/  1 entries: 0 same as the main checkout, 0 only here, 0 different, "
+              "0 not examined, 1 nested git repos" in sec, detail)
+        examples = sorted(EXAMPLE.match(l).groups() for l in sec if EXAMPLE.match(l))
+        check(f"{tag} u. nested repos under the new names are listed by path as nested-repo",
+              examples == [("nested-repo", ".next/src/dep/"),
+                           ("nested-repo", "packages/tsconfig.tsbuildinfo/")], detail)
+        check(f"{tag} u. a directory named tsconfig.tsbuildinfo is not on a file build-output line",
+              not any(l.startswith("  tsconfig.tsbuildinfo (any depth):") for l in sec), detail)
 
     # d. Near-miss names are not build output.
     near = {"myvenv/lib/x.py": "main\n", "src/venv_notes/n.txt": "main\n", "notes/venv": "main\n"}

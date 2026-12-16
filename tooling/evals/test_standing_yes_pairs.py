@@ -31,8 +31,9 @@ Checked (each name below is printed with ok or FAIL):
   - an indented `Standing yes for` line is not one; a control or format character, a line or
     paragraph separator and NEL print as `?`, so splitting the output on any line break gives
     the same lines
-  - the script's build-output names are closeout's Step 1 BOL list, a line made with closeout's
-    own awk printf format parses as one loss, and closeout's Step 1 still prints
+  - the script's build-output directory names are closeout's Step 1 BOL list and its file names
+    are closeout's BOF list, a line made with closeout's own awk printf format parses as one loss
+    for a directory and for a file, and closeout's Step 1 still prints
     `<n> commit(s); list id <id>` for the reflog-only commits
   - notes built from the failing lines of real closeout notes (one as a ticket comment quotes
     it) each end `RESULT: cannot run (<reason>)`:
@@ -120,6 +121,9 @@ PYC = ("__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the
        "66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d; kinds hash 8c41d07e5a93")
 NODE = ("node_modules/ (any depth): 1 entry in 1 directory: 0 same as the main checkout, 1 only "
         "here, 0 different, 0 not examined; fingerprint 0123456789ab; kinds hash ba9876543210")
+TSCONFIG = ("tsconfig.tsbuildinfo (any depth): 3 entries in 2 directories: 0 same as the main "
+            "checkout, 2 only here, 1 different, 0 not examined; fingerprint 0123456789ab; "
+            "kinds hash ba9876543210")
 REFLOG = "reflog-only commits: 2 commit(s); list id 5f8cc1ecbd9a"
 REFLOG_LIST = ("f02fd85 Judge a covering standing yes in its own source; dv 0.81.0; "
                "3518492 Merge remote-tracking branch 'origin/main' into feat/x")
@@ -280,6 +284,12 @@ expect_cannot_run("`1 entries`", note(wt(NODE.replace("1 entry", "1 entries"))),
 expect_cannot_run("`2 entry`", note(wt(NODE.replace("1 entry", "2 entry"))), SHAPE)
 expect_cannot_run("a directory name that isn't build output",
                   note(wt(VENV.replace(".venv/", "myvenv/"))), SHAPE)
+expect_cannot_run("a file name that isn't build output",
+                  note(wt(TSCONFIG.replace("tsconfig.tsbuildinfo", "mytsconfig.tsbuildinfo"))), SHAPE)
+expect_cannot_run("the build-output file name written as a directory",
+                  note(wt(TSCONFIG.replace("tsconfig.tsbuildinfo", "tsconfig.tsbuildinfo/"))), SHAPE)
+expect_cannot_run("the build-output directory name written as a file",
+                  note(wt(VENV.replace(".venv/", ".venv"))), SHAPE)
 expect_cannot_run("words after a loss", note(wt(f"{VENV} (covered by David's yes)"), [yes(VENV)]),
                   SHAPE + ", at:  (covered by David's yes)")
 expect_cannot_run("the reflog-only commits before a build-output loss",
@@ -321,6 +331,9 @@ expect_all_covered("a trailing `reflog-only commits: none` is no loss",
                    [VENV, PYC])
 expect_all_covered("a trailing `no reflog-only commits` is no loss",
                    note(wt(f"{NODE}; no reflog-only commits"), [yes(NODE)]), [NODE])
+expect_all_covered("build-output file lines pair",
+                   note(wt(f"{TSCONFIG}; {VENV}"), [yes(TSCONFIG), yes(VENV)]),
+                   [TSCONFIG, VENV])
 expect_all_covered("the reflog-only commits alone",
                    note(wt(f"{REFLOG}: {REFLOG_LIST}"), [yes(REFLOG)]), [REFLOG])
 expect_all_covered("`; the first 50:` after the list id",
@@ -357,14 +370,23 @@ spec = importlib.util.spec_from_file_location("standing_yes_pairs", SCRIPT)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 bol = re.findall(r'^\s*BOL="([^"]+)"', step1_source, re.M)
-check("the build-output names are closeout's Step 1 BOL list",
+check("the build-output directory names are closeout's Step 1 BOL list",
       len(bol) == 1 and tuple(bol[0].split("/")) == mod.BUILD_OUTPUT_NAMES, f"{bol!r}")
-fmt = re.findall(r'printf "  (%s/ \(any depth\): [^"]*?)\\n",', step1_source)
-made = fmt[0] % ("__pycache__", 666, "ies", 87, "ies", 600, 66, 0, 0, "3f9a0c1e2b7d",
+bof = re.findall(r'^\s*BOF="([^"]+)"', step1_source, re.M)
+check("the build-output file names are closeout's Step 1 BOF list",
+      len(bof) == 1 and tuple(bof[0].split("/")) == mod.BUILD_OUTPUT_FILE_NAMES, f"{bof!r}")
+fmt = re.findall(r'printf "  (%s \(any depth\): [^"]*?)\\n",', step1_source)
+made = fmt[0] % ("__pycache__/", 666, "ies", 87, "ies", 600, 66, 0, 0, "3f9a0c1e2b7d",
                  "8c41d07e5a93") if len(fmt) == 1 else ""
 check("closeout's awk printf format makes the example line", made == PYC, f"{fmt!r} -> {made!r}")
 expect_all_covered("a line made with closeout's awk printf format parses as one loss",
                    note(wt(made), [yes(made)]), [made])
+made_file = fmt[0] % ("tsconfig.tsbuildinfo", 3, "ies", 2, "ies", 0, 2, 1, 0,
+                      "0123456789ab", "ba9876543210") if len(fmt) == 1 else ""
+check("closeout's awk printf format makes the build-output file line",
+      made_file == TSCONFIG, f"{fmt!r} -> {made_file!r}")
+expect_all_covered("a file line made with closeout's awk printf format parses as one loss",
+                   note(wt(made_file), [yes(made_file)]), [made_file])
 check("closeout's Step 1 prints `<n> commit(s); list id <id>` for the reflog-only commits",
       'echo "$NO commit(s); list id $(' in step1_source, "not found in closeout's Step 1")
 

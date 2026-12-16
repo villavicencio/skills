@@ -128,20 +128,25 @@ breaks them is only this. Ignored entries that are not the same as the main chec
 build output, whatever their kind: "only here", "different" or "not examined" (a nested git repo
 is never build output; see below). Build output is
 an entry inside a directory named `.venv/`, `venv/`, `node_modules/`, `__pycache__/`,
-`.pytest_cache/`, `.mypy_cache/` or `.ruff_cache/`, at any depth (a setup step or the next run
-recreates it), and Step 1 lists it on that name's `<name>/ (any depth)` line, never on a
-top-level line. A top-level line named after a build-output directory (`.venv/  1 entries: …`)
+`.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/` or `.next/`, at any depth (a setup step or the
+next run recreates it), or an ignored regular file or symlink named `tsconfig.tsbuildinfo` at
+any depth, and Step 1 lists each on its own name's `(any depth)` line, `<name>/ (any depth)` for
+a directory name and `tsconfig.tsbuildinfo (any depth)` for the file name, never on a top-level
+line. A top-level line named after a build-output directory (`.venv/  1 entries: …`)
 is not build output: it holds what Step 1 kept off the build-output line, such as a nested repo.
-The name must be a whole directory name: `myvenv/`, `venv_notes/` and a file named `venv` are not
-build output. An entry under two such names (`node_modules/pkg/__pycache__/x.pyc`)
-counts once, under the outermost. A nested git repository (kind `nested-repo`: a folder below the
+A directory named `tsconfig.tsbuildinfo` does not match the file name. The name must be a whole
+directory or file name: `myvenv/`, `venv_notes/`, a file named `venv`, `mytsconfig.tsbuildinfo`
+and `tsconfig.tsbuildinfo.bak` are not build output. An entry under two such names
+(`node_modules/pkg/__pycache__/x.pyc`, `.next/tsconfig.tsbuildinfo`) counts once, under the
+outermost directory name. A nested git repository (kind `nested-repo`: a folder below the
 worktree's top holding a `.git` file or folder, or both `objects/` and `refs/` directories, ignored or not, such as a `pip install -e git+…`
 clone in `.venv/src/<pkg>/`; an initialized submodule is not one) is never build output, even
 under a build-output name: it can hold unpushed commits, Step 1 lists it on its
 top-level line and by path, and any one of them rules this verdict out. And commits listed as
 reachable only from this worktree's HEAD reflog or ORIG_HEAD (usually commits amended or reset away; removal ends their recovery path).
 The verdict names every build-output line Step 1 printed, in Step 1's order, whole and word for word as printed:
-its name, entry count, directory count, every per-kind count (same as the main checkout, only
+its name, entry count, directory count (for the `tsconfig.tsbuildinfo` file line, the directories
+holding those files), every per-kind count (same as the main checkout, only
 here, different, not examined), its fingerprint and its kinds hash, for example
 `__pycache__/ (any depth): 666 entries in 87 directories: 600 same as the main checkout, 66 only here, 0 different, 0 not examined; fingerprint 3f9a0c1e2b7d; kinds hash 8c41d07e5a93`.
 The per-kind counts and the kinds hash are in it because a change only to the main checkout's
@@ -176,9 +181,9 @@ commits as one) only when all three of these hold, judged in this run and never 
   default branch has them (`git show <what Step 1 compared against>:AGENTS.md`), or memory, read
   from its file in this run. Words that only this branch has, or that this session wrote or
   changed, are not one.
-- **What.** Its own words name that kind of loss, such as that build-output line's directory
-  name, or commits reachable only from the reflog. Words that leave it unclear whether they cover
-  the loss don't cover it.
+- **What.** Its own words name that kind of loss, such as that build-output line's directory or
+  file name, or commits reachable only from the reflog. Words that leave it unclear whether they
+  cover the loss don't cover it.
 - **Conditions.** Every condition its words state matches (for the reflog-only commits, for
   each commit), each shown by Step 1's output or a command run in this closeout, such as a merged
   PR in Step 1's PR list. A condition nothing in this run shows does not match, with one

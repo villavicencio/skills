@@ -1,0 +1,28 @@
+{
+  "skill": "mnemosyne-ops",
+  "description": "Trigger evals for dv:mnemosyne-ops (enable, health-check, and maintain the Mnemosyne memory provider on Hermes profiles). Hard near-misses in no_trigger: memory imports and notes, general Hermes configuration, memory design discussions, and unrelated dv skills. See tooling/evals/README.md.",
+  "runs_per_query": 3,
+  "pass_threshold": 0.5,
+  "queries": [
+    { "split": "train", "expect": "trigger",    "q": "Turn on Mnemosyne for the default Hermes profile without changing the rest of its config." },
+    { "split": "train", "expect": "trigger",    "q": "Hermes recall has been empty since the mnemosyne-hermes upgrade; run the read-only health checks." },
+    { "split": "train", "expect": "trigger",    "q": "Check whether the carried Mnemosyne patch survived the Hermes upgrade." },
+    { "split": "train", "expect": "trigger",    "q": "I'm migrating Hermes to another host. Verify and move its Mnemosyne memory provider safely." },
+    { "split": "train", "expect": "trigger",    "q": "System-note turns are leaking into Hermes memory. Diagnose the Mnemosyne filters without rewriting my notes." },
+    { "split": "train", "expect": "trigger",    "q": "Pilot a new mnemosyne-memory and mnemosyne-hermes pair on throwaway homes before upgrading." },
+    { "split": "val",   "expect": "trigger",    "q": "Enable the Mnemosyne provider for a non-default Hermes profile and preserve MEMORY.md byte for byte." },
+    { "split": "val",   "expect": "trigger",    "q": "After the latest Hermes update, check for the memory override skill and profile-bank isolation drift." },
+    { "split": "val",   "expect": "trigger",    "q": "The Mnemosyne tools list ballooned back to the full surface. Verify the configured subset." },
+    { "split": "val",   "expect": "trigger",    "q": "Before I switch Hermes hosts, make sure Mnemosyne autosave and recall are healthy." },
+    { "split": "train", "expect": "no_trigger", "q": "Import an exported archive from another assistant into my agent memory." },
+    { "split": "train", "expect": "no_trigger", "q": "Search my Obsidian vault for notes about Mnemosyne." },
+    { "split": "train", "expect": "no_trigger", "q": "Explain how embeddings support semantic recall." },
+    { "split": "train", "expect": "no_trigger", "q": "Write a HANDOFF.md with the decisions from this session." },
+    { "split": "train", "expect": "no_trigger", "q": "Configure Hermes to use a different Slack bot token." },
+    { "split": "train", "expect": "no_trigger", "q": "Draft a design doc comparing Mnemosyne with other Hermes memory providers." },
+    { "split": "val",   "expect": "no_trigger", "q": "Review my recent conversations and suggest CLAUDE.md improvements." },
+    { "split": "val",   "expect": "no_trigger", "q": "Create a new project for a local memory search experiment." },
+    { "split": "val",   "expect": "no_trigger", "q": "Summarize this Reddit thread about AI memory: https://www.reddit.com/r/LocalLLaMA/comments/example/." },
+    { "split": "val",   "expect": "no_trigger", "q": "File a Linear ticket to investigate better Hermes recall." }
+  ]
+}

@@ -109,6 +109,72 @@ esac
         self.assertIn(f"no-pr @ {repo} — handoff", out)
         self.assertIn(f"new @ {trees['new']} — no handoff yet", out)
 
+    def test_preparing_worktrees(self):
+        block = sessions_block(SKILL)
+        for shell in ["bash"] + (["zsh"] if shutil.which("zsh") else []):
+            with self.subTest(shell=shell), tempfile.TemporaryDirectory() as tmp:
+                self.check_preparing(Path(tmp).resolve(), shell, block)
+
+    def check_preparing(self, root, shell, block):
+        env = {
+            "HOME": str(root), "TMPDIR": str(root),
+            "PATH": f"{root}:{os.environ['PATH']}",
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "file",
+            "GIT_CEILING_DIRECTORIES": str(root),
+        }
+        repo = root / "repo"
+        repo.mkdir()
+
+        def git(*args, cwd=repo):
+            return subprocess.check_output(
+                ["git", *args], cwd=cwd, env=env, text=True, timeout=15
+            ).strip()
+
+        def run():
+            return subprocess.run(
+                [shell, "-f", "-c", block] if shell == "zsh" else [shell, "-c", block],
+                cwd=repo, env=env, text=True, capture_output=True, timeout=30,
+            )
+
+        git("init", "-q", "-b", "main")
+        git("config", "user.name", "Fixture")
+        git("config", "user.email", "fixture@example.invalid")
+        git("commit", "-qm", "base", "--allow-empty")
+
+        def add(name, branch=None, locked=False):
+            tree = root / name
+            tree.parent.mkdir(parents=True, exist_ok=True)
+            if branch:
+                git("worktree", "add", "-q", "-b", branch, str(tree))
+            else:
+                git("worktree", "add", "-q", "--detach", str(tree))
+            if locked:
+                git("worktree", "lock", str(tree))
+            return tree
+
+        preparing = add(".orca-preparing/28111-eacea951", locked=True)
+        result = run()
+        out = result.stdout
+        self.assertEqual(result.returncode, 0, result.stderr + out)
+        self.assertIn("(none — this is the only session)", out)
+        self.assertNotIn("no handoff yet", out)
+        self.assertNotIn(str(preparing), out)
+
+        # Only a path under .orca-preparing that is both locked and detached is skipped.
+        unlocked = add(".orca-preparing/28112-unlocked")
+        branch = add(".orca-preparing/28113-branch", branch="locked-branch", locked=True)
+        outside = add("locked-real", locked=True)
+        similar = add(".orca-preparing-backup/28114-similar", branch="similar", locked=True)
+        result = run()
+        out = result.stdout
+        self.assertEqual(result.returncode, 0, result.stderr + out)
+        self.assertNotIn("(none — this is the only session)", out)
+        self.assertNotIn(str(preparing), out)
+        self.assertIn(f" @ {unlocked} — no handoff yet", out)
+        self.assertIn(f"locked-branch @ {branch} — no handoff yet", out)
+        self.assertIn(f" @ {outside} — no handoff yet", out)
+        self.assertIn(f"similar @ {similar} — no handoff yet", out)
+
 
 if __name__ == "__main__":
     if len(sys.argv) == 2 and not sys.argv[1].startswith("-"):

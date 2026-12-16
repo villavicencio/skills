@@ -119,6 +119,10 @@ checkout.
   across every repo, and on #56 it found nothing actionable while MergeWren found two real bugs.
   (History: 2026-08-24, #33 merged on `validate` 52 s before CodeRabbit posted four valid
   findings; that is the origin of the global "never merge on a green CI gate" rule.)
+- Test fixtures that need review don't go in a `fixtures/` folder: MergeWren treats
+  `**/fixtures/**` as default-path exclusions, so files there are not reviewed, and PR 159's
+  fixture JSONs ended the run partial (`policy-excluded-path`). Keep fixture data in the test
+  file or another reviewed path.
 - Validating a skill locally before pushing: `python3` on the Mac is Xcode's 3.9 but
   `skills-ref==0.1.1` requires **≥3.11**, so `pip install skills-ref` fails with "no matching
   distribution". Use `uv venv --python 3.11 <dir> && uv pip install --python <dir>/bin/python
@@ -198,6 +202,9 @@ checkout.
     background option where it has one, keep a bounded deadline, and wait for that shell's real
     exit and exit code, not its printed summary. If the harness moves a foreground run to the
     background, wait for that same shell and start no second copy.
+  - Run the targeted tooling tests a change touches under CI's Python 3.12 as well as the host's
+    `python3`: `.github/workflows/validate.yml` sets `python-version: "3.12"` for the `structure`
+    and `evals` jobs, and an Orca worktree's `.venv/bin/python` is 3.12 (VIL-1380).
   - The release workflow's pull-request job `dry-run` (`.github/workflows/release.yml`) runs
     `tooling/test_release_plugins.py` and `python3 tooling/release_plugins.py --dry-run` on every
     PR.
@@ -207,6 +214,9 @@ checkout.
     job stays green; its method is in `tooling/evals/README.md`.
   - The `compatibility-attestation-smoke` job runs only on a manual dispatch with that input set,
     on a non-`main` branch of `villavicencio/skills`.
+- A tooling script that promises no traceback catches every parser exception, including
+  `RecursionError` from deeply nested JSON, and guards its output encoding against
+  `UnicodeEncodeError` (a lone surrogate on print) (PR 159, VIL-1380).
 
 ## Conventions
 - Head: Head of Skills, Orca address `bot:Head of Skills`, Linear handle `head-of-skills`, chat reuse: on. The Head opted in to settled-chat reuse on 2026-11-28 (VIL-1271, his comment 66a36902), so a follow-up question for a ticket goes to a settled chat that carried that ticket's earlier question, as `dv:director-mode` ("Reuse a settled chat") says. He runs this department for David, the CEO; `dv:director-mode`, `dv:manager-mode` and `dv:groom` (only in forks-only mode from a worktree session) route escalations to him as `dv:director-mode` ("The Head and the CEO's 1%") says, so that only a verified Head receipt, run by the session that asked, settles a Head-only question as his decision and every other answer of his is advice (`dv:director-mode`, "A verified Head receipt"), and `dv:closeout` gives each open item of its note to a Director its probe verified, or mails it to him when that fails, and counts an item delivered only once one of those reads back (`dv:closeout`, "With a Head").

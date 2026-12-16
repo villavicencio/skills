@@ -105,7 +105,8 @@ deterministic and CI-safe):
 2. Optionally add `evals.json` with 2–3 output cases and regex assertions that
    express the behavior the skill is supposed to produce.
 3. Run both with `--dry-run` to sanity-check parsing, then for real with a key.
-4. CI picks them up automatically (see below) — no workflow edit needed.
+4. CI requires the trigger fixture for every skill and picks it up automatically
+   (see below) — no per-skill workflow edit needed.
 
 ## CI
 
@@ -114,16 +115,17 @@ The `behavioral-evals` job in `.github/workflows/validate.yml` runs these on
 independent gates apply:
 
 1. **Cadence** (the job's `if:`) — `refs/tags/*` or a `workflow_dispatch`. The
-   job makes ~540 live Sonnet calls per run (9 skills × 20 queries × 3 samples),
-   roughly $1.50–2.00. A broken description ships at tag time, so that is where
+   job makes live Sonnet calls for every skill with fixtures, so its cost grows
+   with the catalog. A broken description ships at tag time, so that is where
    the signal is worth paying for. To run it mid-cycle after editing a
    description, use **Actions → validate → Run workflow**.
 2. **Key presence** (per-step `if:`s) — without an `ANTHROPIC_API_KEY` repo
    secret every real step skips and the job stays green, so forks and key-less
    runs are unaffected.
 
-The always-on `validate` job (structure + version parity) remains the hard gate
-on every push and PR; the behavioral layer is a release-time gate on top of it.
+The always-on `validate` job (structure, version parity, and trigger-fixture
+coverage) remains the hard gate on every push and PR; the behavioral layer is a
+release-time gate on top of it.
 
 Locally, the runners need only `ANTHROPIC_API_KEY` in the environment — run them
 by hand before tagging if you'd rather not configure the secret at all.

@@ -119,6 +119,10 @@ checkout.
   across every repo, and on #56 it found nothing actionable while MergeWren found two real bugs.
   (History: 2026-08-24, #33 merged on `validate` 52 s before CodeRabbit posted four valid
   findings; that is the origin of the global "never merge on a green CI gate" rule.)
+- Test fixtures that need review don't go in a `fixtures/` folder: MergeWren treats
+  `**/fixtures/**` as default-path exclusions, so files there are not reviewed, and PR 159's
+  fixture JSONs ended the run partial (`policy-excluded-path`). Keep fixture data in the test
+  file or another reviewed path.
 - Validating a skill locally before pushing: `python3` on the Mac is Xcode's 3.9 but
   `skills-ref==0.1.1` requires **≥3.11**, so `pip install skills-ref` fails with "no matching
   distribution". Use `uv venv --python 3.11 <dir> && uv pip install --python <dir>/bin/python
@@ -178,14 +182,43 @@ checkout.
 - CI gates (`.github/workflows/validate.yml`):
   - `agentskills validate plugins/*/skills/*` — spec conformance per skill
   - `tooling/check_skill_placeholders.py` — no `$` followed by a digit in any SKILL.md: Claude Code replaces `$0`, `$1`, ... with the words typed after the skill command, code blocks included (VIL-517). Write awk's `$0` as `$(0)`, don't use shell `$1`, write prices as `USD 350`
+  - `tooling/check_trigger_fixtures.py` — every `plugins/*/skills/*/` directory has `evals/triggers.json`; the standard-library-only, no-network check runs in the `validate` job and names each skill missing a fixture
   - Per-plugin skill-version-parity — skills in the same plugin must share a version
   - plugin.json ↔ skill version-parity — plugin manifest version must match skills'
-  - The eval-harness tests (`tooling/evals/test_*.py`) run as parallel `evals (<shard>)` jobs
-    (`tooling/eval_scope.py` names the shards), and the check named `validate` passes only when
-    the structure job and every shard passed (VIL-1591). They are skipped only for a generated
-    release: a release PR or release commit that is exactly `prepare`'s output on a base whose own
-    push run passed every shard (the conditions are in `tooling/eval_scope.py`). Release tags run
-    only `behavioral-evals`.
+  - The eval-harness unit tests (`tooling/evals/test_*.py`, standard library only, no API key or
+    network) run on every PR, push to `main` and manual dispatch as parallel `evals (<shard>)`
+    jobs: one shard per heavy file (`merge_custody`, `head_wait`, `required_checks`,
+    `plain_setup`) and a `rest` shard for every other file. `tooling/eval_scope.py` names the
+    shards, and the check named `validate` passes only when the `scope` and `structure` jobs and
+    every eval shard passed (VIL-1591). The shards are skipped only when `tooling/eval_scope.py`
+    proves a generated release: a release PR or release commit that is exactly `prepare`'s output
+    on a base whose own push run passed every shard (the conditions are in
+    `tooling/eval_scope.py`); on any doubt they run in full. The `structure` job also runs
+    `tooling/test_eval_scope.py` and `tooling/test_opencode_usage_report.py`.
+  - A model check in `tooling/evals` asserts its list is non-empty before it loops, so an empty list cannot pass the check (PR 226, VIL-1574).
+  - A skill change that adds a `merge_ready` mention to `dv:manager-mode` or `dv:director-mode` fails the tripwire in `tooling/evals/test_head_wait.py` until the new phrase is added to its `MERGE_READY_ALLOWED` list; prose and code mentions alike, whitespace-collapsed before matching (VIL-1555, VIL-1574).
+  - Run the targeted `tooling/evals/test_*.py` files a change touches by default; the full
+    local suite is not a step before a push (a green `validate` at the pushed head is the
+    full-suite check). For an already authorized long `tooling/evals` run (all of
+    `tooling/evals/test_*.py` or a heavy file), start it in the background with your harness's
+    background option where it has one, keep a bounded deadline, and wait for that shell's real
+    exit and exit code, not its printed summary. If the harness moves a foreground run to the
+    background, wait for that same shell and start no second copy.
+  - Run the targeted tooling tests a change touches under CI's Python 3.12 as well as the host's
+    `python3`: `.github/workflows/validate.yml` sets `python-version: "3.12"` for the `structure`
+    and `evals` jobs, and an Orca worktree's `.venv/bin/python` is 3.12 (VIL-1380).
+  - The release workflow's pull-request job `dry-run` (`.github/workflows/release.yml`) runs
+    `tooling/test_release_plugins.py` and `python3 tooling/release_plugins.py --dry-run` on every
+    PR.
+  - The `behavioral-evals` job runs only on release tags and manual dispatch (other than a
+    dispatch with the `compatibility_attestation_smoke` input set); on a release tag only
+    `behavioral-evals` runs. Its real steps skip without the `ANTHROPIC_API_KEY` secret and the
+    job stays green; its method is in `tooling/evals/README.md`.
+  - The `compatibility-attestation-smoke` job runs only on a manual dispatch with that input set,
+    on a non-`main` branch of `villavicencio/skills`.
+- A tooling script that promises no traceback catches every parser exception, including
+  `RecursionError` from deeply nested JSON, and guards its output encoding against
+  `UnicodeEncodeError` (a lone surrogate on print) (PR 159, VIL-1380).
 
 ## Conventions
 - Head: Head of Skills, Orca address `bot:Head of Skills`, Linear handle `head-of-skills`, chat reuse: on. The Head opted in to settled-chat reuse on 2026-11-28 (VIL-1271, his comment 66a36902), so a follow-up question for a ticket goes to a settled chat that carried that ticket's earlier question, as `dv:director-mode` ("Reuse a settled chat") says. He runs this department for David, the CEO; `dv:director-mode`, `dv:manager-mode` and `dv:groom` (only in forks-only mode from a worktree session) route escalations to him as `dv:director-mode` ("The Head and the CEO's 1%") says, so that only a verified Head receipt, run by the session that asked, settles a Head-only question as his decision and every other answer of his is advice (`dv:director-mode`, "A verified Head receipt"), and `dv:closeout` gives each open item of its note to a Director its probe verified, or mails it to him when that fails, and counts an item delivered only once one of those reads back (`dv:closeout`, "With a Head").

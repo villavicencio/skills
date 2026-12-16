@@ -12,6 +12,8 @@ in-process with its search pause set to 0.
 Checked (each name below is printed with ok or FAIL):
   - a genuine request passes once and claims its request id; the same request again, and a
     second message with the same request id, are REPLAYED; --check-only claims nothing
+  - a claim whose write fails part way leaves no claim or temp file, and the next run claims;
+    a transcript that is gone or can't be statted is UNREADABLE, not a crash
   - the same pass whatever tool call ran the send (the inline exec wrapper, a result kept in a
     variable, a call that ran other commands too), for a command given as a string or through
     bash, for `--from` written as `$ORCA_AGENT_SESSION_ID`, for a Head line with the chat reuse
@@ -710,6 +712,55 @@ def test_mail_and_head() -> None:
 
 
 def test_failures_and_usage() -> None:
+    # A write that fails part way leaves no claim and no temp file, and the next run claims.
+    c = Case()
+    saved_write = HRC.write_new
+
+    def failing_write(path: str, text: str) -> None:
+        with open(path, "x", encoding="utf-8") as fh:
+            fh.write(text[:10])
+        raise OSError("disk full")
+    try:
+        HRC.write_new = failing_write
+        code, first, out = c.run("--message", MSG)
+        left = c.claims()
+        check("claim: a write that fails part way is UNREADABLE and leaves no claim or temp file",
+              code == 1 and first.startswith("UNREADABLE claim") and left == [], f"{out} {left}")
+        HRC.write_new = saved_write
+        code, first, out = c.run("--message", MSG)
+        check("claim: the next run claims, not REPLAYED", code == 0 and first.startswith(
+            "VERIFIED") and c.claims() == [f"{TICKET}--{HOME}--R1.json"], out)
+        data = json.loads((c.repo / ".git/head-requests" / f"{TICKET}--{HOME}--R1.json").read_text())
+        check("claim: the claim file holds a complete record", data.get("message") == MSG
+              and data.get("request") == f"{TICKET}/{HOME}/R1", json.dumps(data))
+    finally:
+        HRC.write_new = saved_write
+        c.close()
+    # A transcript that vanishes, or can't be statted, is UNREADABLE, not a crash.
+    c = Case()
+    try:
+        c.transcript.unlink()
+        code, first, out = c.run("--message", MSG)
+        check("record: a transcript that is gone is UNREADABLE record, nothing claimed",
+              code == 1 and first.startswith("UNREADABLE record") and not c.claims(), out)
+    finally:
+        c.close()
+    c = Case()
+    saved_size = HRC.os.path.getsize
+
+    def failing_size(path):
+        if str(path).endswith("rollout-home.jsonl"):
+            raise OSError("stat failed")
+        return saved_size(path)
+    try:
+        HRC.os.path.getsize = failing_size
+        code, first, out = c.run("--message", MSG)
+        check("record: a transcript whose stat fails is UNREADABLE record, nothing claimed",
+              code == 1 and first.startswith("UNREADABLE record") and "stat failed" in first
+              and not c.claims(), out)
+    finally:
+        HRC.os.path.getsize = saved_size
+        c.close()
     # The fake fails a call keyed on its first two argv words.
     for label, key in (("inbox", "orchestration inbox"), ("bot chats", "bot chats"),
                        ("search", f"search {TICKET}/{HOME}/R1")):

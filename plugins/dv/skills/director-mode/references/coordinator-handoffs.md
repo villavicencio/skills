@@ -62,19 +62,41 @@ locks and atomic rename. Keep the sibling lock file in place.
    For each identity use keys `host`, `runtime`, `route`, `session`.
    Every subsequent mutation takes `expected` equal to the digest of the
    exact state read before it. On a held or lost response read the file again.
-2. At a quiescent seam the incumbent drains its current turn's work and
-   checks Linear, exact PR heads and custody records, items and inbox against
-   durable sources. If a pending PR requires the incumbent as its Merger,
-   finish that existing obligation or use its authorized disposition before
-   freezing. A stale incumbent in a restart (the restart guide's "A stale
-   incumbent") finishes it only through a route that already lets a held
-   Director merge, or the record's existing authorized disposition. Until one
-   of those settles it, do not freeze: the rotation stays held before any
-   fence, with the same owner, custody record and pending messages, and the
-   launcher can still abort it. `freeze` enforces this: it refuses while a
-   `pull_requests` entry names the incumbent as Merger, has no readable
-   Merger, or lists one PR with two Mergers. Keep the daily or release wake
-   held while it still needs the incumbent. Use `freeze` with `owner`, `trigger` (stable date or
+2. At a quiescent seam the outgoing Director drains the current turn's work
+   and reconciles Linear, items and inbox against durable sources. Before
+   calling `freeze`, verify ownership for **every open PR**, including drafts:
+
+   - Read all pages from GitHub for the repository
+     (`gh api --paginate 'repos/<owner>/<repo>/pulls?state=open&per_page=100'`).
+     Use the base repository, PR number and full `head.sha`. Reconcile this
+     list with pending handoffs. Verify closure or merge before dropping a PR.
+   - For each PR, read all comments on its Linear ticket and apply Director
+     Mode's "A merge handoff" deciding-record rules, including the existing
+     transfer checks where applicable. Read only for ownership here. Do not
+     acknowledge or transfer a handoff. Verify the deciding key against the
+     live head and copy the Merger and record link unchanged. Use `none` only
+     when a complete read proves there is no handoff record for this PR.
+     An unreadable record or one for an older head cannot establish absence.
+   - Immediately before freezing, recheck the open list, heads and ownership
+     against `pull_requests`. Require exactly one matching entry per PR, even
+     if two entries name the same Merger. An empty list requires a verified
+     empty inventory. On any omission, extra entry, duplicate, changed head,
+     missing evidence, failed read, stale, ambiguous or conflicting result,
+     **hold before freezing**. Report the affected PR or source and what
+     needs reconciliation to the launcher. Repeat the checks after resolution.
+
+   If the incumbent is still a PR's Merger, finish that obligation or use
+   its existing authorized disposition, then repeat the checks. A stale
+   incumbent may do so only as "A stale incumbent" in the restart guide
+   allows. On any hold, keep the same owner, custody records and pending
+   messages. Do not fence the owner or reserve a successor. The launcher
+   can still abort.
+
+   `freeze` checks only the supplied list. It rejects an entry naming the
+   incumbent, an unreadable Merger or conflicting Mergers for one PR. It
+   cannot detect an omitted PR or verify a full head, custody link or
+   `none` against GitHub or Linear. After verification, use `freeze` with
+   `owner`, `trigger` (stable date or
    release identity and originating event), and `snapshot`. Supply a list
    for each field, including an empty list after verifying none apply:
 
@@ -83,7 +105,7 @@ locks and atomic rename. Keep the sibling lock file in place.
    | `in_flight` | Ticket/dispatch IDs, owner, exact checkout, current wait |
    | `queue` | Item or queue ID, next approved edge and prerequisite |
    | `decisions` | Exact open decision, owner, source and approval status |
-   | `pull_requests` | One record per pending PR: `key` (`<owner>/<repo>#<N>@<full head>`), `merger` (the Merger session its custody record names, or `none` when no record names one), `custody` (link to that record) |
+   | `pull_requests` | One record per open PR: `key` (`<owner>/<repo>#<N>@<full head>`), `merger` (the Merger session its custody record names, or `none` after verified absence), `custody` (link to the record, or to the checked ticket for `none`) |
    | `messages` | Unsettled incoming and outgoing message IDs, item or task links, destination and delivery status |
 
    Keep message bodies in their existing durable records. If they cannot be

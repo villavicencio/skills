@@ -225,9 +225,11 @@ Skills Home runs this from its own hourly automation, with the check on the Dire
    current successor rotates the Director at a later check.
 3. Send the Director a handoff: `Planned Director rotation due: attempt <attempt>, trigger
    <trigger>. At your next quiescent seam, checkpoint per references/coordinator-handoffs.md
-   and reply with the frozen digest.` The Director finishes or hands off its owed merges first,
-   as that guide says. A Director still named as a pending PR's Merger replies that the
-   rotation is held on that PR instead of freezing; `freeze` refuses it too. Skills Home asks
+   and reply with the frozen digest.` Before freezing, the outgoing Director checks every
+   open PR against GitHub and its Linear custody history per step 2 of that guide.
+   `freeze` checks only the supplied list. If ownership evidence is missing, stale,
+   ambiguous or conflicting, or the Director still owes a merge, it replies with
+   the reason for the hold instead of freezing. Skills Home asks
    again at the next check, and may `abort` (the checkpoint is still unreserved).
 4. With the frozen checkpoint, run `ready --attempt <attempt> --by <Skills Home chat> --loaded
    <the dv Skills Home loaded>` just before reserving and again just before the launch. Then
@@ -277,8 +279,8 @@ Within it the stale chat does only the restart steps:
   finish or dispose of an owed merge, except through a route that already lets a held Director
   merge (`dv:director-mode`, "Skills routine feature merges and dv reload") or the record's
   existing authorized disposition. While a PR's custody record still names it as Merger, it
-  does not freeze: it replies that the rotation is held on that PR, and `freeze` refuses it
-  too, so nothing is fenced and no successor starts. A PR another record holds is recorded in
+  does not freeze: it replies that the rotation is held on that PR, and no successor starts.
+  The same pre-freeze ownership read and evidence holds apply while stale. A PR another record holds is recorded in
   the snapshot's `pull_requests` unchanged, with its existing Merger and custody record. The
   successor gets no authority to merge it (planned handoff guide, step 5).
 - **Skills Home as the Director's launcher:** it never begins a rotation while stale (`begin`

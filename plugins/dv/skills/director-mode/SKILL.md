@@ -69,13 +69,15 @@ kickoff digests and returns `active` with your verified Orca identity as owner.
 is due (once a day or after a dv release, per
 [unattended coordinator restarts](references/coordinator-restarts.md)) asks you to checkpoint
 at your next quiescent seam per the planned handoff guide and reply with the frozen digest.
-Finish or hand off owed merges first. It grants nothing else. On `stale` with the install
+Before `freeze`, follow step 2 of the [handoff guide](references/coordinator-handoffs.md)
+to check every open PR against GitHub and Linear. Hold and report any missing, stale,
+ambiguous or conflicting evidence. `freeze` checks only the supplied list. This handoff
+grants nothing else. On `stale` with the install
 already at the latest release, this handoff still goes ahead, limited to the restart guide's
 "A stale incumbent": fence, checkpoint, `freeze`, the one reply and a rollback if Skills Home
 aborts. A PR whose custody record still names you as its Merger holds the rotation: finish it
 only under "Skills routine feature merges and dv reload" or its record's existing authorized
-disposition; otherwise don't freeze, and reply that the rotation is held on that PR (the
-checkpoint refuses the freeze anyway). Every other action stays held.
+disposition; otherwise don't freeze, and reply that the rotation is held on that PR. Every other action stays held.
 
 Read the block above first, ignoring a leading `#`. If it is then empty or still shows a
 placeholder, take the argument from my message that invoked this skill. "I" and "me" in this skill mean the user.

@@ -12,6 +12,8 @@ in-process with its search pause set to 0.
 Checked (each name below is printed with ok or FAIL):
   - a genuine request passes once and claims its request id; the same request again, and a
     second message with the same request id, are REPLAYED; --check-only claims nothing
+  - a claim whose write fails part way leaves no claim or temp file, and the next run claims;
+    a transcript that is gone or can't be statted is UNREADABLE, not a crash
   - the same pass whatever tool call ran the send (the inline exec wrapper, a result kept in a
     variable, a call that ran other commands too), for a command given as a string or through
     bash, for `--from` written as `$ORCA_AGENT_SESSION_ID`, for a Head line with the chat reuse
@@ -72,6 +74,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = Path(sys.argv[1]) if len(sys.argv) > 1 else \
@@ -709,7 +712,100 @@ def test_mail_and_head() -> None:
            Case(origin="https://gitlab.com/x/y.git"), "NOT VERIFIED repo")
 
 
+def test_claim_cleanup() -> None:
+    name = f"{TICKET}--{HOME}--R1.json"
+    ident = HRC.uuid.uuid4()
+    tmp = f".{name}.{ident.hex}.tmp"
+    c = Case()
+    try:
+        existing = c.repo / ".git/head-requests" / tmp
+        existing.parent.mkdir()
+        existing.write_bytes(b"another writer")
+        with patch.object(HRC.uuid, "uuid4", return_value=ident):
+            code, first, out = c.run("--message", MSG)
+        check("claim: a temporary name collision preserves the other file and publishes nothing",
+              code == 1 and first.startswith("UNREADABLE claim") and c.claims() == [tmp]
+              and existing.read_bytes() == b"another writer", f"{out} {c.claims()}")
+    finally:
+        c.close()
+
+    for fail_write in (False, True):
+        c = Case()
+        try:
+            err = io.StringIO()
+            with contextlib.ExitStack() as stack:
+                stack.enter_context(contextlib.redirect_stderr(err))
+                stack.enter_context(patch.object(HRC.uuid, "uuid4", return_value=ident))
+                stack.enter_context(patch.object(HRC.os, "unlink",
+                                                 side_effect=PermissionError("unlink refused")))
+                if fail_write:
+                    stack.enter_context(patch.object(HRC.os, "fsync", side_effect=OSError("disk full")))
+                code, first, out = c.run("--message", MSG)
+            if fail_write:
+                outcome = "a failed write"
+                ok = (code == 1 and first.startswith("UNREADABLE claim") and "disk full" in first
+                      and c.claims() == [tmp])
+            else:
+                outcome = "publication"
+                ok = (code == 0 and first.startswith("VERIFIED") and c.claims() == [tmp, name]
+                      and json.loads((c.repo / ".git/head-requests" / name).read_text())["message"] == MSG)
+            check(f"claim: refused removal after {outcome} warns and preserves the result",
+                  ok and tmp in err.getvalue() and "unlink refused" in err.getvalue(),
+                  f"{out} {err.getvalue()} {c.claims()}")
+        finally:
+            c.close()
+
+
 def test_failures_and_usage() -> None:
+    # A write that fails part way leaves no claim and no temp file, and the next run claims.
+    c = Case()
+    saved_write = HRC.write_new
+
+    def failing_write(path: str, text: str) -> None:
+        with open(path, "x", encoding="utf-8") as fh:
+            fh.write(text[:10])
+        raise OSError("disk full")
+    try:
+        HRC.write_new = failing_write
+        code, first, out = c.run("--message", MSG)
+        left = c.claims()
+        check("claim: a write that fails part way is UNREADABLE and leaves no claim or temp file",
+              code == 1 and first.startswith("UNREADABLE claim") and left == [], f"{out} {left}")
+        HRC.write_new = saved_write
+        code, first, out = c.run("--message", MSG)
+        check("claim: the next run claims, not REPLAYED", code == 0 and first.startswith(
+            "VERIFIED") and c.claims() == [f"{TICKET}--{HOME}--R1.json"], out)
+        data = json.loads((c.repo / ".git/head-requests" / f"{TICKET}--{HOME}--R1.json").read_text())
+        check("claim: the claim file holds a complete record", data.get("message") == MSG
+              and data.get("request") == f"{TICKET}/{HOME}/R1", json.dumps(data))
+    finally:
+        HRC.write_new = saved_write
+        c.close()
+    # A transcript that vanishes, or can't be statted, is UNREADABLE, not a crash.
+    c = Case()
+    try:
+        c.transcript.unlink()
+        code, first, out = c.run("--message", MSG)
+        check("record: a transcript that is gone is UNREADABLE record, nothing claimed",
+              code == 1 and first.startswith("UNREADABLE record") and not c.claims(), out)
+    finally:
+        c.close()
+    c = Case()
+    saved_size = HRC.os.path.getsize
+
+    def failing_size(path):
+        if str(path).endswith("rollout-home.jsonl"):
+            raise OSError("stat failed")
+        return saved_size(path)
+    try:
+        HRC.os.path.getsize = failing_size
+        code, first, out = c.run("--message", MSG)
+        check("record: a transcript whose stat fails is UNREADABLE record, nothing claimed",
+              code == 1 and first.startswith("UNREADABLE record") and "stat failed" in first
+              and not c.claims(), out)
+    finally:
+        HRC.os.path.getsize = saved_size
+        c.close()
     # The fake fails a call keyed on its first two argv words.
     for label, key in (("inbox", "orchestration inbox"), ("bot chats", "bot chats"),
                        ("search", f"search {TICKET}/{HOME}/R1")):
@@ -793,7 +889,7 @@ def test_static() -> None:
 def main() -> int:
     for test in (test_genuine, test_sender, test_send_form, test_refusal_lines,
                  test_record_shapes, test_form, test_mail_and_head,
-                 test_failures_and_usage, test_cli_command, test_static):
+                 test_claim_cleanup, test_failures_and_usage, test_cli_command, test_static):
         test()
     print()
     if failures:

@@ -257,6 +257,15 @@ jobs:
           fi
           exit $rc
 
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # A fixture-less skill is otherwise skipped silently by behavioral-evals.
+      # Stdlib only: no install, API key, network, or paid-provider call.
+      - name: Require trigger fixtures for every skill
+        run: python3 tooling/check_trigger_fixtures.py
+
   # This branch-only probe signs a fixture. Only release.yml on main can sign
   # a certificate that the production compatibility verifier will accept.
   compatibility-attestation-smoke:
@@ -309,8 +318,8 @@ jobs:
   # loading it change behavior in the intended direction? See tooling/evals/README.md
   # for the methodology.
   #
-  # TWO independent gates, because this job costs real money — it makes ~540 live
-  # Sonnet calls (9 skills x 20 queries x 3 samples), roughly $1.50-2.00 a run:
+  # TWO independent gates, because this job costs real money — it makes live
+  # Sonnet calls for every skill with fixtures, so the total grows with the catalog:
   #
   #   1. CADENCE (the `if:` below) — release tags and ordinary manual dispatch,
   #      excluding the attestation smoke. A broken skill description ships at tag time, so that

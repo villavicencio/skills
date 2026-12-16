@@ -114,7 +114,8 @@ Checked (each name below is printed with ok or FAIL):
     that did not pass starts no launch and prints the resume command; a failed launch is PARTLY
     STARTED with the --retry-launch command
   - resume: reruns setup in the same worktree (attempt 2) and launches, recording no shell, no
-    second worktree; --retry-launch relaunches with no setup and no agent list; nothing changes
+    second worktree; the printed retry and relaunch use a replacement PF after the original prompt
+    file is deleted; --retry-launch relaunches with no setup and no agent list; nothing changes
     for an agent listed there, an agent list that can't be read, another ticket's link, another
     repoId, --retry-launch on a setup that did not pass, and the gate off
   - the main checkout itself runs too, with ORCA_ROOT_PATH and ORCA_WORKTREE_PATH both it
@@ -170,6 +171,16 @@ def run_script(*args, env=None, timeout=120):
         e.update(env)
     p = subprocess.run([sys.executable, "-I", str(SCRIPT)] + list(args), capture_output=True,
                        text=True, env=e, timeout=timeout, stdin=subprocess.DEVNULL)
+    return p.returncode, p.stdout, p.stderr
+
+
+def run_printed(command, case, prompt_file):
+    """Run a printed retry as the skill does, with PF built in this shell call."""
+    e = dict(os.environ)
+    e.update(case.env())
+    e["PF"] = str(prompt_file)
+    p = subprocess.run(command, shell=True, capture_output=True, text=True, env=e, timeout=120,
+                       stdin=subprocess.DEVNULL)
     return p.returncode, p.stdout, p.stderr
 
 
@@ -1234,17 +1245,25 @@ def test_start_failures():
               and "SETUP: FAILED exit 4" in out and "  broke" in out
               and one_start(out, "START: PARTLY STARTED worktree %s, no session: setup did not pass" % c.wt)
               and c.names() == ["worktree create", "terminal list"], out + repr(c.names()))
-        check("start: it prints the resume command", ("resume --worktree %s --ticket VIL-7 --prompt-file %s"
-              % (c.wt, c.prompt)) in out, out)
+        retry = next(line.split(": ", 1)[1] for line in out.splitlines()
+                     if line.startswith("retry once the cause is fixed: "))
+        check("start: the printed resume command takes this call's PF",
+              '--prompt-file "$PF"' in retry and str(c.prompt) not in retry, out)
         (c.wt / "orca.yaml").write_text("scripts:\n  setup: |\n    echo fixed\n")
+        replacement = c.root / "replacement prompt.txt"
+        c.prompt.rename(replacement)
         c.clear()
-        rc, out, _ = c.resume()
+        rc, out, _ = run_printed(retry, c, replacement)
         res = json.loads((Path(subprocess.check_output(["git", "-C", str(c.wt), "rev-parse", "--absolute-git-dir"],
                                                        text=True).strip()) / "dv-setup" / "result.json").read_text())
-        check("resume: reruns setup in the same worktree and launches", rc == 0
+        check("resume: a new PF succeeds after the original prompt file is deleted", rc == 0
+              and not c.prompt.exists() and replacement.exists()
               and one_start(out, "START: started worktree %s, chat sess-1" % c.wt) and res.get("attempt") == 2
               and res.get("ok") is True
               and c.names() == ["worktree show", "worktree show", "agent list", "agent launch"], out + repr(c.names()))
+        launched_prompt = Path(str(c.log) + ".prompt").read_text()
+        check("resume: the launch reads the replacement prompt", launched_prompt == PROMPT.rstrip("\n"),
+              repr(launched_prompt))
         check("resume: records no shell, so it leaves it open",
               "SHELL: left open: no shell was recorded right after a worktree create in this run" in out, out)
         wts = subprocess.check_output(["git", "-C", str(c.main), "worktree", "list"], text=True).strip().split("\n")
@@ -1257,6 +1276,10 @@ def test_start_failures():
         check("start: a failed launch is PARTLY STARTED with the relaunch command", rc == 1
               and "LAUNCH: FAILED" in out and "--retry-launch op-9" in out
               and one_start(out, "START: PARTLY STARTED worktree %s, session unknown: the launch failed" % c.wt), out)
+        relaunch = next(line.split(": ", 1)[1] for line in out.splitlines()
+                        if line.startswith("relaunch after a lost reply: "))
+        check("start: the printed relaunch command takes this call's PF",
+              '--prompt-file "$PF"' in relaunch and str(c.prompt) not in relaunch, out)
         rpath = Path(subprocess.check_output(["git", "-C", str(c.wt), "rev-parse", "--absolute-git-dir"],
                                              text=True).strip()) / "dv-setup" / "result.json"
         good = rpath.read_text()
@@ -1271,14 +1294,20 @@ def test_start_failures():
                   and "agent launch" not in c.names(), out + repr(c.names()))
         rpath.write_text(good)
         c.set(launch="ok")
+        replacement = c.root / "relaunch prompt.txt"
+        c.prompt.rename(replacement)
         c.clear()
-        rc, out, _ = c.resume("--retry-launch", "op-9")
+        rc, out, _ = run_printed(relaunch, c, replacement)
         launch = [x for x in c.calls() if x[:2] == ["agent", "launch"]]
-        check("resume --retry-launch: relaunches with the id, no setup and no agent list", rc == 0
+        check("resume --retry-launch: a new PF relaunches after the original is deleted", rc == 0
+              and not c.prompt.exists() and replacement.exists()
               and c.names() == ["worktree show", "worktree show", "agent launch"]
               and launch and launch[0][launch[0].index("--retry-launch") + 1] == "op-9"
               and not any(x.startswith("SETUP:") for x in out.splitlines())
               and one_start(out, "START: started"), out + repr(c.names()))
+        launched_prompt = Path(str(c.log) + ".prompt").read_text()
+        check("resume --retry-launch: the launch reads the replacement prompt", launched_prompt == PROMPT.rstrip("\n"),
+              repr(launched_prompt))
     finally:
         c.close()
 

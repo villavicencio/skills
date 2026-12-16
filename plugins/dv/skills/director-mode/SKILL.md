@@ -1259,8 +1259,9 @@ With a pilot setting whose comment read back as the latest pilot comment, add `-
   Keep its `dispatchId` and `workspace`. Another `mode` means Orca started the session in a
   terminal anyway: follow "A 2a start that came up as a terminal" below. If the command fails,
   report its error with the `stage`, `effects` and `residualResources` it printed, and go on as
-  step 2 says. After a lost reply, run the same block again with `--retry-request <id>` from the
-  error added; never as a fresh start.
+  step 2 says. After a lost reply, apply "Before a resume" below, including its rerun of step 1's
+  ticket-state check and Ownership lookup. Once those checks pass, run the same block again with
+  `--retry-request <id>` from the error added; never as a fresh start.
   Orca then mails you about the worker as you are its coordinator, such as `Setup succeeded for
   worker <dispatch id>`: that mail is information, not a highlight, and needs no reply. None of
   it, and nothing else about or from the worker that `orca orchestration check` shows you, is the
@@ -1447,8 +1448,8 @@ Nothing is created until every check that changes nothing has passed. First sett
 setting as step 2 says (your pilot comment read back as the latest pilot comment, or, only on
 that bullet's fallback, the default-launch check); when that can't be settled, launch nothing, as
 step 2 says, and create nothing.
-Then, in one shell call from the main checkout, with the kickoff prompt (step 3) written to a
-file by a quoted heredoc as 2a writes it:
+Then, in one shell call from the main checkout, with a tool timeout of 10 minutes and the kickoff
+prompt (step 3) written to a file by a quoted heredoc as 2a writes it:
 
 ```bash
 PF=$(mktemp) && cat > "$PF" <<'EOF' &&
@@ -1491,8 +1492,9 @@ With a pilot setting whose comment read back as the latest pilot comment, add
     unforeseen failure during the launch. Report it as 2b reports its failure. Only after a lost
     launch reply whose error carried an operation id does the output give a `relaunch after a lost
     reply:` command (`resume … --retry-launch <operationId>`): after the checks in "Before a
-    resume" below, run it in one shell call, after the same `PF` lines with the same prompt (`PF`
-    doesn't carry over between calls); never start again as a fresh start. With no such line,
+    resume" below, run it in one shell call with a tool timeout of 10 minutes, after the same `PF`
+    lines with the same prompt (`PF` doesn't carry over between calls); never start again as a
+    fresh start. With no such line,
     relaunch nothing: run `"${ORCA_CLI_COMMAND:-orca}" agent
     list --worktree "path:<path>" --json` and tell me what it shows (each session it lists with its
     id, none, or a reply that can't be read).
@@ -1585,17 +1587,18 @@ With a pilot setting whose comment read back as the latest pilot comment, add
     command the output printed (`plain_setup.py resume --worktree <path> --ticket VIL-N
     --prompt-file <file>`, with the pilot flags of the latest pilot comment, taken as 2c takes
     them, and none only when there is none or it reads `none`, which only that start's fallback
-    leaves), run after the checks in "Before a resume" below, in one shell call after the same `PF`
-    lines. Changing nothing first, it checks the inputs and finds the worktree's top level, then
+    leaves), run after the checks in "Before a resume" below, in one shell call after the same
+    `PF` lines, with a tool timeout of 10 minutes. Changing nothing first, it checks the inputs and
+    finds the worktree's top level, then
     takes the worktree's lock and holds it to its end (`NOT STARTED lock: …` when it can't), then
     checks the gate, that Orca gives that worktree this ticket's link and this repo, and that
     `orca agent list` lists no agent there (a list it can read: every row names its session, and
     it says it is whole); then it reruns setup in the same worktree and launches only on `SETUP:
     ok`, with the same last lines as `start`. The `rerun setup only:` line after a failed attempt
     reruns setup with no launch; it is not the retry.
-- **Before a resume.** Before each delayed setup retry, plain-setup resume (including
-  `relaunch after a lost reply:`) or ordinary 2b launch retry, rerun step 1's ticket-state check
-  and its Ownership lookup as step 1 runs them, with one difference: the original attempt's
+- **Before a resume.** Before each delayed setup retry, supervised 2a launch retry, plain-setup
+  resume (including `relaunch after a lost reply:`) or ordinary 2b launch retry, rerun step 1's
+  ticket-state check and its Ownership lookup as step 1 runs them, with one difference: the original attempt's
   confirmed worktree (its path, its current branch and the PRs whose head is that branch)
   is this start's own work, not another owner, as `dv:manager-mode`'s lookup counts a 2c
   successor's own worktree. Every other branch, PR or session the lookup finds still counts, a

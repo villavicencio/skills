@@ -1204,12 +1204,14 @@ def resume_command(a, me, path, retry_launch=None):
         if a.model:
             cmd += ["--model", a.model, "--effort", a.effort]
         return shlex.join(cmd)
-    cmd = ["python3", "-I", me, "resume", "--worktree", path, "--ticket", a.ticket, "--prompt-file", a.prompt_file]
+    # The skill rebuilds PF with the prompt in the shell call that runs this retry.
+    cmd = ["python3", "-I", me, "resume", "--worktree", path, "--ticket", a.ticket,
+           "--prompt-file", "$PF"]
     if a.model:
         cmd += ["--model", a.model, "--effort", a.effort]
     if retry_launch:
         cmd += ["--retry-launch", retry_launch]
-    return " ".join(shlex.quote(x) for x in cmd)
+    return " ".join('"$PF"' if x == "$PF" else shlex.quote(x) for x in cmd)
 
 
 def launch_and_shell(a, path, prompt, me, shell_handle, shell_why, created=None):

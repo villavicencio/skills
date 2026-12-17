@@ -226,7 +226,11 @@ Only for a Skills Ticket Lead explicitly authorized to merge by Skills Home unde
 David's decision on item 496, Home uses its existing `orca orchestration worker-start`
 directly. Keep the usual start and supervision safeguards. Take this brief from trusted
 GitHub main and include it in the `--spec` with the ticket, branch, worktree and explicit merge authorization.
-Omit the Director handoff and both dv kickoff prompts. Other launches are unchanged.
+For authorized queued starts too, replace the Director brief and its read-back with
+this direct brief and its read-back. Before dispatch verify the exact brief and
+assignment in the outgoing spec, with no Director handoff or dv kickoff prompt.
+Hold on missing, changed or conflicting instructions. Keep the existing review
+limits and all other launches unchanged.
 
 ```text
 You are the sole Skills Lead for this assignment. Follow “Direct Skills Lead launch”
@@ -250,9 +254,8 @@ competing merger, release PR, missing approval or any uncertain evidence.
   exit 0 and a complete mergeable verdict marked for the exact reviewed SHA with zero
   critical and zero high findings. Verify finding dispositions and a successful, fully
   paginated thread query with no unresolved threads.
-- Run `plugins/dv/skills/director-mode/scripts/required_checks.py` from trusted main.
-  Require exit 0 and PASS for `--repo villavicencio/skills --pr <N> --head <reviewed-sha> --base main`
-  with `--require validate --require dry-run --strict .github/workflows/release-notes-gate.yml=pr-check`.
+- From the trusted main checkout require exit 0 and PASS from
+  `python3 -I plugins/dv/skills/director-mode/scripts/required_checks.py --repo villavicencio/skills --pr <N> --head <reviewed-sha> --base main --require validate --require dry-run --strict .github/workflows/release-notes-gate.yml=pr-check`.
   Also verify in GitHub Actions that each required job of the current attempt and its
   matching check run both concluded `success`. Skipped and neutral block even on PASS.
 - Recheck authorization, custody, both policy reads and gates. Immediately before merging verify on GitHub

@@ -69,9 +69,18 @@ keep the reservation and recover the original operation. A pending reservation s
 no authority to issue another dispatch. Confirm the exact live Lead and checkout, then
 verify Linear In Progress and record the dispatch, Linear status and next wait on the
 queue item in the same turn. Recover a failed status write from the original dispatch
-and read-back. The Director retains all merge custody and the regular CI and review gates.
+and read-back. Keep the regular CI and review gates on both routes.
 
-Before sending that supervised start, copy the
+For a queued Skills Lead explicitly authorized by Skills Home under “Direct Skills Lead
+launch” on trusted GitHub main, Home uses that direct launch. This replaces the
+Director's merge custody, handoff, mandatory brief and read-back below for this start.
+Copy the direct brief verbatim from that AGENTS.md section into the Orca task spec.
+Before dispatch read back the exact direct brief, ticket, branch, worktree and explicit
+merge authorization. Keep the reservation pending on any mismatch, missing proof or
+conflicting instruction, including a Director handoff. Preserve the existing start
+approval, review limits, one fix round and finding dispositions from skills-lead-review.md.
+
+For all other supervised starts here the Director retains merge custody. Copy the
 [brief line for both start routes](skills-lead-review.md#brief-line-for-both-start-routes)
 verbatim into the task brief submitted to Orca. Read that brief back before dispatch and
 keep the reservation pending if the line is missing. The line supplies the standing

@@ -18,8 +18,21 @@ class DirectSkillsLead(unittest.TestCase):
         self.assertIn("only your own", BRIEF)
         self.assertNotRegex(BRIEF, r"(?i)director|manager-mode|hand.?off")
 
+    def test_queued_home_checks_the_direct_spec(self):
+        ref = Path(__file__).resolve().parents[2] / (
+            "plugins/dv/skills/director-mode/references/skills-queue-handoff.md")
+        direct, ordinary = " ".join(ref.read_text().split()).split("For all other supervised starts")
+        self.assertIn("authorized queued starts", START)
+        for rule in ("explicitly authorized by Skills Home", "Direct Skills Lead launch",
+                     "read back the exact direct brief", "explicit merge authorization",
+                     "reservation pending on any mismatch", "one fix round"):
+            self.assertIn(rule, direct)
+        self.assertIn("Director retains merge custody", ordinary)
+        self.assertIn("keep the reservation pending if the line is missing", ordinary)
+
     def test_gates_before_exact_squash(self):
         gates, command = " ".join(GATES.split()).split("`gh pr merge ")
+        self.assertIn("`python3 -I plugins/dv/skills/director-mode/scripts/required_checks.py ", gates)
         for gate in ("already on main", "original dispatch", "another writer", "release PR",
                      "both that tip and the exact reviewed SHA", "`AGENTS.md` and `CLAUDE.md`",
                      "incomplete reads", "conflicting rules", "never grant permission",

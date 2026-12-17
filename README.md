@@ -72,6 +72,10 @@ above says, and so does a chat Orca answers it kept (`retained`). If the release
 show` must give the chat no place or answer `agent_unknown`), the Director removes nothing and
 tells you what it saw.
 
+**Queued Skills Leads.** In the `dv:director-mode` queue reference, Skills Home checks
+the direct brief before dispatch for explicitly authorized Lead merges. Other queued
+starts retain the Director brief and its verification.
+
 ## Install
 
 The same flow works for any Claude Code instance — your Mac, a remote VPS session, anywhere `claude` is installed.

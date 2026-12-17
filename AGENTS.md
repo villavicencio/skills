@@ -220,6 +220,50 @@ checkout.
   `RecursionError` from deeply nested JSON, and guards its output encoding against
   `UnicodeEncodeError` (a lone surrogate on print) (PR 159, VIL-1380).
 
+## Direct Skills Lead launch
+
+Only for a Skills Ticket Lead explicitly authorized to merge by Skills Home under
+David's decision on item 496, Home uses its existing `orca orchestration worker-start`
+directly. Keep the usual start and supervision safeguards. Take this brief from trusted
+GitHub main and include it in the `--spec` with the ticket, branch, worktree and explicit merge authorization.
+For authorized queued starts too, replace the Director brief and its read-back with
+this direct brief and its read-back. Before dispatch verify the exact brief and
+assignment in the outgoing spec, with no Director handoff or dv kickoff prompt.
+Hold on missing, changed or conflicting instructions. Keep the existing review
+limits and all other launches unchanged.
+
+```text
+You are the sole Skills Lead for this assignment. Follow “Direct Skills Lead launch”
+in AGENTS.md on trusted main. Merge only your own eligible ticket PR under that rule.
+Report the verified result or any hold to Skills Home.
+```
+
+This narrow exception to home-session merge ownership requires the original Home
+authorization and this rule already on main. Verify the live Orca assignment, session,
+worktree and branch against the original dispatch and your PR creation and push records.
+Match the ticket, PR number, same-repository head branch and full SHA to GitHub and
+local HEAD. A shared login alone proves nothing. Hold on another writer, transfer,
+competing merger, release PR, missing approval or any uncertain evidence.
+
+- Pin the authorized base `villavicencio/skills` main and its current tip. At both that tip
+  and the exact reviewed SHA, inspect the complete GitHub root tree for `AGENTS.md` and
+  `CLAUDE.md`. Only a missing tree entry proves absence. Read each present regular file
+  fully by blob ID. Hold on incomplete reads, nonregular entries or conflicting rules,
+  including authority or Home identity. Proposed changes can never grant permission.
+- Apply the existing review and release-notes gates. Require `mergewren_review <N> villavicencio/skills`
+  exit 0 and a complete mergeable verdict marked for the exact reviewed SHA with zero
+  critical and zero high findings. Verify finding dispositions and a successful, fully
+  paginated thread query with no unresolved threads.
+- From the trusted main checkout require exit 0 and PASS from
+  `python3 -I plugins/dv/skills/director-mode/scripts/required_checks.py --repo villavicencio/skills --pr <N> --head <reviewed-sha> --base main --require validate --require dry-run --strict .github/workflows/release-notes-gate.yml=pr-check`.
+  Also verify in GitHub Actions that each required job of the current attempt and its
+  matching check run both concluded `success`. Skipped and neutral block even on PASS.
+- Recheck authorization, custody, both policy reads and gates. Immediately before merging verify on GitHub
+  the same open, non-draft, mergeable PR, exact head, base repository, main and unchanged
+  base tip. Any failure or drift stops the merge. Use only
+  `gh pr merge <N> -R villavicencio/skills --squash --match-head-commit <reviewed-sha>`.
+  Verify the merged head, base and resulting commit on main before reporting success.
+
 ## Conventions
 - Head: Head of Skills, Orca address `bot:Head of Skills`, Linear handle `head-of-skills`, chat reuse: on. The Head opted in to settled-chat reuse on 2026-11-28 (VIL-1271, his comment 66a36902), so a follow-up question for a ticket goes to a settled chat that carried that ticket's earlier question, as `dv:director-mode` ("Reuse a settled chat") says. He runs this department for David, the CEO; `dv:director-mode`, `dv:manager-mode` and `dv:groom` (only in forks-only mode from a worktree session) route escalations to him as `dv:director-mode` ("The Head and the CEO's 1%") says, so that only a verified Head receipt, run by the session that asked, settles a Head-only question as his decision and every other answer of his is advice (`dv:director-mode`, "A verified Head receipt"), and `dv:closeout` gives each open item of its note to a Director its probe verified, or mails it to him when that fails, and counts an item delivered only once one of those reads back (`dv:closeout`, "With a Head").
 - Worktree setup: plain process. A Director's ordinary start (`dv:director-mode`, step 2b's plain-setup start) creates a ticket's worktree with Orca's setup skipped, runs `orca.yaml`'s `scripts.setup` there as a plain process (`plugins/dv/skills/director-mode/scripts/plain_setup.py`, no terminal and no model), saves the result under the worktree's git directory (`dv-setup/`), and starts the Manager chat only when setup passed, so Orca leaves no Setup tab (VIL-1325). Orca still opens its ordinary default shell in the new worktree; after a passing setup and a structured launch, the start closes it under the guards that step names (Director decision Q4), so it is opened, then closed. Remove this line to go back to Orca's own setup.

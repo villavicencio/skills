@@ -23,7 +23,7 @@ class LeadCloseout(unittest.TestCase):
 
     def test_recheck_before_pinned_merge(self):
         rule = read("manager-mode/references/lead-merge.md").split("### Merge")[1]
-        for gate in ("serialization", "required_checks.py", "every required check",
+        for gate in ("serialization", "required_checks.py", "--success-only", "every required check",
                      "mergewren_review", "zero critical and zero high", "no unresolved threads",
                      "recheck authority", "including base tip"):
             self.assertLess(rule.index(gate), rule.index("--match-head-commit"))
@@ -32,12 +32,15 @@ class LeadCloseout(unittest.TestCase):
         self.assertIn("references/lead-home.md", read("closeout/SKILL.md"))
         session = read("manager-mode/references/supervised-session.md")
         self.assertIn("lead-home.md", session)
+        self.assertNotIn("its orchestration channel for the note", session)
         self.assertIn("waited for the Director's reply", session)
         home = read("closeout/references/lead-home.md")
         for gate in ("lead-merge.md", "authenticated Home session", "exact message ID",
                      "Saved at path", "replacement needs a new reply", "settles no decision",
                      "All other worker_done conditions remain", "sender process proof",
-                     "terminal checks and postchecks", "No removal authority changes"):
+                     "notify_when_idle: true", "worker-show", "worker-keep-open",
+                     "user_requested", "blocks worker_done on either transport",
+                     "Supervised note check", "terminal checks and postchecks", "No removal authority changes"):
             self.assertIn(gate, home)
 
 

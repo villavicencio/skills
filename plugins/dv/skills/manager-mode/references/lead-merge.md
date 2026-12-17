@@ -32,11 +32,13 @@ approval and freshness rules. This grants no release, deployment or deletion aut
    (including Engine's secret scan and suite). Within the serialized operation where required,
    apply the five checks in dv:director-mode, "The recheck before every merge",
    to this PR without assuming the Director role. Require OPEN, non-draft, mergeable,
-   current with its base, no conflict or blocking review. Use gate 2's required_checks.py
-   from the sibling director-mode/scripts with the repository's declared checks, or its
-   mandated equivalent covering all declared and configured requirements. Require a nonempty
-   check inventory and verified success for every required check on the reviewed head.
-   Missing, skipped, neutral or unknown holds.
+   current with its base, no conflict or blocking review. Run gate 2's required_checks.py
+   from the sibling director-mode/scripts with `--success-only` and all gate 2 arguments
+   including applicable `--strict` bindings. Require exit 0 and PASS naming the complete
+   nonempty inventory. Require exact success for every required check on the reviewed head,
+   both the current attempt's job and its matching check run. A mandated repository
+   equivalent must prove the same conclusions and provenance for all declared and
+   configured requirements. Missing, skipped, neutral or unknown holds.
 2. Tighten gate 3. Require `mergewren_review <N> <owner/repo>` exit 0, the latest complete
    MergeWren passing verdict marked with that full head and zero critical and zero high
    findings. Inspect the findings too. A decline, partial run, queued confirmation or stale

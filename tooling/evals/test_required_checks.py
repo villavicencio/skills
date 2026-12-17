@@ -339,6 +339,22 @@ def case_skipped_declared(s):
     return problems(go(s, fx, *req("deploy")), 0, "PASS", "deploy")
 
 
+def case_success_only(s):
+    args = ("--success-only", *req("build"))
+    out = problems(go(s, world(runs=[run("build")]), *args), 0, "PASS", "build")
+    out += problems(go(s, world(runs=[run("build")]), "--success-only"), 2, hasnt=("PASS",))
+    for conclusion in ("skipped", "neutral"):
+        for field in ("jobs", "check_runs"):
+            fx = world(runs=[run("build")])
+            suffix = "/jobs?" if field == "jobs" else f"/commits/{HEAD}/check-runs?"
+            key, = [k for k in fx if suffix in k]
+            data = json.loads(fx[key][1])
+            data[field][0]["conclusion"] = conclusion
+            fx[key][1] = json.dumps(data)
+            out += problems(go(s, fx, *args), 5, "HOLD", conclusion, hasnt=("PASS",))
+    return out
+
+
 def case_pending(s):
     fx = world(runs=[run("build", status="in_progress"), run("lint")])
     out = problems(go(s, fx, *req("build")), 3, "NOT YET", "build")
@@ -1037,6 +1053,7 @@ def case_configured_unreadable_beside_provable(s):
 
 
 CASES = {
+    "success-only requires both job and check success": case_success_only,
     "all green declared gates: PASS, exit 0": case_all_green,
     "a declared gate skipped by its own condition counts": case_skipped_declared,
     "a pending check: NOT YET, exit 3": case_pending,
@@ -1258,7 +1275,7 @@ MUTANTS = (
        '                and w["eligible"]]')],
      ("--strict: a same-name job from another workflow, the real one absent, holds",)),
     ("strict success off (skipped and neutral count)",
-     [('            elif n["strict"] and any(x["what"] != "success" for x in jobs + checks):',
+     [('            elif (n["strict"] or ctx["success_only"]) and any(x["what"] != "success" for x in jobs + checks):',
        "            elif False:")],
      ("--strict: the real job from its workflow file, success exactly",
       "a provable requirement whose gate is pending, failed, missing or held never passes")),

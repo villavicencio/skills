@@ -2,7 +2,8 @@
 
 For a Lead-owned PR only, apply [Authority](lead-merge.md) and
 [Owning Head Home](../../closeout/references/lead-home.md) before these defaults.
-Use that Home as supervisor and its orchestration channel for the note and acknowledgement.
+Use Home as supervisor and lead-home.md alone for delivery and acknowledgement,
+including SendMessage when available and verified retention before worker_done.
 
 The Director can start this session as a supervised Orca worker (`dv:director-mode`, "Open a
 worktree on request", step 2a). Its first message then opens with Orca's worker preamble, which

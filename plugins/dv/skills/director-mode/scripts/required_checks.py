@@ -8,6 +8,9 @@ file.
     python3 -I required_checks.py --repo <owner/repo> --pr <N> --head <40-hex sha> --base <branch>
                                   [--require NAME ...] [--strict <workflow path>=<job name> ...]
 
+`--success-only` requires a nonempty gate list and exact success on each required job
+and matching check run, including ordinary --require gates. Defaults below are unchanged.
+
 `--head` is the reviewed head and `--base` the verified base branch: the PR must have both, or the
 gate holds (a base changed at the same head is caught). `--require` (repeatable) names a gate the
 repo declares in its AGENTS.md or CLAUDE.md (the skills repo: `validate`, `dry-run`); each must come
@@ -595,7 +598,7 @@ def judge(n: dict, runs: list, ctx: dict) -> tuple:
             elif {c["state"] for c in checks} != {"ok"}:
                 results.append(("hold" if "unknown" in {c["state"] for c in checks} else "pending",
                                 f"{where}: its check run is not complete and green"))
-            elif n["strict"] and any(x["what"] != "success" for x in jobs + checks):
+            elif (n["strict"] or ctx["success_only"]) and any(x["what"] != "success" for x in jobs + checks):
                 what = sorted({x["what"] for x in jobs + checks if x["what"] != "success"})[0]
                 results.append(("hold", f"{where}: concluded {what}, and a strict check needs "
                                         "success"))
@@ -609,7 +612,7 @@ def judge(n: dict, runs: list, ctx: dict) -> tuple:
 
 
 def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
-             strict: list) -> tuple:
+             strict: list, success_only: bool = False) -> tuple:
     """(outcome, reasons): the outcome one of PASS, NOT YET, FAIL, HOLD."""
     holds, fails, pendings = [], [], []
     try:
@@ -643,7 +646,7 @@ def evaluate(repo: str, pr: str, head: str, base_expected: str, declared: list,
         if any(w["head_sha"] != head for w in inventory):
             raise Unreadable("a workflow run in the head's list is for another commit")
         ctx = {"runs": inventory, "pr": int(pr), "head": head, "base": base_expected,
-               "repo": repo, "jobs": {}}
+               "repo": repo, "jobs": {}, "success_only": success_only}
         annotate(inventory, runs, {path for path, _ in strict}, ctx)
     except Unreadable as e:
         return "HOLD", list(dict.fromkeys(holds + [f"evidence at the head: {e}"]))
@@ -689,7 +692,10 @@ def main(argv: list) -> int:
     p.add_argument("--base", required=True)
     p.add_argument("--require", action="append", default=[], metavar="NAME")
     p.add_argument("--strict", action="append", default=[], metavar="WORKFLOW_PATH=JOB")
+    p.add_argument("--success-only", action="store_true")
     a = p.parse_args(argv)
+    if a.success_only and not (a.require or a.strict):
+        p.error("--success-only needs at least one gate")
     strict = [x.split("=", 1) for x in a.strict]
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", a.repo) \
             or not re.fullmatch(r"[0-9]+", a.pr) or not re.fullmatch(r"[0-9a-f]{40}", a.head) \
@@ -700,7 +706,7 @@ def main(argv: list) -> int:
                        for x in strict):
         p.error("--repo owner/repo, --pr digits, --head a full lowercase sha, --base a branch, "
                 "--require a name, --strict <workflow path>=<job name>")
-    outcome, reasons = evaluate(a.repo, a.pr, a.head, a.base, a.require, strict)
+    outcome, reasons = evaluate(a.repo, a.pr, a.head, a.base, a.require, strict, a.success_only)
     for d in DIAGNOSTICS:
         print(f"diagnostic: {d}", file=sys.stderr)
     line = f"{outcome}: " + "; ".join(reasons)

@@ -4,7 +4,7 @@ description: "Plan or close a Linear project milestone. Use for a milestone plan
 license: Apache-2.0
 metadata:
   author: villavicencio
-  version: "0.110.0"
+  version: "0.111.0"
 ---
 
 # /linear-milestone — plan or close one Linear milestone

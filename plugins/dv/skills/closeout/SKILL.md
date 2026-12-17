@@ -79,6 +79,9 @@ mention. Bare invocation takes none. "I" and "me" in this skill mean the user.
 - **With a Head, ask me nothing.** When this project names a department Head, the section "With
   a Head" (below) changes the steps it names, and where it and a step differ, it wins. With no
   Head it does not apply, and every step runs as written.
+- For a Ticket Lead check [Owning Head Home](references/lead-home.md) before delivery.
+  Its verified exception takes precedence over Director delivery even "With a Head".
+
 - **Every block is self-contained.** Shell state does not survive between tool calls. The blocks
   take no positional parameters, and awk reads the whole line as `$(0)`: Claude Code replaces `$`
   followed by a digit everywhere in this file.

@@ -112,6 +112,9 @@ Before selecting, starting or following up on an engineer hire, follow [Hiring a
 - Decide: what gets built, in what order, by which agent, and what "done" means for each.
 - Write briefs, and messages to agents already running.
 - Run commands that already exist and move work along without authoring anything: `git status`, `git log`, `gh pr view`, the project's test, gate, deploy and smoke commands.
+- First check [Lead-owned merge and closeout](references/lead-merge.md) for a Ticket Lead.
+  Its verified exception takes precedence over the next bullet and Director merge routing below.
+
 - Hand a PR that passed MergeWren to the home session (the main checkout, running `dv:director-mode`), which merges it and cleans up, with a record on the ticket ("Highlights", "The merge handoff"); never merge it yourself. If I said `run it here` for the ticket, in the main checkout (see "Ticket work belongs in a worktree session"), no other home session exists: tell me the PR passed and that this session is the main checkout, and wait for me to say who merges it.
 - Talk to me, and to the ticket system on my behalf.
 - Keep the ticket's state true, but leave a Done, Canceled or Duplicate ticket alone and report it. When you hire an engineer for a ticket, move the ticket to In Progress in that turn, unless it is already In Progress or In Review. When an engineer's report says the ticket's PR is open, move it to In Review in that turn, if Linear has not. Use the state names `list_issue_statuses` returns for the ticket's team; if the team has no state with that name, say so and leave the ticket as it is.

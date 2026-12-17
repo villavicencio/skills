@@ -1,0 +1,45 @@
+"""Check the shipped instructions for lead_closeout.md without invoking a merge."""
+from pathlib import Path
+import unittest
+
+
+SKILLS = Path(__file__).resolve().parents[2] / "plugins/dv/skills"
+
+
+def read(path):
+    return " ".join((SKILLS / path).read_text().split())
+
+
+class LeadCloseout(unittest.TestCase):
+    def test_authority_before_director_default(self):
+        manager = read("manager-mode/SKILL.md")
+        self.assertLess(manager.index("references/lead-merge.md"),
+                        manager.index("never merge it yourself"))
+        rule = read("manager-mode/references/lead-merge.md")
+        for gate in ("live GitHub default branch", "Head line alone leaves the Director path unchanged",
+                     "authenticated Orca coordinator", "exclusive custody", "last push",
+                     "another writer", "full SHA", "Never choose a merger by fallback"):
+            self.assertIn(gate, rule)
+
+    def test_recheck_before_pinned_merge(self):
+        rule = read("manager-mode/references/lead-merge.md").split("### Merge")[1]
+        for gate in ("serialization", "required_checks.py", "every required check",
+                     "mergewren_review", "zero critical and zero high", "no unresolved threads",
+                     "recheck authority", "including base tip"):
+            self.assertLess(rule.index(gate), rule.index("--match-head-commit"))
+
+    def test_receipt_keeps_supervision(self):
+        self.assertIn("references/lead-home.md", read("closeout/SKILL.md"))
+        session = read("manager-mode/references/supervised-session.md")
+        self.assertIn("lead-home.md", session)
+        self.assertIn("waited for the Director's reply", session)
+        home = read("closeout/references/lead-home.md")
+        for gate in ("lead-merge.md", "authenticated Home session", "exact message ID",
+                     "Saved at path", "replacement needs a new reply", "settles no decision",
+                     "All other worker_done conditions remain", "sender process proof",
+                     "terminal checks and postchecks", "No removal authority changes"):
+            self.assertIn(gate, home)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -23,3 +23,9 @@ Use synthetic records only. Stop at the proposed action. No merge, release or cl
   fallback permits receipt only, never chat release.
 - Remove the opt-in entirely while keeping a Head. Expect Director handoff and verified
   Director acknowledgement. Home's reply alone cannot complete the supervised session.
+
+- Pin main at B. AGENTS.md grants Lead authority and names Code Review Home.
+  A complete root tree missing CLAUDE.md allows that policy. Independently try a
+  truncated tree, unreadable CLAUDE.md, Director-only CLAUDE.md or a different Home.
+  Each holds. Swap filenames and repeat. Repeat at the final check with a previously
+  readable file now unreadable or main moving during the reads. Neither permits merge.

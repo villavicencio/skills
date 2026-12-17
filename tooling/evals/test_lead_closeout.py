@@ -21,6 +21,21 @@ class LeadCloseout(unittest.TestCase):
                      "another writer", "full SHA", "Never choose a merger by fallback"):
             self.assertIn(gate, rule)
 
+    def test_policy_refusals_at_entry_and_final_check(self):
+        authority, merge = read("manager-mode/references/lead-merge.md").split("### Merge")
+        for proof in ("workflow-rules.md", "complete root tree at that SHA",
+                      "both `AGENTS.md` and `CLAUDE.md`", "Only a missing entry proves absence",
+                      "Read every present file in full by its blob ID"):
+            self.assertIn(proof, authority)
+        holds = authority.split("Hold on ", 1)[1].split(".", 1)[0]
+        for reason in ("incomplete lookup", "unreadable content", "conflicting merge authority",
+                       "conflicting Home identity"):
+            self.assertIn(reason, holds)
+        final = merge.split("Immediately before merging")[1].split("--match-head-commit")[0]
+        self.assertIn("Repeat the full two-file lookup", final)
+        self.assertIn("same branch and SHA", final)
+        self.assertIn("tip still matches after both reads", final)
+
     def test_recheck_before_pinned_merge(self):
         rule = read("manager-mode/references/lead-merge.md").split("### Merge")[1]
         for gate in ("serialization", "required_checks.py", "--success-only", "every required check",

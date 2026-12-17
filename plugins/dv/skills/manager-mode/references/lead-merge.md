@@ -2,8 +2,13 @@
 
 ### Authority
 
-Read the repository instructions (AGENTS.md or CLAUDE.md) at the live GitHub default
-branch of the verified owner/repo. Require explicit approval there for the assigned Ticket
+Use the [Workflow rules](workflow-rules.md) two-file lookup regardless of that feature's
+setting. Pin the verified owner/repo's live GitHub default branch name and full tip SHA.
+Inspect the complete root tree at that SHA for both `AGENTS.md` and `CLAUDE.md`. Only
+a missing entry proves absence. Read every present file in full by its blob ID from
+that tree before deciding. Hold on a failed or incomplete lookup, non-regular file,
+unreadable content, conflicting merge authority or conflicting Home identity. Never
+prefer one file over the other. Require explicit approval there for the assigned Ticket
 Lead to merge only its own PR and a named owning Head Home for closeout. For example,
 "Assigned Ticket Lead merges only its own PR. Closeout to Code Review Home." Engine uses
 Code Review Home only under that policy. A Head line alone leaves the Director path unchanged.
@@ -45,7 +50,9 @@ approval and freshness rules. This grants no release, deployment or deletion aut
    evidence cannot satisfy this. Require the paginated unresolved-threads query to succeed
    through the last page with no errors and no unresolved threads.
 3. Record the evidence on the ticket. Immediately before merging recheck authority, ownership,
-   gates and GitHub head and base (including base tip). Any failure, drift or uncertainty
+   gates and GitHub head and base (including base tip). Repeat the full two-file lookup
+   at the freshly verified default tip. Require the same branch and SHA as at entry
+   and confirm the tip still matches after both reads. Any failure, drift or uncertainty
    stops the merge. Restart verification from scratch after repair, including fresh review
    for a changed head or retarget. Merge only through the repository's approved command
    pinned to the reviewed SHA (`--match-head-commit` or equivalent). Never bypass a hold.

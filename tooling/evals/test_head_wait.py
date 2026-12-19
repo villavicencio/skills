@@ -65,6 +65,15 @@ Checked (each name below is printed with ok or FAIL):
   dv:director-mode, with a tripwire: every `merge_ready` in the two skills lies inside one of a
   few listed phrases, so a new mention fails until it is reviewed and listed. The fake gh answers `pr view` from the fake's state.
 
+Pinning skill text: the checks that pin text from dv:director-mode's and dv:manager-mode's
+SKILL.md files read it through two helpers, and a new pin must know both. The `flat` dict
+comprehension collapses each file's whitespace (`" ".join(text.split())`), so a phrase matches
+across line wraps and a wrap hides no phrase; `prose_sentences` then splits that collapsed text
+into sentences, replacing each backtick span with a token (ORCA_SESSION_ADDR, FROM_ADDR, CODE)
+so a period inside a quote splits nothing. Its span pattern `([^`]*)` pairs spans by stopping
+at the next backtick, so a code span that itself holds a nested backtick breaks the pairing and
+its inside reads as prose: keep pinned spans free of nested backticks.
+
 Stdlib only, no network.
 
     python3 tooling/evals/test_head_wait.py [path/to/head_wait.py]

@@ -17,9 +17,8 @@ Checked (each name below is printed with ok or FAIL):
   version (with the loaded copy at or below the release); which Claude Code entry applies (a project-scope
   entry for the working directory or a parent, one for another directory, one with no projectPath,
   an unplaceable entry making the install unknown even when another entry plainly applies; two
-  disagreeing entries at one path, or two disagreeing user-scope entries when no project or local
-  entry applies, making it unknown, and not verified when their highest is ahead of every
-  release); stale with the install
+  disagreeing entries at one path making the install unknown, and two disagreeing user-scope
+  entries giving not verified when no project or local entry applies); stale with the install
   current (a fresh session is enough) and with the install itself behind, on both clients, and
   with the installed version unreadable; the latest release ignoring drafts, pre-releases, other
   plugins' tags and malformed dv tags, and gh asked to exclude drafts and pre-releases; release
@@ -341,7 +340,7 @@ def main() -> int:
     # so neither is taken (the same rule as two entries at the same path, VIL-1267).
     case("installed: two user-scope entries with different versions is unknown",
          lambda sb: str(scoped_home(sb, [user("0.50.0"), user("0.51.0")], "0.50.0")),
-         1, "stale", ("installed unknown",), ("installed 0.51.0", "a fresh session picks up"),
+         2, "not verified", ("installed unknown",), ("installed 0.51.0", "a fresh session picks up"),
          cwd="{root}/proj")
     case("installed: two user-scope entries with the same version is that version",
          lambda sb: str(scoped_home(sb, [user("0.51.0"), user("0.51.0")], "0.50.0")),
@@ -351,7 +350,8 @@ def main() -> int:
     # cache directory, the latest release at 0.54.0.
     case("installed: the ticket's reproduction, user entries 0.53.0 and 0.54.0",
          lambda sb: str(scoped_home(sb, [user("0.53.0"), user("0.54.0")], "0.53.0")),
-         1, "stale", ("loaded dv 0.53.0", "latest release 0.54.0", "installed unknown"),
+         2, "not verified", ("loaded dv 0.53.0", "latest release 0.54.0", "installed unknown",
+                             "user-scope entries name different versions"),
          ("installed 0.54.0", "a fresh session picks up"), cwd="{root}/proj",
          setup=lambda sb: sb.set_releases(releases("dv--v0.54.0", "dv--v0.53.0")))
     # A disagreement whose highest version is ahead of every release must not read current: the

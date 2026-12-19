@@ -234,7 +234,8 @@ at risk, but the work is not finished. Say so first, and suggest `/handoff` if i
 This runs between Steps 2 and 4, and only on the standing-yes route: Step 2's verdict is `safe
 once you accept losing: …`, a standing yes of mine covers every loss it lists ("A standing yes
 for the losses", above), and no matching explicit acceptance exists — my yes in this session
-(Step 4's gate) or a Head-verified yes ("With a Head", "The losses"). Where both are available,
+(Step 4's gate), or my own yes to the losses list, verified by this session as "With a Head",
+"The losses" requires. Where both are available,
 the explicit acceptance has precedence: Step 4's gate admits the archive on it, without this
 check, and the note follows case 1 when Step 4 confirms the archive — without `Standing yes for`
 lines, the accepted answer's own format (Step 3, "The note follows Step 4") — or case 2 when Step
@@ -247,8 +248,9 @@ The block holds the two kinds of lines the note will carry and nothing else: the
 and one `Standing yes for` line per loss, each written exactly as Step 3 writes it (Step 3, "The
 losses on the Worktree line" and "The note follows Step 4", case 1), filled from this run's Step 2
 verdict and its standing yes. It hands them to the pairing script through a quoted here-document on
-the script's standard input, so no file is created anywhere — nothing is written, nothing is left
-behind, and concurrent runs share no state:
+the script's standard input: no closeout note is saved and no shared working file is written, so
+concurrent runs share no state; the shell itself may use transient temporary storage for the
+here-document (Step 4's read-only block notes that zsh writes them to temp files):
 
 ```bash
 python3 -I "<base directory>/../../scripts/standing_yes_pairs.py" /dev/stdin <<'CHECK'
@@ -275,8 +277,8 @@ script did not run. That last line decides what comes next:
   before the archive, not a yes withdrawn. Name no removal command (Step 5, "Removal cleared"),
   and ask for the losses as Step 5 does (with a Head, the losses item: "With a Head", "The
   losses"). If that ask draws a matching explicit acceptance — my yes in this session, with Step
-  5's recheck matching the lines word for word, or a Head-verified yes — Step 4's gate admits the
-  archive on that acceptance, and the new note copy follows case 1 when Step 4 confirms the
+  5's recheck matching the lines word for word, or my own yes verified by this session as "With
+  a Head", "The losses" requires — Step 4's gate admits the archive on that acceptance, and the new note copy follows case 1 when Step 4 confirms the
   archive — without `Standing yes for` lines — or case 2 when it does not (Step 3, "The note
   follows Step 4"). A reflog-only
   commit whose subject holds text the script reads as another loss (`reflog-only commits`, or the

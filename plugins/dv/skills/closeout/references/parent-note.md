@@ -286,10 +286,13 @@ skill, "The pairing check before Step 4") proved the note's lines before the arc
 check validates the saved copy on its own terms — every loss its `Worktree:` line names has one
 matching `Standing yes for` line in the same copy. It does not compare the copy against the
 precheck's lines: the `Worktree:` line's fidelity to Step 2's verdict is the Director's recheck's
-(case 1 above), and a copy that lost a loss and its line together still passes here. Its failure
-means the saved copy can't show its own pairing — the copy can't be read, the script can't run on
-it, the writing lost or altered a line so a loss has no matching yes, or the full copy holds
-another line the script reads as a `Worktree:` line — and its last line names which. `<note path>` is the path the block above printed after
+(case 1 above), so a copy that lost one loss and its line together can still pass — but only
+while at least one other valid pair remains; removing the sole loss leaves no loss on the line,
+which the script rejects. Its failure means the saved copy can't show its own pairing — the copy
+can't be read, the script can't run on it, the writing lost or altered a line so a loss has no
+matching yes, the full copy holds another line the script reads as a `Worktree:` line, a `Standing
+yes for` line names a loss the `Worktree:` line does not list or pairs one loss twice, or no loss
+remains — and its last line names which. `<note path>` is the path the block above printed after
 `note saved: `. Write it on its own line as it is, with no quotes or escapes; if it has a line
 break in it, don't run the block: the check fails.
 

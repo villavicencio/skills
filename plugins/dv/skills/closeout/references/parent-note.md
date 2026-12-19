@@ -282,9 +282,11 @@ whatever the clipboard status.
 `safe once you accept losing: …` verdict that a standing yes covers), run the pairing script that
 `dv:director-mode` runs on the note (its check 1, "The standing-yes pairing") on that copy, before
 the reply and before any send of it. This is the second guard: the pairing check before Step 4 (the
-skill, "The pairing check before Step 4") proved the same lines before the archive ran, so this
-check failing means the note's writing differs from the check file's, not that the pairing is
-absent. `<note path>` is the path the block above printed after
+skill, "The pairing check before Step 4") proved the note's lines before the archive ran, and this
+check proves the saved copy as a whole carries them. Its failure means the saved copy can't show
+the pairing — the note's writing may differ from the check file's, or the copy can't be read, the
+script can't run on it, or the full copy holds another line the script reads as a Worktree line —
+and its last line names which. `<note path>` is the path the block above printed after
 `note saved: `. Write it on its own line as it is, with no quotes or escapes; if it has a line
 break in it, don't run the block: the check fails.
 
@@ -310,11 +312,10 @@ Its last line decides what comes next:
   from the same Steps 1, 2 and 4, with no `Standing yes for` lines, as case 3 gives it, name no
   removal command (Step 5, "Removal cleared"), and ask for the losses as Step 5 does
   (with a Head, the losses item: "With a Head", "The losses"), naming the script's last line as
-  the reason: a pairing check that failed, not a yes withdrawn. A reflog-only commit whose subject
-  holds text the script reads as another loss (`reflog-only commits`, or the `(any depth)` marker
-  and its colon) ends here: the script refuses such a list, and the note gives it as Step 1
-  listed it. The handoff stays in `_done` as Step 4 left it: the pairing check before Step 4
-  passed before the archive ran, so this failure is in the note's writing, not in the pairing.
+  the reason: a pairing check that failed, not a yes withdrawn. The handoff stays in `_done` as
+  Step 4 left it: on this route Step 4 ran only after the pairing check before Step 4 passed, and
+  its archive is confirmed. The failure blocks removal and delivery of the cleared note, not the
+  archive.
 
 The newest copy is the note: the reply shows it and names its path, and a send in this turn sends
 it. The earlier copies stay in `closeouts/`.

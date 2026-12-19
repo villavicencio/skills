@@ -60,9 +60,8 @@ The first printed line starts with the outcome, and the exit code matches it:
                                               current (release or base path unreadable, or the
                                               loaded or installed version of an installed
                                               plugin ahead of every stable release, or the
-                                              installed version unknown while the highest
-                                              version its entries name is ahead of every
-                                              stable release, or the arguments malformed)
+                                              applicable user-scope entries naming different
+                                              versions, or the arguments malformed)
 
 DV_LATEST_CHECK_GH, when set, names the gh binary to run instead of the one on PATH: a stand-in for
 tests and live checks (a Codex shell rebuilds PATH from the login profile, so PATH alone can't).
@@ -475,6 +474,12 @@ def check(arg: str, repo: str = REPO, pr: int | None = None):
             f"(loaded dv {loaded_v}). Hold every dv-dependent action until a rerun of this check "
             "says current (once its release is published); work that doesn't depend on dv can "
             "continue.",
+            where]
+    if candidates:
+        return EXIT_NOT_VERIFIED, [
+            f"{PREFIX} not verified: user-scope entries name different versions (loaded dv "
+            f"{loaded_v}, latest release {latest_v}, installed unknown). Hold every dv-dependent "
+            "action until a rerun of this check says current.",
             where]
     if loaded["version"] >= latest:
         ahead = "" if loaded["version"] == latest else " (development copy ahead of the latest release)"

@@ -193,7 +193,7 @@ commits as one) only when all three of these hold, judged in this run and never 
 
 It gives my answer only when every listed loss is covered, by one standing yes or several. If any
 loss is not covered, none is: all of them wait on my yes, as with no standing yes. They wait the
-same way when the check file that quotes it still fails the pairing check before Step 4 after its
+same way when the lines that quote it still fail the pairing check before Step 4 after its
 one fix ("The pairing check before Step 4", below): that run's note can't show the pairing
 `dv:director-mode`'s check 1 needs, so for the rest of that run no standing yes covers the
 losses, wherever a step asks whether one does (Step 3's cases, Step 5's removal and its
@@ -236,67 +236,52 @@ once you accept losing: …`, a standing yes of mine covers every loss it lists 
 for the losses", above), and no matching explicit acceptance exists — my yes in this session
 (Step 4's gate) or a Head-verified yes ("With a Head", "The losses"). Where both are available,
 the explicit acceptance has precedence: Step 4's gate admits the archive on it, without this
-check, and the note follows the accepted answer's format (Step 3's cases), not case 1's. On the
-standing-yes route, prove before Step 4 runs that the pairing the note will carry checks out: run
-the block below, which creates the check file, writes it and runs the pairing script on it. Step
-4's gate admits the archive only when the script's last line is `RESULT: all covered`.
+check, and the note follows case 1 when Step 4 confirms the archive — without `Standing yes for`
+lines, the accepted answer's own format (Step 3, "The note follows Step 4") — or case 2 when Step
+4 does not confirm it. On the standing-yes route, prove before Step 4 runs that the pairing the
+note will carry checks out: run the block below, which hands the pairing script the lines the note
+will carry. Step 4's gate admits the archive only when the script's last line is `RESULT: all
+covered`.
 
-The check file holds the two kinds of lines the note will carry and nothing else: the `Worktree:`
-line and one `Standing yes for` line per loss, each written exactly as Step 3 writes it (Step 3,
-"The losses on the Worktree line" and "The note follows Step 4", case 1), filled from this run's
-Step 2 verdict and its standing yes. The block creates the file itself with `mktemp` — a private,
-uniquely named file outside the worktree (Step 4's read-only block refuses an untracked file in
-the worktree), so no other file or symlink is ever written, and concurrent runs never share a
-path — writes the lines into it, runs the pairing script on it only when creation and the write
-both succeeded, and removes the file this invocation created, keeping the script's printed result:
+The block holds the two kinds of lines the note will carry and nothing else: the `Worktree:` line
+and one `Standing yes for` line per loss, each written exactly as Step 3 writes it (Step 3, "The
+losses on the Worktree line" and "The note follows Step 4", case 1), filled from this run's Step 2
+verdict and its standing yes. It hands them to the pairing script through a quoted here-document on
+the script's standard input, so no file is created anywhere — nothing is written, nothing is left
+behind, and concurrent runs share no state:
 
 ```bash
-rc=1
-F=$(mktemp "${TMPDIR:-/tmp}/closeout-pairing-check.XXXXXX" 2>/dev/null) || F=""
-if [ -z "$F" ]; then
-  echo "FAILED: creating the check file; the pairing check did not run"
-else
-  cat > "$F" <<'CHECK'
+python3 -I "<base directory>/../../scripts/standing_yes_pairs.py" /dev/stdin <<'CHECK'
 Worktree: safe once you accept losing: <the losses, as Step 2's verdict lists them and "The losses on the Worktree line" says>, by these checks
 Standing yes for <one loss, word for word as the Worktree line names it>: <the rest of the line Step 3's case 1 gives for it>
 CHECK
-  if [ $? = 0 ]; then
-    python3 -I "<base directory>/../../scripts/standing_yes_pairs.py" "$F"
-    rc=$?
-  else
-    echo "FAILED: writing the check file; the pairing check did not run"
-  fi
-  case "${F##*/}" in
-    (closeout-pairing-check.??????) command rm -f -- "$F" || echo "!! could not remove the check file $F" ;;
-    (*) echo "!! left the check file $F: it is not named as this run made it" ;;
-  esac
-fi
-exit $rc
 ```
 
-Its last line decides what comes next:
+The block is one command, so its last line is the script's last line — or a shell error when the
+script did not run. That last line decides what comes next:
 
 - `RESULT: all covered`: the pairing the note will carry checks out. Go on to Step 4, whose gate
   admits the archive on this route.
-- Anything else (`RESULT: uncovered: …`, `RESULT: cannot run (…)`, the block's `FAILED:` line, or
-  no `RESULT:` line): fix the check file once. Run the block again, rewriting its lines the same
-  way, changing only how they are written, to "The losses on the Worktree line" (Step 3's
-  reference) with one line per loss, never which losses it lists or which yes covers each. A
-  `FAILED:` line means the file could not be created or written and the script did not run;
-  running the block again re-attempts both.
-- When the block's last line is still not `RESULT: all covered`, the pairing the note would carry
+- Anything else (`RESULT: uncovered: …`, `RESULT: cannot run (…)`, or no `RESULT:` line — a shell
+  error means the script did not run): fix the lines once. Run the block again, rewriting the
+  here-document's lines the same way, changing only how they are written, to "The losses on the
+  Worktree line" (Step 3's reference) with one line per loss, never which losses it lists or which
+  yes covers each.
+- When the last line is still not `RESULT: all covered`, the pairing the note would carry
   can't be shown, so for the rest of this run no standing yes covers the losses (Step 2, "A
   standing yes for the losses"), though the yes itself is not withdrawn. Step 4 does not run on
   this route and the handoff stays where it is. The note follows case 3 (Step 3, "The note
-  follows Step 4"), naming the script's last line as the reason: a pairing check that failed
+  follows Step 4"), naming the last line as the reason: a pairing check that failed
   before the archive, not a yes withdrawn. Name no removal command (Step 5, "Removal cleared"),
   and ask for the losses as Step 5 does (with a Head, the losses item: "With a Head", "The
   losses"). If that ask draws a matching explicit acceptance — my yes in this session, with Step
   5's recheck matching the lines word for word, or a Head-verified yes — Step 4's gate admits the
-  archive on that acceptance, and the note follows the accepted answer's format. A reflog-only
+  archive on that acceptance, and the new note copy follows case 1 when Step 4 confirms the
+  archive — without `Standing yes for` lines — or case 2 when it does not (Step 3, "The note
+  follows Step 4"). A reflog-only
   commit whose subject holds text the script reads as another loss (`reflog-only commits`, or the
-  `(any depth)` marker and its colon) ends here: the script refuses such a list, and the check
-  file gives it as Step 2's verdict listed it.
+  `(any depth)` marker and its colon) ends here: the script refuses such a list, and the block
+  gives it as Step 2's verdict listed it.
 
 ### Step 4 — Archive the handoff (only when safe to delete)
 

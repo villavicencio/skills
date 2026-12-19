@@ -16,14 +16,15 @@ it read). It reads three versions:
              ignored), read with `gh`.
   installed  Claude Code: <home>/plugins/installed_plugins.json, entry dv@<marketplace>: the
              version of the project- or local-scope entry whose projectPath is the working
-             directory or a parent of it (the deepest wins), else the user-scope entry. Unknown
-             instead, even when another entry plainly applies, when any item of the list is not
-             an object or any non-user entry has no projectPath (it might apply here too), when
-             one of the deepest applicable entries (or the user entry, when none applies) has no
-             readable version, or when the deepest ones name different versions; also when the
-             dv entry is not a list or an object. A home with no such file (Codex): the highest
-             version directory in <home>/plugins/cache/<marketplace>/dv/. A development copy:
-             unknown.
+             directory or a parent of it (the deepest wins), else the user-scope entry (when one
+             applies, or when several agree). Unknown instead, even when another entry plainly
+             applies, when any item of the list is not an object or any non-user entry has no
+             projectPath (it might apply here too), when one of the deepest applicable entries
+             (or the user entry, when none applies) has no readable version, or when the deepest
+             ones, or the user-scope ones when none applies, name different versions; also when
+             the dv entry is not a list or an object. A home with no such file (Codex): the
+             highest version directory in <home>/plugins/cache/<marketplace>/dv/. A development
+             copy: unknown.
 
 --pr <number> names the session's own PR in villavicencio/skills (which sessions may pass it is
 the skill's first step's rule; this check can't tell who merged). It is read only when the loaded
@@ -59,7 +60,9 @@ The first printed line starts with the outcome, and the exit code matches it:
                                               current (release or base path unreadable, or the
                                               loaded or installed version of an installed
                                               plugin ahead of every stable release, or the
-                                              arguments malformed)
+                                              installed version unknown while the highest
+                                              version its entries name is ahead of every
+                                              stable release, or the arguments malformed)
 
 DV_LATEST_CHECK_GH, when set, names the gh binary to run instead of the one on PATH: a stand-in for
 tests and live checks (a Codex shell rebuilds PATH from the login profile, so PATH alone can't).
@@ -320,16 +323,19 @@ def own_release(loaded: tuple, latest: tuple, versions: list, pr: int, repo: str
 
 
 def active_entry_version(entries, manifest: Path, marketplace: str, cwd: str | None = None):
-    """The version of the Claude Code install that applies here, or None when that can't be told.
+    """(version, label, candidates) for the Claude Code install that applies here; version is
+    None when that can't be told. Candidates are None, except on user-scope disagreement, where
+    they are the versions those entries name: the install is unknown, but its relation to the
+    latest release is not (a candidate ahead of every stable release still means not verified).
 
     A project- or local-scope entry applies when its projectPath is the working directory or one
-    of its parents (the deepest one wins); otherwise the user-scope entry does. The answer is
+    of its parents (the deepest one wins); otherwise the user-scope entries do. The answer is
     unknown rather than a guess when any entry can't be placed (an item that is not an object, or
     a non-user entry with no readable projectPath, even when another entry plainly applies),
     when one of the deepest applicable entries has no readable version (it is not skipped in
-    favor of another), or when the deepest applicable entries name different versions (nothing
-    says which one Claude Code loads, so the higher one is not taken). A shallower applicable
-    entry never decides the answer, whatever its version.
+    favor of another), when the deepest applicable entries name different versions, or when the
+    user-scope entries do (nothing says which one Claude Code loads, so the higher one is not
+    taken). A shallower applicable entry never decides the answer, whatever its version.
     """
     cwd_path = Path(os.path.realpath(cwd or os.getcwd()))
     label = "Claude Code"
@@ -357,29 +363,35 @@ def active_entry_version(entries, manifest: Path, marketplace: str, cwd: str | N
     # An entry that can't be placed might apply here too, so no other entry's version is known
     # to be the one Claude Code loads, however plainly that other entry applies.
     if bad_entry:
-        return None, f"{label} ({manifest}: a dv@{marketplace} entry is not an object)"
+        return None, f"{label} ({manifest}: a dv@{marketplace} entry is not an object)", None
     if unclear:
-        return None, f"{label} ({manifest}: a dv@{marketplace} entry has no projectPath)"
+        return None, f"{label} ({manifest}: a dv@{marketplace} entry has no projectPath)", None
     if scoped:
         deepest = [v for depth, v in scoped if depth == max(d for d, _ in scoped)]
         if None in deepest:
-            return None, f"{label} ({manifest}: the dv@{marketplace} entry for this directory has no readable version)"
+            return None, (f"{label} ({manifest}: the dv@{marketplace} entry for this directory "
+                          "has no readable version)"), None
         if len(set(deepest)) > 1:
             return None, (f"{label} ({manifest}: dv@{marketplace} entries for the same directory "
-                          "name different versions)")
-        return deepest[0], label
+                          "name different versions)"), None
+        return deepest[0], label, None
     if user:
         if None in user:
-            return None, f"{label} ({manifest}: the dv@{marketplace} entry has no readable version)"
-        return max(user), label
-    return None, f"{label} ({manifest} has no dv@{marketplace} entry for this directory)"
+            return None, f"{label} ({manifest}: the dv@{marketplace} entry has no readable version)", None
+        if len(set(user)) > 1:
+            return (None, f"{label} ({manifest}: dv@{marketplace} user-scope entries "
+                          f"name different versions)", sorted(set(user)))
+        return user[0], label, None
+    return None, f"{label} ({manifest} has no dv@{marketplace} entry for this directory)", None
 
 
 def read_installed(loaded: dict):
-    """(version, client) for the install the loaded copy came from; version None if unknown."""
+    """(version, client, candidates) for the install the loaded copy came from; version None if
+    unknown, candidates None unless the user-scope entries disagree (then the versions they
+    name, so the check can still tell whether the install is ahead of every release)."""
     home, marketplace = loaded["home"], loaded["marketplace"]
     if home is None:
-        return None, "not an installed plugin"
+        return None, "not an installed plugin", None
     manifest = home / "plugins" / "installed_plugins.json"
     if is_file(manifest):
         try:
@@ -390,10 +402,11 @@ def read_installed(loaded: dict):
             elif isinstance(entries, dict):
                 entries = [entries]
             elif not isinstance(entries, list):
-                return None, f"Claude Code ({manifest}: the dv@{marketplace} entry is not a list or an object)"
+                return None, (f"Claude Code ({manifest}: the dv@{marketplace} entry is not a "
+                              "list or an object)"), None
             return active_entry_version(entries, manifest, marketplace)
         except (OSError, ValueError, AttributeError, TypeError) as exc:
-            return None, f"Claude Code ({manifest} unreadable: {exc})"
+            return None, f"Claude Code ({manifest} unreadable: {exc})", None
     cache = home / "plugins" / "cache" / marketplace / PLUGIN
     try:
         versions = []
@@ -404,10 +417,10 @@ def read_installed(loaded: dict):
                 except ValueError:
                     continue
     except OSError as exc:
-        return None, f"Codex ({cache} unreadable: {exc})"
+        return None, f"Codex ({cache} unreadable: {exc})", None
     if not versions:
-        return None, f"Codex (no version directory in {cache})"
-    return max(versions), "Codex"
+        return None, f"Codex (no version directory in {cache})", None
+    return max(versions), "Codex", None
 
 
 def check(arg: str, repo: str = REPO, pr: int | None = None):
@@ -419,7 +432,7 @@ def check(arg: str, repo: str = REPO, pr: int | None = None):
             f"{PREFIX} not verified: the loaded dv version can't be read ({exc}). Hold every "
             "dv-dependent action; rerun this check with the base directory the client gave "
             "when this skill loaded."]
-    installed, client = read_installed(loaded)
+    installed, client, candidates = read_installed(loaded)
     loaded_v = fmt(loaded["version"])
     installed_text = fmt(installed) if installed else "unknown"
     where = f"loaded from {loaded['path']} ({loaded['source']}; client: {client})"
@@ -450,6 +463,18 @@ def check(arg: str, repo: str = REPO, pr: int | None = None):
             f"release {latest_v}, so it is not a released version (loaded dv {loaded_v}). Hold "
             "every dv-dependent action until a rerun of this check says current (once its "
             "release is published); work that doesn't depend on dv can continue.",
+            where]
+    if loaded["home"] is not None and installed is None and candidates and max(candidates) > latest:
+        # The install's versions disagree, but its highest names a version ahead of every stable
+        # release: whichever one Claude Code loads, the install might not be a released version,
+        # so "current" and "a fresh session picks up the update" can't be said.
+        return EXIT_NOT_VERIFIED, [
+            f"{PREFIX} not verified: the installed dv version is unknown (user-scope entries "
+            f"name different versions) and its highest, {fmt(max(candidates))}, is ahead of the "
+            f"latest stable release {latest_v}, so the install might not be a released version "
+            f"(loaded dv {loaded_v}). Hold every dv-dependent action until a rerun of this check "
+            "says current (once its release is published); work that doesn't depend on dv can "
+            "continue.",
             where]
     if loaded["version"] >= latest:
         ahead = "" if loaded["version"] == latest else " (development copy ahead of the latest release)"

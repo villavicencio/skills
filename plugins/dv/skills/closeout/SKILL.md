@@ -250,7 +250,7 @@ losses on the Worktree line" and "The note follows Step 4", case 1), filled from
 verdict and its standing yes. It hands them to the pairing script through a quoted here-document on
 the script's standard input: no closeout note is saved and no shared working file is written, so
 concurrent runs share no state; the shell itself may use transient temporary storage for the
-here-document (Step 4's read-only block notes that zsh writes them to temp files):
+here-document (Step 4's archive block notes that zsh writes them to temp files):
 
 ```bash
 python3 -I "<base directory>/../../scripts/standing_yes_pairs.py" /dev/stdin <<'CHECK'
@@ -273,8 +273,9 @@ script did not run. That last line decides what comes next:
   can't be shown, so for the rest of this run no standing yes covers the losses (Step 2, "A
   standing yes for the losses"), though the yes itself is not withdrawn. Step 4 does not run on
   this route and the handoff stays where it is. The note follows case 3 (Step 3, "The note
-  follows Step 4"), naming the last line as the reason: a pairing check that failed
-  before the archive, not a yes withdrawn. Name no removal command (Step 5, "Removal cleared"),
+  follows Step 4"), naming the block's last line as the reason when it printed one — or, when
+  it printed no line at all (the command was refused, or ended without output), naming that —
+  either way as a pairing check that failed before the archive, not a yes withdrawn. Name no removal command (Step 5, "Removal cleared"),
   and ask for the losses as Step 5 does (with a Head, the losses item: "With a Head", "The
   losses"). If that ask draws a matching explicit acceptance — my yes in this session, with Step
   5's recheck matching the lines word for word, or my own yes verified by this session as "With

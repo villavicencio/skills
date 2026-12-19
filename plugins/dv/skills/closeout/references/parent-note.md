@@ -281,7 +281,19 @@ whatever the clipboard status.
 **The pairing check.** When the copy just saved follows case 1 with `Standing yes for` lines (a
 `safe once you accept losing: …` verdict that a standing yes covers), run the pairing script that
 `dv:director-mode` runs on the note (its check 1, "The standing-yes pairing") on that copy, before
-the reply and before any send of it. `<note path>` is the path the block above printed after
+the reply and before any send of it. This is the second guard: the pairing check before Step 4 (the
+skill, "The pairing check before Step 4") proved the note's lines before the archive ran, and this
+check validates the saved copy on its own terms — every loss its `Worktree:` line names has one
+matching `Standing yes for` line in the same copy. It does not compare the copy against the
+precheck's lines: the `Worktree:` line's fidelity to Step 2's verdict is the Director's recheck's
+(case 1 above), so a copy that lost one loss and its line together can still pass — but only
+while at least one other valid pair remains; removing the sole loss leaves no loss on the line,
+which the script rejects. Its failure means the saved copy can't show its own pairing — the copy
+can't be read, the script can't run on it, the writing lost or altered a line so a loss has no
+matching yes, the full copy holds another line the script reads as a `Worktree:` line, a `Standing
+yes for` line names a loss the `Worktree:` line does not list or pairs one loss twice, or no loss
+remains — and when the script ran and produced a diagnostic, its last line names which; otherwise
+the note records why the check could not run, or that it produced no output. `<note path>` is the path the block above printed after
 `note saved: `. Write it on its own line as it is, with no quotes or escapes; if it has a line
 break in it, don't run the block: the check fails.
 
@@ -306,11 +318,13 @@ Its last line decides what comes next:
   for the losses"), though the yes itself is not withdrawn. Write the note again as a new copy
   from the same Steps 1, 2 and 4, with no `Standing yes for` lines, as case 3 gives it, name no
   removal command (Step 5, "Removal cleared"), and ask for the losses as Step 5 does
-  (with a Head, the losses item: "With a Head", "The losses"), naming the script's last line as
-  the reason: a pairing check that failed, not a yes withdrawn. A reflog-only commit whose subject
-  holds text the script reads as another loss (`reflog-only commits`, or the `(any depth)` marker
-  and its colon) ends here: the script refuses such a list, and the note gives it as Step 1
-  listed it. The handoff Step 4 archived in this turn stays in `_done`.
+  (with a Head, the losses item: "With a Head", "The losses"), naming the script's last line as the
+  reason when it printed one — or, when it printed no line at all, naming that — either way as a
+  pairing check that failed, not a yes withdrawn. Step 4's result stands: on this
+  route Step 4 ran only after the pairing check before Step 4 passed — if it archived, the
+  handoff stays in `_done` as Step 4 left it, and if it printed `(no handoff for this session —
+  nothing to archive)`, that stays the result. The failure blocks removal and delivery of the
+  cleared note, not Step 4's result.
 
 The newest copy is the note: the reply shows it and names its path, and a send in this turn sends
 it. The earlier copies stay in `closeouts/`.

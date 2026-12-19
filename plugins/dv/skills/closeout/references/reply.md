@@ -15,8 +15,9 @@ Do not run it.
 - **Removal cleared.** Name a removal command, in the reply or the note, only when Step 2 said
   safe to delete, or it said safe once I accept losing and my answer for those losses is given (I
   accepted those build-output lines and reflog-only commits, the recheck below still matching, or
-  a standing yes of mine covers every one, Step 2, "A standing yes for the losses", its note not
-  failed by Step 3's pairing check), and Step 4's
+  a standing yes of mine covers every one, Step 2, "A standing yes for the losses", its pairing
+  proven by the pairing check before Step 4 (the skill, "The pairing check before Step 4"), the
+  saved note not failed by Step 3's pairing check), and Step 4's
   latest run confirmed the archive (its two success lines, Step 4), before Step 3 wrote the latest
   note (Step 3, "The note follows Step 4"). When that standing yes has a condition still to be
   met (Step 2: that this session has ended), say with the command, in the reply and in CLEANUP,
@@ -62,7 +63,8 @@ Do not run it.
 
 When the worktree is not safe, or not confirmed safe, name no removal command and offer none.
 When a standing yes of mine covers every listed loss (Step 2, "A standing yes for the losses"),
-its note not failed by Step 3's pairing check, ask no question about them: Step 4's gate lets it run, and a case 1 note quotes it (case 2 when
+its pairing proven by the pairing check before Step 4 (the skill) and the note not failed by Step
+3's pairing check, ask no question about them: Step 4's gate lets it run, and a case 1 note quotes it (case 2 when
 the archive is not confirmed; Step 3, "The note follows Step 4"). When Step 2 said safe once I accept losing (never while a nested git repo is
 listed: that is not safe), I have not said yes yet, and no standing yes covers every listed loss,
 the note says the losses wait on my yes (Step 3, "The note

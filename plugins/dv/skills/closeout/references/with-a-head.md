@@ -17,7 +17,8 @@ closing record that counts (Step 3, "Open decisions on the ticket").
 - Losing what Step 2 lists under "safe once you accept losing" is not asked of me (Step 5).
   Accepting it is one of the CEO's 1% (deleting my data): an open item that settles only on my
   own yes, verified ("The losses", below), unless a standing yes of mine covers every listed
-  loss (Step 2, "A standing yes for the losses"), its note not failed by Step 3's pairing check.
+  loss (Step 2, "A standing yes for the losses"), its pairing proven by the pairing check before
+  Step 4 (the skill) and the note not failed by Step 3's pairing check.
   That yes is then my answer: there is no losses
   item, Step 4's gate lets it run, and a case 1 note quotes it (case 2 when the archive is not
   confirmed; Step 3, "The note follows Step 4").
@@ -217,7 +218,8 @@ and an item under "What no default decides" settles only as that bullet says (a 
 a verified receipt that a closing record carries, as Step 3 says; a choice that can't be undone or a safety-boundary decline also by my own verified yes).
 
 **The losses.** When a standing yes of mine covers every listed loss (Step 2, "A standing yes
-for the losses"), its note not failed by Step 3's pairing check, there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
+for the losses"), its pairing proven by the pairing check before Step 4 (the skill) and the note
+not failed by Step 3's pairing check, there is no losses item: that yes is my answer, Step 4's gate lets it run, and a
 case 1 note quotes it (Step 3). A losses item already open for those losses closes, while that standing yes covers them, once Step 4's last line is one of its two
 success lines. Otherwise the item reads `Accept losing <the losses word for word as Step 2's
 verdict lists them (Step 3, "The losses on the Worktree line"): each build-output line whole, as

@@ -32,7 +32,7 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
       evals: ${{ steps.scope.outputs.evals }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -56,9 +56,9 @@ jobs:
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -207,9 +207,9 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.scope.outputs.shards) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -257,7 +257,7 @@ jobs:
           fi
           exit $rc
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -338,7 +338,7 @@ jobs:
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Note when behavioral evals are skipped
         if: ${{ env.ANTHROPIC_API_KEY == '' }}
@@ -346,7 +346,7 @@ jobs:
 
       - name: Install uv
         if: ${{ env.ANTHROPIC_API_KEY != '' }}
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10
 
       # uv resolves each runner's inline PEP 723 dependencies on the fly.
       - name: Run trigger + output evals for every skill with fixtures

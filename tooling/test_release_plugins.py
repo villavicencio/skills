@@ -13,6 +13,7 @@ import errno
 import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -1078,13 +1079,16 @@ class PrepareFixture(unittest.TestCase):
 
     def assert_no_checkout_command(self, line: str, allowed: str = ""):
         """`line` names no command, apart from `allowed`: the `gh pr create` command printed after
-        a push, which changes GitHub, not the checkout. The checkout's path, the planned files and
-        the branch names are taken out first, since they can hold any word; a command would show
-        as backquoted text, a `git `, `rm ` or `cd ` word, or an option."""
+        a push, which changes GitHub, not the checkout. The checkout's path, the planned files,
+        the branch names and commit SHAs are taken out first, since they can hold any word; a
+        command would show as backquoted text, a `git `, `rm ` or `cd ` word, or an option."""
         text = line.replace(allowed, "") if allowed else line
         for name in (shlex.quote(str(self.root.resolve())), *map(shlex.quote, self.PLANNED),
                      self.RELEASE):
             text = text.replace(name, "")
+        # the facts name the commit a run started from, and a SHA ending in `cd` would read as a
+        # `cd ` command with the space after it (VIL-1542)
+        text = re.sub(r"\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b", "", text)
         for word in ("`", "git ", "rm ", "cd ", "--", "branch -", "reset", "stash", "restore"):
             self.assertNotIn(word, text, line)
 
@@ -2040,6 +2044,21 @@ class EndStateTest(PrepareFixture):
         line = self.recovery_line(err)  # one line: every other line is an error line
         self.assertIn("$'docs/release-notes/unreleased/VIL\\x0a3.md'", line)
         self.assertTrue(line.endswith(self.STAYED), line)
+
+    def test_a_commit_sha_ending_in_cd_is_not_a_checkout_command(self):
+        # VIL-1542: the facts name the commit a run started from, and a SHA ending in `cd` read
+        # as a `cd ` command with the space after it; only a real `cd ` must still fail
+        root = shlex.quote(str(self.root.resolve()))
+        for sha in ("63526da6da419dbe67d2005761146ea348df34cd",  # 40 characters, ends in cd
+                    "0" * 62 + "cd"):  # a 64-character (SHA-256) SHA, also ending in cd
+            with self.subTest(sha=sha):
+                line = (f"prepare stopped while creating branch {self.RELEASE} from commit {sha} "
+                        f"in {root}: there is no branch {self.RELEASE}.")
+                self.assert_no_checkout_command(line)
+        with self.assertRaises(AssertionError):
+            self.assert_no_checkout_command(
+                f"prepare stopped while creating branch {self.RELEASE} from commit "
+                f"{'0' * 62 + 'cd'} in {root}: cd /tmp")
 
 
 class ReplaceTest(PrepareFixture):

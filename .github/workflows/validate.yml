@@ -187,6 +187,13 @@ jobs:
       - name: Unit-test the OpenCode usage report
         run: time python3 tooling/test_opencode_usage_report.py
 
+      # The unreleased-fragments folder's placeholder regression (VIL-1511): a release that
+      # moves the last fragment out of docs/release-notes/unreleased/ must not make an open
+      # fragment PR's merge into main conflict (file location) once a placeholder keeps the
+      # folder non-empty. Stdlib only, no network; each test builds a scratch git repo.
+      - name: Unit-test the unreleased folder's placeholder
+        run: python3 tooling/test_unreleased_folder.py
+
   # Unit-tests the eval harness's own logic. Stdlib only — no install, no
   # API key, no network — so unlike the paid behavioral job below these run
   # on every push and PR, except a proven generated release (the scope job).

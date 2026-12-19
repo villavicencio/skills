@@ -281,7 +281,10 @@ whatever the clipboard status.
 **The pairing check.** When the copy just saved follows case 1 with `Standing yes for` lines (a
 `safe once you accept losing: …` verdict that a standing yes covers), run the pairing script that
 `dv:director-mode` runs on the note (its check 1, "The standing-yes pairing") on that copy, before
-the reply and before any send of it. `<note path>` is the path the block above printed after
+the reply and before any send of it. This is the second guard: the pairing check before Step 4 (the
+skill, "The pairing check before Step 4") proved the same lines before the archive ran, so this
+check failing means the note's writing differs from the check file's, not that the pairing is
+absent. `<note path>` is the path the block above printed after
 `note saved: `. Write it on its own line as it is, with no quotes or escapes; if it has a line
 break in it, don't run the block: the check fails.
 
@@ -310,7 +313,8 @@ Its last line decides what comes next:
   the reason: a pairing check that failed, not a yes withdrawn. A reflog-only commit whose subject
   holds text the script reads as another loss (`reflog-only commits`, or the `(any depth)` marker
   and its colon) ends here: the script refuses such a list, and the note gives it as Step 1
-  listed it. The handoff Step 4 archived in this turn stays in `_done`.
+  listed it. The handoff stays in `_done` as Step 4 left it: the pairing check before Step 4
+  passed before the archive ran, so this failure is in the note's writing, not in the pairing.
 
 The newest copy is the note: the reply shows it and names its path, and a send in this turn sends
 it. The earlier copies stay in `closeouts/`.

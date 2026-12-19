@@ -85,12 +85,15 @@ mention. Bare invocation takes none. "I" and "me" in this skill mean the user.
 
 ## Steps
 
-Run the steps in this order: Step 1, Step 2, Step 4, Step 3, Step 5. They keep their numbers,
-and the sections below are in that run order. Step 4 (the handoff archive) runs before Step 3
+Run the steps in this order: Step 1, Step 2, the pairing check before Step 4, Step 4, Step 3,
+Step 5. They keep their numbers, and the sections below are in that run order. On the standing-yes
+route the pairing check ("The pairing check before Step 4", below) runs before Step 4, so the
+archive happens only after the check has passed. Step 4 (the handoff archive) runs before Step 3
 writes and saves the note, so the note is written once, after the archive, and its Worktree
 verdict and CLEANUP carry this turn's Step 4 result. When Step 4 is skipped (Step 2 did not say
-safe to delete, or the losses it lists wait on my yes: no standing yes covers every one, Step 2),
-Step 3 follows Step 2 and the note
+safe to delete, the pairing check before Step 4 did not pass and its fallback applies, or the
+losses it lists wait on my yes: no standing yes covers every one, Step 2), Step 3 follows Step 2
+(and the check, when it ran) and the note
 records that the archive has not run. Run the first block under "Optional: Orca delivery and
 removal" before Step 3 as well (it only reads, and says when there is no Orca CLI): the removal
 command Step 5 picks, which a cleared note names in CLEANUP, depends on it. Writing the note
@@ -190,10 +193,11 @@ commits as one) only when all three of these hold, judged in this run and never 
 
 It gives my answer only when every listed loss is covered, by one standing yes or several. If any
 loss is not covered, none is: all of them wait on my yes, as with no standing yes. They wait the
-same way when the note that quotes it still fails Step 3's pairing check after its one fix (Step
-3, "The pairing check"): that run's note can't show the pairing `dv:director-mode`'s check 1
-needs, so for the rest of that run no standing yes covers the losses, wherever a step asks
-whether one does (Step 3's cases, Step 5's removal and its question, "With a Head"). The yes is
+same way when the check file that quotes it still fails the pairing check before Step 4 after its
+one fix ("The pairing check before Step 4", below): that run's note can't show the pairing
+`dv:director-mode`'s check 1 needs, so for the rest of that run no standing yes covers the
+losses, wherever a step asks whether one does (Step 3's cases, Step 5's removal and its
+question, "With a Head"). The yes is
 not withdrawn: its words stay in their source, and a later run judges it afresh. Each run
 judges this afresh against its own Step 2 verdict; a standing yes is not a yes to one verdict.
 The verdict does not change: it stays `safe once you accept losing: …`, and the note quotes each
@@ -225,16 +229,60 @@ verdict is **not confirmed safe**, with the check that is missing.
 An open or unmerged PR, or a ticket that is not in a finished state, does not by itself put files
 at risk, but the work is not finished. Say so first, and suggest `/handoff` if it will continue.
 
+### The pairing check before Step 4
+
+This runs between Steps 2 and 4, and only on the standing-yes route: Step 2's verdict is `safe
+once you accept losing: …` and a standing yes of mine covers every loss it lists ("A standing yes
+for the losses", above). On that route, prove before Step 4 runs that the pairing the note will
+carry checks out: write the check file below and run the pairing script on it. Step 4's gate admits
+the archive only when the script's last line is `RESULT: all covered`.
+
+The check file holds the two kinds of lines the note will carry and nothing else: the `Worktree:`
+line and one `Standing yes for` line per loss, each written exactly as Step 3 writes it (Step 3,
+"The losses on the Worktree line" and "The note follows Step 4", case 1), filled from this run's
+Step 2 verdict and its standing yes. Write it to a throwaway path outside the worktree (Step 4's
+read-only block refuses an untracked file in the worktree), the path on its own line as it is, and
+run the script on it:
+
+```bash
+IFS= read -r F <<'VALUES'
+<check file path>
+VALUES
+cat > "$F" <<'CHECK'
+Worktree: safe once you accept losing: <the losses, as Step 2's verdict lists them and "The losses on the Worktree line" says>, by these checks
+Standing yes for <one loss, word for word as the Worktree line names it>: <the rest of the line Step 3's case 1 gives for it>
+CHECK
+python3 -I "<base directory>/../../scripts/standing_yes_pairs.py" "$F"
+```
+
+Its last line decides what comes next:
+
+- `RESULT: all covered`: the pairing the note will carry checks out. Go on to Step 4, whose gate
+  admits the archive on this route.
+- Anything else (`RESULT: uncovered: …`, `RESULT: cannot run (…)`, or no `RESULT:` line): fix the
+  check file once. Rewrite its lines the same way, changing only how they are written, to "The
+  losses on the Worktree line" (Step 3's reference) with one line per loss, never which losses it
+  lists or which yes covers each, and run the script on the fixed file.
+- When the fixed file's last line is still not `RESULT: all covered`, the pairing the note would
+  carry can't be shown, so for the rest of this run no standing yes covers the losses (Step 2, "A
+  standing yes for the losses"), though the yes itself is not withdrawn. Step 4 does not run and
+  the handoff stays where it is. The note follows case 3 (Step 3, "The note follows Step 4"),
+  naming the script's last line as the reason: a pairing check that failed before the archive, not
+  a yes withdrawn. Name no removal command (Step 5, "Removal cleared"), and ask for the losses as
+  Step 5 does (with a Head, the losses item: "With a Head", "The losses").
+
 ### Step 4 — Archive the handoff (only when safe to delete)
 
-Run this right after Step 2, before Step 3 writes the note, and only when Step 2 said safe to
-delete, or said safe once I accept losing the listed build-output lines and reflog-only commits
-and my answer for them is given: my yes in this session (my answer to Step 5's question; with a
-Head, my yes verified as "With a Head" says, "The losses"), with Step 5's recheck matching the
-lines I accepted word for word, or a standing yes of mine that covers every one of them in this
-run's Step 2 ("A standing yes for the losses"). A changed "safe once you accept losing" verdict
-waits on a new yes, unless a standing yes covers every loss it lists. It moves this session's handoff out of
-the shared store into `handoffs/_done/`, the way `/pickup` does for a branch whose PR merged, so
+Run this right after Step 2 — on the standing-yes route, right after the pairing check before
+Step 4 has passed ("The pairing check before Step 4", above) — before Step 3 writes the note, and
+only when Step 2 said safe to delete, or said safe once I accept losing the listed build-output
+lines and reflog-only commits and my answer for them is given: my yes in this session (my answer
+to Step 5's question; with a Head, my yes verified as "With a Head" says, "The losses"), with Step
+5's recheck matching the lines I accepted word for word, or a standing yes of mine that covers
+every one of them in this run's Step 2 ("A standing yes for the losses"), and on that standing-yes
+route the pairing check before Step 4 has passed (its last line `RESULT: all covered`). A changed
+"safe once you accept losing" verdict waits on a new yes, unless a standing yes covers every loss
+it lists. It moves this session's handoff out of the shared store into `handoffs/_done/`, the way `/pickup` does for a branch whose PR merged, so
 `/pickup` in other worktrees stops listing a closed session. It also covers a detached worktree,
 which `/pickup` never archives: the handoff is found by the worktree path it records, and archived
 under the name `/pickup` looks for. Nothing is deleted and no earlier archive is overwritten.

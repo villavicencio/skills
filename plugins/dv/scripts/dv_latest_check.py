@@ -16,14 +16,15 @@ it read). It reads three versions:
              ignored), read with `gh`.
   installed  Claude Code: <home>/plugins/installed_plugins.json, entry dv@<marketplace>: the
              version of the project- or local-scope entry whose projectPath is the working
-             directory or a parent of it (the deepest wins), else the user-scope entry. Unknown
-             instead, even when another entry plainly applies, when any item of the list is not
-             an object or any non-user entry has no projectPath (it might apply here too), when
-             one of the deepest applicable entries (or the user entry, when none applies) has no
-             readable version, or when the deepest ones name different versions; also when the
-             dv entry is not a list or an object. A home with no such file (Codex): the highest
-             version directory in <home>/plugins/cache/<marketplace>/dv/. A development copy:
-             unknown.
+             directory or a parent of it (the deepest wins), else the user-scope entry (when one
+             applies, or when several agree). Unknown instead, even when another entry plainly
+             applies, when any item of the list is not an object or any non-user entry has no
+             projectPath (it might apply here too), when one of the deepest applicable entries
+             (or the user entry, when none applies) has no readable version, or when the deepest
+             ones, or the user-scope ones when none applies, name different versions; also when
+             the dv entry is not a list or an object. A home with no such file (Codex): the
+             highest version directory in <home>/plugins/cache/<marketplace>/dv/. A development
+             copy: unknown.
 
 --pr <number> names the session's own PR in villavicencio/skills (which sessions may pass it is
 the skill's first step's rule; this check can't tell who merged). It is read only when the loaded
@@ -323,13 +324,13 @@ def active_entry_version(entries, manifest: Path, marketplace: str, cwd: str | N
     """The version of the Claude Code install that applies here, or None when that can't be told.
 
     A project- or local-scope entry applies when its projectPath is the working directory or one
-    of its parents (the deepest one wins); otherwise the user-scope entry does. The answer is
+    of its parents (the deepest one wins); otherwise the user-scope entries do. The answer is
     unknown rather than a guess when any entry can't be placed (an item that is not an object, or
     a non-user entry with no readable projectPath, even when another entry plainly applies),
     when one of the deepest applicable entries has no readable version (it is not skipped in
-    favor of another), or when the deepest applicable entries name different versions (nothing
-    says which one Claude Code loads, so the higher one is not taken). A shallower applicable
-    entry never decides the answer, whatever its version.
+    favor of another), when the deepest applicable entries name different versions, or when the
+    user-scope entries do (nothing says which one Claude Code loads, so the higher one is not
+    taken). A shallower applicable entry never decides the answer, whatever its version.
     """
     cwd_path = Path(os.path.realpath(cwd or os.getcwd()))
     label = "Claude Code"
@@ -371,7 +372,10 @@ def active_entry_version(entries, manifest: Path, marketplace: str, cwd: str | N
     if user:
         if None in user:
             return None, f"{label} ({manifest}: the dv@{marketplace} entry has no readable version)"
-        return max(user), label
+        if len(set(user)) > 1:
+            return None, (f"{label} ({manifest}: dv@{marketplace} user-scope entries "
+                          "name different versions)")
+        return user[0], label
     return None, f"{label} ({manifest} has no dv@{marketplace} entry for this directory)"
 
 

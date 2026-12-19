@@ -16,8 +16,8 @@ Checked (each name below is printed with ok or FAIL):
   of every stable release is not verified, whether it is the loaded copy or only the installed
   version (with the loaded copy at or below the release); which Claude Code entry applies (a project-scope
   entry for the working directory or a parent, one for another directory, one with no
-  projectPath, an unplaceable entry or two disagreeing entries at one path making the install
-  unknown even when another entry applies); stale with the install
+  projectPath, an unplaceable entry, two disagreeing entries at one path or two disagreeing
+  user-scope entries making the install unknown even when another entry applies); stale with the install
   current (a fresh session is enough) and with the install itself behind, on both clients, and
   with the installed version unreadable; the latest release ignoring drafts, pre-releases, other
   plugins' tags and malformed dv tags, and gh asked to exclude drafts and pre-releases; release
@@ -335,6 +335,23 @@ def main() -> int:
     case("installed: a user entry with an invalid version and no scoped entry is unknown",
          lambda sb: str(scoped_home(sb, [user("not-a-version")], "0.50.0")),
          1, "stale", ("installed unknown",), cwd="{root}/proj")
+    # Two user-scope entries with different versions: nothing says which one Claude Code loads,
+    # so neither is taken (the same rule as two entries at the same path, VIL-1267).
+    case("installed: two user-scope entries with different versions is unknown",
+         lambda sb: str(scoped_home(sb, [user("0.50.0"), user("0.51.0")], "0.50.0")),
+         1, "stale", ("installed unknown",), ("installed 0.51.0", "a fresh session picks up"),
+         cwd="{root}/proj")
+    case("installed: two user-scope entries with the same version is that version",
+         lambda sb: str(scoped_home(sb, [user("0.51.0"), user("0.51.0")], "0.50.0")),
+         1, "stale", ("installed 0.51.0", "a fresh session picks up"), ("installed unknown",),
+         cwd="{root}/proj")
+    # The ticket's reproduction: entries 0.53.0 and 0.54.0, the loaded copy from the 0.53.0
+    # cache directory, the latest release at 0.54.0.
+    case("installed: the ticket's reproduction, user entries 0.53.0 and 0.54.0",
+         lambda sb: str(scoped_home(sb, [user("0.53.0"), user("0.54.0")], "0.53.0")),
+         1, "stale", ("loaded dv 0.53.0", "latest release 0.54.0", "installed unknown"),
+         ("installed 0.54.0", "a fresh session picks up"), cwd="{root}/proj",
+         setup=lambda sb: sb.set_releases(releases("dv--v0.54.0", "dv--v0.53.0")))
 
     # --- latest release selection ------------------------------------------------------------
     def noisy(sb):
@@ -723,6 +740,8 @@ def check_unknown_reasons():
                 ("disagreeing entries at one path",
                  [applicable, dict(applicable, scope="local", version="0.50.0")],
                  "entries for the same directory name different versions"),
+                ("disagreeing user entries", [user("0.50.0"), user("0.51.0")],
+                 "user-scope entries name different versions"),
                 ("an applicable entry with no version",
                  [{"scope": "project", "projectPath": str(proj)}], "has no readable version")):
             version, client = mod.active_entry_version(entries, Path("m.json"), "mk", str(proj / "sub"))

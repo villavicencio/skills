@@ -1,6 +1,6 @@
 ---
 name: groom
-description: "Groom one Linear ticket before anyone works it. Checks the agreed format, neighbors and overlapping work; verifies Scope and Done means facts; closes conditional steps; records blocked-by relations; sizes and decides splits; works out missing ready-to-build fields and one routing label; moves a ready, unblocked Backlog ticket or split child to Todo without asking; and scouts improvements and spin-offs. Every open decision goes to the user as a multiple-choice interview; approved edits, children and spin-offs are then applied. With `forks-only` it decides routine calls itself, records them, asks only real forks and edits without the approval question. It never starts the work. Use when the user says \"groom VIL-123\", \"groom the ticket\", \"size it\", \"split it up if we have to\", \"is this ticket ready to work\", or wants the admin work on a ticket done first (\"don't start work yet\"). NOT for filing a new ticket from a request (that is dv:ticket), NOT for starting the work, NOT for grooming many tickets in one run."
+description: "Groom one Linear ticket before anyone works it. Checks the agreed format, neighbors and overlapping work; verifies Scope and Done means facts; closes conditional steps; records blocked-by relations; sizes and decides splits; works out missing ready-to-build fields and one routing label; moves a ready, unblocked Backlog ticket or child to Todo without asking; and scouts improvements and spin-offs. Every open decision goes to the user as a multiple-choice interview; approved edits, children and spin-offs are then applied. With `forks-only` it decides routine calls itself, records them, asks only real forks and edits without the approval question. It never starts the work. Use when the user says \"groom VIL-123\", \"groom the ticket\", \"size it\", \"split it up if we have to\", \"is this ticket ready to work\", or wants the admin work on a ticket done first (\"don't start work yet\"). NOT for filing a new ticket from a request (that is dv:ticket), NOT for starting the work, NOT for grooming many tickets in one run."
 license: Apache-2.0
 metadata:
   author: villavicencio
@@ -419,8 +419,9 @@ files or area and expected changed-line and file count, its order, what blocks w
 with its project, milestone (the parent's as the approved edit list leaves it, a new one included,
 or none when it is finished), state and labels (exactly one routing label, and `groomed` added once
 the split is complete if the child passes the ready test and its team has an active `groomed`
-label). File each child in Backlog; step 7, "Order of writes" item 5, moves a ready child that
-waits on nothing to Todo.
+label). File each child in the state `dv:ticket` File step 4 gives it: Todo when it can start now,
+or Backlog with its pull condition when it waits. Step 7, "Order of writes" item 5, moves any
+ready, unblocked child still in Backlog to Todo.
 It also says what happens to the parent: it becomes the first child, or it stays as the parent with
 the children under it (`parentId`). When it stays as the parent, write its full replacement
 description: Why, a Scope that names the children, Done means, Decisions, and Size ("Split: the
@@ -692,7 +693,7 @@ when there were none, "Decided without asking: none."
   Size must give points that match its estimate, with approval to stay unsplit if pointed 13.
   Say in one line that its text needs no edits and list any relation or milestone-field items from
   step 3 (a "No milestone" Decisions line is a text edit), the routing label and the `groomed`
-  label item. Apply them as step 7 says, with the labels under item 5's ready test (in forks-only
-  mode, apply without the question). When that leaves the list empty, propose no edits and go to
+  label item. Apply the routing label first under step 7's item 4, and `groomed` only under item
+  5's ready test (in forks-only mode, apply without the question). When that leaves the list empty, propose no edits and go to
   step 7's item 5, which still makes any automatic Todo move before step 8. The no-split line and
   the grooming line in Agent notes are added only alongside other edits to the text.

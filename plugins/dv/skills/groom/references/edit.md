@@ -63,10 +63,13 @@ removes existing text. It covers:
 - the `groomed` label, as its own item, which counts as an item that adds. It is added with
   `addLabels` (never `labels`, which replaces the set) so the ticket's other labels stay, and only
   if the ticket passes the ready test once the other writes have landed ("Order of writes", item 5);
-  otherwise it stays off and the report says why. Leave the item out when the ticket already has the
-  label. Before proposing it, check with `list_issue_labels` that the ticket's team has an active
-  `groomed` label; if it is missing or retired, do not create one: leave the item out and say so in
-  the report. This item is the groomed ticket's label only: a split's children get theirs as part of
+  otherwise it stays off and the report says why. Leave the add item out when the ticket already
+  has the label and still passes. If it already has `groomed` but now needs more than one PR, list
+  its removal instead, with `removeLabels`, approved with the other items (in forks-only mode,
+  applied); item 5 verifies the removal, and a declined or unconfirmed removal goes under Needs
+  you. Before proposing an addition, check with `list_issue_labels` that the ticket's team has an
+  active `groomed` label; if it is missing or retired, do not create one: leave the add item out
+  and say so in the report. This item is the groomed ticket's label only: a split's children get theirs as part of
   the approved split, by the same test per child (item 5), whether or not this item is on the list.
 
 The automatic Backlog-to-Todo move is not an edit-list item and is not part of the approval
@@ -164,9 +167,9 @@ the items not applied, and leave the `groomed` label off (item 5).
    creates no milestone itself, and an approved new one is created as the paragraph above says;
    this overrides File step 2b), labels from the team (exactly one approved routing label on each
    split child), the format (with the shared rules' "What a session runs"), facts and Done means
-   lines checked as File step 5 says or marked `[assumed]`, every split child in Backlog (with its
-   pull condition while it waits), a spin-off in the state File step 4 gives it, the re-run of the
-   duplicate searches just before creating, and `save_issue`. My interview answer stands in for File step 6's
+   lines checked as File step 5 says or marked `[assumed]`, each child or spin-off in the state
+   File step 4 gives it (Todo when it can start now, otherwise Backlog with its pull condition),
+   the re-run of the duplicate searches just before creating, and `save_issue`. My interview answer stands in for File step 6's
    draft and question. Set each one's relations in the `save_issue` call that creates it:
    `parentId` for a child under a parent that stays, `blockedBy` for a child that waits on another
    child or for any ticket whose pull condition names an open ticket (unless File mode already sets
@@ -209,15 +212,17 @@ the items not applied, and leave the `groomed` label off (item 5).
    before item 5. Report confirmed and outstanding changes under Needs you, including any
    children already filed and whether the parent still carries their work.
 
-   Apply the approved routing-label changes next, with separate `addLabels` and `removeLabels`
-   calls that preserve unrelated labels. Read the labels back after each call or an error. If the
-   read-back does not show exactly one correct routing label, stop before any state or `groomed`
-   write and report the gap.
+   Apply the approved routing-label changes next, preserving unrelated labels. To replace a wrong
+   one, remove it with `removeLabels`, then add the right one with `addLabels`. Read the labels
+   back after each call or an error: expect no routing label after the removal and exactly one
+   correct one after the addition. Stop on an unexpected or unverifiable intermediate result.
+   Once every approved operation has landed, require exactly one correct routing label before any
+   state or `groomed` write; otherwise stop and report the gap.
 5. **The automatic Todo move and `groomed` label come last, only after grooming's ready test.**
    If step 7 stopped before this item for any reason (items 1, 2 including a failed estimate clear,
-   or 4, or a patch that could not be placed), leave every state unchanged and every `groomed`
-   label off, and say so in the report. Otherwise read the groomed ticket again with `get_issue`,
-   and each child this run filed, and give each the ready test: step 8 item 1 would call it ready,
+   or 4, or a patch that could not be placed), leave every state and `groomed` label unchanged,
+   and say so in the report. Otherwise read the groomed ticket again with `get_issue`, relations
+   included, and each child this run filed the same way, and give each the ready test: step 8 item 1 would call it ready,
    setting aside its workflow state, what it waits on (blockers, a pull condition) and, for a parent
    that stays as the parent, that its work sits in its children. A ticket fails the test when
    grooming left a gap: a needed fix I declined or that did not land (such as an item left for me to
@@ -228,14 +233,19 @@ the items not applied, and leave the `groomed` label off (item 5).
 
    First move each ticket that is in Backlog, passes that test and waits on nothing to the team's
    ready-to-start state (Todo as `list_issue_statuses` names it). Do this without asking in both
-   modes, for the groomed ticket and every split child. Use a separate `save_issue` state write for
-   each, and read its state back with `get_issue` after the call or an error. An open blocker or an
+   modes, for the groomed ticket and every split child. Immediately before each state write, read
+   that ticket again with `get_issue`, relations included, and recheck its exact current state,
+   labels, relevant prerequisites and pull condition against the move's requirements. If that
+   evidence changed, is incomplete or cannot be read, skip the move and report why. Otherwise use a
+   separate `save_issue` state write and read the state back with `get_issue` after it or an error. An open blocker or an
    unmet pull condition keeps the ticket in Backlog, and the report names that blocker or
    condition. The state also stays unchanged for a `someday` ticket, any state other than Backlog,
    including In Progress, and a split parent whose work sits in its children. A Backlog ticket that still needs
    more than one PR stays in Backlog and gets no `groomed` label, even when I chose not to split
-   it. If a ticket meant to move is not in Todo
-   after the read-back, leave its `groomed` label off and name it under Needs you.
+   it. Remove an existing `groomed` label from that ticket with `removeLabels` as its approved
+   edit-list item (in forks-only mode, applied), and read the labels back; if `groomed` remains,
+   name the ticket under Needs you. If a ticket meant to move is not in Todo after the read-back,
+   leave its `groomed` label off and name it under Needs you too.
 
    Then add `groomed` with `addLabels` (File step 2 allows it on a child) to each ticket that
    passes, when its team has an active `groomed` label, and to the groomed ticket only when its

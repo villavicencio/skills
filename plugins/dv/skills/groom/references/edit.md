@@ -18,10 +18,10 @@ removes existing text. It covers:
   changed-line and file count beside Size, and its acceptance test in Done means. A missing field
   is an add item and a wrong one a replace item; never leave one only in the findings;
 - exactly one routing label, chosen as step 4 says. Check `list_issue_labels` for active
-  `dispatch-qwen` and `dispatch-not-small` labels, add the chosen one with `addLabels` and remove
-  the other with `removeLabels`, preserving every unrelated label. Create neither label. A missing
-  active label is a gap that keeps the ticket from being ready. Neither routing label is the
-  `model` credit label set at Done;
+  `dispatch-qwen` and `dispatch-not-small` labels, and set the labels from what is there: remove
+  only the wrong one, keep a correct one, add the chosen one only when missing, preserving every
+  unrelated label. Create neither label. A missing active label is a gap that keeps the ticket
+  from being ready. Neither routing label is the `model` credit label set at Done;
 - Size with its points (step 4; for a parent that becomes the first child, that child's size and
   points from the split), written in the Size section and set as the estimate with `save_issue`'s
   `estimate` field (a number), the Decisions lines from the interview, and the no-split line.
@@ -61,20 +61,19 @@ removes existing text. It covers:
   on, a re-measurement). When Agent notes already exist, the grooming line goes before their first
   line, and the lists go after their last line;
 - the `groomed` label, as its own item, which counts as an item that adds. It is added with
-  `addLabels` (never `labels`, which replaces the set) so the ticket's other labels stay, and only
-  if the ticket passes the ready test once the other writes have landed ("Order of writes", item 5);
-  otherwise it stays off and the report says why. Leave the add item out when the ticket already
-  has the label and still passes. If it already has `groomed` but now needs more than one PR, list
-  its removal instead, with `removeLabels`, approved with the other items (in forks-only mode,
-  applied); item 5 verifies the removal, and a declined or unconfirmed removal goes under Needs
-  you. Before proposing an addition, check with `list_issue_labels` that the ticket's team has an
-  active `groomed` label; if it is missing or retired, do not create one: leave the add item out
-  and say so in the report. This item is the groomed ticket's label only: a split's children get theirs as part of
-  the approved split, by the same test per child (item 5), whether or not this item is on the list.
+  `addLabels` (never `labels`, which replaces the set) so other labels stay, and item 5 decides
+  from what Linear shows after the other writes whether it is on or off. Leave the add item out
+  when the ticket already has the label and still passes; if it already has `groomed` but is not
+  ready (a ticket needing more than one PR included), list its removal as a separate
+  `removeLabels` item, approved with the others (in forks-only mode, applied). Item 5 runs that
+  removal independently of the routing label and other writes, and a declined or unconfirmed
+  removal goes under Needs you. Check with `list_issue_labels` that the team has an active
+  `groomed` label before proposing an addition; if missing or retired, do not create one and say
+  so in the report. This item is the groomed ticket's label only: split children get theirs as
+  part of the approved split, by the same test per child (item 5), whether or not it is listed.
 
 The automatic Backlog-to-Todo move is not an edit-list item and is not part of the approval
-question. Item 5 applies it in both modes whenever the ready test passes and nothing blocks or
-holds the ticket.
+question; item 5 applies it in both modes whenever the ticket is ready and waits on nothing.
 
 If I decline a relation to a ticket, in the edit list or in the interview, no text you save may
 name that ticket's id: name its PR, repo or title instead, and say so in the report.
@@ -212,50 +211,52 @@ the items not applied, and leave the `groomed` label off (item 5).
    before item 5. Report confirmed and outstanding changes under Needs you, including any
    children already filed and whether the parent still carries their work.
 
-   Apply the approved routing-label changes next, preserving unrelated labels. To replace a wrong
-   one, remove it with `removeLabels`, then add the right one with `addLabels`. Read the labels
-   back after each call or an error: expect no routing label after the removal and exactly one
-   correct one after the addition. Stop on an unexpected or unverifiable intermediate result.
-   Once every approved operation has landed, require exactly one correct routing label before any
-   state or `groomed` write; otherwise stop and report the gap.
-5. **The automatic Todo move and `groomed` label come last, only after grooming's ready test.**
-   If step 7 stopped before this item for any reason (items 1, 2 including a failed estimate clear,
-   or 4, or a patch that could not be placed), leave every state and `groomed` label unchanged,
-   and say so in the report. Otherwise read the groomed ticket again with `get_issue`, relations
-   included, and each child this run filed the same way, and give each the ready test: step 8 item 1 would call it ready,
-   setting aside its workflow state, what it waits on (blockers, a pull condition) and, for a parent
-   that stays as the parent, that its work sits in its children. A ticket fails the test when
-   grooming left a gap: a needed fix I declined or that did not land (such as an item left for me to
-   edit in Linear), more than one PR still needed, a missing files-or-area field, changed-line
-   count, acceptance test or correct routing label, an overlap or duplicate search that did not
-   finish, a Done means line that cannot be proved, a Done means line found already passing and
-   left as it is (step 3), a target not confirmed, or points Linear did not store.
+   Apply the approved routing labels next, preserving unrelated labels: remove only the wrong
+   label with `removeLabels`, keep a correct one, and add the chosen label with `addLabels` only
+   when missing. Read the labels back after the calls or an error.
+5. **Decide readiness after the last read-back and write only what it requires.** If step 7 stopped
+   before this item for any reason (items 1, 2 including a failed estimate clear, or 4, or a patch
+   that could not be placed), leave every state and `groomed` label unchanged, except that an
+   approved removal of `groomed` still runs (below), and say so in the report. Otherwise read the
+   groomed ticket again with `get_issue`, relations included, and each child this run filed the
+   same way. After that last read-back, work out whether each ticket is ready from what Linear
+   shows now: step 8 item 1 would call it ready, setting aside its workflow state, what it waits on
+   (blockers, a pull condition) and, for a parent that stays as the parent, that its work sits in
+   its children; it has exactly one correct routing label, and no gap grooming left (a needed fix
+   I declined or that did not land, more than one PR still needed, a missing files-or-area field,
+   changed-line count, acceptance test or routing label, an overlap or duplicate search that did
+   not finish, a Done means line that cannot be proved, a Done means line found already passing
+   and left as it is, a target not confirmed, or points Linear did not store).
 
-   First move each ticket that is in Backlog, passes that test and waits on nothing to the team's
-   ready-to-start state (Todo as `list_issue_statuses` names it). Do this without asking in both
-   modes, for the groomed ticket and every split child. Immediately before each state write, read
-   that ticket again with `get_issue`, relations included, and recheck its exact current state,
-   labels, relevant prerequisites and pull condition against the move's requirements. If that
-   evidence changed, is incomplete or cannot be read, skip the move and report why. Otherwise use a
-   separate `save_issue` state write and read the state back with `get_issue` after it or an error. An open blocker or an
-   unmet pull condition keeps the ticket in Backlog, and the report names that blocker or
-   condition. The state also stays unchanged for a `someday` ticket, any state other than Backlog,
-   including In Progress, and a split parent whose work sits in its children. A Backlog ticket that still needs
-   more than one PR stays in Backlog and gets no `groomed` label, even when I chose not to split
-   it. Remove an existing `groomed` label from that ticket with `removeLabels` as its approved
-   edit-list item (in forks-only mode, applied), and read the labels back; if `groomed` remains,
-   name the ticket under Needs you. If a ticket meant to move is not in Todo after the read-back,
-   leave its `groomed` label off and name it under Needs you too.
+   **Ready** means exactly one correct routing label, `groomed` on, in Todo. If the ticket is in
+   Backlog, move it to the team's ready-to-start state (Todo as `list_issue_statuses` names it)
+   without asking in both modes, for the groomed ticket and every split child. Immediately before
+   each state write, read that ticket again with `get_issue`, relations included, and recheck its
+   exact current state, labels, relevant prerequisites and pull condition; if that evidence
+   changed, is incomplete or cannot be read, skip the move, report why and treat the ticket as not
+   ready. Otherwise use a separate `save_issue` state write and read the state back with
+   `get_issue` after it or an error. Only a ticket whose final state is Todo (already there, or
+   read back as Todo after the move) is eligible for `groomed`: add it with `addLabels` (File
+   step 2 allows it on a child) when its team has an active `groomed` label and, for the groomed
+   ticket, only when its edit-list item was approved (in forks-only mode, applied). If a ticket
+   meant to move is not in Todo after the read-back, leave its `groomed` label off and name it
+   under Needs you.
 
-   Then add `groomed` with `addLabels` (File step 2 allows it on a child) to each ticket that
-   passes, when its team has an active `groomed` label, and to the groomed ticket only when its
-   edit-list item was approved (in forks-only mode, applied). A ticket that fails keeps no new
-   label, and the report names its gap. The label writes are separate calls, so they can stop part
-   way, and a call can land even when it returns an error. So after the label writes, or after an
-   error during them, read back with `get_issue` the groomed ticket and every child this run filed,
-   and report each one's labels and state as read (step 8), including whether each moved to Todo
-   and if not, why. Name under Needs you each ticket this item meant to label that lacks `groomed`
-   after the read-back: `dv:director-mode` skips grooming a ticket that has the label.
+   **Not ready** means `groomed` off, in Backlog, with the reason. An open blocker or an unmet pull
+   condition keeps the ticket in Backlog and the report names it. A ticket already outside Backlog
+   (a started, finished or canceled ticket, including In Progress, `someday`, or one already in
+   Todo) keeps its state. A Backlog ticket stays there. A multi-PR ticket is not ready even when I
+   chose not to split it, and it loses `groomed` in any state: remove it with `removeLabels` as its
+   approved edit-list item (in forks-only mode, applied), never waiting on the routing label or
+   another write; if `groomed` remains after the read-back, name the ticket under Needs you. A
+   ticket that fails the test keeps no new label, and the report names its gap; if it still has a
+   `groomed` label whose removal was declined or did not land, the report names that too.
+
+   After the label writes, or after an error during them, read back with `get_issue` the groomed
+   ticket and every child this run filed, and report each one's labels and state as read (step 8),
+   including whether each moved to Todo and if not, why. Name under Needs you each ticket this
+   item meant to label that lacks `groomed` after the read-back: `dv:director-mode` skips grooming
+   a ticket that has the label.
 
 **Patches.** Edit with `patch` operations on `save_issue` (`replace`, `insert_before`,
 `insert_after`, `replace_range`, and `append` for an empty description), not by sending the whole

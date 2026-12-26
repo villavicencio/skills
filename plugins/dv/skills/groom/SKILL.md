@@ -1,6 +1,6 @@
 ---
 name: groom
-description: "Groom one Linear ticket before anyone works it. Checks it against the agreed ticket format, reads its neighbors and searches for overlapping work, verifies every fact its Scope and Done means rely on, closes conditional steps, records prerequisites as blocked-by relations, sizes it with a reason, decides whether to split it, and scouts for in-ticket improvements and spin-off tickets. Every open decision goes to the user as a multiple-choice interview; approved edits are then applied, and approved children or spin-offs filed. With `forks-only` it decides routine calls itself, records them, asks only real forks, and edits without the approval question. It never starts the work. Use when the user says \"groom VIL-123\", \"groom the ticket\", \"size it\", \"split it up if we have to\", \"is this ticket ready to work\", or wants the admin work on a ticket done first (\"don't start work yet\"). NOT for filing a new ticket from a request (that is dv:ticket), NOT for starting the work, NOT for grooming many tickets in one run."
+description: "Groom one Linear ticket before anyone works it. Checks the agreed format, neighbors and overlapping work; verifies Scope and Done means facts; closes conditional steps; records blocked-by relations; sizes and decides splits; works out missing ready-to-build fields and one routing label; moves a ready, unblocked Backlog ticket or child to Todo without asking; and scouts improvements and spin-offs. Every open decision goes to the user as a multiple-choice interview; approved edits, children and spin-offs are then applied. With `forks-only` it decides routine calls itself, records them, asks only real forks and edits without the approval question. It never starts the work. Use when the user says \"groom VIL-123\", \"groom the ticket\", \"size it\", \"split it up if we have to\", \"is this ticket ready to work\", or wants the admin work on a ticket done first (\"don't start work yet\"). NOT for filing a new ticket from a request (that is dv:ticket), NOT for starting the work, NOT for grooming many tickets in one run."
 license: Apache-2.0
 metadata:
   author: villavicencio
@@ -107,8 +107,8 @@ overrule it.
   it has or that sits in a finished one (move it, put it in a new milestone, or keep it), and a
   ticket whose Decisions records "No milestone" but that has one (step 3, "Milestone").
 
-**Routine calls:** every other open decision, such as wording, ordering, Size and points, Done means
-phrasing, filing or dropping a spin-off, settling an `[assumed]` marker you verified, adding or
+**Routine calls:** every other open decision, such as wording, ordering, Size and points, the
+changed-line count and routing label, Done means phrasing, filing or dropping a spin-off, settling an `[assumed]` marker you verified, adding or
 removing a relation that step 3 maps clearly, closing a conditional step by removing it or making it
 unconditional (step 3), putting a ticket that has no milestone in the existing milestone that fits
 it, recording "No milestone" for a ticket that has none when the project has open milestones but
@@ -240,9 +240,10 @@ falls back to me. Grooming goes on in the turn the last answer arrives.
    mark it `[assumed]`.
    **Forks-only mode:** ask only when the answer is a fork; for anything else, decide it as a
    routine call.
-6. **Nothing is written before I approve it,** and my answers are not a go to start the work.
-   **Forks-only mode:** step 7 is the exception; it applies its edit list without an approval
-   question.
+6. **Nothing is written before I approve it,** except step 7's automatic move of a ready,
+   unblocked Backlog ticket to Todo, which is never a question in either mode. My answers are not
+   a go to start the work. **Forks-only mode:** step 7 also applies its edit list without an
+   approval question.
 7. **Time.** When you start, read the time with `date '+%Y-%m-%d %H:%M %Z'`, setting the zone in
    `TZ` from the session's instructions (for example `TZ=America/Los_Angeles`), or `TZ=UTC` when
    they give none. Write that output, never an estimate. It goes at the top of Agent notes.
@@ -335,6 +336,9 @@ Compare the ticket with the format and list each gap:
   observe. A ticket with the `someday` label does not need one.
 - The title does not start with a verb or does not name an outcome.
 - A multi-step ticket has no Scope, or Size is missing or has no points (step 4).
+- The ticket does not name the files or area it touches, an expected changed-line and file count,
+  an acceptance test, or exactly one routing label. Step 4 works out each missing or wrong field
+  and puts it in the edit list; these are not gaps to leave only in the findings.
 - A required section exists under another name (such as Acceptance for Done means).
 - A decision is written without who or when.
 
@@ -376,6 +380,22 @@ and the estimate takes the higher number; when that is 13, the 13 rule below app
 the edit list beside Size, not asked: they are written into the Size section and set in Linear's
 estimate field (step 7).
 
+**Ready-to-build fields.** Work out every missing field and put it in the edit list, not just in
+the findings. Name the files or area the ticket touches in Scope (or Why for a one-step ticket),
+put the expected changed-line and file count in Size beside the story points, and state an
+acceptance test in Done means as a result a command or an observation can prove. These fields and
+the routing label are settled by this rule, not asked as interview questions; working out an
+acceptance test never overrides step 3's rule that a target or an unclear outcome is asked.
+
+Choose exactly one routing label: `dispatch-qwen` for a small ticket, `dispatch-not-small`
+otherwise. Small means skill text, docs, copy, config or a small, not code-heavy fix, with an
+expected change under 150 lines across five files or fewer and an acceptance test stated, and the
+work leaves deploy gates, sign-in, secrets, data migrations and releases untouched.
+`dispatch-not-small` names no model; the `dispatch-model` lookup decides. Neither routing label is
+the `model` credit label set at Done. Step 7 sets the labels from what is there: remove only the
+wrong one, keep a correct one, add the chosen one only when missing, and create no label; a
+missing active label is a gap.
+
 When an already split parent has its work and points on its children, keep its historical Size.
 Propose no new estimate or split. List any estimate still on that parent for clearing in step 7.
 
@@ -391,17 +411,20 @@ these holds:
 - it is pointed above 8 (13);
 - one part is risky and the rest is not.
 
-Do not split when the parts must land together to be correct. Any ticket left whole that still needs
+Do not split when the parts must land together to be correct. A ticket left whole that still needs
 more than one PR, by this rule (two repos that must merge together) or by my answer to the split
-question, gets a line in Agent notes under "For the engineer": each partial PR links the ticket with
-`Refs`, not a closing keyword, as the format's "Linking a PR to a ticket without closing it" says,
-so the first merge does not close it, and the PR that completes the ticket uses a closing keyword. A
-proposed split names each child: a title in the format, its Done means lines taken from the parent,
-its size word and points from the table with one sentence on what drives them, its order, what
-blocks what, and one line with its project, milestone (the parent's as the approved edit list leaves
-it, a new one included, or none when it is finished), state and labels (`groomed` added once the
-split is complete, if the child passes the ready test and its team has an active `groomed` label;
-step 7, "Order of writes" item 5).
+question, is not ready: it gets no new `groomed` label and, if it is in Backlog, stays there even
+when I choose not to split it; an existing `groomed` label is proposed for removal. Record the
+no-split verdict and report the remaining multi-PR gap. A proposed split names each child: a title
+in the format, its Done means lines taken from the parent (its acceptance test included), its size
+word and points from the table with one sentence on what drives them, its files or area and
+expected changed-line and file count, its order, what blocks what, and one line with its project,
+milestone (the parent's as the approved edit list leaves it, a new one included, or none when it
+is finished), state and labels (one routing label, set as step 7 says; `groomed` added once the
+split is complete if the child is ready and its team has an active `groomed` label). File each
+child in the state `dv:ticket` File step 4 gives it: Todo when it can start now, or Backlog with
+its pull condition when it waits. Step 7, "Order of writes" item 5, moves any ready, unblocked
+child still in Backlog to Todo.
 It also says what happens to the parent: it becomes the first child, or it stays as the parent with
 the children under it (`parentId`). When it stays as the parent, write its full replacement
 description: Why, a Scope that names the children, Done means, Decisions, and Size ("Split: the
@@ -527,12 +550,12 @@ Then ask every open decision, in rounds of at most 4 questions:
 
 - each open decision from step 3, with what happens today as one option where it applies;
 - the split: approve it as shown, change it, or no split. When the split is proposed because the
-  ticket needs more than one PR, the question says so and that each child is one PR, and that a
-  ticket left whole closes on its first PR's merge unless each partial PR uses `Refs` (the PR that
-  completes it uses a closing keyword). When the parent stays as the parent, the question says that
-  approving covers both the split and the parent's replacement description shown above. Approving
-  a split alone never authorizes removing parent text. For a ticket pointed 13, the question says
-  that "no split" keeps it at 13 (step 4);
+  ticket needs more than one PR, the question says so and that each child is one PR, and that "no
+  split" leaves the ticket not ready, keeps it in Backlog if it is there, adds no new `groomed`
+  label, and proposes removing any existing `groomed` label. When the parent stays as the parent,
+  the question says that approving covers both the split and the parent's replacement description
+  shown above. Approving a split alone never authorizes removing parent text. For a ticket pointed
+  13, the question says that "no split" keeps it at 13 (step 4);
 - each spin-off: file a separate ticket, fold it into this ticket, or drop it. A duplicate match is
   named in the question with its id and state;
 - each target that only I can set (step 3).
@@ -579,8 +602,8 @@ answer approves the children and the parent's change together, as above.
 
 Follow [7. Edit](references/edit.md) before proposing, approving or applying any change to Linear, and verify the writes there before reporting.
 Send each ticket's approved description patches in one ordered, atomic list. With `replace_range`,
-the `to` text stays in place. Read back uncertain saves before retrying and keep the `groomed`
-label separate and last.
+the `to` text stays in place. Read back uncertain saves before retrying, then apply the routing
+labels, and decide readiness after the last read-back as "Order of writes" item 5 says.
 
 ## 8. Report
 
@@ -591,32 +614,41 @@ an id. Keep it short and in this order, following my own
 reply-format rules when the session's instructions give any:
 
 1. **Ready or not.** Name the ticket as a markdown link (the url from `get_issue`; the bare id if
-   none came back). Ready means no gaps, Done means lines that can be proved, nothing it waits on,
-   every overlap search finished (step 1), no needed fix declined or not landed, no duplicate search
-   left unfinished, no Done means line found already passing and left as it is (step 3), no target
-   unconfirmed (with a Head, a fork on its way forward counts as settled, except anything under
-   `dv:director-mode`'s "What no default decides": "From a worktree session"), and the team's
-   backlog or ready-to-start state as `list_issue_statuses` names them. A started, finished or
-   canceled ticket is not ready to start. After a split, name the child that is ready and the one
-   that comes first, as links; do not call the parent ready when the work is in its children. A
-   ticket whose points Linear did not store (step 7) is not ready. When not ready, name what it
-   lacks or waits on. The same judgment, setting aside state and what the ticket waits on, is the
-   ready test that decides the `groomed` label (step 7, "Order of writes" item 5).
+   none came back). After step 7's last read-back, Ready is the final verified state: the ticket is
+   in Todo with `groomed` on, exactly one correct routing label, and every required field (files or
+   area, expected changed-line and file count, acceptance test, points Linear stored), with no
+   gaps and nothing it waits on: no blocker or unmet pull condition, no `someday` label, no Done
+   means line that cannot be proved or was found already passing and left as it is (step 3), no
+   needed fix declined or not landed, every overlap and duplicate search finished (step 1), no
+   target unconfirmed (with a Head, a fork on its way forward counts as settled, except anything
+   under `dv:director-mode`'s "What no default decides": "From a worktree session"), fits one PR,
+   and not a split parent that keeps its work in its children. A ticket that still needs more than
+   one PR is not ready, even when I chose not to split it. A started, finished or canceled ticket
+   is not ready to start. A failed, declined or unconfirmed Todo move or `groomed` write is not
+   ready. After a split, name the child that is ready and the one that comes first, as links; do
+   not call the parent ready when the work is in its children. When not ready, name what it lacks
+   or waits on. Step 7, "Order of writes" item 5, works out eligibility after the last read-back,
+   makes the automatic Todo move only from Backlog when nothing blocks or holds an eligible
+   ticket, and adds `groomed` only to an eligible ticket verified in Todo.
 2. **Needs you:** what only I can do or decide: a target proposed and not confirmed, an item I did
    not approve that still matters, a repo the session could not read, an overlap or duplicate search
    that did not finish (with its words, so it can be run again), a ticket item 5 meant to label that
-   lacks `groomed` after the read-back, a ticket that already had `groomed` but is not ready now
-   (step 7, "Order of writes" item 5). Left out when empty. With a Head, in forks-only mode from
+   lacks `groomed` after the read-back, a ticket that already had `groomed` but is not ready now,
+   or a ticket step 7 meant to move that is not in Todo after the read-back (step 7, "Order of
+   writes" item 5). Left out when empty. With a Head, in forks-only mode from
    a worktree session, this list reports only: what needs a decision goes to the Director, as
    "From a worktree session" says.
 3. One line each: size and points, with the estimate `get_issue` now shows; the milestone as
    `get_issue` now shows it, or "no milestone" with why; split verdict; what changed in the ticket
    ("text unchanged" when only non-text edits landed, "nothing changed" when nothing did); the
-   `groomed` label as read back: added, already there, or not added and why (not approved, the team
+   `groomed` label as read back: added, already there, removed, or not added and why (not approved, the team
    has no active `groomed` label, step 7 stopped before it, the ticket is not ready and the gap that
-   keeps it so, or the write failed); spin-offs and children filed, as links, each child with the
-   estimate its `save_issue` returned and its labels as read back, or "not labelled" with the same
-   reasons; the Done means check (step 3), with the commit's short id or "commit not verified": the
+   keeps it so, or the write failed); the routing label as read back: added, replaced, already
+   there, or missing and why; whether the ticket moved to Todo, and if not, why (not ready, an open
+   blocker or pull condition named, a `someday` label, a state other than Backlog, or a failed or
+   unconfirmed write); spin-offs and children filed, as links, each child with the estimate its
+   `save_issue` returned and its labels and state as read back, including whether it moved to Todo
+   and if not, why; the Done means check (step 3), with the commit's short id or "commit not verified": the
    lines that already pass, fail or are observations, and each line not run with its reason; what
    was not checked; the branch to work it on.
 
@@ -632,11 +664,13 @@ when there were none, "Decided without asking: none."
 ## Rules
 
 - This skill is for Linear. Do not open GitHub issues.
-- Nothing is created or edited in Linear before I approve it. **Forks-only mode** is the exception:
-  step 7 applies its edit list without an approval question, and a routine call to file a
-  spin-off counts as my approval of it.
+- Nothing is created or edited in Linear before I approve it, except step 7's automatic move of a
+  ready, unblocked Backlog ticket to Todo, which is never a question. **Forks-only mode** also lets
+  step 7 apply its edit list without an approval question, and a routine call to file a spin-off
+  counts as my approval of it.
 - Edit only the groomed ticket, and a child this run filed only to clear an estimate Linear stored
-  wrong (step 7) or to add its `groomed` label ("Order of writes" item 5). Create only the children
+  wrong (step 7), set its routing or `groomed` label, or move it to Todo ("Order of writes" item
+  5). Create only the children
   and spin-offs I approved, and a milestone only on my yes to it. Do not edit or comment on any
   other ticket; a follow-up on a neighbor goes under "After the merge" or becomes a spin-off.
 - No file edits, branches or commits: grooming reads repos and writes only to Linear.
@@ -662,7 +696,9 @@ when there were none, "Decided without asking: none."
   split parent whose points sit on its children, the estimate must be empty. For any other ticket,
   Size must give points that match its estimate, with approval to stay unsplit if pointed 13.
   Say in one line that its text needs no edits and list any relation or milestone-field items from
-  step 3 (a "No milestone" Decisions line is a text edit) and the `groomed` label item. Apply them as step 7 says, with the label under item 5's ready test
-  (in forks-only mode, apply without the question).
-  When that leaves the list empty, propose no edits and go to step 8. The no-split line and the
-  grooming line in Agent notes are added only alongside other edits to the text.
+  step 3 (a "No milestone" Decisions line is a text edit), the routing label and the `groomed`
+  label item. Apply the routing label under step 7's item 4 and `groomed` under item 5's
+  ready-or-not rule (in forks-only mode, apply without the question). When that leaves the list
+  empty, propose no edits and go to step 7's item 5, which still makes any automatic Todo move
+  before step 8. The no-split line and the grooming line in Agent notes are added only alongside
+  other edits to the text.

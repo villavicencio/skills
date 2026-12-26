@@ -614,21 +614,22 @@ an id. Keep it short and in this order, following my own
 reply-format rules when the session's instructions give any:
 
 1. **Ready or not.** Name the ticket as a markdown link (the url from `get_issue`; the bare id if
-   none came back). Ready means no gaps, Done means lines that can be proved, nothing it waits on,
-   every overlap search finished (step 1), no needed fix declined or not landed, no duplicate search
-   left unfinished, no Done means line found already passing and left as it is (step 3), no target
-   unconfirmed (with a Head, a fork on its way forward counts as settled, except anything under
-   `dv:director-mode`'s "What no default decides": "From a worktree session"), and the team's
-   backlog or ready-to-start state as `list_issue_statuses` names them. It also means the ticket
-   fits one PR, names the files or area it touches, and has an expected changed-line count, an
-   acceptance test and exactly one correct routing label (step 4). A ticket that still needs more
-   than one PR is not ready, even when I chose not to split it. A started, finished or canceled
-   ticket is not ready to start. After a split, name the child that is ready and the one that comes
-   first, as links; do not call the parent ready when the work is in its children. A ticket whose
-   points Linear did not store (step 7) is not ready. When not ready, name what it lacks or waits
-   on. Step 7, "Order of writes" item 5, decides readiness again after the last read-back and
-   writes the `groomed` label and automatic Todo move from what Linear shows; the move itself is
-   only from Backlog when nothing blocks or holds the ticket.
+   none came back). After step 7's last read-back, Ready is the final verified state: the ticket is
+   in Todo with `groomed` on, exactly one correct routing label, and every required field (files or
+   area, expected changed-line and file count, acceptance test, points Linear stored), with no
+   gaps and nothing it waits on: no blocker or unmet pull condition, no `someday` label, no Done
+   means line that cannot be proved or was found already passing and left as it is (step 3), no
+   needed fix declined or not landed, every overlap and duplicate search finished (step 1), no
+   target unconfirmed (with a Head, a fork on its way forward counts as settled, except anything
+   under `dv:director-mode`'s "What no default decides": "From a worktree session"), fits one PR,
+   and not a split parent that keeps its work in its children. A ticket that still needs more than
+   one PR is not ready, even when I chose not to split it. A started, finished or canceled ticket
+   is not ready to start. A failed, declined or unconfirmed Todo move or `groomed` write is not
+   ready. After a split, name the child that is ready and the one that comes first, as links; do
+   not call the parent ready when the work is in its children. When not ready, name what it lacks
+   or waits on. Step 7, "Order of writes" item 5, works out eligibility after the last read-back,
+   makes the automatic Todo move only from Backlog when nothing blocks or holds an eligible
+   ticket, and adds `groomed` only to an eligible ticket verified in Todo.
 2. **Needs you:** what only I can do or decide: a target proposed and not confirmed, an item I did
    not approve that still matters, a repo the session could not read, an overlap or duplicate search
    that did not finish (with its words, so it can be run again), a ticket item 5 meant to label that
